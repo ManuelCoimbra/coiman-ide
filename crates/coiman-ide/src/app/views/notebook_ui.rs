@@ -391,16 +391,25 @@ impl CodeApp {
                                                 RichText::new("Empty Markdown cell: double-click to write")
                                                     .color(pal.text_dim),
                                             );
-                                        } else if let Some(link) = crate::app::views::md_preview::draw_markdown(
-                                            ui,
-                                            preview,
-                                            &cell.source,
-                                            dir.as_deref(),
-                                            root.as_deref(),
-                                            size,
-                                            i,
-                                        ) {
-                                            action = Some(Action::Link(link));
+                                        } else {
+                                            let clicked = crate::app::views::md_preview::draw_markdown(
+                                                ui,
+                                                preview,
+                                                &cell.source,
+                                                dir.as_deref(),
+                                                root.as_deref(),
+                                                size,
+                                                i,
+                                            );
+                                            if let Some(link) = clicked.link {
+                                                action = Some(Action::Link(link));
+                                            }
+                                            if let Some((range, new)) = clicked.task.and_then(|mark| {
+                                                coiman_core::language::markdown::toggle_task(&cell.source, mark)
+                                            }) {
+                                                cell.source.replace_range(range, new);
+                                                changed = true;
+                                            }
                                         }
                                     });
                                     if r.response.interact(egui::Sense::click()).double_clicked() {

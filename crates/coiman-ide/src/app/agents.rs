@@ -2195,8 +2195,12 @@ fn truncate(text: &str, max: usize) -> String {
 }
 
 fn markdown(ui: &mut egui::Ui, text: &str, pal: theme::Palette) {
+    markdown_blocks(ui, coiman_core::language::markdown::parse(text), pal);
+}
+
+fn markdown_blocks(ui: &mut egui::Ui, blocks: Vec<coiman_core::language::markdown::Block>, pal: theme::Palette) {
     use coiman_core::language::markdown::Block;
-    for block in coiman_core::language::markdown::parse(text) {
+    for block in blocks {
         match block {
             Block::Heading { level, text, .. } => {
                 let size = 14.0 + (3 - level.min(3)) as f32;
@@ -2234,6 +2238,26 @@ fn markdown(ui: &mut egui::Ui, text: &str, pal: theme::Palette) {
                     if let Block::Paragraph(text) = block {
                         ui.add(egui::Label::new(inline_text(&text, pal, 11.8)).wrap());
                     }
+                }
+            }
+            Block::Math(tex) => {
+                code_block(ui, &tex, pal, "math");
+                ui.add_space(2.0);
+            }
+            Block::Callout { kind, blocks } => {
+                ui.label(RichText::new(kind.title()).size(11.8).strong());
+                markdown_blocks(ui, blocks, pal);
+            }
+            Block::Details { summary, blocks, .. } => {
+                ui.add(egui::Label::new(inline_text(&summary, pal, 11.8)).wrap());
+                markdown_blocks(ui, blocks, pal);
+            }
+            Block::Footnotes(notes) => {
+                for note in notes {
+                    ui.horizontal(|ui| {
+                        ui.label(format!("{}.", note.number));
+                        ui.vertical(|ui| markdown_blocks(ui, note.blocks, pal));
+                    });
                 }
             }
             Block::Rule => {
@@ -2281,6 +2305,15 @@ fn inline_text(inlines: &[Inline], pal: theme::Palette, size: f32) -> LayoutJob 
                     },
                 );
             }
+            Inline::Math { tex, display } => {
+                let marks = if *display { "$$" } else { "$" };
+                job.append(
+                    &format!("{marks}{tex}{marks}"),
+                    0.0,
+                    TextFormat { font_id: FontId::monospace(size), color: pal.text, ..Default::default() },
+                );
+            }
+            Inline::Anchor(_) => {}
             Inline::Break => job.append(
                 "\n",
                 0.0,
@@ -2297,6 +2330,8 @@ fn plain_inline(inlines: &[Inline]) -> String {
         match inline {
             Inline::Text(text, _) => out.push_str(text),
             Inline::Image { alt, .. } => out.push_str(&format!("[{alt}]")),
+            Inline::Math { tex, .. } => out.push_str(&format!("${tex}$")),
+            Inline::Anchor(_) => {}
             Inline::Break => out.push('\n'),
         }
     }

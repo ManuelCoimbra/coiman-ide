@@ -16,6 +16,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 - A page preview in the editor (Windows): the live preview's page in the system's web engine, local only, with its inspector.
 - Build Insights: build and cache folders by size with cargo clean after a yes, why cargo rebuilt each crate, and build timings with units at once.
 - Project Status: git state, languages, outdated conventions and structure suggestions in one panel, read again on save.
+- Markdown preview: math, alerts, footnotes, task boxes, folding details, Copy on code, web pictures only on a click.
 - Code Review: comments on lines in the editor, replies, a verdict, the review as Markdown.
 - Infrastructure Files: Kubernetes, Helm, Terraform and Ansible checked offline while typing, with a dependency graph and helm, terraform and ansible-lint when approved.
 - API Docs: cargo doc, pydoc or javadoc; a page from doc comments; dependencies with versions and licences.

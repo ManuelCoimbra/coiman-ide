@@ -25,6 +25,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   services that are gone) with what to use now; and structure suggestions (README, LICENSE,
   `.gitignore`, `.editorconfig`, tests, very large files and folders, code at the top, build
   output in git), each dismissable per project. Read again when a file is saved.
+- Markdown preview: math (`$…$`, `$$…$$`, ```math) set with KaTeX's fonts, without a web engine;
+  a **Copy** button on code blocks; task list boxes that tick in the text with a click, as an
+  undoable edit; numbered footnotes with links both ways; GitHub's alerts; folding `<details>`;
+  `<sub>` and `<sup>`; where a link leads, shown before it's clicked; and headings the Outline
+  goes to brought into view. Pictures on the web show their address and **Load picture**: they
+  are fetched, by the system's `curl`, only on that click, and kept in the config folder.
+  Pictures outside the open folder are read only after **Show picture**. Other raw HTML shows
+  as text.
 - Code Review (Git pack): the folder's changes against a branch or commit, comments on lines
   shown above them in the editor (following their line as code moves), replies, resolving,
   a verdict, and the review as Markdown for a pull request. All on this computer.
@@ -115,6 +123,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An SVG picture naming another picture by its path made the preview read that file, and a path
+  on another computer would have been contacted. Only pictures inside the SVG itself are read.
 - What plugins put above lines (a review comment, an `.http` request's Send) no longer
   disappears when the file's language server answers or has nothing to say: the server's lenses
   and each plugin's are kept apart and shown together.

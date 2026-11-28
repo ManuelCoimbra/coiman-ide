@@ -5,6 +5,7 @@ pub(crate) mod constant;
 pub(crate) mod file_manager;
 pub(crate) mod image_view;
 pub(crate) mod logs;
+pub(crate) mod md_math;
 pub(crate) mod md_preview;
 pub(crate) mod notebook_ui;
 pub(crate) mod page_preview;

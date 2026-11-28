@@ -49,6 +49,9 @@ from where:
   system's `curl`, over HTTPS only; the package is checked against the SHA-256 Open VSX
   publishes. Only its color and icon themes are kept: its code, snippets and languages
   never are. Nothing is fetched until you search.
+- **Pictures on the web in a Markdown preview.** One shows its address and the site it would
+  contact, and is fetched from there with your system's `curl` only when you click **Load
+  picture**. It's kept in the config folder, so it's fetched once.
 - **Git: Push, Pull and Fetch.** They run `git` against your repository's remote,
   and only when you click them or run the command. Nothing fetches on a timer.
 - **Language servers themselves** are separate programs, as in other editors.
@@ -91,7 +94,8 @@ from where:
 | `<config>\logs\coiman-ide.log`, `crash.log` | when you open them | as the app runs, and when it crashes; they go nowhere | what the app did and why it stopped: commands, file paths, clicks, what's on screen, run titles. Never text you type, or run command lines |
 | `~\.vscode\extensions`, a `.vsix` or folder you choose | when you use **Extensions: Import from VS Code** | copies to `<config>\themes`, `snippets.toml`, `languages.toml` | themes, snippets and language names only. An extension's code is never run, and nothing is downloaded |
 | Pictures or folders named by `workbench.background_*` | when set | no | a faint backdrop. Local files only, never a web address |
-| Pictures a Markdown file names | while its preview is open | no | drawn in the preview. Files on this computer only: a picture's web address is shown as a link and never fetched |
+| Pictures a Markdown file names | while its preview is open | no | drawn in the preview. One outside the open folder is read only after **Show picture** |
+| `<config>\pictures\` | while a Markdown preview is open | when you click **Load picture** | pictures on the web you asked for; the last 200 |
 | `workbench.theme_location`, if you type one | in the settings file | no | sunrise and sunset, worked out on this computer. It's never sent anywhere or looked up |
 | `<config>\settings.toml`, `keybindings.toml` | yes | when you edit them, pick a theme, or choose "Don't Ask Again" | your settings |
 | `<config>\session.json` | yes | every second while editing | hot exit: restores tabs and unsaved text; each project's breakpoints |

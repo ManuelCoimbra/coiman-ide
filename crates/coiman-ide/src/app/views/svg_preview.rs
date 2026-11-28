@@ -41,10 +41,24 @@ pub(crate) fn fonts() -> Arc<usvg::fontdb::Database> {
 
 /// Draws SVG text. It reads nothing else: no files or addresses it names.
 pub(crate) fn draw(text: &str) -> Drawn {
-    let options = usvg::Options { fontdb: fonts(), resources_dir: None, ..Default::default() };
+    draw_with(text, fonts(), 4.0)
+}
+
+/// Draws SVG text made here, at `scale` pixels per point.
+pub(crate) fn draw_at(text: &str, scale: f32) -> Drawn {
+    // The system's fonts take time to find: only for what has text.
+    let fonts = if text.contains("<text") { fonts() } else { Default::default() };
+    draw_with(text, fonts, scale)
+}
+
+fn draw_with(text: &str, fontdb: Arc<usvg::fontdb::Database>, scale: f32) -> Drawn {
+    // Left to itself, usvg would read the file a picture inside names, and one on another
+    // computer (`//host/share`) would contact it. Only pictures written in the text are shown.
+    let image_href_resolver = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _| None), ..Default::default() };
+    let options = usvg::Options { fontdb, resources_dir: None, image_href_resolver, ..Default::default() };
     let tree = usvg::Tree::from_str(text, &options).map_err(|e| e.to_string())?;
     let size = tree.size();
-    let scale = (MAX_SIDE / size.width().max(size.height())).min(4.0);
+    let scale = (MAX_SIDE / size.width().max(size.height())).min(scale);
     let (width, height) = ((size.width() * scale).ceil() as u32, (size.height() * scale).ceil() as u32);
     let mut pixmap = tiny_skia::Pixmap::new(width.max(1), height.max(1)).ok_or("The picture has no size")?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
@@ -140,6 +154,22 @@ impl CodeApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_named_inside_is_not_read() {
+        let file = std::env::temp_dir().join(format!("coiman-svg-{}.svg", std::process::id()));
+        let size = "xmlns='http://www.w3.org/2000/svg' width='20' height='20'";
+        std::fs::write(&file, format!("<svg {size}><rect width='20' height='20' fill='red'/></svg>")).unwrap();
+        let path = file.display().to_string().replace('\\', "/");
+        let inked = |inside: &str| {
+            let (_, pixels, _) = draw_at(&format!("<svg {size}>{inside}</svg>"), 1.0).unwrap();
+            pixels.iter().any(|p| *p != 0)
+        };
+        let named = format!("<image href='{path}' width='20' height='20'/>");
+        assert!(!inked(&named));
+        assert!(inked("<rect width='20' height='20' fill='red'/>"));
+        std::fs::remove_file(&file).unwrap();
+    }
 
     #[test]
     fn draws_or_says_why_not() {
