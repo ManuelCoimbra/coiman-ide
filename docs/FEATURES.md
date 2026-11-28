@@ -644,13 +644,13 @@ appear, and its background work doesn't run.
 | Embedded and systems | Serial monitor, binary size, memory and disassembly views |
 | Mobile | Android |
 | Graphics | Shader problems while typing, shader preview |
-| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs |
+| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs, project status |
 | Git, more of it | Git Graph, history search, submodules, hooks, `.gitignore` rules |
 | Agents | Agents (opencode), MCP servers |
 | Terminal extras | Command history and Ctrl+Space suggestions |
 
 Installing a pack also offers its extensions, one after the other (Class Diagram,
-Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory and API Docs come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
+Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs and Project Status come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
 and OpenAPI with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
 SQL Databases, Redis and MongoDB with Databases, Serial Monitor and Binary Size with Embedded
 and systems, Android with Mobile, Shaders with Graphics, Terminal Commands
@@ -853,6 +853,8 @@ to the earlier <version> build**.
 - **API Docs** (`workspace-read`, `workspace-write`; programs `cargo`, `python`, `javadoc`): the
   project's API documentation from its own tool or its doc comments, and a page of its
   dependencies; see [API docs](#api-docs).
+- **Project Status** (`workspace-read`; program `git`): one panel with the project's git state,
+  languages, outdated conventions and structure suggestions; see [Project status](#project-status).
 - **Code Health** (`workspace-read`; programs `cargo`, `npm`, `python`, `poetry`, `uv`, `git`):
   secrets, security, complexity, debt, duplicates, docs, dependencies, licences, audits and the
   project overview; see [Code health](#code-health).
@@ -1476,6 +1478,51 @@ version, description, licence and repository** (**Project: Edit Metadata**).
 - A value that isn't plain text (`version.workspace = true`, say) isn't shown, and is never
   overwritten.
 - The forms show the file again after it is saved, in the editor too.
+
+## Project status
+
+The **Project Status** extension (Code analysis pack) shows the state of the open folder in one
+panel, **Project Status** (**Project: Show Status**). It reads the project in steps, Git-ignored
+files left out, and again whenever a file is saved, deleted or renamed. Nothing is fetched from
+the network; `git` runs only if it was approved at install, in a trusted folder.
+
+- **Status:** the branch, how far it is ahead of and behind its upstream, how many files are
+  uncommitted and untracked (and in a merge conflict), the last commit with its author and date,
+  the languages with their file counts, how many conventions and suggestions it found, and the
+  commands of other extensions worth running next (Code Health, Project Overview, Project Docs,
+  Architecture). An extension can only run its own commands, so these are named, not buttons.
+  The editor's own errors and warnings stay in the Problems panel: extensions can't read them.
+- **Conventions** (**Project: Find Outdated Conventions**): settings and code written the way
+  older tools wanted, each with where it is (a click opens it), why it is outdated and what to
+  use now.
+  - Rust: an `edition` older than 2021 or none at all (Cargo then builds it as 2015),
+    `[profile]` settings that are Cargo's defaults already, `extern crate` in 2018+ code, `try!`.
+  - Python: `setup.py` with no `pyproject.toml`, metadata only in `setup.cfg`, a
+    `requires-python` (or `python_requires`, or Poetry's `python`) that allows a Python with no
+    more security fixes.
+  - JavaScript and TypeScript: `package-lock.json` in format 1, `engines.node` allowing a Node.js
+    with no more fixes, `import`/`export` in `.js` files with no `"type"` in `package.json`, and
+    `.eslintrc*` or `eslintConfig` instead of `eslint.config.js`.
+  - Java and Kotlin: a source, target or release of 8 or older in Maven or Gradle, and Gradle's
+    `compile`, `testCompile`, `runtime` and `testRuntime` configurations.
+  - CI files of services that are gone: `.travis.yml`, `circle.yml`, `wercker.yml`,
+    `shippable.yml`, `.github/main.workflow`.
+
+  The oldest versions not flagged (Python 3.11, Node.js 22, Java 11, Rust edition 2021) are kept
+  in one table, shown under the list with the date it was last checked.
+- **Suggestions** (**Project: Suggest Structure Improvements**), each with a short why:
+  - no README, LICENSE, `.gitignore` or `.editorconfig` at the top;
+  - no tests at all, or tests in `src/main` (Maven, Gradle) or mixed into Python's `src/`;
+  - files of more than 1000 lines, and folders with more than 40 code files side by side;
+  - code at the top of the folder that the build file expects in `src/` (Rust, Java, Python,
+    TypeScript);
+  - build output committed to git (`target/`, `node_modules/`, `dist/`, `__pycache__/`), from
+    `git ls-files`.
+- **Dismiss** hides a convention or suggestion in this project; **Show dismissed** lists them
+  with **Restore**. The list is kept in the extension's own storage, never in the project.
+
+Code Health covers what is about the code itself (secrets, security, complexity, debt,
+duplicates, dependencies); Project Status doesn't repeat it.
 
 ## Code health
 

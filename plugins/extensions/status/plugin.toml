@@ -1,0 +1,23 @@
+id = "coiman.status"
+name = "Project Status"
+version = "1.0.0"
+description = "One panel with the project's state: the git branch, ahead and behind, uncommitted and untracked files, the last commit, languages and file counts; outdated conventions (old Rust editions, setup.py, npm's first lockfile format, Java 8, Gradle's compile, Travis CI) with what to use now; and suggestions about its structure (README, LICENSE, tests, very large files and folders, build output in git), each with why, and dismissable per project. Read again when a file is saved."
+permissions = ["workspace-read"]
+programs = ["git"]
+events = ["saved", "deleted", "renamed"]
+
+[[commands]]
+id = "show"
+title = "Project: Show Status"
+
+[[commands]]
+id = "conventions"
+title = "Project: Find Outdated Conventions"
+
+[[commands]]
+id = "structure"
+title = "Project: Suggest Structure Improvements"
+
+[[panels]]
+id = "status"
+title = "Project Status"

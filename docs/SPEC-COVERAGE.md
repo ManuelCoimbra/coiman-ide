@@ -701,11 +701,11 @@ network 13, rules that hold 13.
 | Identify the tools required by the project | Done | Language Doctor |
 | Recommend missing development tools | Done | Install offers |
 | Detect incorrect project configurations | Partial | Settings and `launch.toml` problems |
-| Identify outdated project conventions | Missing |  |
-| Suggest improvements to project structure | Missing |  |
+| Identify outdated project conventions | Done | Project Status: old Rust editions, `extern crate`, `try!`, `setup.py` alone, old Python and Node.js floors, npm lockfile 1, `.eslintrc`, Java 8, Gradle `compile`, CI services that are gone; version table dated |
+| Suggest improvements to project structure | Done | Project Status: missing README, LICENSE, `.gitignore`, `.editorconfig`; tests; very large files and folders; code at the top; build output in git; dismissable per project |
 | Monitor project health | Partial | Code Health |
 | Generate a project overview | Done | Project: Generate Overview (Markdown with its preview) |
-| Provide a unified project status dashboard | Missing |  |
+| Provide a unified project status dashboard | Partial | Project Status: git branch, ahead/behind, changes, last commit, languages, findings; read again on save. The editor's problems and other extensions' panels can't be reached from an extension, so they are named, not shown |
 
 ### Code visualisation
 
