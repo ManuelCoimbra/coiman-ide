@@ -13,6 +13,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
   `cargo clean`, `--release`, `--doc` or `-p <crate>` after a yes; why cargo built each crate
   again (`cargo build -v` with its fingerprint log); and `cargo build --timings` read into a
   plot of units at once, the longest units, the total time and the jobs used.
+- Project Status (Code analysis pack): one panel with the git branch, ahead and behind,
+  uncommitted and untracked files, the last commit, and the languages with their file counts;
+  outdated conventions (old Rust editions and `extern crate`, `setup.py` alone, npm's first
+  lockfile format, old Node.js and Python floors, `.eslintrc`, Java 8, Gradle's `compile`, CI
+  services that are gone) with what to use now; and structure suggestions (README, LICENSE,
+  `.gitignore`, `.editorconfig`, tests, very large files and folders, code at the top, build
+  output in git), each dismissable per project. Read again when a file is saved.
 - Code Review (Git pack): the folder's changes against a branch or commit, comments on lines
   shown above them in the editor (following their line as code moves), replies, resolving,
   a verdict, and the review as Markdown for a pull request. All on this computer.
