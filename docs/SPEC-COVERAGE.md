@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 504 items. Done 205, partial 146, missing 127,
+**Summary:** 504 items. Done 205, partial 147, missing 126,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -20,7 +20,7 @@ network 13, rules that hold 13.
 | 4. Git and collaboration | 15 | 2 | 1 | 9 | 3 |
 | 5. Build systems and dependency management | 14 | 20 | 4 | 1 | 3 |
 | 6. Terminal and command-line environment | 12 | 4 | 2 |  |  |
-| 7. Documentation and developer knowledge | 10 | 7 | 2 |  |  |
+| 7. Documentation and developer knowledge | 10 | 8 | 1 |  |  |
 | 8. Web development | 9 | 10 | 7 |  |  |
 | 9. Database development | 18 | 5 |  |  |  |
 | 10. Data science and machine learning | 5 | 3 | 14 |  |  |
