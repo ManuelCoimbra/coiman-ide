@@ -1,0 +1,26 @@
+id = "coiman.buildinfo"
+name = "Build Insights"
+version = "1.0.0"
+description = "The project's build and cache folders with their sizes (Rust's target by profile, node_modules, __pycache__, .gradle, CMake builds...), cleaned with cargo clean after a yes; why cargo built crates again (cargo build -v with its fingerprint log); and how a build used its parallel jobs (cargo build --timings): units at once over time, the longest ones, total time and -j."
+permissions = ["workspace-read"]
+programs = ["cargo", "npm"]
+
+[[commands]]
+id = "show"
+title = "Build Insights: Show"
+
+[[commands]]
+id = "caches"
+title = "Build Insights: Build Caches"
+
+[[commands]]
+id = "why"
+title = "Build Insights: Why Did It Rebuild?"
+
+[[commands]]
+id = "timings"
+title = "Build Insights: Build Timings"
+
+[[panels]]
+id = "buildinfo"
+title = "Build Insights"

@@ -644,13 +644,13 @@ appear, and its background work doesn't run.
 | Embedded and systems | Serial monitor, binary size, memory and disassembly views |
 | Mobile | Android |
 | Graphics | Shader problems while typing, shader preview |
-| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs |
+| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs, build insights |
 | Git, more of it | Git Graph, history search, submodules, hooks, `.gitignore` rules |
 | Agents | Agents (opencode), MCP servers |
 | Terminal extras | Command history and Ctrl+Space suggestions |
 
 Installing a pack also offers its extensions, one after the other (Class Diagram,
-Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory and API Docs come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
+Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs and Build Insights come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
 and OpenAPI with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
 SQL Databases, Redis and MongoDB with Databases, Serial Monitor and Binary Size with Embedded
 and systems, Android with Mobile, Shaders with Graphics, Terminal Commands
@@ -853,6 +853,9 @@ to the earlier <version> build**.
 - **API Docs** (`workspace-read`, `workspace-write`; programs `cargo`, `python`, `javadoc`): the
   project's API documentation from its own tool or its doc comments, and a page of its
   dependencies; see [API docs](#api-docs).
+- **Build Insights** (`workspace-read`; programs `cargo`, `npm`): build and cache folders by
+  size, why cargo built crates again, and how a build used its parallel jobs; see
+  [Build insights](#build-insights).
 - **Code Health** (`workspace-read`; programs `cargo`, `npm`, `python`, `poetry`, `uv`, `git`):
   secrets, security, complexity, debt, duplicates, docs, dependencies, licences, audits and the
   project overview; see [Code health](#code-health).
@@ -1461,6 +1464,52 @@ computer, in the **API Docs** panel (**API Docs: Show**). Nothing is fetched fro
 - Either page can be shown again, and saved as `docs/API.md` or `docs/DEPENDENCIES.md`; an
   existing file is replaced only after asking. Their links start at the open folder, so they
   still lead to the code from `docs/`.
+
+## Build insights
+
+The **Build Insights** extension (Code analysis pack) shows, in the **Build Insights** panel
+(**Build Insights: Show**), three tabs about the project's builds. It opens no network
+connections, and runs only `cargo` and `npm`, once approved.
+
+- **Build caches** (**Build Insights: Build Caches**) lists the build and cache folders of the
+  open folder with their sizes, a total, and a bar for each. It walks the folders a little at a
+  time, so the editor never stalls, and finds:
+  - Rust's `target/` (a `Cargo.toml` beside it, or cargo's marker files in it), split into
+    `debug`, `release`, `doc` and the rest;
+  - `node_modules/` (with pnpm, only `node_modules/.pnpm`, where the files are), Next.js's
+    `.next/`, and `dist/`, `build/` and `out/` beside a `package.json`;
+  - Python's `__pycache__` and `.pytest_cache` folders (each kind as one row), and `.venv/` or
+    `venv/` (with a `pyvenv.cfg`), shown apart: an environment, not a cache;
+  - Gradle's `.gradle/` and `build/`, Maven's `target/` (a `pom.xml` beside it), and CMake build
+    folders (`build*/` or `cmake-build-*/` with a `CMakeCache.txt`).
+
+  Hidden folders and `node_modules` aren't searched for more, and the search goes six folders
+  deep.
+- **Cleaning** happens only through cargo, and only after a yes: **cargo clean**, **Release**
+  (`cargo clean --release`), **Docs** (`cargo clean --doc`) and **Clean one crate**
+  (`cargo clean -p <crate>`) first say what is deleted and its size, and that it can't be
+  undone. A `target/` in a subfolder is cleaned with `--manifest-path`. The folders are measured
+  again afterwards. Build Insights deletes nothing itself: for the other kinds it says how to
+  clean them by hand (**Copy path** copies the folder's full path). **npm cache verify** checks
+  npm's own cache, outside the project, and drops what is unused there.
+- **Why did it rebuild?** (**Build Insights: Why Did It Rebuild?**) runs `cargo build -v` with
+  cargo's fingerprint log on (`CARGO_LOG` set for that run only) and shows how many crates were
+  fresh and how many compiled, then a table of each crate built again: why (a source file
+  changed, a dependency was rebuilt, flags or settings changed, or a new build), the file or
+  dependency, and cargo's own words. It reads the `Dirty` lines of cargo 1.73 and later, and
+  the fingerprint log for older cargo. A crate compiled with no reason given was never built
+  with these settings: a first build, a cleaned `target/`, or flags (like `RUSTFLAGS`) that
+  change every crate's hash. This builds the project, as `cargo build` does.
+- **Build timings** (**Build Insights: Build Timings**) runs `cargo build --timings` with the
+  **Jobs (-j)** typed (empty: cargo's default). It first tries `--timings=html,json` (nightly
+  cargo), and runs plain `--timings` again when cargo refuses it. While it builds, the output
+  streams in, with "N of about M crates" from the `Compiling` and `Fresh` lines against the
+  packages in `Cargo.lock`. Then it reads the report cargo saved
+  (`target/cargo-timings/cargo-timing.html`) and shows the total time, the jobs and CPUs, the
+  most units at once and the average, a plot of units running (and waiting for a job) over the
+  build, and the longest units with their share of the work. **Read the last report** shows the
+  last report without building. A report saved outside the open folder (with
+  `CARGO_TARGET_DIR` set) can't be read, and the panel says where it is.
 
 ## Project metadata
 

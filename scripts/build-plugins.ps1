@@ -18,7 +18,7 @@ $dirs = 'plugins\built-in\comment-highlights', 'plugins\built-in\trailing-spaces
     'plugins\extensions\remote-debug', 'plugins\extensions\sql', 'plugins\extensions\redis',
     'plugins\extensions\mongodb', 'plugins\extensions\serial-monitor', 'plugins\extensions\binary-size', 'plugins\extensions\android',
     'plugins\extensions\shaders', 'plugins\extensions\agents', 'plugins\extensions\docs', 'plugins\extensions\snapshots', 'plugins\extensions\metadata', 'plugins\extensions\benchmarks', 'plugins\extensions\pycalls', 'plugins\extensions\review', 'plugins\extensions\infra',
-    'plugins\extensions\apidocs',
+    'plugins\extensions\apidocs', 'plugins\extensions\buildinfo',
     'plugins\examples\word-count', 'plugins\examples\tool-runner',
     'crates\coiman-core\tests\fixtures\test-plugin'
 foreach ($dir in $dirs) {

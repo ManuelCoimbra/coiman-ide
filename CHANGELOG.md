@@ -7,6 +7,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Build Insights (Code analysis pack): the project's build and cache folders by size (Rust's
+  `target/` by profile, `node_modules`, `.next`, `dist`, `__pycache__`, `.pytest_cache`,
+  `.gradle`, Maven and CMake builds; Python environments shown apart), cleaned with
+  `cargo clean`, `--release`, `--doc` or `-p <crate>` after a yes; why cargo built each crate
+  again (`cargo build -v` with its fingerprint log); and `cargo build --timings` read into a
+  plot of units at once, the longest units, the total time and the jobs used.
 - Code Review (Git pack): the folder's changes against a branch or commit, comments on lines
   shown above them in the editor (following their line as code moves), replies, resolving,
   a verdict, and the review as Markdown for a pull request. All on this computer.

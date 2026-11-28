@@ -100,6 +100,7 @@ pub const PACKS: [Pack; 10] = [
             "Benchmarks: history by commit, regressions, any two runs compared",
             "Python: calls per function (cProfile), memory per line (tracemalloc)",
             "API docs: cargo doc, pydoc or javadoc; a page from doc comments; dependencies and their licences",
+            "Build insights: build and cache folders by size, why cargo rebuilt, parallel build timings",
         ],
         extensions: &[
             "coiman.class-diagram",
@@ -110,6 +111,7 @@ pub const PACKS: [Pack; 10] = [
             "coiman.benchmarks",
             "coiman.pycalls",
             "coiman.apidocs",
+            "coiman.buildinfo",
         ],
     },
     Pack {

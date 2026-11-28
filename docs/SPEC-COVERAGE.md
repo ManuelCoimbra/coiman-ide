@@ -230,12 +230,12 @@ network 13, rules that hold 13.
 | Debug and release configurations | Partial | Run configurations |
 | Custom build pipelines | Missing |  |
 | Build dependency graphs | Done | Architecture: Show Build Graph (Cargo, npm/pnpm/yarn, Gradle, Maven) |
-| Parallel build monitoring | Missing |  |
+| Parallel build monitoring | Partial | Build Insights: `cargo build --timings` with `-j`, live N of M crates, units at once over time, longest units (cargo only) |
 | Build output filtering | Partial | Output panel, problem matchers |
 | Build history | Done | Run History, Builds (B4) |
 | Build failure analysis | Partial | First error, problem matchers, Problems |
-| Incremental build information | Missing |  |
-| Build cache management | Missing |  |
+| Incremental build information | Partial | Build Insights: Why did it rebuild? (fresh against compiled, each crate's reason from `-v` and the fingerprint log; cargo only) |
+| Build cache management | Partial | Build Insights: sizes of Rust, JavaScript, Python, Gradle, Maven and CMake build folders; cleans only through `cargo clean` (others by hand), `npm cache verify` |
 
 ### Dependency management
 
