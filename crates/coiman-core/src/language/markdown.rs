@@ -1,10 +1,12 @@
 //! Markdown for the preview, read by pulldown-cmark: CommonMark with GitHub's tables,
-//! strikethrough and task lists. It never fetches anything: what images and links name
-//! is left to whoever shows them.
+//! strikethrough, task lists, footnotes, alerts and math. It never fetches anything: what
+//! images and links name is left to whoever shows them. Nothing in it runs: raw HTML is
+//! read for the few tags that change how text looks, and any other tag is text.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
-use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 /// How a run of text looks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -13,6 +15,9 @@ pub struct Style {
     pub italic: bool,
     pub strike: bool,
     pub code: bool,
+    /// Smaller and lower, or smaller and higher (`<sub>`, `<sup>`, a footnote's number).
+    pub sub: bool,
+    pub sup: bool,
     /// Where it leads, when it's (part of) a link.
     pub link: Option<String>,
 }
@@ -25,8 +30,59 @@ pub enum Inline {
         url: String,
         link: Option<String>,
     },
+    /// TeX: `$…$`, or `$$…$$` on a line of its own.
+    Math {
+        tex: String,
+        display: bool,
+    },
+    /// A place a link can lead to: takes no room.
+    Anchor(String),
     /// A line break inside a paragraph.
     Break,
+}
+
+/// The kinds of GitHub's alerts (`> [!NOTE]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Callout {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+impl Callout {
+    pub fn title(self) -> &'static str {
+        match self {
+            Callout::Note => "Note",
+            Callout::Tip => "Tip",
+            Callout::Important => "Important",
+            Callout::Warning => "Warning",
+            Callout::Caution => "Caution",
+        }
+    }
+}
+
+/// A footnote: its number, and what it says with links back to where it's referred to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    pub number: usize,
+    pub blocks: Vec<Block>,
+}
+
+impl Note {
+    /// What `#…` links to it with: a colon is never in a heading's anchor.
+    pub fn anchor(&self) -> String {
+        note_anchor(self.number)
+    }
+}
+
+fn note_anchor(number: usize) -> String {
+    format!("footnote:{number}")
+}
+
+fn reference_anchor(number: usize, nth: usize) -> String {
+    format!("footnote-reference:{number}:{nth}")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,14 +97,18 @@ pub enum Align {
 pub struct Item {
     /// `Some(done)` for a task list item.
     pub task: Option<bool>,
+    /// For a task, the byte in the text between its brackets: what [`toggle_task`] changes.
+    pub mark: usize,
     pub blocks: Vec<Block>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Block {
-    /// `anchor` is what `#anchor` links to it with, as GitHub makes them.
+    /// `anchor` is what `#anchor` links to it with, as GitHub makes them; `line` is the line
+    /// of the text it starts on, from 0.
     Heading {
         level: u8,
+        line: usize,
         text: Vec<Inline>,
         anchor: String,
     },
@@ -62,7 +122,21 @@ pub enum Block {
         start: Option<u64>,
         items: Vec<Item>,
     },
+    /// A ```math block's TeX.
+    Math(String),
     Quote(Vec<Block>),
+    Callout {
+        kind: Callout,
+        blocks: Vec<Block>,
+    },
+    /// `<details>`: `open` is how it starts.
+    Details {
+        open: bool,
+        summary: Vec<Inline>,
+        blocks: Vec<Block>,
+    },
+    /// The footnotes, after everything else.
+    Footnotes(Vec<Note>),
     Rule,
     Table {
         align: Vec<Align>,
@@ -73,9 +147,16 @@ pub enum Block {
 
 enum Kind {
     Root,
-    Quote,
+    Quote(Option<Callout>),
     List(Option<u64>, Vec<Item>),
-    Item(Option<bool>),
+    /// Whether it's a done task, and where its mark is.
+    Item(Option<bool>, usize),
+    Details {
+        open: bool,
+        summary: Option<Vec<Inline>>,
+    },
+    /// A footnote's label.
+    Note(String),
 }
 
 struct Container {
@@ -98,6 +179,8 @@ struct Builder {
     italic: u32,
     strike: u32,
     code: u32,
+    sub: u32,
+    sup: u32,
     links: Vec<String>,
     /// An image being read: its address, and its alt text so far.
     image: Option<(String, String)>,
@@ -106,6 +189,14 @@ struct Builder {
     html: Option<String>,
     table: Option<Table>,
     anchors: HashMap<String, usize>,
+    /// Inside a heading: only inline text fits.
+    heading: bool,
+    /// Labels of the footnotes the document has, in small letters.
+    defined: HashSet<String>,
+    /// Footnotes' labels, numbered in the order they're first referred to, and how often.
+    noted: Vec<(String, usize)>,
+    /// What footnotes say, by label.
+    notes: Vec<(String, Vec<Block>)>,
 }
 
 impl Builder {
@@ -115,8 +206,80 @@ impl Builder {
             italic: self.italic > 0,
             strike: self.strike > 0,
             code: self.code > 0,
-            link: self.links.last().cloned(),
+            sub: self.sub > 0,
+            sup: self.sup > 0,
+            link: self.links.last().filter(|l| !l.is_empty()).cloned(),
         }
+    }
+
+    /// Whatever HTML left open ends with the block it's in.
+    fn close_styles(&mut self) {
+        (self.bold, self.italic, self.strike, self.code, self.sub, self.sup) = (0, 0, 0, 0, 0, 0);
+        self.links.clear();
+    }
+
+    /// Ends `<details>` left open in what's ending.
+    fn close_details(&mut self) {
+        while matches!(self.containers.last(), Some(Container { kind: Kind::Details { .. }, .. })) {
+            self.end_details();
+        }
+    }
+
+    fn end_details(&mut self) {
+        self.flush();
+        if let Some(Container { kind: Kind::Details { open, summary }, blocks }) = self.containers.pop() {
+            let summary = summary
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| vec![Inline::Text("Details".to_owned(), Style::default())]);
+            self.block(Block::Details { open, summary, blocks });
+        }
+    }
+
+    /// A reference to a footnote: its number, raised, leading to it.
+    fn footnote_reference(&mut self, label: &str) {
+        let key = label.to_lowercase();
+        if !self.defined.contains(&key) {
+            self.text(&format!("[^{label}]"));
+            return;
+        }
+        let at = self.noted.iter().position(|(l, _)| *l == key).unwrap_or_else(|| {
+            self.noted.push((key, 0));
+            self.noted.len() - 1
+        });
+        self.noted[at].1 += 1;
+        let (number, nth) = (at + 1, self.noted[at].1);
+        self.inlines.push(Inline::Anchor(reference_anchor(number, nth)));
+        let style = Style { sup: true, link: Some(format!("#{}", note_anchor(number))), ..Style::default() };
+        self.inlines.push(Inline::Text(number.to_string(), style));
+    }
+
+    /// The footnotes in order, each ending with links back. One never referred to still
+    /// shows, after the others.
+    fn footnotes(&mut self) -> Vec<Note> {
+        let mut notes = std::mem::take(&mut self.notes);
+        let mut out = Vec::new();
+        for (i, (label, times)) in self.noted.iter().enumerate() {
+            let number = i + 1;
+            let mut blocks = match notes.iter().position(|(l, _)| l == label) {
+                Some(at) => notes.remove(at).1,
+                None => Vec::new(),
+            };
+            let mut back = Vec::new();
+            for nth in 1..=*times {
+                back.push(Inline::Text(" ".to_owned(), Style::default()));
+                let link = Some(format!("#{}", reference_anchor(number, nth)));
+                back.push(Inline::Text("↩".to_owned(), Style { link, ..Style::default() }));
+            }
+            match blocks.last_mut() {
+                Some(Block::Paragraph(text)) => text.extend(back),
+                _ => blocks.push(Block::Paragraph(back)),
+            }
+            out.push(Note { number, blocks });
+        }
+        for (_, blocks) in notes {
+            out.push(Note { number: out.len() + 1, blocks });
+        }
+        out
     }
 
     fn text(&mut self, text: &str) {
@@ -163,7 +326,7 @@ impl Builder {
     fn anchor(&mut self, text: &[Inline]) -> String {
         let mut slug = String::new();
         for inline in text {
-            if let Inline::Text(t, _) = inline {
+            if let Inline::Text(t, _) | Inline::Math { tex: t, .. } = inline {
                 for c in t.chars().flat_map(char::to_lowercase) {
                     if c.is_alphanumeric() || c == '-' || c == '_' {
                         slug.push(c);
@@ -178,7 +341,9 @@ impl Builder {
         if *seen == 1 { slug } else { format!("{slug}-{}", *seen - 1) }
     }
 
-    /// A tag of HTML inside Markdown: the common ones that change how text looks.
+    /// A tag of HTML inside Markdown: the common ones that change how text looks. Tags that
+    /// only arrange a page (`<div>`, `<table>`…) are left out around what they hold; any other
+    /// tag (`<script>`, `<iframe>`, `<form>`…) is shown as the text it is.
     fn html_tag(&mut self, tag: &str) {
         let inner = tag.trim_start_matches('<').trim_end_matches('>').trim_end_matches('/');
         if inner.starts_with('!') || inner.starts_with('?') {
@@ -197,28 +362,59 @@ impl Builder {
             }
         };
         match name.as_str() {
-            "b" | "strong" | "summary" => {
-                count(&mut self.bold);
-                if name == "summary" && closing {
-                    self.line_break();
+            "details" if closing => {
+                if matches!(self.top().kind, Kind::Details { .. }) {
+                    self.end_details();
                 }
             }
+            "details" if !self.heading && self.table.is_none() => {
+                self.flush();
+                let open = attrs
+                    .split_ascii_whitespace()
+                    .any(|a| a.split('=').next().is_some_and(|a| a.eq_ignore_ascii_case("open")));
+                self.containers.push(Container { kind: Kind::Details { open, summary: None }, blocks: Vec::new() });
+            }
+            "details" => {}
+            "summary" => {
+                if matches!(self.top().kind, Kind::Details { summary: None, .. }) && !self.heading {
+                    if closing {
+                        let text = std::mem::take(&mut self.inlines);
+                        if let Kind::Details { summary, .. } = &mut self.top().kind {
+                            *summary = Some(text);
+                        }
+                    } else {
+                        self.flush();
+                    }
+                }
+            }
+            "b" | "strong" => count(&mut self.bold),
             "i" | "em" | "cite" => count(&mut self.italic),
             "s" | "del" | "strike" => count(&mut self.strike),
             "code" | "kbd" | "samp" | "tt" => count(&mut self.code),
+            "sub" => count(&mut self.sub),
+            "sup" => count(&mut self.sup),
             "a" if closing => {
                 self.links.pop();
             }
-            "a" => self.links.push(attribute(attrs, "href").unwrap_or_default()),
+            "a" => {
+                for place in ["id", "name"].iter().filter_map(|n| attribute(attrs, n)) {
+                    self.inlines.push(Inline::Anchor(place.to_lowercase()));
+                }
+                self.links.push(attribute(attrs, "href").unwrap_or_default());
+            }
             "br" => self.line_break(),
             "img" => {
                 let url = attribute(attrs, "src").unwrap_or_default();
                 let alt = attribute(attrs, "alt").unwrap_or_default();
-                self.inlines.push(Inline::Image { alt, url, link: self.links.last().cloned() });
+                let link = self.links.last().filter(|l| !l.is_empty()).cloned();
+                self.inlines.push(Inline::Image { alt, url, link });
             }
-            "p" | "div" | "details" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "pre"
-            | "table" | "ul" | "ol" | "hr" => self.line_break(),
-            _ => {}
+            "p" | "div" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "pre" | "table"
+            | "ul" | "ol" | "hr" | "center" | "section" | "article" | "header" | "footer" | "main" | "nav"
+            | "figure" | "figcaption" | "caption" | "dl" | "dt" | "dd" => self.line_break(),
+            "u" | "ins" | "mark" | "small" | "big" | "span" | "font" | "q" | "abbr" | "var" | "dfn" | "time"
+            | "wbr" | "thead" | "tbody" | "tfoot" | "td" | "th" | "colgroup" | "col" | "picture" | "source" => {}
+            _ => self.text(tag),
         }
     }
 
@@ -249,17 +445,31 @@ impl Builder {
             }
         }
         // Whatever the HTML left open ends with it.
-        (self.bold, self.italic, self.strike, self.code) = (0, 0, 0, 0);
-        self.links.clear();
+        self.close_styles();
         self.flush();
     }
 
     fn start(&mut self, tag: Tag) {
         match tag {
-            Tag::Paragraph | Tag::Heading { .. } => self.flush(),
-            Tag::BlockQuote(_) => {
+            Tag::Paragraph => self.flush(),
+            Tag::Heading { .. } => {
                 self.flush();
-                self.containers.push(Container { kind: Kind::Quote, blocks: Vec::new() });
+                self.heading = true;
+            }
+            Tag::BlockQuote(kind) => {
+                self.flush();
+                let kind = kind.map(|k| match k {
+                    BlockQuoteKind::Note => Callout::Note,
+                    BlockQuoteKind::Tip => Callout::Tip,
+                    BlockQuoteKind::Important => Callout::Important,
+                    BlockQuoteKind::Warning => Callout::Warning,
+                    BlockQuoteKind::Caution => Callout::Caution,
+                });
+                self.containers.push(Container { kind: Kind::Quote(kind), blocks: Vec::new() });
+            }
+            Tag::FootnoteDefinition(label) => {
+                self.flush();
+                self.containers.push(Container { kind: Kind::Note(label.to_lowercase()), blocks: Vec::new() });
             }
             Tag::CodeBlock(kind) => {
                 self.flush();
@@ -277,7 +487,7 @@ impl Builder {
                 self.flush();
                 self.containers.push(Container { kind: Kind::List(start, Vec::new()), blocks: Vec::new() });
             }
-            Tag::Item => self.containers.push(Container { kind: Kind::Item(None), blocks: Vec::new() }),
+            Tag::Item => self.containers.push(Container { kind: Kind::Item(None, 0), blocks: Vec::new() }),
             Tag::Table(align) => {
                 self.flush();
                 let align = align
@@ -300,19 +510,39 @@ impl Builder {
         }
     }
 
-    fn end(&mut self, tag: TagEnd) {
+    fn end(&mut self, tag: TagEnd, line: usize) {
         match tag {
-            TagEnd::Paragraph => self.flush(),
+            TagEnd::Paragraph => {
+                self.flush();
+                self.close_styles();
+            }
             TagEnd::Heading(level) => {
                 let text = std::mem::take(&mut self.inlines);
                 let anchor = self.anchor(&text);
-                self.block(Block::Heading { level: level as u8, text, anchor });
+                self.block(Block::Heading { level: level as u8, line, text, anchor });
+                self.heading = false;
+                self.close_styles();
             }
             TagEnd::BlockQuote(_) => {
                 self.flush();
-                if self.containers.len() > 1 {
-                    let quote = self.containers.pop().map(|c| c.blocks).unwrap_or_default();
-                    self.block(Block::Quote(quote));
+                self.close_details();
+                if matches!(self.top().kind, Kind::Quote(_))
+                    && let Some(Container { kind: Kind::Quote(kind), blocks }) = self.containers.pop()
+                {
+                    self.block(match kind {
+                        Some(kind) => Block::Callout { kind, blocks },
+                        None => Block::Quote(blocks),
+                    });
+                }
+            }
+            TagEnd::FootnoteDefinition => {
+                self.flush();
+                self.close_details();
+                if matches!(self.top().kind, Kind::Note(_))
+                    && let Some(Container { kind: Kind::Note(label), blocks }) = self.containers.pop()
+                    && !self.notes.iter().any(|(l, _)| *l == label)
+                {
+                    self.notes.push((label, blocks));
                 }
             }
             TagEnd::CodeBlock => {
@@ -320,7 +550,8 @@ impl Builder {
                     if text.ends_with('\n') {
                         text.pop();
                     }
-                    self.block(Block::Code { lang, text });
+                    let math = lang.eq_ignore_ascii_case("math");
+                    self.block(if math { Block::Math(text) } else { Block::Code { lang, text } });
                 }
             }
             TagEnd::HtmlBlock => {
@@ -330,10 +561,12 @@ impl Builder {
             }
             TagEnd::Item => {
                 self.flush();
-                if let Some(Container { kind: Kind::Item(task), blocks }) = self.containers.pop()
+                self.close_styles();
+                self.close_details();
+                if let Some(Container { kind: Kind::Item(task, mark), blocks }) = self.containers.pop()
                     && let Some(Container { kind: Kind::List(_, items), .. }) = self.containers.last_mut()
                 {
-                    items.push(Item { task, blocks });
+                    items.push(Item { task, mark, blocks });
                 }
             }
             TagEnd::List(_) => {
@@ -344,6 +577,7 @@ impl Builder {
             }
             TagEnd::TableCell => {
                 let cell = std::mem::take(&mut self.inlines);
+                self.close_styles();
                 if let Some(table) = &mut self.table {
                     table.row.push(cell);
                 }
@@ -372,7 +606,7 @@ impl Builder {
             }
             TagEnd::Image => {
                 if let Some((url, alt)) = self.image.take() {
-                    let link = self.links.last().cloned();
+                    let link = self.links.last().filter(|l| !l.is_empty()).cloned();
                     self.inlines.push(Inline::Image { alt, url, link });
                 }
             }
@@ -380,11 +614,24 @@ impl Builder {
         }
     }
 
-    fn event(&mut self, event: Event) {
+    fn math(&mut self, tex: &str, display: bool) {
+        // GitHub also writes it $`…`$.
+        let tex = tex.strip_prefix('`').and_then(|t| t.strip_suffix('`')).unwrap_or(tex);
+        if let Some((_, alt)) = &mut self.image {
+            alt.push_str(tex);
+        } else {
+            self.inlines.push(Inline::Math { tex: tex.trim().to_owned(), display });
+        }
+    }
+
+    /// `at` is where in the text it is, and `line` the line it starts on.
+    fn event(&mut self, event: Event, at: Range<usize>, line: usize) {
         match event {
             Event::Start(tag) => self.start(tag),
-            Event::End(tag) => self.end(tag),
-            Event::Text(text) | Event::InlineMath(text) | Event::DisplayMath(text) => {
+            Event::End(tag) => self.end(tag, line),
+            Event::InlineMath(tex) => self.math(&tex, false),
+            Event::DisplayMath(tex) => self.math(&tex, true),
+            Event::Text(text) => {
                 if let Some((_, code)) = &mut self.code_block {
                     code.push_str(&text);
                 } else if let Some((_, alt)) = &mut self.image {
@@ -410,10 +657,10 @@ impl Builder {
             Event::SoftBreak => self.text(" "),
             Event::HardBreak => self.inlines.push(Inline::Break),
             Event::Rule => self.block(Block::Rule),
-            Event::FootnoteReference(label) => self.text(&format!("[{label}]")),
+            Event::FootnoteReference(label) => self.footnote_reference(&label),
             Event::TaskListMarker(done) => {
-                if let Some(Container { kind: Kind::Item(task), .. }) = self.containers.last_mut() {
-                    *task = Some(done);
+                if let Some(Container { kind: Kind::Item(task, mark), .. }) = self.containers.last_mut() {
+                    (*task, *mark) = (Some(done), at.start + 1);
                 }
             }
         }
@@ -457,7 +704,19 @@ pub fn parse(text: &str) -> Vec<Block> {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_MATH
         | Options::ENABLE_GFM;
+    // A reference may come before its footnote: which there are is known first.
+    let defined = if text.contains("[^") {
+        Parser::new_ext(text, options)
+            .filter_map(|e| match e {
+                Event::Start(Tag::FootnoteDefinition(label)) => Some(label.to_lowercase()),
+                _ => None,
+            })
+            .collect()
+    } else {
+        HashSet::new()
+    };
     let mut builder = Builder {
         containers: vec![Container { kind: Kind::Root, blocks: Vec::new() }],
         inlines: Vec::new(),
@@ -465,23 +724,79 @@ pub fn parse(text: &str) -> Vec<Block> {
         italic: 0,
         strike: 0,
         code: 0,
+        sub: 0,
+        sup: 0,
         links: Vec::new(),
         image: None,
         code_block: None,
         html: None,
         table: None,
         anchors: HashMap::new(),
+        heading: false,
+        defined,
+        noted: Vec::new(),
+        notes: Vec::new(),
     };
-    for event in Parser::new_ext(text, options) {
-        builder.event(event);
+    let (mut counted, mut line) = (0, 0);
+    for (event, at) in Parser::new_ext(text, options).into_offset_iter() {
+        if matches!(event, Event::End(TagEnd::Heading(_))) && at.start >= counted {
+            line += text.as_bytes()[counted..at.start].iter().filter(|b| **b == b'\n').count();
+            counted = at.start;
+        }
+        builder.event(event, at, line);
     }
     builder.flush();
+    builder.close_details();
     // Anything left open (it can't be, but a parser bug shouldn't lose text) joins the root.
     while builder.containers.len() > 1 {
         let blocks = builder.containers.pop().map(|c| c.blocks).unwrap_or_default();
         builder.top().blocks.extend(blocks);
     }
+    let notes = builder.footnotes();
+    if !notes.is_empty() {
+        builder.top().blocks.push(Block::Footnotes(notes));
+    }
     builder.containers.pop().map(|c| c.blocks).unwrap_or_default()
+}
+
+/// The edit that ticks the task at byte `mark`, or clears it: what to replace, and with what.
+/// `None` when there is no task's box there (the text changed since).
+pub fn toggle_task(text: &str, mark: usize) -> Option<(Range<usize>, &'static str)> {
+    let bytes = text.as_bytes();
+    let boxed = mark >= 1 && bytes.get(mark - 1) == Some(&b'[') && bytes.get(mark + 1) == Some(&b']');
+    let new = match bytes.get(mark).filter(|_| boxed)? {
+        b'x' | b'X' => " ",
+        b if b.is_ascii_whitespace() => "x",
+        _ => return None,
+    };
+    Some((mark..mark + 1, new))
+}
+
+/// Whether `#anchor` leads somewhere in these blocks.
+pub fn has_anchor(blocks: &[Block], anchor: &str) -> bool {
+    let inline = |all: &[Inline]| all.iter().any(|i| matches!(i, Inline::Anchor(a) if a == anchor));
+    blocks.iter().any(|block| match block {
+        Block::Heading { anchor: own, text, .. } => own == anchor || inline(text),
+        Block::Paragraph(text) => inline(text),
+        Block::List { items, .. } => items.iter().any(|i| has_anchor(&i.blocks, anchor)),
+        Block::Quote(inner) | Block::Callout { blocks: inner, .. } => has_anchor(inner, anchor),
+        Block::Details { summary, blocks, .. } => inline(summary) || has_anchor(blocks, anchor),
+        Block::Footnotes(notes) => notes.iter().any(|n| n.anchor() == anchor || has_anchor(&n.blocks, anchor)),
+        Block::Table { header, rows, .. } => header.iter().chain(rows.iter().flatten()).any(|cell| inline(cell)),
+        Block::Code { .. } | Block::Math(_) | Block::Rule => false,
+    })
+}
+
+/// The anchor of the heading that starts on `line`.
+pub fn heading_at(blocks: &[Block], line: usize) -> Option<&str> {
+    blocks.iter().find_map(|block| match block {
+        Block::Heading { line: own, anchor, .. } => (*own == line).then_some(anchor.as_str()),
+        Block::List { items, .. } => items.iter().find_map(|i| heading_at(&i.blocks, line)),
+        Block::Quote(inner) | Block::Callout { blocks: inner, .. } | Block::Details { blocks: inner, .. } => {
+            heading_at(inner, line)
+        }
+        _ => None,
+    })
 }
 
 /// The plain text of some inlines, as a heading's or a cell's.
@@ -491,6 +806,8 @@ pub fn plain(inlines: &[Inline]) -> String {
         .map(|i| match i {
             Inline::Text(t, _) => t.as_str(),
             Inline::Image { alt, .. } => alt.as_str(),
+            Inline::Math { tex, .. } => tex.as_str(),
+            Inline::Anchor(_) => "",
             Inline::Break => " ",
         })
         .collect()
@@ -570,9 +887,10 @@ mod tests {
             Block::Paragraph(vec![Inline::Image { alt: "logo".into(), url: "img/a.png".into(), link: None }])
         );
         assert_eq!(blocks[2], Block::Code { lang: "json".into(), text: "{}".into() });
-        let Block::Paragraph(html) = &blocks[3] else { panic!("{:?}", blocks[3]) };
-        assert_eq!(plain(html), "More Hidden HTML & text");
-        assert!(html.contains(&styled("More", |s| s.bold = true)));
+        let Block::Details { open: false, summary, blocks: inner } = &blocks[3] else { panic!("{:?}", blocks[3]) };
+        assert_eq!(plain(summary), "More");
+        let [Block::Paragraph(html)] = inner.as_slice() else { panic!("{inner:?}") };
+        assert_eq!(plain(html), "Hidden HTML & text");
         assert!(html.contains(&styled("HTML", |s| s.bold = true)));
     }
 
@@ -598,9 +916,182 @@ mod tests {
     }
 
     #[test]
-    fn odd_input_does_not_panic() {
-        for odd in ["", "#", "- ", "|", "|\n|-|", "```", ">", "1.", "é - è", "[a](", "![", "*", "**", "`", "<a", "<b>x"]
+    fn math_spans_and_blocks() {
+        let math = |tex: &str, display| Inline::Math { tex: tex.to_owned(), display };
+        let blocks = parse("Euler: $e^{i\\pi}+1=0$, or\n$$\n\\frac{a}{b}\n$$\n\n```math\n\\sqrt{2}\n```\n");
+        let Block::Paragraph(spans) = &blocks[0] else { panic!("{blocks:?}") };
+        assert!(spans.contains(&math("e^{i\\pi}+1=0", false)), "{spans:?}");
+        assert!(spans.contains(&math("\\frac{a}{b}", true)), "{spans:?}");
+        assert_eq!(blocks[1], Block::Math("\\sqrt{2}".into()));
+        // Money isn't math, nor is what's in code; GitHub's $`…`$ is.
+        assert_eq!(parse("$5 and $6"), [Block::Paragraph(vec![text("$5 and $6")])]);
+        assert_eq!(parse("`$a$`"), [Block::Paragraph(vec![styled("$a$", |s| s.code = true)])]);
+        assert_eq!(parse("$`a_b`$"), [Block::Paragraph(vec![math("a_b", false)])]);
+    }
+
+    #[test]
+    fn callouts_are_not_plain_quotes() {
+        for (word, kind) in [
+            ("NOTE", Callout::Note),
+            ("TIP", Callout::Tip),
+            ("IMPORTANT", Callout::Important),
+            ("WARNING", Callout::Warning),
+            ("CAUTION", Callout::Caution),
+        ] {
+            let blocks = parse(&format!("> [!{word}]\n> Read *this*.\n"));
+            let Block::Callout { kind: found, blocks: inner } = &blocks[0] else { panic!("{blocks:?}") };
+            assert_eq!((*found, inner.len()), (kind, 1));
+        }
+        assert!(matches!(&parse("> [!OTHER]\n> text\n")[0], Block::Quote(_)));
+        assert!(matches!(&parse("> text\n")[0], Block::Quote(_)));
+    }
+
+    #[test]
+    fn footnotes_are_numbered_and_link_both_ways() {
+        let doc =
+            "One[^b], two[^a], one again[^B], none[^zzz].\n\n[^a]: Note a.\n\n[^b]: Note **b**.\n\n[^c]: Unused.\n";
+        let blocks = parse(doc);
+        let Block::Paragraph(spans) = &blocks[0] else { panic!("{blocks:?}") };
+        let number = |n: &str, to: &str| styled(n, |s| (s.sup, s.link) = (true, Some(to.to_owned())));
+        assert!(
+            spans.contains(&number("1", "#footnote:1")) && spans.contains(&number("2", "#footnote:2")),
+            "{spans:?}"
+        );
+        assert!(plain(spans).ends_with("one again1, none[^zzz]."), "{spans:?}");
+        let Some(Block::Footnotes(notes)) = blocks.last() else { panic!("{blocks:?}") };
+        assert_eq!(notes.iter().map(|n| n.number).collect::<Vec<_>>(), [1, 2, 3]);
+        let Block::Paragraph(first) = &notes[0].blocks[0] else { panic!() };
+        // Referred to twice: two ways back.
+        assert_eq!(plain(first), "Note b. ↩ ↩");
+        for to in ["footnote:1", "footnote:2", "footnote-reference:1:1", "footnote-reference:1:2"] {
+            assert!(has_anchor(&blocks, to), "{to}");
+        }
+        assert!(!has_anchor(&blocks, "footnote-reference:3:1"));
+    }
+
+    #[test]
+    fn ticking_a_task_changes_only_its_mark() {
+        let doc = "# T\r\n\r\n- [ ] é one\r\n  - [x] two\r\n\r\n1. [X] three\r\n\r\n- [ ] loose\r\n\r\n  more\r\n";
+        fn marks(blocks: &[Block], out: &mut Vec<(bool, usize)>) {
+            for block in blocks {
+                if let Block::List { items, .. } = block {
+                    for item in items {
+                        out.extend(item.task.map(|done| (done, item.mark)));
+                        marks(&item.blocks, out);
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        marks(&parse(doc), &mut found);
+        assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), [false, true, true, false]);
+        for (i, (done, mark)) in found.iter().enumerate() {
+            let (range, new) = toggle_task(doc, *mark).unwrap();
+            assert_eq!(new, if *done { " " } else { "x" });
+            let mut edited = doc.to_owned();
+            edited.replace_range(range, new);
+            assert_eq!(edited.len(), doc.len());
+            let mut after = Vec::new();
+            marks(&parse(&edited), &mut after);
+            let mut wanted = found.clone();
+            wanted[i].0 = !done;
+            assert_eq!(after, wanted);
+        }
+        for nowhere in [0, 1, 4, doc.len(), doc.len() + 9] {
+            assert_eq!(toggle_task(doc, nowhere), None);
+        }
+    }
+
+    #[test]
+    fn only_safe_html_is_read() {
+        let one = |doc: &str| match parse(doc).as_slice() {
+            [Block::Paragraph(text)] => text.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            one("H<sub>2</sub>O x<sup>2</sup><br><kbd>Ctrl</kbd>"),
+            [
+                text("H"),
+                styled("2", |s| s.sub = true),
+                text("O x"),
+                styled("2", |s| s.sup = true),
+                Inline::Break,
+                styled("Ctrl", |s| s.code = true),
+            ]
+        );
+        // Anything else is text, tag and all.
+        assert_eq!(plain(&one("a <iframe src=\"http://x\"></iframe> b")), "a <iframe src=\"http://x\"></iframe> b");
+        assert_eq!(plain(&one("a <form><input onclick=x></form>")), "a <form><input onclick=x></form>");
+        for block in ["<script>alert(1)</script>\n", "<style>b { color: red }</style>\n", "<object data=x></object>\n"]
         {
+            assert_eq!(plain(&one(block)), block.trim_end());
+        }
+        assert_eq!(plain(&one("<div align=center><b>Title</b></div>\n")), "Title");
+        // A tag left open ends with its paragraph.
+        let blocks = parse("a <b>b\n\nc\n");
+        assert_eq!(blocks[1], Block::Paragraph(vec![text("c")]));
+    }
+
+    #[test]
+    fn details_hold_markdown_and_nest() {
+        let doc = "<details open>\n<summary>Sum <code>x</code></summary>\n\n- a list\n\n<details><summary>In</summary>\n\n## Deep\n\n</details>\n\n</details>\n\nafter\n";
+        let blocks = parse(doc);
+        let Block::Details { open: true, summary, blocks: inner } = &blocks[0] else { panic!("{blocks:?}") };
+        assert_eq!(plain(summary), "Sum x");
+        assert!(matches!(inner[0], Block::List { .. }), "{inner:?}");
+        assert!(matches!(&inner[1], Block::Details { open: false, .. }), "{inner:?}");
+        assert!(has_anchor(&blocks, "deep"));
+        assert_eq!(blocks[1], Block::Paragraph(vec![text("after")]));
+        // Left open, or closed twice: nothing is lost.
+        let left = parse("> <details>\n> <summary>S</summary>\n>\n> in\n\nout\n\n</details>\n");
+        let Block::Quote(quote) = &left[0] else { panic!("{left:?}") };
+        assert!(matches!(quote[0], Block::Details { .. }));
+        assert_eq!(left[1], Block::Paragraph(vec![text("out")]));
+    }
+
+    #[test]
+    fn headings_know_their_lines_and_anchors() {
+        let blocks = parse("# One\n\ntext\n\n> ## Two\n\nThree\n=====\n\n<a id=\"Mark\"></a>\n\n");
+        assert_eq!(heading_at(&blocks, 0), Some("one"));
+        assert_eq!(heading_at(&blocks, 4), Some("two"));
+        assert_eq!(heading_at(&blocks, 6), Some("three"));
+        assert_eq!(heading_at(&blocks, 2), None);
+        assert!(has_anchor(&blocks, "mark") && !has_anchor(&blocks, "nope"));
+    }
+
+    #[test]
+    fn odd_input_does_not_panic() {
+        for odd in [
+            "",
+            "#",
+            "- ",
+            "|",
+            "|\n|-|",
+            "```",
+            ">",
+            "1.",
+            "é - è",
+            "[a](",
+            "![",
+            "*",
+            "**",
+            "`",
+            "<a",
+            "<b>x",
+            "$",
+            "$$",
+            "$$x",
+            "[^a]",
+            "[^a]:",
+            "</details>",
+            "<details>",
+            "<summary>",
+            "# <details>x",
+            "- <details>\n- b",
+            "| <details> |\n|-|\n",
+            "> [!NOTE]",
+            "- [ ]",
+        ] {
             let _ = parse(odd);
         }
     }

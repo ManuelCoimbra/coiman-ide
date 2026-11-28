@@ -13,6 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
+- Markdown preview: math, alerts, footnotes, task boxes, folding details, Copy on code, web pictures only on a click.
 - Code Review: comments on lines in the editor, replies, a verdict, the review as Markdown.
 - Infrastructure Files: Kubernetes, Helm, Terraform and Ansible checked offline while typing, with a dependency graph and helm, terraform and ansible-lint when approved.
 - API Docs: cargo doc, pydoc or javadoc; a page from doc comments; dependencies with versions and licences.

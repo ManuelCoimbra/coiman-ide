@@ -316,11 +316,11 @@ network 13, rules that hold 13.
 | Documentation coverage analysis | Partial | What lacks a doc comment is listed, not given as a share |
 | Detect outdated documentation | Done | Project Docs: documents older than the files they name, from git |
 | Detect undocumented public APIs | Done | Code Health, Undocumented: Rust, Go, Python, JavaScript, TypeScript |
-| Preview documentation for different formats | Partial | Markdown, SVG, Mermaid |
-| Markdown documentation workspace | Partial | Preview, outline |
+| Preview documentation for different formats | Partial | Markdown (with math), SVG, Mermaid, PlantUML |
+| Markdown documentation workspace | Partial | Preview (math, alerts, footnotes, task boxes that tick in the text, folding details), outline in step with it; no editing in the preview itself |
 | Mermaid diagram preview | Done |  |
 | PlantUML integration | Done | Markdown blocks and .puml files, drawn by the user's PlantUML |
-| LaTeX preview and editing | Missing |  |
+| LaTeX preview and editing | Partial | Formulas only, in the Markdown preview (`$…$`, `$$…$$`, math blocks) as KaTeX sets them; `.tex` documents have no preview, and editing is plain text |
 | Documentation templates | Partial | Doc comment templates |
 | Generate documentation from code comments | Done | API Docs: one Markdown page from Rust, Python, JavaScript, TypeScript, Java, C and C++ doc comments, linking to the code; saved as docs/API.md |
 | Generate dependency documentation | Done | API Docs: Cargo.lock, package.json, requirements.txt, pyproject.toml, with versions and licences from what is installed (offline); not Go, Maven or Gradle |
