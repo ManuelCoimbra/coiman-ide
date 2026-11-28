@@ -84,6 +84,8 @@ settings in the home folder).
 
 No networking crates may enter the dependency tree; `scripts/check.ps1` fails if one does. The
 network goes through programs on the computer (`git`, `curl`, `ssh`, database clients), only
-when the user asks. One socket is opened on this computer alone (127.0.0.1): the live preview.
+when the user asks. One socket is opened on this computer alone (127.0.0.1): the live preview,
+which the page preview in the editor (`crates/coiman-preview`, WebView2, Windows) shows; that
+program's engine can reach nothing else.
 What the
 app reads and writes is in [PRIVACY.md](../PRIVACY.md).

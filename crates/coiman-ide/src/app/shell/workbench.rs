@@ -664,6 +664,9 @@ impl CodeApp {
                 item(ui, "Send Line, Selection or Cell to REPL", Command::SendToRepl);
                 item(ui, "Constant Preview", Command::ConstantPreview);
                 item(ui, "Open Live Preview", Command::OpenLivePreview);
+                if cfg!(windows) {
+                    item(ui, "Open Page in the Editor", Command::OpenPagePreview);
+                }
                 if self.preview_running() {
                     item(ui, "Stop Live Preview", Command::StopLivePreview);
                 }

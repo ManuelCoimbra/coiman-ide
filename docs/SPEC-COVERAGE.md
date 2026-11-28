@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 504 items. Done 205, partial 141, missing 132,
+**Summary:** 504 items. Done 205, partial 146, missing 127,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -21,7 +21,7 @@ network 13, rules that hold 13.
 | 5. Build systems and dependency management | 14 | 20 | 4 | 1 | 3 |
 | 6. Terminal and command-line environment | 12 | 4 | 2 |  |  |
 | 7. Documentation and developer knowledge | 10 | 7 | 2 |  |  |
-| 8. Web development | 9 | 5 | 12 |  |  |
+| 8. Web development | 9 | 10 | 7 |  |  |
 | 9. Database development | 18 | 5 |  |  |  |
 | 10. Data science and machine learning | 5 | 3 | 14 |  |  |
 | 11. Systems programming and embedded development | 5 | 5 | 14 |  |  |
@@ -332,16 +332,16 @@ network 13, rules that hold 13.
 
 | Item | Status | Note |
 |---|---|---|
-| Integrated browser developer tools | Partial | Page console |
-| DOM inspector | Missing |  |
-| CSS inspector | Missing |  |
+| Integrated browser developer tools | Partial | Page console; in the editor's page preview (Windows) the engine's own tools |
+| DOM inspector | Partial | In the editor's page preview (Windows), the engine's own tools (F12) |
+| CSS inspector | Partial | In the editor's page preview (Windows), the engine's own tools (F12) |
 | Live CSS editing | Partial | Live preview reloads on edit |
 | Responsive design preview | Partial | Device sizes in the preview |
 | Device viewport presets | Partial |  |
-| Network request inspector | Missing |  |
+| Network request inspector | Partial | In the editor's page preview (Windows), the engine's own tools (F12); the page reaches only this computer |
 | Browser console | Done | Page console |
-| JavaScript performance profiling | Missing |  |
-| Accessibility inspection | Missing |  |
+| JavaScript performance profiling | Partial | In the editor's page preview (Windows), the engine's own tools (F12) |
+| Accessibility inspection | Partial | In the editor's page preview (Windows), the engine's own tools (F12) |
 | Visual component tree | Missing |  |
 | React component inspection | Missing |  |
 | Vue component inspection | Missing |  |

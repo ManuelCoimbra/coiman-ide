@@ -1,0 +1,7 @@
+WebView2Loader.dll is Microsoft's loader for the WebView2 runtime (Microsoft Edge), taken
+unchanged from the webview2-com-sys crate 0.39.1 (https://crates.io/crates/webview2-com-sys),
+which takes it from Microsoft's WebView2 SDK (https://aka.ms/webview2). Microsoft lets programs
+that use WebView2 ship this loader. Copyright (c) Microsoft Corporation.
+
+It is copied beside coiman-preview.exe, the in-app page preview, which needs it to start. Coiman
+IDE itself doesn't use it.

@@ -194,6 +194,7 @@ pub struct CodeApp {
     environment: environment::Environment,
     snippets_ui: snippets_ui::SnippetsUi,
     md_preview: md_preview::MdPreview,
+    page_preview: views::page_preview::PagePreview,
     data_tree: file_buttons::DataTree,
     web: web::Web,
     live: live::Live,
@@ -392,6 +393,7 @@ impl CodeApp {
             environment: Default::default(),
             snippets_ui: Default::default(),
             md_preview: Default::default(),
+            page_preview: Default::default(),
             data_tree: Default::default(),
             web: Default::default(),
             live: Default::default(),
@@ -513,6 +515,15 @@ impl CodeApp {
 impl eframe::App for CodeApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let started = std::time::Instant::now();
+        #[cfg(windows)]
+        if self.page_preview.window.is_none() {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(handle) = _frame.window_handle()
+                && let RawWindowHandle::Win32(w) = handle.as_raw()
+            {
+                self.page_preview.window = Some(w.hwnd.get());
+            }
+        }
         self.frame_started(ui.ctx());
         self.draw_frame(ui);
         self.frame_ended(started);
@@ -951,6 +962,7 @@ impl CodeApp {
                 return;
             }
             self.markdown_preview(ui);
+            self.page_preview_ui(ui);
             self.data_tree_ui(ui);
             self.svg_preview_ui(ui);
             self.at_cursor_side(ui);

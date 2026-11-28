@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- On Windows, a page preview in the editor (**Preview: Open Page in the Editor**): the live
+  preview's page beside the code, in the system's web engine in a program of its own, with the
+  engine's inspector (elements, styles, console, network, performance, accessibility). The page
+  reaches only this computer; everything else is refused, and the preview says so.
+
 - Build Insights (Code analysis pack): the project's build and cache folders by size (Rust's
   `target/` by profile, `node_modules`, `.next`, `dist`, `__pycache__`, `.pytest_cache`,
   `.gradle`, Maven and CMake builds; Python environments shown apart), cleaned with

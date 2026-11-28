@@ -32,6 +32,9 @@ pub fn for_file(relative: &str) -> Vec<FileAction> {
                 "Open it in the browser, updating as you type",
                 Command::OpenLivePreview,
             ));
+            if cfg!(windows) {
+                actions.push(action("Page", "Show it beside the code, updating as you type", Command::OpenPagePreview));
+            }
         }
         "json" | "jsonc" | "yaml" | "yml" | "toml" => {
             actions.push(action("Tree", "Show its structure beside the text", Command::ToggleDataTree));

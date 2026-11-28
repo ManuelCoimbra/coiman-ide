@@ -7,6 +7,7 @@ pub(crate) mod image_view;
 pub(crate) mod logs;
 pub(crate) mod md_preview;
 pub(crate) mod notebook_ui;
+pub(crate) mod page_preview;
 pub(crate) mod preview;
 pub(crate) mod shader_ui;
 pub(crate) mod svg_preview;

@@ -45,6 +45,13 @@ impl CodeApp {
 
     /// Opens the active page, or the folder's `index.html`, in the browser.
     pub(crate) fn open_live_preview(&mut self, ctx: &egui::Context) {
+        if let Some(url) = self.live_preview_url(ctx) {
+            ctx.open_url(egui::OpenUrl::new_tab(url));
+        }
+    }
+
+    /// The address of the active page, or the folder's `index.html`, its server started.
+    pub(crate) fn live_preview_url(&mut self, ctx: &egui::Context) -> Option<String> {
         let active = self.docs.get(self.active).and_then(|d| d.path.clone());
         let root = self.explorer.root.clone();
         let page = active.clone().filter(|p| is_page(p)).or_else(|| {
@@ -53,14 +60,14 @@ impl CodeApp {
         });
         let Some(page) = page else {
             self.refuse_run(ctx, "Live preview needs an HTML file: open one, or add index.html".to_owned());
-            return;
+            return None;
         };
         let folder = root
             .filter(|r| page.starts_with(r))
             .or_else(|| page.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| page.clone());
         if !self.allowed_to_run(&folder) {
-            return;
+            return None;
         }
         // A folder that doesn't hold this page needs a server of its own.
         let serves_it = self.preview.server.as_ref().is_some_and(|s| s.url_of(&page).is_some());
@@ -71,18 +78,19 @@ impl CodeApp {
                 Ok(server) => self.preview.server = Some(server),
                 Err(e) => {
                     self.refuse_run(ctx, format!("Could not start the live preview: {e}"));
-                    return;
+                    return None;
                 }
             }
         }
         self.preview.next_sync = 0.0;
         self.sync_preview(ctx);
-        let Some(url) = self.preview.server.as_ref().and_then(|s| s.url_of(&page)) else { return };
+        let url = self.preview.server.as_ref().and_then(|s| s.url_of(&page))?;
         self.status = Some(format!("Live preview: {url}"));
-        ctx.open_url(egui::OpenUrl::new_tab(url));
+        Some(url)
     }
 
     pub(crate) fn stop_live_preview(&mut self) {
+        self.close_page_preview();
         self.preview.server = None;
         self.preview.problems.clear();
         self.preview.sent.clear();

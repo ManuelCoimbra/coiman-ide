@@ -39,6 +39,11 @@ from where:
 
   Nothing runs until you click **Install**. npm, pip, dotnet and go tools install
   into those tools' own global folders.
+- **The page preview in the editor** (Windows) runs the live preview's page in Microsoft's
+  WebView2 (Edge's engine, part of Windows), in a program of its own. The page, and the engine's
+  own background work, can reach only this computer (`127.0.0.1`, `localhost`): every other
+  address is refused. Cookies, storage and cache go to a folder in the system's temporary
+  folder, removed when the preview ends (or at the next one). Nothing starts until you open it.
 - **Themes from Open VSX** (Preferences: Get Themes from Open VSX). A search, and
   then the extension you click **Install** on, are fetched from open-vsx.org with your
   system's `curl`, over HTTPS only; the package is checked against the SHA-256 Open VSX

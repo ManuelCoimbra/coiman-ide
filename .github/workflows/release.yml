@@ -35,7 +35,7 @@ jobs:
           "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Build
         shell: pwsh
-        run: cargo build --release --locked -p coiman-ide
+        run: cargo build --release --locked -p coiman-ide -p coiman-preview
       - name: Package
         shell: pwsh
         run: |
@@ -43,6 +43,9 @@ jobs:
           $dir = "dist/coiman-ide-$version-windows-x64"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item target/release/coiman-ide.exe, README.md, LICENSE, CHANGELOG.md, PRIVACY.md $dir
+          # The page preview in the editor, and the web engine's loader it needs.
+          Copy-Item target/release/coiman-preview.exe, target/release/WebView2Loader.dll $dir
+          Copy-Item packaging/windows/webview2/NOTICE.txt "$dir/WebView2Loader-NOTICE.txt"
           # Extensions that come with Coiman, installed only when the user asks.
           foreach ($ext in Get-ChildItem plugins/extensions -Directory) {
             $to = New-Item -ItemType Directory -Force "$dir/extensions/$($ext.Name)"

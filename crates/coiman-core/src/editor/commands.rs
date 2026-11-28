@@ -243,6 +243,8 @@ pub enum Command {
     SelectRunConfig,
     ChooseRunTarget,
     OpenLivePreview,
+    /// The live preview's page in a panel beside the code.
+    OpenPagePreview,
     ShowLanguageDoctor,
     SendToRepl,
     ChoosePython,
@@ -544,6 +546,7 @@ pub const COMMANDS: &[(Command, &str)] = &[
     (Command::SelectRunConfig, "Run: Select and Start Configuration..."),
     (Command::ChooseRunTarget, "Run: Choose What Run Starts..."),
     (Command::OpenLivePreview, "Preview: Open Live Preview"),
+    (Command::OpenPagePreview, "Preview: Open Page in the Editor"),
     (Command::ShowLanguageDoctor, "Language: Doctor"),
     (Command::SendToRepl, "REPL: Send Line, Selection or Cell"),
     (Command::ChoosePython, "Python: Select Interpreter"),
@@ -839,6 +842,7 @@ pub const COMMAND_IDS: &[(Command, &str)] = &[
     (Command::SelectRunConfig, "workbench.action.debug.selectandstart"),
     (Command::ChooseRunTarget, "coiman.chooseRunTarget"),
     (Command::OpenLivePreview, "coiman.openLivePreview"),
+    (Command::OpenPagePreview, "coiman.openPagePreview"),
     (Command::ShowLanguageDoctor, "coiman.languageDoctor"),
     (Command::SendToRepl, "coiman.sendToRepl"),
     (Command::ChoosePython, "python.setInterpreter"),
@@ -931,6 +935,7 @@ pub fn runs_in_terminal(cmd: Command) -> bool {
             | RunCurrentFile
             | ChooseRunTarget
             | OpenLivePreview
+            | OpenPagePreview
             | ShowLanguageDoctor
             | SendToRepl
             | ChoosePython
