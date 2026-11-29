@@ -6,6 +6,7 @@ use encoding_rs::{Encoding, UTF_8};
 
 use crate::editor::buffer::{Buffer, Change, Selection};
 use crate::editor::encoding;
+use crate::editor::safe_save;
 use crate::editor::structure::{self, FoldRange, Symbol};
 use crate::language::highlight::Highlighter;
 use crate::language::syntax::{Lang, TsState};
@@ -59,6 +60,9 @@ pub struct Document {
     /// when the file no longer matches it: the app's own rename or move of a file with
     /// unsaved edits, or a save that wrote the same text, isn't someone else's change.
     disk_hash: Option<u64>,
+    /// When the file was changed and how long it was, as last read or saved: looked at again
+    /// when saving, so another program's change isn't written over unseen.
+    disk_stamp: Option<(std::time::SystemTime, u64)>,
     /// Encoding the file is read and saved with.
     pub encoding: &'static Encoding,
     /// Whether the file starts with a byte order mark.
@@ -121,6 +125,7 @@ impl Document {
             reveal: false,
             disk: DiskState::InSync,
             disk_hash: None,
+            disk_stamp: None,
             encoding: UTF_8,
             bom: false,
             structure: Structure::default(),
@@ -152,6 +157,7 @@ impl Document {
         let decoded = encoding::detect_and_decode(bytes);
         let mut doc = Self::from_text(Some(path.to_path_buf()), 0, &decoded.text);
         doc.disk_hash = Some(text_hash([decoded.text.as_str()]));
+        doc.disk_stamp = stamp(path);
         doc.encoding = decoded.encoding;
         doc.bom = decoded.bom;
         Ok(doc)
@@ -162,6 +168,7 @@ impl Document {
     pub fn restored(path: Option<PathBuf>, untitled_index: usize, saved_text: String, text: String) -> Self {
         let mut doc = Self::from_text(path, untitled_index, &text);
         doc.disk_hash = doc.path.is_some().then(|| text_hash([saved_text.as_str()]));
+        doc.disk_stamp = doc.path.as_deref().and_then(stamp);
         if saved_text != text {
             // Mark dirty: no buffer version will ever equal this.
             doc.saved_version = u64::MAX;
@@ -238,25 +245,61 @@ impl Document {
         if self.path.is_none() {
             return Ok(false);
         }
+        if self.changed_by_another() {
+            return Err(std::io::Error::other(
+                "another program changed the file meanwhile, so nothing was written: choose above the text",
+            ));
+        }
         self.prepare_for_save();
         let Some(path) = &self.path else {
             return Ok(false);
         };
         if self.encoding == UTF_8 && !self.bom {
             // Common case: stream the rope straight to disk without a copy.
-            let file = std::fs::File::create(path)?;
-            let mut writer = std::io::BufWriter::new(file);
-            self.buffer.rope().write_to(&mut writer)?;
-            std::io::Write::flush(&mut writer)?;
+            let rope = self.buffer.rope();
+            safe_save::save(path, rope.len_bytes() as u64, &|out| rope.write_to(out))?;
         } else {
             let bytes = encoding::encode(&self.text(), self.encoding, self.bom)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-            std::fs::write(path, bytes)?;
+            safe_save::write(path, bytes)?;
         }
+        self.disk_stamp = stamp(path);
         self.saved_version = self.buffer.version();
         self.disk = DiskState::InSync;
         self.disk_hash = Some(text_hash(self.buffer.rope().chunks()));
         Ok(true)
+    }
+
+    /// Whether the file holds something other than what was last read or saved, which watching
+    /// hasn't said yet. Flags it, so the user can choose.
+    fn changed_by_another(&mut self) -> bool {
+        let (Some(path), Some(known)) = (&self.path, self.disk_hash) else { return false };
+        if self.disk != DiskState::InSync {
+            return false;
+        }
+        let now = stamp(path);
+        if now.is_none() || now == self.disk_stamp {
+            return false;
+        }
+        let Ok(bytes) = std::fs::read(path) else { return false };
+        let text = encoding::decode_with(&bytes, self.encoding).text;
+        if text_hash([text.as_str()]) == known || *self.buffer.rope() == *text {
+            self.disk_stamp = now;
+            return false;
+        }
+        self.disk = DiskState::Changed;
+        true
+    }
+
+    /// The user's text is the one to keep: saving writes over what is on disk now.
+    pub fn keep_mine(&mut self) {
+        self.disk = DiskState::InSync;
+        if let Some(path) = &self.path
+            && let Ok(bytes) = std::fs::read(path)
+        {
+            self.disk_hash = Some(text_hash([encoding::decode_with(&bytes, self.encoding).text.as_str()]));
+            self.disk_stamp = stamp(path);
+        }
     }
 
     /// Reacts to the file changing on disk: an unmodified buffer reloads
@@ -270,12 +313,14 @@ impl Document {
                 let hash = text_hash([text.as_str()]);
                 if self.disk_hash == Some(hash) {
                     // What it held when last read or saved: nobody else changed it.
+                    self.disk_stamp = stamp(path);
                     if self.disk == DiskState::Deleted {
                         self.disk = DiskState::InSync;
                     }
                 } else if *self.buffer.rope() == *text {
                     self.disk = DiskState::InSync;
                     self.disk_hash = Some(hash);
+                    self.disk_stamp = stamp(path);
                 } else if self.is_dirty() {
                     self.disk = DiskState::Changed;
                 } else {
@@ -353,12 +398,24 @@ impl Document {
         self.saved_version = self.buffer.version();
         self.disk = DiskState::InSync;
         self.disk_hash = Some(text_hash([text]));
+        self.disk_stamp = self.path.as_deref().and_then(stamp);
     }
 
     pub fn save_as(&mut self, path: PathBuf) -> std::io::Result<()> {
-        self.set_language(&extension_of(Some(&path)));
+        let before = (self.path.take(), self.disk, self.disk_hash.take(), self.disk_stamp.take());
         self.path = Some(path);
-        self.save().map(|_| ())
+        // Another file, which the user chose to write over.
+        self.disk = DiskState::InSync;
+        match self.save() {
+            Ok(_) => {
+                self.set_language(&extension_of(self.path.as_deref()));
+                Ok(())
+            }
+            Err(e) => {
+                (self.path, self.disk, self.disk_hash, self.disk_stamp) = before;
+                Err(e)
+            }
+        }
     }
 
     /// File extension, used as the syntax-highlighting language token.
@@ -479,6 +536,11 @@ fn built_in_language_name(ext: &str) -> &'static str {
 }
 
 /// A hash of text given in pieces; the same text hashes the same however it is cut.
+fn stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
 fn text_hash<'a>(pieces: impl IntoIterator<Item = &'a str>) -> u64 {
     use std::hash::Hasher;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -491,6 +553,44 @@ fn text_hash<'a>(pieces: impl IntoIterator<Item = &'a str>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_programs_change_is_not_written_over_unseen() {
+        let dir = std::env::temp_dir().join(format!("coiman-doc-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.txt");
+        std::fs::write(&path, "one\n").unwrap();
+        let mut doc = Document::open(&path).unwrap();
+        let edit = |doc: &mut Document, text: &str| doc.buffer.replace_all(text, Selection::new(0, 0));
+        edit(&mut doc, "mine\n");
+        assert!(doc.save().unwrap());
+        // Saved again at once: its own save isn't someone else's.
+        edit(&mut doc, "mine again\n");
+        assert!(doc.save().unwrap());
+        std::fs::write(&path, "theirs, from elsewhere\n").unwrap();
+        edit(&mut doc, "mine, later\n");
+        assert!(doc.save().is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "theirs, from elsewhere\n");
+        assert!(doc.is_dirty() && doc.disk == DiskState::Changed);
+        doc.keep_mine();
+        assert!(doc.save().unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine, later\n");
+        // The same text with a newer time isn't a change.
+        std::fs::write(&path, "mine, later\n").unwrap();
+        edit(&mut doc, "more\n");
+        assert!(doc.save().unwrap());
+        // Save As that fails leaves the document where it was.
+        edit(&mut doc, "unsaved\n");
+        assert!(doc.save_as(dir.join("no/such/folder.rs")).is_err());
+        assert_eq!(doc.path.as_deref(), Some(path.as_path()));
+        assert!(doc.save().unwrap());
+        // Deleted meanwhile: saving makes it again.
+        std::fs::remove_file(&path).unwrap();
+        edit(&mut doc, "back\n");
+        assert!(doc.save().unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "back\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Renaming or moving a file with unsaved edits, or a write of the same text, isn't a
     /// change by someone else; a real one still is.

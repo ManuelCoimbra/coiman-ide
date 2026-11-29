@@ -202,6 +202,8 @@ pub struct CodeApp {
     likely: likely::Likely,
     /// Files shared with other programs.
     pub(crate) shared: crate::app::views::os_drops::Shared,
+    /// Saves stopped half way, to ask about.
+    pub(crate) interrupted_saves: Vec<coiman_core::editor::safe_save::Interrupted>,
     /// A diagram being made.
     pub(crate) drawing: Option<crate::app::shell::flow_view::Drawing>,
     font_preview: font_preview::FontPreview,
@@ -404,6 +406,7 @@ impl CodeApp {
             constant: Default::default(),
             likely: Default::default(),
             drawing: None,
+            interrupted_saves: Vec::new(),
             shared: Default::default(),
             font_preview: Default::default(),
             color_preview: Default::default(),
@@ -514,6 +517,7 @@ impl CodeApp {
         slow_step("opening the folder or file asked for", &mut clock);
         app.reload_settings(ctx);
         slow_step("applying the settings", &mut clock);
+        app.find_interrupted_saves();
         app
     }
 }
@@ -1164,6 +1168,7 @@ impl CodeApp {
         self.restore_terminals(&ctx);
         self.close_dialog(&ctx);
         self.run_refusal_ui(&ctx);
+        self.interrupted_saves_ui(&ctx);
         self.take_file_drops(&ctx);
         cmd = cmd.or(self.tour_ui(&ctx));
 

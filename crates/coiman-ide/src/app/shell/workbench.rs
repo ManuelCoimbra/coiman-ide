@@ -49,7 +49,7 @@ impl CodeApp {
             }
             (Some(false), true) => self.close_tab(self.active),
             // Keep mine: saving will overwrite the file on disk.
-            (Some(false), false) => self.docs[self.active].disk = DiskState::InSync,
+            (Some(false), false) => self.docs[self.active].keep_mine(),
             (None, _) => {}
         }
     }

@@ -102,6 +102,7 @@ from where:
 | `<config>\themes\*.json` | yes | never | your extra color themes |
 | `<config>\trusted_folders.toml` | yes | when you trust or restrict a folder | which folders may run things (workspace trust) |
 | `<config>\history\` | yes | on every save (and outside change) of a file | local history: earlier versions of your files (`history.enabled = false` turns it off) |
+| `<config>\recovery\` | only while a file is saved | on every save | the whole new text, removed once the file is whole; after a save stopped half way it stays until you restore or discard it (`files.safe_save = false` turns it off) |
 | `<config>\plugins\` (plugin files, `plugins.lock`) | yes | when you install, update, uninstall, enable or change a plugin's permissions | installed plugins, their hashes, trusted publisher keys and what you granted |
 | `<config>\lsp\` | yes | when you agree to download a language server (clangd, jdtls, its Java runtime) | language servers Coiman IDE installed itself; jdtls keeps its index there too |
 | `<config>\codelldb\` | yes | when you agree to download the debugger | CodeLLDB, the debug adapter |

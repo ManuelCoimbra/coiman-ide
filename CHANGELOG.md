@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Saving survives a crash, a full disk or a lost drive half way: the new text is kept until the
+  file is whole, and offered back on the next start. A save no longer writes over a file another
+  program has just changed, and a Save As that fails leaves the document where it was.
 - Files between Coiman and other programs: copy or cut in the Explorer or the File Manager and
   paste anywhere, paste here what was copied elsewhere (a picture becomes a file), drag rows out
   to other programs (Windows), and drop files on a folder, a terminal or the editor. **Reveal in

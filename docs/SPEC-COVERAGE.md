@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 602 items. Done 220, partial 187, missing 169,
+**Summary:** 602 items. Done 222, partial 186, missing 168,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -37,7 +37,7 @@ network 13, rules that hold 13.
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
 | 22. Operational reliability and developer protection |  | 10 | 15 |  |  |
 | 23. Trust in what is opened and run |  | 3 | 10 |  |  |
-| 24. Work that is never lost | 2 | 3 | 5 |  |  |
+| 24. Work that is never lost | 4 | 2 | 4 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
 | 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
 | 27. Light on the computer |  | 5 | 3 |  |  |
@@ -851,8 +851,8 @@ doing only part of it breaks network drives
 
 | Item | Status | Note |
 |---|---|---|
-| Saving survives a crash or a full disk | Missing | Saving empties the file and writes it in place: one stopped half way leaves it cut short |
-| Save checks the file wasn't changed meanwhile | Partial | Changes are noticed by watching; not looked at again when saving |
+| Saving survives a crash or a full disk | Done | The whole text is kept until the file is whole, and offered back on the next start; written in place, not swapped in one step |
+| Save checks the file wasn't changed meanwhile | Done | Looked at again when saving; the save stops and asks |
 | Links, permissions and hidden flags kept | Done | Written in place, so they stay; to be kept by any safer way of saving |
 | Saving to slow, locked or lost drives | Partial | The error is said and the text stays; no retry |
 | Characters an encoding can't hold | Done | Saving refuses rather than lose them |

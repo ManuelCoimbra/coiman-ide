@@ -169,6 +169,15 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
 - Terminal command history, suggestions and project commands come with the **Terminal
   Commands** extension (see [Extensions that come with Coiman](#extensions-that-come-with-coiman)).
 - Save / Save As / Save All (`Ctrl+K S`)
+- **Saving that isn't lost half way.** A file isn't emptied before it's written: what it grows by
+  is written first, so a disk that fills up leaves the old text whole. Meanwhile the whole new
+  text is kept in the config folder's `recovery`, flushed to the disk, and removed once the file
+  is whole (`files.safe_save`, on by default). After a crash or a lost drive half way through a
+  save, the next start offers it: **Restore**, **Show the Kept Text**, **Discard** or **Later**.
+  The file is written in place, so its permissions, links and streams stay. A file another
+  program changed since it was read isn't written over unseen: the save stops and the bar above
+  the text asks. Also for Replace in Files, merges, notebooks, settings, keybindings and what
+  extensions write.
 - Encodings: files are detected from their BOM, then UTF-8, falling back to Windows 1252.
   Click the encoding in the status bar to Reopen with Encoding or Save with Encoding
   (UTF-8 with/without BOM, UTF-16 LE/BE, Windows and ISO code pages, Shift JIS, GBK, Big5,

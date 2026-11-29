@@ -342,6 +342,9 @@ pub struct WorkbenchSettings {
 pub struct FilesSettings {
     /// Restore unsaved changes on the next launch instead of asking on exit.
     pub hot_exit: bool,
+    /// Keep the whole text in the config folder while a file is saved, for a save that is stopped
+    /// half way.
+    pub safe_save: bool,
     /// Save without asking: "off", "after_delay" or "focus_change".
     pub auto_save: String,
     /// How long after the last edit "after_delay" saves.
@@ -626,6 +629,7 @@ impl Default for FilesSettings {
             log_view_log_mb: 16,
             log_view_any_mb: 128,
             hot_exit: true,
+            safe_save: true,
             auto_save: "off".to_owned(),
             auto_save_delay_ms: 1000,
             eol: "auto".to_owned(),

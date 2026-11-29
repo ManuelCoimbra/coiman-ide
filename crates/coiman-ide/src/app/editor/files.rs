@@ -320,7 +320,7 @@ impl CodeApp {
                 std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|text| {
                     let (new, n) = find::replace_in_text(&text, &job.options, &job.with)?;
                     if n > 0 {
-                        std::fs::write(path, new).map_err(|e| e.to_string())?;
+                        coiman_core::editor::safe_save::write(path, new).map_err(|e| e.to_string())?;
                     }
                     Ok(n)
                 })
@@ -739,6 +739,7 @@ impl CodeApp {
             Ok(false) => self.save_doc_as(index),
             Err(e) => {
                 self.status = Some(format!("Save failed: {e}"));
+                self.find_interrupted_saves();
                 false
             }
         }

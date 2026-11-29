@@ -190,6 +190,7 @@ impl CodeApp {
         let first = !self.settings_applied;
         let old = std::mem::replace(&mut self.settings, loaded.settings);
         let new = self.settings.clone();
+        self.apply_safe_save();
         // The workspace's other folders: shown, indexed and searched beside the project.
         let extra = self.explorer.root.as_deref().map(|r| new.workspace.resolved(r)).unwrap_or_default();
         self.explorer.set_extra_roots(extra.clone());
@@ -322,7 +323,7 @@ impl CodeApp {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        std::fs::write(&path, updated).map_err(|e| format!("Could not save settings: {e}"))?;
+        coiman_core::editor::safe_save::write(&path, updated).map_err(|e| format!("Could not save settings: {e}"))?;
         // An open, unmodified tab of the file would otherwise show stale text
         // (and saving it would undo the change).
         if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(path.as_path()) && !d.is_dirty())

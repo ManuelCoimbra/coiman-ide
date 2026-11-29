@@ -218,7 +218,7 @@ impl CodeApp {
 
     fn save_notebook(&mut self) {
         let (Some(path), Some(nb)) = (&self.notebook.path, &self.notebook.nb) else { return };
-        match std::fs::write(path, nb.to_json()) {
+        match coiman_core::editor::safe_save::write(path, nb.to_json()) {
             Ok(()) => {
                 self.notebook.dirty = false;
                 self.status = Some(format!("Saved {}", path.display()));

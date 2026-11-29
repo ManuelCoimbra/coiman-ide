@@ -9,6 +9,7 @@ pub(crate) mod files;
 pub(crate) mod font_preview;
 pub(crate) mod hidden;
 pub(crate) mod history;
+pub(crate) mod interrupted;
 pub(crate) mod light_colors;
 pub(crate) mod likely;
 pub(crate) mod markup;

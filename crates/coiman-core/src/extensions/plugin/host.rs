@@ -993,7 +993,7 @@ impl coiman::plugin::host::Host for State {
             std::fs::create_dir_all(root.join(parent)).map_err(|e| format!("{path}: {e}"))?;
         }
         let full = self.resolve(&path, false)?;
-        std::fs::write(&full, contents).map_err(|e| format!("{path}: {e}"))
+        crate::editor::safe_save::write(&full, contents).map_err(|e| format!("{path}: {e}"))
     }
 
     fn active_document(&mut self) -> Result<Option<Document>, String> {
@@ -1080,7 +1080,7 @@ impl coiman::plugin::host::Host for State {
         if let Some(parent) = full.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&full, contents).map_err(|e| format!("{path}: {e}"))
+        crate::editor::safe_save::write(&full, contents).map_err(|e| format!("{path}: {e}"))
     }
 
     fn data_remove(&mut self, path: String) -> Result<(), String> {

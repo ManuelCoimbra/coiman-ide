@@ -188,7 +188,8 @@ impl CodeApp {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        std::fs::write(&path, updated).map_err(|e| format!("Could not save keybindings: {e}"))?;
+        coiman_core::editor::safe_save::write(&path, updated)
+            .map_err(|e| format!("Could not save keybindings: {e}"))?;
         self.reload_settings(ctx);
         Ok(())
     }

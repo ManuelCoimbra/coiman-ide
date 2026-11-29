@@ -13,6 +13,7 @@ pub mod encoding;
 pub mod find;
 pub mod generate;
 pub mod indent_rules;
+pub mod safe_save;
 pub mod snippets;
 pub mod structure;
 pub mod symbols;

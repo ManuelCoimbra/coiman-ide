@@ -419,6 +419,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "files",
+                "safe_save",
+                "Keep a copy while saving",
+                "In the config folder, gone once the file is whole: a save stopped half way (a crash, a lost drive) is offered back.",
+                Kind::Toggle,
+            ),
+            row(
+                "files",
                 "auto_save",
                 "Auto save",
                 "Save without asking, after you stop typing or when you leave the file or window.",

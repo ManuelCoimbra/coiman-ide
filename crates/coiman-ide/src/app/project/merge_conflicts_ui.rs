@@ -212,7 +212,7 @@ impl CodeApp {
             let path = root.join(&rel);
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             if let Some(new) = git_graph::resolve(&text, index, choice) {
-                match std::fs::write(&path, new) {
+                match coiman_core::editor::safe_save::write(&path, new) {
                     Ok(()) => self.reload_open_file(&path),
                     Err(e) => self.status = Some(format!("Couldn't write {rel}: {e}")),
                 }
@@ -224,7 +224,7 @@ impl CodeApp {
             let path = root.join(&rel);
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             if let Some(new) = git_graph::resolve_with(&text, index, &lines) {
-                match std::fs::write(&path, new) {
+                match coiman_core::editor::safe_save::write(&path, new) {
                     Ok(()) => self.reload_open_file(&path),
                     Err(e) => self.status = Some(format!("Couldn't write {rel}: {e}")),
                 }
