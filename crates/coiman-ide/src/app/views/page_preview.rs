@@ -18,6 +18,7 @@ use crate::app::CodeApp;
 use crate::ui::theme;
 
 #[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) struct PagePreview {
     /// The room beside the code is kept for the page.
     pub(crate) open: bool,
@@ -65,6 +66,7 @@ impl Drop for Helper {
 }
 
 /// `coiman-preview`, beside this program.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn program() -> Option<PathBuf> {
     let name = if cfg!(windows) { "coiman-preview.exe" } else { "coiman-preview" };
     let here = std::env::current_exe().ok()?.parent()?.join(name);
@@ -253,6 +255,7 @@ impl CodeApp {
         let half = ui.available_width() / 2.0;
         let ctx = ui.ctx().clone();
         let mut area = None;
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let (mut reload, mut browser, mut tools, mut close, mut start) = (false, false, false, false, false);
         egui::Panel::right("page_preview")
             .resizable(true)

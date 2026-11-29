@@ -3,6 +3,8 @@
 /reports
 /research_notes
 /plugins/examples/*/plugin.wasm
+# Its tests run it.
+!/plugins/examples/word-count/plugin.wasm
 /docs/redesign
 /.bb
 *.rpm
