@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-ide"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-plugin"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "coiman-core",
  "getrandom 0.4.3",
@@ -960,7 +960,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-preview"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "winit",
  "wry",

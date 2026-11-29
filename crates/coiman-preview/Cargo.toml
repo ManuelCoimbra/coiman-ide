@@ -1,6 +1,6 @@
 [package]
 name = "coiman-preview"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 description = "Coiman IDE's in-app page preview: a page from this computer, in the system's web engine"
 license = "MIT"

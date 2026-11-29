@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
 ### Added
 
 - A commit asks first about what looks left from debugging: breakpoints in the code, debug prints,
