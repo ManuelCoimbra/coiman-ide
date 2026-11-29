@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 504 items. Done 205, partial 147, missing 126,
+**Summary:** 504 items. Done 206, partial 147, missing 125,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -19,7 +19,7 @@ network 13, rules that hold 13.
 | 3. Advanced debugging and performance analysis | 17 | 6 | 15 |  |  |
 | 4. Git and collaboration | 15 | 2 | 1 | 9 | 3 |
 | 5. Build systems and dependency management | 14 | 20 | 4 | 1 | 3 |
-| 6. Terminal and command-line environment | 12 | 4 | 2 |  |  |
+| 6. Terminal and command-line environment | 13 | 4 | 1 |  |  |
 | 7. Documentation and developer knowledge | 10 | 8 | 1 |  |  |
 | 8. Web development | 9 | 10 | 7 |  |  |
 | 9. Database development | 18 | 5 |  |  |  |
@@ -292,7 +292,7 @@ network 13, rules that hold 13.
 | Terminal tabs | Done |  |
 | Terminal command history | Done | Terminal Commands extension: the commands run in Coiman's shells, and the shells' own history files |
 | Command autocomplete | Done | Terminal Commands extension, Ctrl+Space in a shell: commands run before, the project's, and paths |
-| Command syntax highlighting | Missing |  |
+| Command syntax highlighting | Done | What is typed at a shell's prompt, where the shell doesn't color it itself |
 | Command suggestions based on project context | Done | Terminal Commands extension: `package.json` scripts, Makefile targets, `justfile` recipes, Taskfile and Deno tasks, Cargo |
 | Environment variable editor | Done | Settings > Terminal: add, change, take away; yours or the project's |
 | Environment profile management | Partial | `[env]` for the user and per project, with an editor in Settings; no named profiles |

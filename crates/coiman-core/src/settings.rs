@@ -408,6 +408,8 @@ pub struct TerminalSettings {
     pub profiles: Vec<crate::terminal::profiles::Profile>,
     /// Start the shells that were open again (in their folders) when Coiman starts.
     pub restore: bool,
+    /// Color command lines the shell leaves plain.
+    pub highlight_commands: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -496,7 +498,14 @@ impl Default for GitSettings {
 
 impl Default for TerminalSettings {
     fn default() -> Self {
-        Self { shell: String::new(), scrollback: 10_000, font_size: 0.0, profiles: Vec::new(), restore: true }
+        Self {
+            shell: String::new(),
+            scrollback: 10_000,
+            font_size: 0.0,
+            profiles: Vec::new(),
+            restore: true,
+            highlight_commands: true,
+        }
     }
 }
 

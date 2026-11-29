@@ -148,7 +148,11 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   with the split (`terminal.restore`); programs run in a tab don't. **Maximize
   Panel** (the corners button, or **View: Toggle Maximized Panel**) gives the panel all the
   room the editor had, and restores it. The shell is
-  `terminal.shell` (default: PowerShell on Windows, `$SHELL` elsewhere)
+  `terminal.shell` (default: PowerShell on Windows, `$SHELL` elsewhere). **Command colors**
+  (`terminal.highlight_commands`): what is typed at a shell's prompt (bash, zsh, Command Prompt,
+  PowerShell), and the commands sent before, take the theme's colors: commands, keywords,
+  options, text, variables, operators, comments. A line the shell colors itself (PowerShell
+  with PSReadLine, fish) is left as it is, and so are other programs' prompts
 - Terminal command history, suggestions and project commands come with the **Terminal
   Commands** extension (see [Extensions that come with Coiman](#extensions-that-come-with-coiman)).
 - Save / Save As / Save All (`Ctrl+K S`)

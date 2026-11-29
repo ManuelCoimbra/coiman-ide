@@ -2,6 +2,7 @@
 //! Windows), drawn as a character grid with colors, cursor, selection and
 //! scrollback. The panel can also move into its own window.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use coiman_core::launch::dbgout::{Entry, Parser};
@@ -67,6 +68,9 @@ struct Tab {
     cwd: PathBuf,
     /// The shell's command line, for a shell (not a program run in a tab).
     command: Option<String>,
+    /// Command lines sent: the row each started on (as [`Terminals::output_mark`] counts) and
+    /// its text, so they keep their colors.
+    sent: Vec<(i64, String)>,
 }
 
 /// How to look for problems in a tab's output.
@@ -165,6 +169,8 @@ pub struct Terminals {
     /// is set.
     pub suggest: Option<LineAtCursor>,
     pub suggest_key: bool,
+    /// Color command lines the shell leaves plain.
+    pub highlight: bool,
 }
 
 /// The command line being typed in a shell, as the screen shows it.
@@ -210,6 +216,7 @@ impl Terminals {
             catch_commands: false,
             suggest: None,
             suggest_key: false,
+            highlight: true,
         }
     }
 
@@ -360,6 +367,7 @@ impl Terminals {
             scan: None,
             mouse_button: None,
             started: std::time::Instant::now(),
+            sent: Vec::new(),
         });
         self.next_id += 1;
         self.active = self.tabs.len() - 1;
@@ -616,8 +624,12 @@ impl Terminals {
             if self.suggest_key && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Space)) {
                 self.suggest = line_at_cursor(tab, Some(&grid));
             }
-            let enter = self.catch_commands && ui.input(|i| i.key_pressed(Key::Enter) && i.modifiers.is_none());
+            let enter = ui.input(|i| i.key_pressed(Key::Enter) && i.modifiers.is_none());
+            if enter && self.highlight {
+                keep_sent(tab);
+            }
             if enter
+                && self.catch_commands
                 && !tab.task
                 && !tab.session.term().mode().contains(TermMode::ALT_SCREEN)
                 && let Some(line) = line_at_cursor(tab, None)
@@ -631,7 +643,8 @@ impl Terminals {
         if let Some(open) = handle_mouse(ui, tab, &response, &grid, &project) {
             self.open_request = Some(open);
         }
-        paint(ui, &tab.session, &grid, &font, focused, rect);
+        let parts = if self.highlight { command_colors(tab) } else { HashMap::new() };
+        paint(ui, &tab.session, &grid, &font, focused, rect, &parts);
         if focused {
             publish_selection(ui, id, &tab.session);
             publish_ime(ui, &tab.session, &grid, rect);
@@ -783,6 +796,101 @@ fn line_at_cursor(tab: &Tab, grid: Option<&Grid>) -> Option<LineAtCursor> {
     let at =
         grid.map_or(Pos2::ZERO, |g| g.rect.min + Vec2::new(col as f32 * g.char_w, (line.max(0) + 1) as f32 * g.row_h));
     Some(LineAtCursor { tab: tab.id, typed, dir, at })
+}
+
+/// Command lines whose colors are kept, per terminal.
+const SENT_LIMIT: usize = 200;
+
+/// Remembers the command line about to be sent, for its colors.
+fn keep_sent(tab: &mut Tab) {
+    let Some((row, text)) = typed_row(tab) else { return };
+    let at = tab.session.term().grid().history_size() as i64 + i64::from(row);
+    tab.sent.retain(|(a, _)| *a != at);
+    tab.sent.push((at, text));
+    if tab.sent.len() > SENT_LIMIT {
+        tab.sent.remove(0);
+    }
+}
+
+/// The row the line at the cursor starts on and its text, in a shell not running a program
+/// of the whole screen.
+fn typed_row(tab: &Tab) -> Option<(i32, String)> {
+    if tab.task || tab.exited.is_some() {
+        return None;
+    }
+    let cursor = {
+        let term = tab.session.term();
+        if term.mode().contains(TermMode::ALT_SCREEN) {
+            return None;
+        }
+        term.grid().cursor.point.line.0
+    };
+    let (row, text) = logical_line(&tab.session, cursor);
+    Some((row, text.trim_end().to_owned()))
+}
+
+/// The colors of the command lines in view, by cell: the one being typed, and those sent whose
+/// rows still show them.
+fn command_colors(tab: &Tab) -> HashMap<(i32, usize), Color32> {
+    let mut found = HashMap::new();
+    let Some((typed, _)) = typed_row(tab) else { return found };
+    let (history, screen, offset) = {
+        let term = tab.session.term();
+        let grid = term.grid();
+        (grid.history_size() as i64, grid.screen_lines() as i64, grid.display_offset() as i64)
+    };
+    color_line(&tab.session, typed, None, &mut found);
+    for (at, text) in &tab.sent {
+        let row = at - history;
+        // In view, or a wrapped line reaching into it.
+        if row >= -history && row > -offset - screen && row < screen - offset && row != i64::from(typed) {
+            color_line(&tab.session, row as i32, Some(text), &mut found);
+        }
+    }
+    found
+}
+
+/// Adds the colors of the command on the line starting on `row`: none when the line isn't
+/// `expected`, has no shell's prompt, or the shell colors it itself.
+fn color_line(session: &Session, row: i32, expected: Option<&str>, found: &mut HashMap<(i32, usize), Color32>) {
+    use coiman_core::terminal::highlight::{command_at, spans};
+    let (start, text) = logical_line(session, row);
+    let text = text.trim_end();
+    if start != row || expected.is_some_and(|e| e != text) {
+        return;
+    }
+    let Some((from, shell)) = command_at(text) else { return };
+    let command: String = text.chars().skip(from).collect();
+    if command.trim().is_empty() {
+        return;
+    }
+    // Each character's cell, and whether the shell left it plain.
+    let term = session.term();
+    let grid = term.grid();
+    let wanted = text.chars().count();
+    let mut cells = Vec::new();
+    let mut line = row;
+    while cells.len() < wanted && line < grid.screen_lines() as i32 {
+        for c in 0..grid.columns() {
+            let cell = &grid[Line(line)][Column(c)];
+            if !cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                let plain = cell.fg == Color::Named(NamedColor::Foreground)
+                    && !cell.flags.intersects(Flags::DIM | Flags::INVERSE | Flags::HIDDEN);
+                cells.push(((line, c), plain || cell.c == ' ' || cell.c == '\0'));
+            }
+        }
+        line += 1;
+    }
+    if cells.iter().take(wanted).skip(from).any(|(_, plain)| !plain) {
+        return;
+    }
+    let theme = theme::current();
+    for span in spans(&command, shell) {
+        let Some((color, _)) = theme::capture_style(&theme, span.part.capture()) else { continue };
+        for (at, _) in cells.iter().take(from + span.end).skip(from + span.start) {
+            found.insert(*at, theme::c32(color));
+        }
+    }
 }
 
 /// A tab's text as the program printed it, one string per line.
@@ -1378,7 +1486,15 @@ fn indexed(i: u8) -> Color32 {
     }
 }
 
-fn paint(ui: &mut egui::Ui, session: &Session, grid: &Grid, font: &FontId, focused: bool, rect: Rect) {
+fn paint(
+    ui: &mut egui::Ui,
+    session: &Session,
+    grid: &Grid,
+    font: &FontId,
+    focused: bool,
+    rect: Rect,
+    parts: &HashMap<(i32, usize), Color32>,
+) {
     let pal = theme::colors();
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, pal.editor_bg);
@@ -1421,6 +1537,9 @@ fn paint(ui: &mut egui::Ui, session: &Session, grid: &Grid, font: &FontId, focus
             continue;
         }
         let (mut fg, mut bg) = (resolve(cell.fg, colors), resolve(cell.bg, colors));
+        if let Some(&part) = parts.get(&(point.line.0, point.column.0)) {
+            fg = part;
+        }
         if cell.flags.contains(Flags::INVERSE) {
             std::mem::swap(&mut fg, &mut bg);
         }

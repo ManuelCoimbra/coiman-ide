@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Commands typed in a terminal are colored where the shell leaves them plain
+  (`terminal.highlight_commands`), with the theme's colors.
 - On Windows, a page preview in the editor (**Preview: Open Page in the Editor**): the live
   preview's page beside the code, in the system's web engine in a program of its own, with the
   engine's inspector (elements, styles, console, network, performance, accessibility). The page

@@ -463,6 +463,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "terminal",
+                "highlight_commands",
+                "Color commands",
+                "Color what is typed in a shell that leaves it plain. Colors of the shell's own are kept.",
+                Kind::Toggle,
+            ),
+            row(
+                "terminal",
                 "profiles",
                 "Profiles",
                 "The shells found here, plus any [[terminal.profiles]] with a name and a command.",
