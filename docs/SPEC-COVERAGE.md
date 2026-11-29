@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 529 items. Done 216, partial 160, missing 127,
+**Summary:** 602 items. Done 220, partial 187, missing 169,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -36,6 +36,13 @@ network 13, rules that hold 13.
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
 | 22. Operational reliability and developer protection |  | 10 | 15 |  |  |
+| 23. Trust in what is opened and run |  | 3 | 10 |  |  |
+| 24. Work that is never lost | 2 | 3 | 5 |  |  |
+| 25. Attention and understanding |  | 6 | 4 |  |  |
+| 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
+| 27. Light on the computer |  | 5 | 3 |  |  |
+| 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
+| 29. Change that stays safe over time |  | 4 | 6 |  |  |
 
 ## 0. Principles
 
@@ -804,3 +811,154 @@ Added on 2026-11-29. All of it on this computer: nothing sent, nothing running b
 | Path compatibility | Missing |  |
 | Case sensitivity check | Missing |  |
 | Portability report | Missing |  |
+
+## 23. Trust in what is opened and run
+
+Sections 23 to 29 were added on 2026-11-29 from research into what developers lose work, time and
+secrets to, each item checked against the code that day. **Why** says where it came from.
+
+**Why:** malware now hides in characters that don't show, in a project's own settings files that
+run on opening, in packages' install scripts, and in package names an AI made up
+([GlassWorm](https://labs.cloudsecurityalliance.org/research/csa-research-note-glassworm-supply-chain-developer-toolchain/),
+[tasks and lifecycle scripts](https://opensourcemalware.com/blog/how-malware-abuses-npm-lifecycle-scripts-and-vs-code-tasks),
+[made-up packages](https://labs.cloudsecurityalliance.org/research-rb/csa-research-note-slopsquatting-ai-coding-assistant-supply-c/)).
+The EU's Cyber Resilience Act has its reporting duties
+[in force](https://www.traverssmith.com/knowledge/knowledge-container/the-eu-cyber-resilience-acts-vulnerability-and-incident-reporting-requirements-are-now-live/)
+for makers of products sold there; software given away without earning from it is mostly outside it.
+
+| Item | Status | Note |
+|---|---|---|
+| Characters that hide | Partial | Bidi controls, invisible and private use characters in open files; not the variation selectors U+FE00 to U+FE0F that GlassWorm also used |
+| Look-alike letters in names | Missing | A Cyrillic `a` in an identifier |
+| Hidden characters across the project and in diffs | Missing | Open files only |
+| What this project can run, before trusting it | Partial | Workspace trust, nothing runs by itself; no list of the tasks, hooks, build scripts and agent settings a folder brings |
+| Package install scripts shown before installing | Missing |  |
+| Package names checked before installing | Missing | Whether it exists, how old, how close to a known one; asked on a click |
+| Lockfile changes reviewed | Partial | Code Health, Dependencies: changes since a commit; no warning for a changed source or hash |
+| Warning before pasting commands | Missing | Several lines or hidden characters pasted into a terminal |
+| Secrets kept out of what is shared | Missing | Copies, attachments, agents and snapshots aren't checked |
+| Files agents may never read | Missing | Nothing of Coiman's; the agent program's own rules apply |
+| Bill of materials (CycloneDX, SPDX) | Missing |  |
+| Signatures of what is built | Missing | Extensions are signed; a project's own builds aren't |
+| Security contact and support dates | Missing | `SECURITY.md`, and how long each version is supported |
+
+## 24. Work that is never lost
+
+**Why:** the sound way to save is a new file, flushed, put in the old one's place, with its
+permissions and links kept ([an implementation](https://docs.rs/par-term-config/0.14.1/src/par_term_config/atomic_save.rs.html));
+doing only part of it breaks network drives
+([Sublime Text](https://forum.sublimetext.com/t/annoying-problem-with-saving/13525)).
+
+| Item | Status | Note |
+|---|---|---|
+| Saving survives a crash or a full disk | Missing | Saving empties the file and writes it in place: one stopped half way leaves it cut short |
+| Save checks the file wasn't changed meanwhile | Partial | Changes are noticed by watching; not looked at again when saving |
+| Links, permissions and hidden flags kept | Done | Written in place, so they stay; to be kept by any safer way of saving |
+| Saving to slow, locked or lost drives | Partial | The error is said and the text stays; no retry |
+| Characters an encoding can't hold | Done | Saving refuses rather than lose them |
+| Undo that survives closing the file | Missing | Local History keeps saved versions |
+| Undo of moves, renames and deletes | Missing | Deletes are in the Recycle Bin |
+| Git safety net | Missing | Commits no branch reaches any more, and undoing the last Git action |
+| Space checked before large work | Missing | Builds, copies and snapshots |
+| Settings and sessions that repair themselves | Partial | A broken settings file is said; the last good one isn't offered |
+
+## 25. Attention and understanding
+
+**Why:** understanding code takes about 58% of developers' time and moving around it 24%
+([a study of 78 developers](https://soarsmu.github.io/papers/2018/Xia2018ProgramComprehension.pdf));
+88% of 1,200 engineers and leaders said switching between tools affects their productivity
+([Chainguard](https://www.chainguard.dev/2026-engineering-reality-report)).
+
+| Item | Status | Note |
+|---|---|---|
+| Where you left off | Partial | Files and cursors come back; not the last failure, the edits in hand or what came next |
+| Contexts per task | Missing | Open files, breakpoints, terminals and branch put away and brought back together |
+| Notes on code, for yourself | Partial | Bookmarks, Code Review's comments on lines; no plain notes that follow the code |
+| Guided tours of the code | Missing | Written in the project, followed step by step |
+| Where to start reading | Partial | Generate Overview, Architecture's most used; no reading order |
+| Trail of places visited | Partial | Back and forward; no picture of the path |
+| The words of this project | Missing | A glossary from names and documents |
+| Quiet while typing | Partial | Zen Mode; messages and badges aren't held back |
+| Why is this here | Partial | Blame and file history; not joined with the review or issue behind a line |
+| Names for what changed most | Missing | Files changed often and together, and who knows them |
+
+## 26. Reading and writing code in every way
+
+**Why:** editors can be used with a screen reader, but much is still said only by sight
+([CodeTalk](https://www.microsoft.com/en-us/research/blog/codetalk-rethinking-ide-accessibility));
+support for developers with
+[dyslexia](https://arxiv.org/html/2511.00706v1) and [ADHD](https://arxiv.org/abs/2506.10598) has been
+studied much less.
+
+| Item | Status | Note |
+|---|---|---|
+| Sounds for errors, breakpoints and results | Missing |  |
+| The structure around the cursor, said or listed | Partial | Outline and breadcrumbs; no "where am I" |
+| Letter, word and line spacing | Missing |  |
+| Reading line or ruler | Partial | The current line; not a dimmed rest |
+| Never colour alone | Missing | Diffs, tests and problems checked for a second sign |
+| Colour vision simulation | Missing | Of the theme, and of pages previewed |
+| Less motion | Done | Follows its setting |
+| Larger targets | Done | `workbench.touch` |
+| Voice control | Missing | The system's own works on named controls only |
+| One-handed and sticky shortcuts | Missing |  |
+| The interface in other languages | Missing | English only |
+| Right-to-left text | Missing |  |
+| Input methods (Chinese, Japanese, Korean) | Partial | In the editor and terminal; not checked with each |
+
+## 27. Light on the computer
+
+**Why:** typing delay differs widely between editors, from milliseconds to hundreds
+([measurements](https://danluu.com/term-latency/)), and the makers of the largest still work on it
+([JetBrains, 2026](https://blog.jetbrains.com/platform/2026/04/road-to-responsive-ides/)). Few tools say
+what they themselves cost.
+
+| Item | Status | Note |
+|---|---|---|
+| Typing delay measured and shown | Partial | Benchmarks and slow frames in the log; not in the app |
+| Memory and processor use by feature | Partial | Language servers and extensions; not the whole |
+| Budgets for language servers and tools | Partial | Presets for rust-analyzer; nothing for others |
+| Battery mode | Missing | Less background work when unplugged |
+| Low memory mode | Missing | A warning, and what can be let go |
+| Low disk mode | Missing |  |
+| What Coiman keeps on disk, and clearing it | Partial | Build Insights cleans builds; not Coiman's own history and caches |
+| Why it was slow | Partial | Slow starts and draws are logged; no report |
+
+## 28. Checking code nobody wrote by hand
+
+**Why:** 66% of developers are frustrated by AI answers that are almost right, and 45% say
+fixing them takes longer than writing the code
+([Stack Overflow 2025](https://stackoverflow.co/internal/resources/2025-stack-overflow-developer-survey-for-leaders/productivity-paradox/)).
+Agents with a developer's rights can be steered by text in a project
+([over 30 flaws in AI editors](https://thehackernews.com/2025/12/researchers-uncover-30-flaws-in-ai.html)).
+
+| Item | Status | Note |
+|---|---|---|
+| Which lines an agent wrote | Missing | Edits are reviewed when made; not marked after |
+| Review by risk | Missing | Changes to security, data and settings first |
+| Names and calls that don't exist | Partial | Language servers say so; made-up packages aren't looked for |
+| Tests that reach the changed lines | Missing | Coverage is per file, not of the change |
+| Behaviour before and after | Missing | The same runs on both versions, compared |
+| Tests that can't fail | Partial | Mutation testing shows what no test notices; tests without checks aren't listed |
+| Copied code and its licence | Missing | Duplicates are found inside the project only |
+| Instructions hidden in files | Missing | Text meant for an agent, in comments, documents and names |
+| What an agent did, kept | Partial | The chat and its edits; no record of every command and file read |
+
+## 29. Change that stays safe over time
+
+**Why:** a database change that takes the wrong lock stops everyone
+([Squawk](https://github.com/sbdchd/squawk) checks PostgreSQL's). The others were chosen from how such
+failures happen, without a study behind them.
+
+| Item | Status | Note |
+|---|---|---|
+| Migrations checked for locks and loss | Missing | Migrations are listed and run in order; not judged |
+| Settings the code reads, and which are missing | Missing | Environment variables and configuration keys |
+| Feature flags, and the stale ones | Missing |  |
+| Dates, time zones and locale mistakes | Missing |  |
+| Text encodings and line endings, project-wide | Partial | Per file, with a conversion; no report |
+| Personal data in logs | Missing |  |
+| Saved data old versions can read | Missing | Formats and schemas compared between versions |
+| End of life of languages and tools | Partial | Project Status knows some old floors; no dates |
+| Handing a project over | Partial | Generate Overview; not how to build, run and release it, checked |
+| Links and commands in documents that still work | Partial | Project Docs finds broken links between documents; commands aren't tried |
