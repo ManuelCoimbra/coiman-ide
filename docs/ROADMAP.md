@@ -13,7 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
-- What a folder can run, listed before trusting it.
+- The website, and what a folder can run, listed before trusting it.
 - Undo of moves, renames and deletes.
 - The specification's next chapters, 34 to 50: 192 more items, from research.
 - A question before committing debug prints, breakpoints, tests run alone or conflict markers.

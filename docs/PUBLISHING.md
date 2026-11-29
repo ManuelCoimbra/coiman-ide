@@ -178,3 +178,10 @@ offline source build tested, and each release still attaches `flathub-<version>.
 The metainfo (`packaging/linux/*.metainfo.xml`) has a screenshot,
 `assets/screenshots/main.png` on `main`, which software centres show for the Flatpak bundle
 too; replace it when the window changes a lot, and keep names and home-folder paths out of it.
+
+## The website
+
+`site/` is served at <https://manuelcoimbra.github.io/coiman-ide/>, beside the package repositories. Both
+languages are written by `python site/make.py`. A release puts it online; between releases, run the **Website**
+workflow by hand (`gh workflow run site.yml`): it takes the last release's signed repositories as they are,
+checks that they are what is online, and adds the pages.

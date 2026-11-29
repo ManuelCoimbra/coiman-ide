@@ -1,19 +1,34 @@
-# Coiman IDE
+<p align="center"><img src="assets/icon/coiman-256.png" alt="" width="96"></p>
+<h1 align="center">Coiman IDE</h1>
+<p align="center"><b>Your code stays on your computer.</b><br>
+A whole IDE written in Rust, without Electron. It opens no connection unless you ask for one.</p>
+<p align="center"><a href="https://manuelcoimbra.github.io/coiman-ide/">Website</a> ·
+<a href="https://github.com/ManuelCoimbra/coiman-ide/releases/latest">Download</a> ·
+<a href="docs/FEATURES.md">Every feature</a> · <a href="docs/ROADMAP.md">Roadmap</a> ·
+<a href="https://github.com/ManuelCoimbra/coiman-ide/issues">Problems and ideas</a></p>
 
-<img src="assets/icon/coiman-256.png" alt="Coiman IDE icon" width="96">
+![Coiman IDE with a Rust file open](assets/screenshots/main.png)
 
-A lightweight code editor and IDE written in Rust with [egui](https://github.com/emilk/egui):
-language servers, debugging, Git, run configurations, Maven, and the VS Code themes,
-snippets and language servers you already have.
+## What it does
 
-The code font is `editor.font_family`: any fixed-width font installed on the computer, picked in
-Settings, or a path to a font file.
+- **Code**: language servers, macros, structural selection, snippets, Vim and Helix modes.
+- **Run and debug**: a run button that knows the project, tests, coverage, breakpoints through CodeLLDB,
+  debugpy, Delve, js-debug and gdb.
+- **Git**: single lines, graph, interactive rebase, conflicts, reviews, and a question before debug prints
+  are committed.
+- **Understand a project**: diagrams from the code, dependencies, duplicates, complexity.
+- **Data and web**: databases, tables and charts, HTTP, GraphQL and WebSocket, previews, Markdown with math.
+- **Yours**: VS Code themes, snippets and keys, any code font, and extensions in WebAssembly.
 
-Settings (`Ctrl+,`) and keyboard shortcuts (`Ctrl+K Ctrl+S`) each have a window, so no file editing
-is needed; **Edit as File** still opens the TOML behind them.
+Larger features are extensions that come with Coiman, in packs: install what you use.
+[docs/FEATURES.md](docs/FEATURES.md) has all of it.
 
-`<config>` below is your config folder: `%APPDATA%\coiman-ide` on Windows (a `rust-code` folder from before the rename is moved there on first start),
-`$XDG_CONFIG_HOME/coiman-ide` or `~/.config/coiman-ide` elsewhere.
+## Privacy
+
+No telemetry, no account, no built-in AI, and no connection unless you ask for one (themes
+from Open VSX, a language server's install, Git's push and pull). The optional Agents panel uses
+the `opencode` program you install yourself, and asks before the agent edits or runs anything. See [PRIVACY.md](PRIVACY.md) for what
+is read and written on your machine.
 
 ## Install
 
@@ -40,6 +55,23 @@ Linux: deb, rpm, AppImage (updated by AppImageUpdate), Flatpak, Snap, Arch PKGBU
 tar.gz, for x86_64 and ARM64; see
 [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md) for installing, updating and removing each.
 
+## Settings
+
+Settings (`Ctrl+,`) and keyboard shortcuts (`Ctrl+K Ctrl+S`) each have a window; **Edit as File** opens the TOML
+behind them. They are in `%APPDATA%\coiman-ide` on Windows, and `$XDG_CONFIG_HOME/coiman-ide` or
+`~/.config/coiman-ide` elsewhere. **Coiman Dark** is the default theme.
+
+## Where it stands
+
+Version 0.9, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
+built and installed by the release's own checks, with fewer people trying them by hand. No macOS release.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Have a board, a Mac, a screen reader, a game engine or
+another thing we don't? [Help wanted](docs/HELP-WANTED.md) lists what you could try, without writing
+code. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Build, run and test
 
 You need Rust (stable, edition 2024). On Windows the GNU toolchain is used, and MinGW's
@@ -60,21 +92,6 @@ The program is `target/release/coiman-ide.exe` (`coiman-ide` on Linux). Tests an
 cargo test --workspace
 cargo clippy --all-targets
 powershell -File scripts/check.ps1
-```
-
-## Theme
-
-**Coiman Dark** is the default theme, in the icon's colors: navy, electric blue and white.
-Dark Modern, Light Modern and any VS Code theme are in **Preferences: Color Theme**.
-
-## Icon
-
-`assets/icon/coiman.svg` is the icon: a hexagon, three linked nodes making a C, and a small
-square for the editor, in navy, electric blue and white. The PNGs (16 to 1024 pixels) and
-`coiman.ico` beside it are made from it:
-
-```
-cargo run --release --example make_icons
 ```
 
 ## Project structure
@@ -113,25 +130,15 @@ powershell -File scripts/bench.ps1 [-Quick]
 `cargo bench -p coiman-core` runs only the headless part. Each row prints p50/p99 and
 PASS, FAIL or GAP; a GAP is a known shortfall tracked on the roadmap and doesn't fail the run.
 
-## Privacy
+## Icon
 
-No telemetry, no account, no built-in AI, and no connection unless you ask for one (themes
-from Open VSX, a language server's install, Git's push and pull). The optional Agents panel uses
-the `opencode` program you install yourself, and asks before the agent edits or runs anything. See [PRIVACY.md](PRIVACY.md) for what
-is read and written on your machine.
+`assets/icon/coiman.svg` is the icon: a hexagon, three linked nodes making a C, and a small
+square for the editor, in navy, electric blue and white. The PNGs (16 to 1024 pixels) and
+`coiman.ico` beside it are made from it:
 
-## Features
-
-Language servers for a dozen languages, debugging (CodeLLDB, debugpy, Delve, js-debug, gdb), Git,
-run configurations and tests for every language, Cargo and Maven, Vim and Helix modes, local
-history, live previews, WebAssembly plugins, and the VS Code themes, snippets and extensions you
-already have. [docs/FEATURES.md](docs/FEATURES.md) has all of it.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Have a board, a Mac, a screen reader, a game engine or
-another thing we don't? [Help wanted](docs/HELP-WANTED.md) lists what you could try, without writing
-code. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+```
+cargo run --release --example make_icons
+```
 
 ## Thanks
 
@@ -149,7 +156,3 @@ Thank you to everyone who has helped Coiman IDE along:
   servers (now on the `vscode-extensions` branch until they're ready), Prettier and Biome
   formatting, sticky scroll, the find box, fuzzy completion and the reworked Agents panel.
 - Everyone who starred, tried or shared the project.
-
-## License
-
-[MIT](LICENSE).

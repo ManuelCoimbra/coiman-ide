@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A [website](https://manuelcoimbra.github.io/coiman-ide/), in English and Portuguese.
 - What a folder can run, seen before trusting it (**See What It Can Run** beside the question, or
   **Workspaces: Show What This Folder Can Run**): Git hooks and settings, build and install
   scripts, tasks, editor settings, agents' hooks and servers, each with its file and line. Only
