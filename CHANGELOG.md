@@ -29,6 +29,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   crash inputs in hex and text, run again one at a time; and test environments, named sets of
   variables in `.coiman/test-environments.toml` whose secrets are read from the environment and
   never shown. It installs nothing: a missing tool is named with its install command.
+- Web Extras (Web and APIs pack): a GraphQL explorer (the schema from a file or asked of the server,
+  types and search, queries with variables and headers through curl, an operation written from a
+  field, history without secrets); a WebSocket client through your Node 22 or Python 3 (text and
+  bytes, each message with its time and direction); load and stress tests with k6, oha, hey, ab or
+  wrk, results kept and compared, k6 scripts written from `.http` requests. Nothing connects before a
+  button that names the host is pressed, and a load test of any host but this computer asks first.
 - HTTP Client: `# @assert` lines check the status, headers, JSON, body and time of a response
   (✓ or ✗ under it, and a problem on the line), and **Run all** sends every request of a file with
   a summary.

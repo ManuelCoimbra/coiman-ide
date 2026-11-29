@@ -32,12 +32,13 @@ pub const PACKS: [Pack; 10] = [
     Pack {
         id: WEB,
         name: "Web and APIs",
-        description: "Send HTTP requests and read OpenAPI specs.",
+        description: "Send HTTP requests, read OpenAPI specs, explore GraphQL, talk over WebSockets, and test under load.",
         features: &[
             "HTTP client (.http files, environments, assertions, history)",
             "OpenAPI and Swagger endpoints and models",
+            "GraphQL explorer, WebSocket client, load and stress tests",
         ],
-        extensions: &["coiman.http-client", "coiman.openapi"],
+        extensions: &["coiman.http-client", "coiman.openapi", "coiman.web-extras"],
     },
     Pack {
         id: DATA,

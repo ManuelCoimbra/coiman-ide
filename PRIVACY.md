@@ -52,6 +52,12 @@ from where:
 - **Pictures on the web in a Markdown preview.** One shows its address and the site it would
   contact, and is fetched from there with your system's `curl` only when you click **Load
   picture**. It's kept in the config folder, so it's fetched once.
+- **GraphQL, WebSocket and load tests** (the Web Extras extension). Each goes through a program
+  you have and approved: `curl`; `node` or `python`; `k6`, `oha`, `hey`, `ab` or `wrk`. Nothing
+  connects until you press a button that names the host. Redirects aren't followed. A load or
+  stress test of any host but this computer asks again, with the host and the number of requests,
+  and is held to 10,000 requests and 50 at once. k6 is told not to report its use. Secrets are
+  named as environment variables: they aren't typed, shown or kept, and never go on a command line.
 - **Git: Push, Pull and Fetch.** They run `git` against your repository's remote,
   and only when you click them or run the command. Nothing fetches on a timer.
 - **Language servers themselves** are separate programs, as in other editors.

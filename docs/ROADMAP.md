@@ -16,6 +16,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 - Saving that survives a crash half way, and doesn't write over another program's change.
 - Files shared with other programs: the system's clipboard, drags out and in, reveal and open with.
 - Diagrams from the code: activity, sequence and data flow of a function, and the project's components.
+- Web Extras: a GraphQL explorer, a WebSocket client, and load and stress tests through the tools you have.
 - Testing Extras: mutation testing, property-based tests with their failing examples, fuzz targets with their crash inputs, and test environments.
 - HTTP client: `# @assert` lines checked against responses, and a whole file run with a summary.
 - Data Viewers: CSV, TSV and Parquet tables with their columns and charts, NumPy slices with heat maps, and the plots your code saves.
@@ -97,7 +98,7 @@ program itself gets smaller too:
    done; left: session statistics, the profiler, coverage, run history, stack traces, rules
    and search by syntax tree, and the function flow (it needs the editor's parser).
 2. Git, more of it: done (Git Graph and Git Tools).
-3. Web and APIs: done (HTTP Client and OpenAPI).
+3. Web and APIs: done (HTTP Client, OpenAPI and Web Extras).
 4. Containers: done (Docker, GitHub Actions, remote over SSH, remote debugging).
    Databases: done (SQL Databases, Redis, MongoDB; notebooks stay built in). Embedded: done
    (Serial Monitor, Binary Size; the debugger's Memory and Disassembly views stay built in).
