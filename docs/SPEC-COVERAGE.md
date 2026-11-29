@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 672 items. Done 230, partial 202, missing 214,
+**Summary:** 672 items. Done 234, partial 202, missing 210,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -24,14 +24,14 @@ network 13, rules that hold 13.
 | 5. Build systems and dependency management | 14 | 20 | 4 | 1 | 3 |
 | 6. Terminal and command-line environment | 13 | 4 | 1 |  |  |
 | 7. Documentation and developer knowledge | 10 | 8 | 1 |  |  |
-| 8. Web development | 9 | 10 | 7 |  |  |
+| 8. Web development | 11 | 10 | 5 |  |  |
 | 9. Database development | 18 | 5 |  |  |  |
 | 10. Data science and machine learning | 8 | 4 | 10 |  |  |
 | 11. Systems programming and embedded development | 5 | 5 | 14 |  |  |
 | 12. Game development | 1 | 6 | 14 |  |  |
 | 13. Mobile development | 4 | 5 | 6 |  |  |
 | 14. DevOps, containers and cloud development | 7 | 7 | 8 | 2 | 1 |
-| 15. Testing and quality assurance | 10 | 7 | 4 |  |  |
+| 15. Testing and quality assurance | 12 | 7 | 2 |  |  |
 | 16. Security and code quality | 10 | 7 | 2 |  |  |
 | 17. Accessibility and user experience | 9 | 7 | 4 |  |  |
 | 18. Remote development and distributed workflows | 4 | 4 | 6 | 1 | 4 |
