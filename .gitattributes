@@ -4,3 +4,7 @@ packaging/** text eol=lf
 # Scripts built into an extension: the same bytes on every system, so its plugin.wasm is too.
 plugins/extensions/web-extras/src/*.js text eol=lf
 plugins/extensions/web-extras/src/*.py text eol=lf
+
+# The website: the same bytes on every system.
+site/** text=auto eol=lf
+*.png binary

@@ -11,6 +11,7 @@
 #   coiman-ide.repo     the RPM repository, for /etc/yum.repos.d or zypper addrepo
 #   deb/                dists/stable (signed InRelease) and pool/
 #   rpm/                the signed packages and repodata (signed repomd.xml)
+#   index.html, pt/ ... the website, copied from site/
 set -eu
 
 pkgs=$(cd "$1" && pwd)
@@ -66,17 +67,9 @@ repo_gpgcheck=1
 gpgkey=$url/coiman-ide.asc
 EOF
 
-cat > "$site/index.html" <<EOF
-<!doctype html>
-<meta charset="utf-8">
-<title>Coiman IDE packages</title>
-<h1>Coiman IDE packages</h1>
-<p>Signed APT and RPM repositories of <a href="https://github.com/ManuelCoimbra/coiman-ide">Coiman IDE</a>.
-How to add them: <a href="https://github.com/ManuelCoimbra/coiman-ide/blob/main/docs/INSTALL-LINUX.md">docs/INSTALL-LINUX.md</a>.</p>
-<ul>
-<li><a href="coiman-ide.asc">coiman-ide.asc</a> (signing key)</li>
-<li><a href="coiman-ide.sources">coiman-ide.sources</a> (APT)</li>
-<li><a href="coiman-ide.repo">coiman-ide.repo</a> (dnf, zypper)</li>
-</ul>
-EOF
+# The website, from site/ (the page it's written by isn't served).
+page=$(dirname "$0")/../../site
+cp -R "$page/." "$site/"
+rm -f "$site/make.py"
+
 echo "made the repositories in $site for $url"

@@ -1,0 +1,53 @@
+name: Website
+
+# Puts site/ on GitHub Pages, run by hand, beside the signed APT and RPM repositories of the last
+# release, which are taken as that release's "Linux packages" run made them: nothing is signed or
+# built here. A release does the same by itself (packaging/linux/make-repo.sh copies site/).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: pages
+
+jobs:
+  deploy:
+    name: Website to GitHub Pages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The last release's repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow linux.yml --event push --status success --limit 60 --json databaseId,headBranch \
+            --jq '[.[] | select(.headBranch | test("^v[0-9]"))][0].databaseId')
+          test -n "$run"
+          gh run download "$run" --name repository --dir pages
+      - name: They are what is online now
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          for f in coiman-ide.asc coiman-ide.sources coiman-ide.repo deb/dists/stable/InRelease deb/dists/stable/Release.gpg rpm/repodata/repomd.xml rpm/repodata/repomd.xml.asc; do
+            curl -fsS "$url/$f" | cmp - "pages/$f"
+          done
+      - name: The website beside them
+        run: |
+          rm -f pages/index.html
+          cp -R site/. pages/
+          rm -f pages/make.py
+          ls pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+      - id: deploy
+        uses: actions/deploy-pages@v4
