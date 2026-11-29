@@ -110,7 +110,9 @@ program itself gets smaller too:
 
 ## Next, on the way to 1.0
 
-The specification is frozen at 864 items (2026-11-29): new ideas go to a list for after 1.0.
+The specification is frozen at 864 items (2026-11-29): new ideas wait for after 1.0.
+The one exception is converting code between languages, put ahead of section 50's other kinds of
+work because more people would use it.
 
 | Version | What | Expected |
 |---|---|---|
@@ -119,8 +121,9 @@ The specification is frozen at 864 items (2026-11-29): new ideas go to a list fo
 | 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote | February 2027 |
 | 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file | March 2027 |
 | 0.13 | Access: larger targets, spacing, less motion, colour vision, the interface in other languages | April 2027 |
-| 0.14 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | May 2027 |
-| 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | June 2027 (March to October) |
+| 0.14 | Code converted between languages: research first, then both sides shown and checked to behave the same. C and C++ to Assembly, then Python to C or C++ | May 2027 |
+| 0.15 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | June 2027 |
+| 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | July 2027 (April to November) |
 
 **Every item**: around **November 2028**, between spring 2028 and the end of 2030. The 600 left are
 taken as 240 small ones at 25 a week, 240 middling at 8, and 120 large at 2: 100 weeks from
@@ -129,11 +132,10 @@ What needs hardware, other systems or programs ([HELP-WANTED.md](HELP-WANTED.md)
 someone who has them, and the 13 items marked Network may never be done. These dates are guesses,
 looked at again at each release.
 
-## Ideas for after 1.0, to research first
-
-- Code converted between languages (Python to C or C++, C to Assembly and others), as an extension
-  that shows both sides and checks that they behave the same. To find out: which converters
-  can be trusted, what they can't convert, and whether an agent may help with the rest.
+Converting code, to find out first: which converters can be trusted (compilers' own output,
+Cython, Nuitka), what they can't convert, how to compare the two versions' behaviour, and
+whether an agent may help with the rest. It comes as an extension. Its items are added to the
+specification after that research, and the dates looked at again.
 
 ## Later, each needing a download first
 
