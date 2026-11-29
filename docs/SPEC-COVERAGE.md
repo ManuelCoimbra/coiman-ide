@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 672 items. Done 234, partial 202, missing 210,
+**Summary:** 672 items. Done 236, partial 201, missing 209,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -39,7 +39,7 @@ network 13, rules that hold 13.
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
 | 22. Operational reliability and developer protection |  | 10 | 15 |  |  |
-| 23. Trust in what is opened and run |  | 3 | 11 |  |  |
+| 23. Trust in what is opened and run | 2 | 2 | 10 |  |  |
 | 24. Work that is never lost | 4 | 2 | 4 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
 | 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
@@ -835,7 +835,7 @@ for makers of products sold there; software given away without earning from it i
 
 | Item | Status | Note |
 |---|---|---|
-| Characters that hide | Partial | Bidi controls, invisible and private use characters in open files; not the variation selectors U+FE00 to U+FE0F that GlassWorm also used |
+| Characters that hide | Done | Bidi controls, invisible and private use characters, and stray variation selectors, in open files |
 | Look-alike letters in names | Missing | A Cyrillic `a` in an identifier |
 | Hidden characters across the project and in diffs | Missing | Open files only |
 | What this project can run, before trusting it | Partial | Workspace trust, nothing runs by itself; no list of the tasks, hooks, build scripts and agent settings a folder brings |
@@ -843,7 +843,7 @@ for makers of products sold there; software given away without earning from it i
 | Package names checked before installing | Missing | Whether it exists, how old, how close to a known one; asked on a click |
 | Just-published versions held back | Missing | A day or more; [pnpm does since version 11](https://pnpm.io/supply-chain-security) |
 | Lockfile changes reviewed | Partial | Code Health, Dependencies: changes since a commit; no warning for a changed source or hash |
-| Warning before pasting commands | Missing | Several lines or hidden characters pasted into a terminal |
+| Warning before pasting commands | Done | Lines that would run by themselves, and characters that don't show |
 | Secrets kept out of what is shared | Missing | Copies, attachments, agents and snapshots aren't checked |
 | Files agents may never read | Missing | Nothing of Coiman's; the agent program's own rules apply |
 | Bill of materials (CycloneDX, SPDX) | Missing |  |

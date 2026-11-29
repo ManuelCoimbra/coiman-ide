@@ -146,7 +146,9 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   alacritty's emulator, so PowerShell/bash line editing, colors and full-screen programs (vim,
   less, htop) work. Several terminals as tabs (`` Ctrl+Shift+` `` for a new one), 10,000 lines
   of scrollback (wheel, `Shift+PageUp/Down`), drag to select, `Ctrl+C` copies a selection or
-  interrupts, right-click copies, `Ctrl+V` pastes (bracketed paste). **Pop Out** moves the
+  interrupts, right-click copies, `Ctrl+V` pastes (bracketed paste). A paste whose lines would run by
+  themselves, or with characters that don't show, is asked about first, those written out
+  (`terminal.ask_before_paste`); control characters in it are never sent. **Pop Out** moves the
   terminal into its own window; closing that window puts it back in the panel. Ctrl+click
   on `file:line[:col]` in the output (`src/main.rs:12:5`, `File "a.py", line 3`,
   `Program.cs(10,7)`, `at x.js:4:2`) opens the file there; with Ctrl held, a file that

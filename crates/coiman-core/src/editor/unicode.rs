@@ -53,6 +53,20 @@ fn beside_ascii(c: char) -> Option<Kind> {
     }
 }
 
+/// A variation selector where it can't be choosing how the character before it looks: after
+/// plain text, or after another one. GlassWorm hid its payload in rows of them.
+fn stray_selector(chars: &[char], i: usize) -> bool {
+    if !('\u{FE00}'..='\u{FE0F}').contains(&chars[i]) {
+        return false;
+    }
+    match i.checked_sub(1).map(|p| chars[p]) {
+        None => true,
+        // A keycap: 1, the selector, the enclosing square.
+        Some('0'..='9' | '#' | '*') => chars.get(i + 1) != Some(&'\u{20E3}'),
+        Some(c) => c.is_ascii() || ('\u{FE00}'..='\u{FE0F}').contains(&c),
+    }
+}
+
 /// The suspicious characters of one line: (char column, character, kind).
 pub fn scan_line(line: &str) -> Vec<(usize, char, Kind)> {
     let mut found = Vec::new();
@@ -66,6 +80,7 @@ pub fn scan_line(line: &str) -> Vec<(usize, char, Kind)> {
             let around = plain(i.checked_sub(1).and_then(|p| chars.get(p))) && plain(chars.get(i + 1));
             beside_ascii(c).filter(|_| around)
         });
+        let kind = kind.or_else(|| stray_selector(&chars, i).then_some(Kind::Invisible));
         if let Some(kind) = kind {
             found.push((i, c, kind));
         }
@@ -90,6 +105,16 @@ mod tests {
         assert_eq!(kinds("\u{E000}\u{10FFFD}"), [(0, Kind::PrivateUse), (1, Kind::PrivateUse)]);
         assert_eq!(kinds("a\u{200D}b"), [(1, Kind::Invisible)]);
         assert_eq!(kinds("a\u{200F}"), [(1, Kind::Bidi)]);
+    }
+
+    #[test]
+    fn variation_selectors() {
+        assert_eq!(kinds("a\u{FE01}"), [(1, Kind::Invisible)]);
+        assert_eq!(kinds("\u{FE0F}x").len(), 1);
+        assert_eq!(kinds("❤\u{FE0F}\u{FE03}\u{FE0A}").len(), 2, "a row of them");
+        assert_eq!(kinds("1\u{FE0F}").len(), 1);
+        // Emoji, keycaps, and a Han character's chosen form.
+        assert!(kinds("❤\u{FE0F} 1\u{FE0F}\u{20E3} #\u{FE0F}\u{20E3} 漢\u{FE00} ☎\u{FE0E}").is_empty());
     }
 
     #[test]

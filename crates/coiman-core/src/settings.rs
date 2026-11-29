@@ -413,6 +413,8 @@ pub struct TerminalSettings {
     pub restore: bool,
     /// Color command lines the shell leaves plain.
     pub highlight_commands: bool,
+    /// Ask before pasting lines that would run, or characters that don't show.
+    pub ask_before_paste: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -508,6 +510,7 @@ impl Default for TerminalSettings {
             profiles: Vec::new(),
             restore: true,
             highlight_commands: true,
+            ask_before_paste: true,
         }
     }
 }

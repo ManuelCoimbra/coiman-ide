@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use coiman_core::launch::dbgout::{Entry, Parser};
+use coiman_core::terminal::paste;
 use coiman_core::terminal::pty::alacritty_terminal::grid::{Dimensions, Scroll};
 use coiman_core::terminal::pty::alacritty_terminal::index::{Column, Line, Point, Side};
 use coiman_core::terminal::pty::alacritty_terminal::selection::{Selection, SelectionType};
@@ -173,6 +174,9 @@ pub struct Terminals {
     pub highlight: bool,
     /// Files dropped on a terminal from the Explorer, to type the paths of.
     pub dropped: Option<(u64, Vec<PathBuf>)>,
+    /// Ask before risky pastes, and the one being asked about, for its tab.
+    pub ask_paste: bool,
+    held_paste: Option<(u64, String, paste::Risk)>,
 }
 
 /// The command line being typed in a shell, as the screen shows it.
@@ -220,6 +224,8 @@ impl Terminals {
             suggest_key: false,
             highlight: true,
             dropped: None,
+            ask_paste: true,
+            held_paste: None,
         }
     }
 
@@ -569,6 +575,53 @@ impl Terminals {
         }
     }
 
+    /// Asks about a risky paste.
+    pub fn paste_prompt(&mut self, ctx: &egui::Context) {
+        let Some((tab, text, risk)) = &self.held_paste else { return };
+        let mut choice = None;
+        egui::Window::new("Paste this?")
+            .id(egui::Id::unique("terminal_paste"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_max_width(640.0);
+                if risk.lines > 0 {
+                    let lines = if risk.lines == 1 { "line runs" } else { "lines run" };
+                    ui.label(format!("{} {lines} as soon as it is pasted.", risk.lines));
+                }
+                if risk.hidden > 0 {
+                    let what = if risk.hidden == 1 { "character doesn't" } else { "characters don't" };
+                    ui.colored_label(
+                        theme::colors().modified,
+                        format!("{} {what} show: written out below.", risk.hidden),
+                    );
+                }
+                egui::ScrollArea::both().max_height(260.0).show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(paste::shown(text, 40)).monospace()).extend());
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        choice = Some(None);
+                    }
+                    if risk.hidden > 0 && ui.button("Paste Without Them").clicked() {
+                        choice = Some(Some(paste::without_hidden(text)));
+                    }
+                    if ui.button("Paste").clicked() {
+                        choice = Some(Some(text.clone()));
+                    }
+                });
+            });
+        let Some(choice) = choice else { return };
+        if let Some(text) = choice
+            && let Some(tab) = self.tabs.iter().find(|t| t.id == *tab)
+        {
+            send_paste(&tab.session, &text);
+        }
+        self.held_paste = None;
+        self.focus_requested = true;
+    }
+
     /// One terminal drawn in `rect`, taking its keys when focused. In a split, a click on it
     /// makes it the active one.
     fn pane(
@@ -645,7 +698,9 @@ impl Terminals {
             {
                 self.entered.push(line);
             }
-            handle_keys(ui, &tab.session);
+            if let Some((text, risk)) = handle_keys(ui, &tab.session, self.ask_paste) {
+                self.held_paste = Some((tab.id, text, risk));
+            }
         }
         let project = self.cwd.clone();
         if let Some(open) = handle_mouse(ui, tab, &response, &grid, &project) {
@@ -1123,7 +1178,18 @@ fn key_bytes(key: Key, mods: Modifiers, app_cursor: bool) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn handle_keys(ui: &mut egui::Ui, session: &Session) {
+fn send_paste(session: &Session, text: &str) {
+    let text = paste::clean(text);
+    if session.term().mode().contains(TermMode::BRACKETED_PASTE) {
+        session.write(format!("\x1b[200~{text}\x1b[201~").as_bytes());
+    } else {
+        session.write(text.as_bytes());
+    }
+}
+
+/// Sends this frame's keys; returns a paste to ask about first.
+fn handle_keys(ui: &mut egui::Ui, session: &Session, ask_paste: bool) -> Option<(String, paste::Risk)> {
+    let mut held = None;
     let events = ui.input(|i| i.events.clone());
     let mode = *session.term().mode();
     let mut sent = false;
@@ -1140,13 +1206,15 @@ fn handle_keys(ui: &mut egui::Ui, session: &Session) {
                 sent = true;
             }
             Event::Paste(text) => {
-                let text = text.replace("\r\n", "\r").replace('\n', "\r");
-                if mode.contains(TermMode::BRACKETED_PASTE) {
-                    session.write(format!("\x1b[200~{text}\x1b[201~").as_bytes());
-                } else {
-                    session.write(text.as_bytes());
+                // A program of the whole screen takes it as text to edit.
+                let waits = mode.intersects(TermMode::BRACKETED_PASTE | TermMode::ALT_SCREEN);
+                match paste::risk(&text, waits).filter(|_| ask_paste) {
+                    Some(risk) => held = Some((text, risk)),
+                    None => {
+                        send_paste(session, &text);
+                        sent = true;
+                    }
                 }
-                sent = true;
             }
             // Ctrl+C copies when text is selected, otherwise interrupts.
             Event::Copy => {
@@ -1192,6 +1260,7 @@ fn handle_keys(ui: &mut egui::Ui, session: &Session) {
         term.scroll_display(Scroll::Bottom);
         term.selection = None;
     }
+    held
 }
 
 /// The 1-based screen cell under `p`, clamped to the terminal.
@@ -1693,6 +1762,43 @@ fn publish_selection(ui: &egui::Ui, id: egui::Id, session: &Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A paste given to a real shell's terminal, through the same frames the app draws.
+    #[test]
+    fn a_risky_paste_is_held() {
+        let ctx = egui::Context::default();
+        let mut t = Terminals::new(std::env::temp_dir());
+        t.new_tab(&ctx, if cfg!(windows) { "cmd.exe" } else { "/bin/sh" }, &[], 100, None).unwrap();
+        let frame = |t: &mut Terminals, events: Vec<Event>| {
+            let screen = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 600.0)));
+            let input = egui::RawInput { events, screen_rect: screen, focused: true, ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| {
+                t.body(ui, 14.0);
+                t.paste_prompt(ui.ctx());
+            });
+            output.textures_delta.clear();
+        };
+        frame(&mut t, vec![]);
+        frame(&mut t, vec![]);
+        frame(&mut t, vec![Event::Paste("rem one".into())]);
+        assert!(t.held_paste.is_none(), "one line waits for Enter");
+        frame(&mut t, vec![Event::Paste("rem \u{202E}two".into())]);
+        assert!(t.held_paste.as_ref().is_some_and(|h| h.2.hidden == 1));
+        // Drawn, and given up with Escape.
+        frame(&mut t, vec![]);
+        let key = Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut t, vec![key]);
+        assert!(t.held_paste.is_none());
+        t.ask_paste = false;
+        frame(&mut t, vec![Event::Paste("rem \u{202E}three".into())]);
+        assert!(t.held_paste.is_none(), "not asked when turned off");
+    }
 
     #[test]
     fn keys_map_to_terminal_sequences() {

@@ -2,6 +2,7 @@
 
 pub mod highlight;
 pub mod history;
+pub mod paste;
 pub mod profiles;
 pub mod pty;
 pub mod termfind;

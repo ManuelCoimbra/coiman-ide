@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A terminal asks before pasting lines that would run by themselves or characters that don't show
+  (`terminal.ask_before_paste`); what is pasted can no longer act on the terminal or end the paste
+  early. Stray variation selectors count as hidden characters.
 - [Help wanted](docs/HELP-WANTED.md): what needs trying or building on hardware, systems and
   programs the project doesn't have.
 - Saving survives a crash, a full disk or a lost drive half way: the new text is kept until the

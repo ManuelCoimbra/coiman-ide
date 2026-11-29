@@ -470,6 +470,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "terminal",
+                "ask_before_paste",
+                "Ask before risky pastes",
+                "Lines that would run as they're pasted, and characters that don't show.",
+                Kind::Toggle,
+            ),
+            row(
+                "terminal",
                 "highlight_commands",
                 "Color commands",
                 "Color what is typed in a shell that leaves it plain. Colors of the shell's own are kept.",

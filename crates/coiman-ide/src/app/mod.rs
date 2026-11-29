@@ -1169,6 +1169,7 @@ impl CodeApp {
         self.close_dialog(&ctx);
         self.run_refusal_ui(&ctx);
         self.interrupted_saves_ui(&ctx);
+        self.terminal.paste_prompt(&ctx);
         self.take_file_drops(&ctx);
         cmd = cmd.or(self.tour_ui(&ctx));
 

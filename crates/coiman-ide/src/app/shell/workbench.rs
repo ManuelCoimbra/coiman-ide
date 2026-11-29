@@ -873,6 +873,7 @@ impl CodeApp {
             PanelTab::Terminal => {
                 let font_size = self.terminal_font();
                 self.terminal.highlight = self.settings.terminal.highlight_commands;
+                self.terminal.ask_paste = self.settings.terminal.ask_before_paste;
                 self.terminal.body(ui, font_size);
                 self.open_terminal_link();
             }
@@ -959,6 +960,7 @@ impl CodeApp {
         let mut open = true;
         let font_size = self.terminal_font();
         self.terminal.highlight = self.settings.terminal.highlight_commands;
+        self.terminal.ask_paste = self.settings.terminal.ask_before_paste;
         let terminal = &mut self.terminal;
         egui::Window::new(RichText::new("Terminal - Coiman IDE").size(15.0).strong())
             .id(egui::Id::unique("terminal_window"))

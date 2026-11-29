@@ -376,6 +376,10 @@ fn launch(plan: Plan, step: Step, of: usize, old_oha: bool) -> Result<(), String
     clean();
     Err(match &passed[..] {
         [one] => one.clone(),
+        none if none.iter().all(|e| e.contains("not approved")) => {
+            "None of k6, oha, hey, ab and wrk is approved for this extension. If you have one, tick it under              Extensions; if not, install it yourself first"
+                .to_owned()
+        }
         many => format!(
             "No load test tool here could: install k6, oha, hey, ab or wrk yourself, and approve it for this extension. {}",
             many.join("; ")
