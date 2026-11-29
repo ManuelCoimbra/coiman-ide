@@ -1757,6 +1757,13 @@ impl CodeApp {
                     status_cmd = Some(Command::GitCheckout);
                 }
             }
+            if let Some((text, tip)) = self.macro_label() {
+                let resp =
+                    ui.add(egui::Label::new(white(text)).sense(Sense::click()).selectable(false)).on_hover_text(tip);
+                if resp.clicked() {
+                    status_cmd = Some(Command::MacroStop);
+                }
+            }
             let (errors, warnings) = self.problem_counts();
             let fg = theme::colors().status_fg;
             let problems = ui

@@ -45,6 +45,13 @@ impl CodeApp {
 
     pub(crate) fn run_command(&mut self, ctx: &egui::Context, cmd: Command) {
         coiman_core::applog::info(&format!("command {cmd:?}"));
+        let mark = self.macro_mark();
+        self.run_command_now(ctx, cmd);
+        self.macro_saw_command(cmd, mark);
+    }
+
+    /// Runs a command without noting it, as a macro being replayed does.
+    pub(crate) fn run_command_now(&mut self, ctx: &egui::Context, cmd: Command) {
         // An extra whose pack isn't installed: say where it is.
         if let Some(id) = cmd.pack()
             && !self.settings.pack_on(id)
@@ -645,6 +652,13 @@ impl CodeApp {
             Command::ShowDbgOutput => self.toggle_panel(PanelTab::Prints),
             Command::RemoveDbgFromFile => self.remove_dbg_here(),
             Command::RemoveDbgFromWorkspace => self.plan_remove_dbg(),
+            Command::MacroStart => self.macro_start(),
+            Command::MacroStop => self.macro_stop(),
+            Command::MacroReplay => self.macro_replay(ctx, coiman_core::editor::macros::Times::Count(1)),
+            Command::MacroReplayMany => self.macro_ask_times(),
+            Command::MacroSave => self.macro_ask_name(),
+            Command::MacroRunSaved => self.macro_pick_saved(),
+            Command::MacroEditSaved => self.macro_edit_saved(),
             Command::InsertSnippet => self.pick_snippet(),
             Command::ManageSnippets => self.snippets_ui.show(),
             Command::TerminalFind => {
@@ -805,6 +819,12 @@ impl CodeApp {
 
     /// Applies an item chosen in a palette picker.
     pub(crate) fn handle_pick(&mut self, ctx: &egui::Context, kind: PickerKind, label: &str) {
+        let mark = self.macro_mark();
+        self.handle_pick_now(ctx, kind, label);
+        self.macro_watch(mark);
+    }
+
+    fn handle_pick_now(&mut self, ctx: &egui::Context, kind: PickerKind, label: &str) {
         match kind {
             PickerKind::Theme => self.set_color_theme(ctx, label),
             PickerKind::IconTheme => self.set_icon_theme(ctx, label),
@@ -861,6 +881,7 @@ impl CodeApp {
                 self.docs = docs;
             }
             PickerKind::Bookmark => self.picked_bookmark(label),
+            PickerKind::Macro => self.macro_run_label(ctx, label),
             PickerKind::Snippet => self.picked_snippet(label),
             PickerKind::LineEnding => {
                 if let Some(doc) = self.active_doc() {
@@ -1009,9 +1030,10 @@ impl CodeApp {
         if !explorer_focused && self.chord.is_none() && self.file_manager_keys(ctx) {
             return;
         }
-        if let Some(cmd) = self.keymap.process(ctx, &mut self.chord, editor_focused, terminal_focused, explorer_focused)
-        {
-            self.run_command(ctx, cmd);
+        match self.keymap.process(ctx, &mut self.chord, editor_focused, terminal_focused, explorer_focused) {
+            Some((Command::MacroRunSaved, Some(name))) => self.macro_run_saved(ctx, &name),
+            Some((cmd, _)) => self.run_command(ctx, cmd),
+            None => {}
         }
     }
 }

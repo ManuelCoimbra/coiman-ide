@@ -73,6 +73,13 @@ struct Snapshot {
     version: u64,
 }
 
+/// What undo and redo held before a group of edits, see [`Buffer::begin_group`].
+pub struct Group {
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    start: Snapshot,
+}
+
 /// A change for the tree-sitter parser: an exact edit, or "reparse from scratch".
 #[derive(Clone, Debug)]
 pub enum SyntaxEdit {
@@ -390,6 +397,22 @@ impl Buffer {
             .position(|s| s.start() <= primary_sel.start() && primary_sel.start() <= s.end())
             .unwrap_or(merged.len() - 1);
         self.selections = merged;
+    }
+
+    /// Selects the current line, then the next.
+    pub fn select_lines(&mut self) {
+        let p = self.primary();
+        let first = self.char_to_line(p.start());
+        let start = self.line_start(first);
+        let mut last = self.char_to_line(p.end());
+        // Already a full-line selection: extend by one more line.
+        if p.start() == start && p.end() > p.start() && p.end() == self.line_start(last) {
+            last = last.max(first);
+        } else if p.end() == self.line_start(last) && last > first {
+            last -= 1;
+        }
+        let end = if last + 1 < self.len_lines() { self.line_start(last + 1) } else { self.len_chars() };
+        self.set_single(Selection::new(start, end));
     }
 
     pub fn select_all(&mut self) {
@@ -1459,6 +1482,34 @@ impl Buffer {
         // Undo can change any line; re-highlight everything after the first line.
         self.edited_from_line = Some(0);
         self.record_reset();
+    }
+
+    /// What's typed next is an undo step of its own.
+    pub fn end_undo_run(&mut self) {
+        self.last_edit = EditKind::None;
+        self.last_typed_space = false;
+    }
+
+    /// Starts edits that make one undo step together (a macro). Until [`Buffer::end_group`],
+    /// undoing goes no further back than here.
+    pub fn begin_group(&mut self) -> Group {
+        self.end_undo_run();
+        Group { undo: std::mem::take(&mut self.undo), redo: std::mem::take(&mut self.redo), start: self.snapshot() }
+    }
+
+    pub fn end_group(&mut self, group: Group) {
+        self.end_undo_run();
+        self.undo = group.undo;
+        if self.version == group.start.version {
+            // Nothing changed, so what was undone before can still be redone.
+            self.redo = group.redo;
+            return;
+        }
+        self.redo.clear();
+        self.undo.push(group.start);
+        if self.undo.len() > MAX_UNDO {
+            self.undo.remove(0);
+        }
     }
 
     /// Number of undo steps available (Vim groups changes by these).

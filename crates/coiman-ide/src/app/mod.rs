@@ -213,6 +213,7 @@ pub struct CodeApp {
     markup: markup::Markup,
     light_colors: light_colors::LightColors,
     svg_preview: svg_preview::SvgPreview,
+    macros: crate::app::editor::macros::Macros,
     snippet_stops: Option<snippets_ui::SnippetStops>,
     tree_tools: tree_tools::TreeTools,
     at_cursor: at_cursor::AtCursor,
@@ -415,6 +416,7 @@ impl CodeApp {
             markup: Default::default(),
             light_colors: Default::default(),
             svg_preview: Default::default(),
+            macros: Default::default(),
             snippet_stops: None,
             tree_tools: Default::default(),
             at_cursor: Default::default(),
@@ -607,11 +609,14 @@ impl CodeApp {
             }
             self.terminal.detached = false;
         }
+        self.pump_macro(&ctx);
         if self.pending_close.is_none() && !self.palette.open && !self.keys_ui.capturing() {
+            let mark = self.macro_mark();
             if self.editor_focused(&ctx) {
                 self.lsp_keys(&ctx);
             }
             self.handle_shortcuts(&ctx);
+            self.macro_watch(mark);
         }
 
         let mut cmd = None;
@@ -1012,14 +1017,10 @@ impl CodeApp {
                 // Columns mean nothing once lines wrap.
                 let wrap = opts.word_wrap && !doc.large && deco.dim_columns.is_empty();
                 let opts = editor_view::Options { word_wrap: wrap, block_cursor, pane, ..opts };
-                let mut out = editor_view::show(
-                    &mut active_ui,
-                    doc,
-                    self.views.entry(doc.uid).or_default(),
-                    opts,
-                    &deco,
-                    self.vim.as_mut(),
-                );
+                let view = self.views.entry(doc.uid).or_default();
+                view.recorder = self.macros.recorder.take();
+                let mut out = editor_view::show(&mut active_ui, doc, view, opts, &deco, self.vim.as_mut());
+                self.macros.recorder = view.recorder.take();
                 for effect in std::mem::take(&mut out.vim_effects) {
                     self.vim_effect(&ctx, effect);
                 }
@@ -1068,7 +1069,9 @@ impl CodeApp {
             islands.push(central.response.rect - gaps);
             theme::round_island_corners(&ctx, &islands);
         }
+        let mark = self.macro_mark();
         self.lsp_popups(&ctx);
+        self.macro_watch(mark);
         self.font_preview_ui(&ctx);
         self.lsp_room(&ctx);
         self.run_history_window(&ctx);
@@ -1155,6 +1158,8 @@ impl CodeApp {
             Some(PaletteResult::Input(InputKind::MavenSearch, text)) => self.maven_search(&ctx, &text),
             Some(PaletteResult::Input(InputKind::MavenGroupId, text)) => self.maven_group_typed(&text),
             Some(PaletteResult::Input(InputKind::MavenArtifactId, text)) => self.maven_artifact_typed(&ctx, &text),
+            Some(PaletteResult::Input(InputKind::MacroTimes, text)) => self.macro_times_typed(&ctx, &text),
+            Some(PaletteResult::Input(InputKind::MacroName, name)) => self.macro_save_as(&name),
             Some(PaletteResult::GoToLine(line)) if line > 0 => {
                 if let Some(doc) = self.active_doc() {
                     doc.goto_line(line);

@@ -12,6 +12,7 @@ pub(crate) mod history;
 pub(crate) mod interrupted;
 pub(crate) mod light_colors;
 pub(crate) mod likely;
+pub(crate) mod macros;
 pub(crate) mod markup;
 pub(crate) mod outline;
 pub(crate) mod profile;

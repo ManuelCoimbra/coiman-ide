@@ -11,7 +11,7 @@ The editor's model and services. No UI dependencies. Modules are grouped by area
 
 | Area | What is in it |
 |---|---|
-| `editor` | the rope buffer with selections and undo, documents, line edits, find, Vim and Helix, indent rules, auto tags, Emmet, snippets, structure (folds, outline, smart selection), code generation, commands |
+| `editor` | the rope buffer with selections and undo, documents, line edits, find, Vim and Helix, indent rules, auto tags, Emmet, snippets, macros, structure (folds, outline, smart selection), code generation, commands |
 | `language` | tree-sitter and syntect highlighting, language data, the language server client (`lsp`), CSS and HTML knowledge, markup and Markdown, Baseline, checks made without a server |
 | `launch` | Run and its rules, the debug adapter client (`dap`), REPLs, live sessions, tests, coverage, problem matchers, stack traces, print debugging, Python environments, live preview |
 | `build` | Cargo, Maven, C and C++ builds, compile databases, formatters |
@@ -35,7 +35,7 @@ frame loop. Each file under `app/` adds methods to `CodeApp` for one feature, gr
 | Area | What is in it |
 |---|---|
 | `shell` | the workbench (menus, side bar, tabs, status bar), command dispatch, configuration, the Settings and Keyboard Shortcuts windows, looks, tool rails, the tour, the Welcome page, the window and frame pacing |
-| `editor` | files and saving, split panes, auto save, bookmarks, history, outline, snippets, structural tools, checks shown while typing, web tools |
+| `editor` | files and saving, split panes, auto save, bookmarks, history, outline, snippets, macros, structural tools, checks shown while typing, web tools |
 | `views` | Markdown and SVG previews, live and constant previews, tables, logs, bytes and images, and the OpenGL service extensions draw shaders with (`shader_ui`) |
 | `language` | language servers and their features, C and C++, Python environments, the Doctor |
 | `launch` | Cargo, Maven, the debugger, the Testing view, coverage, live sessions, REPLs, prints, stack traces |

@@ -5,9 +5,10 @@
 use egui::text::LayoutJob;
 use egui::{Color32, Event, EventFilter, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, TextFormat, Vec2};
 
-use crate::buffer::{Buffer, Change, Selection, char_width, tab_width, visual_width};
+use crate::buffer::{Buffer, Selection, char_width, tab_width, visual_width};
 use crate::document::Document;
 use crate::ui::theme;
+use coiman_core::editor::macros::{self, Press, Recorder, Step};
 
 pub(crate) const SCROLLBAR: f32 = 12.0;
 /// The minimap's width, when it stands in for the scrollbar.
@@ -346,6 +347,8 @@ pub struct ViewState {
     margin_press: bool,
     /// First lines of the folded regions.
     folded: std::collections::BTreeSet<usize>,
+    /// The macro being recorded, lent for the frame: keys go through it.
+    pub recorder: Option<Recorder>,
 }
 
 impl ViewState {
@@ -600,7 +603,13 @@ pub fn show(
 
     handle_scrolling(ui, view, &layout, &m, rect, text_rect, &response, opts.minimap, opts.smooth_scrolling);
     let scroll_before = view.scroll.y;
+    let before_mouse = view.recorder.is_some().then(|| macros::Mark::new(&doc.buffer));
     reveal |= handle_mouse(ui, doc, view, &layout, &m, text_rect, &response, deco);
+    if let (Some(r), Some(mark)) = (&mut view.recorder, before_mouse)
+        && mark.changed(&doc.buffer)
+    {
+        r.leave_out("mouse clicks");
+    }
     if has_focus {
         let version = doc.buffer.version();
         reveal |= match vim {
@@ -629,7 +638,8 @@ pub fn show(
     if let Some((first, last)) = hidden_range(&hidden, line) {
         let vertical =
             ui.input(|i| [Key::ArrowUp, Key::ArrowDown, Key::PageUp, Key::PageDown].iter().any(|k| i.key_pressed(*k)));
-        if vertical && hidden_range(&hidden, line_before).is_none() {
+        // A macro's Up and Down go by lines, so one being recorded opens the region.
+        if vertical && view.recorder.is_none() && hidden_range(&hidden, line_before).is_none() {
             let target = if line > line_before { (last + 1).min(doc.buffer.len_lines() - 1) } else { first - 1 };
             let vcol = doc.buffer.visual_col(doc.buffer.primary().head);
             let pos = doc.buffer.pos_at_visual_col(target, vcol);
@@ -1232,7 +1242,12 @@ fn handle_events(
         match event {
             Event::Text(text) => {
                 if !text.is_empty() && !text.chars().any(char::is_control) {
-                    doc.buffer.type_text(&text);
+                    match &mut view.recorder {
+                        Some(r) => {
+                            r.perform(&mut doc.buffer, Step::typed(&text));
+                        }
+                        None => doc.buffer.type_text(&text),
+                    }
                     moved = true;
                 }
             }
@@ -1240,7 +1255,12 @@ fn handle_events(
             Event::Ime(egui::ImeEvent::Commit(text)) => {
                 view.preedit.clear();
                 if !text.is_empty() {
-                    doc.buffer.insert(&text);
+                    match &mut view.recorder {
+                        Some(r) => {
+                            r.perform(&mut doc.buffer, Step::Insert { text, lines: false });
+                        }
+                        None => doc.buffer.insert(&text),
+                    }
                     moved = true;
                 }
             }
@@ -1254,7 +1274,11 @@ fn handle_events(
                 moved = true;
             }
             Event::Key { key, pressed: true, modifiers, .. } => {
-                moved |= handle_key(doc, view, key, modifiers, m, visible_rows);
+                let step = macro_step(key, modifiers, visible_rows);
+                match (&mut view.recorder, step) {
+                    (Some(r), Some(step)) => moved |= r.perform(&mut doc.buffer, step),
+                    _ => moved |= handle_key(doc, view, key, modifiers, m, visible_rows),
+                }
             }
             _ => {}
         }
@@ -1390,7 +1414,7 @@ fn handle_key(
         Key::Y if ctrl => {
             b.redo();
         }
-        Key::L if ctrl => select_lines(b),
+        Key::L if ctrl => b.select_lines(),
         Key::Escape => {
             if b.selections().len() > 1 {
                 b.collapse_to_primary();
@@ -1406,84 +1430,61 @@ fn handle_key(
     true
 }
 
-/// Ctrl+L (`expandLineSelection`): selects the current line, then the next.
-fn select_lines(b: &mut Buffer) {
-    let p = b.primary();
-    let first = b.char_to_line(p.start());
-    let start = b.line_start(first);
-    let mut last = b.char_to_line(p.end());
-    // Already a full-line selection: extend by one more line.
-    if p.start() == start && p.end() > p.start() && p.end() == b.line_start(last) {
-        last = last.max(first);
-    } else if p.end() == b.line_start(last) && last > first {
-        last -= 1;
-    }
-    let end = if last + 1 < b.len_lines() { b.line_start(last + 1) } else { b.len_chars() };
-    b.set_single(Selection::new(start, end));
-}
-
 /// Copy (or cut) the selections. With nothing selected the whole line is copied,
 /// like VS Code.
 fn copy(ui: &egui::Ui, doc: &mut Document, view: &mut ViewState, cut: bool) {
-    let b = &doc.buffer;
-    let nl = b.line_ending;
-    let line_mode = b.selections().iter().all(Selection::is_empty);
-    let text = if line_mode {
-        let mut lines: Vec<usize> = b.selections().iter().map(|s| b.char_to_line(s.head)).collect();
-        lines.dedup();
-        lines.iter().map(|&l| format!("{}{nl}", b.line_text(l))).collect::<String>()
-    } else {
-        b.selected_texts().join(nl)
-    };
-    ui.ctx().copy_text(text.clone());
-    view.line_clipboard = line_mode.then_some(text);
-
-    if !cut {
-        return;
-    }
-    if line_mode {
-        let b = &mut doc.buffer;
-        let mut lines: Vec<usize> = b.selections().iter().map(|s| b.char_to_line(s.head)).collect();
-        lines.dedup();
-        let changes = lines
-            .into_iter()
-            .map(|l| {
-                let start = b.line_start(l);
-                let end = if l + 1 < b.len_lines() { b.line_start(l + 1) } else { b.len_chars() };
-                Change { start, end, text: String::new(), cursor_offset: None }
-            })
-            .collect();
-        b.apply_changes(changes, false);
-    } else {
-        doc.buffer.delete_backward(false);
+    let clip = macros::copied(&doc.buffer);
+    ui.ctx().copy_text(clip.text.clone());
+    view.line_clipboard = clip.lines.then_some(clip.text);
+    match (&mut view.recorder, cut) {
+        (Some(r), true) => {
+            r.perform(&mut doc.buffer, Step::Cut);
+        }
+        (Some(r), false) => {
+            r.perform(&mut doc.buffer, Step::Copy);
+        }
+        (None, true) => macros::cut(&mut doc.buffer),
+        (None, false) => {}
     }
 }
 
 fn paste(doc: &mut Document, view: &mut ViewState, text: &str) {
-    let nl = doc.buffer.line_ending;
-    let normalized = text.replace("\r\n", "\n").replace('\n', nl);
-    let b = &mut doc.buffer;
-    let all_empty = b.selections().iter().all(Selection::is_empty);
-    if all_empty && view.line_clipboard.as_deref() == Some(text) {
-        // Whole-line paste goes above the current line, keeping the cursor column.
-        let inserted = normalized.chars().count();
-        let changes = b
-            .selections()
-            .iter()
-            .map(|s| {
-                let start = b.line_start(b.char_to_line(s.head));
-                Change { start, end: start, text: normalized.clone(), cursor_offset: Some(inserted + s.head - start) }
-            })
-            .collect();
-        b.apply_changes(changes, false);
-        return;
+    let lines = view.line_clipboard.as_deref() == Some(text);
+    match &mut view.recorder {
+        Some(r) => {
+            r.paste(&mut doc.buffer, text, lines);
+        }
+        None => macros::paste(&mut doc.buffer, text, lines),
     }
-    let pieces: Vec<String> = normalized.split(nl).map(str::to_owned).collect();
-    if b.selections().len() > 1 && pieces.len() == b.selections().len() {
-        b.insert_each(&pieces);
-    } else {
-        b.insert(&normalized);
-    }
+}
+
+/// The step of a macro a key is, if it edits or moves in the text.
+fn macro_step(key: Key, mods: Modifiers, visible_rows: usize) -> Option<Step> {
+    let (ctrl, shift) = (mods.command, mods.shift);
+    let press = match key {
+        Key::ArrowLeft if !mods.alt => return Some(Step::key(Press::Left, ctrl, shift)),
+        Key::ArrowRight if !mods.alt => return Some(Step::key(Press::Right, ctrl, shift)),
+        Key::ArrowUp if !mods.alt && !ctrl => Press::Up,
+        Key::ArrowDown if !mods.alt && !ctrl => Press::Down,
+        Key::PageUp => Press::PageUp(visible_rows),
+        Key::PageDown => Press::PageDown(visible_rows),
+        Key::Home if ctrl => Press::Top,
+        Key::End if ctrl => Press::Bottom,
+        Key::Home => Press::Home,
+        Key::End => Press::End,
+        Key::Backspace => return Some(Step::key(Press::Backspace, ctrl, false)),
+        Key::Delete => return Some(Step::key(Press::Delete, ctrl, false)),
+        Key::Enter if ctrl => return Some(Step::key(Press::LineBelow, false, false)),
+        Key::Enter => return Some(Step::key(Press::Enter, false, false)),
+        Key::Tab if mods.is_none() => return Some(Step::key(Press::Tab, false, false)),
+        Key::A if ctrl => return Some(Step::key(Press::SelectAll, false, false)),
+        Key::Z if ctrl && !shift => return Some(Step::key(Press::Undo, false, false)),
+        Key::Z | Key::Y if ctrl => return Some(Step::key(Press::Redo, false, false)),
+        Key::L if ctrl => return Some(Step::key(Press::SelectLine, false, false)),
+        Key::Escape => return Some(Step::key(Press::OneCursor, false, false)),
+        _ => return None,
+    };
+    Some(Step::key(press, false, shift))
 }
 
 /// Everything [`paint`] needs besides the document and its view state.

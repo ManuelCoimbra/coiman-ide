@@ -51,6 +51,10 @@ pub enum InputKind {
     MavenSearch,
     MavenGroupId,
     MavenArtifactId,
+    /// How often to replay a macro.
+    MacroTimes,
+    /// What to call a macro.
+    MacroName,
 }
 
 /// What a picker list is choosing.
@@ -94,6 +98,8 @@ pub enum PickerKind {
     MavenScope,
     MavenArchetype,
     SampleProject,
+    /// A saved macro to run.
+    Macro,
 }
 
 struct Picker {
