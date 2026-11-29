@@ -286,6 +286,8 @@ enum Do {
     EndPick,
     Open(PathBuf),
     Move(Vec<PathBuf>, PathBuf),
+    /// Undo, or (true) redo, of a move, rename or delete.
+    Undo(bool),
     Copy(Vec<PathBuf>, PathBuf),
     Delete(Vec<PathBuf>, bool),
     Rename(PathBuf, String),
@@ -485,6 +487,12 @@ impl View {
         }
         if key(Modifiers::NONE, Key::PageUp) {
             self.focused_mut().step(-15, false, hidden);
+        }
+        if key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || key(Modifiers::COMMAND, Key::Y) {
+            out.push(Do::Undo(true));
+        }
+        if key(Modifiers::COMMAND, Key::Z) {
+            out.push(Do::Undo(false));
         }
         if key(Modifiers::NONE, Key::Enter) {
             self.open_cursor(out);
@@ -1378,6 +1386,7 @@ impl CodeApp {
                 }
                 Do::EndPick => self.end_pick(),
                 Do::Move(files, dir) => self.move_into(&files, &dir),
+                Do::Undo(redo) => self.undo_file_operation(ctx, redo),
                 Do::Copy(files, dir) => {
                     let failed = Self::copy_into_paths(&files, &dir);
                     self.explorer.refresh();

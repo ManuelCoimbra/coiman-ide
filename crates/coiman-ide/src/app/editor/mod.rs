@@ -20,4 +20,5 @@ pub(crate) mod snippets_ui;
 pub(crate) mod split;
 pub(crate) mod tag_rename;
 pub(crate) mod tree_tools;
+pub(crate) mod undo_files;
 pub(crate) mod web;

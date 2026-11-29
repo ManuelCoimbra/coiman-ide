@@ -49,13 +49,29 @@ pub fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// Moves a file or folder to `to`; across drives, copies it and removes the original.
+/// Moves a file or folder to `to`; across drives, copies it and removes the original. Any other
+/// failure (a file in use) leaves everything where it was.
 pub fn move_to(from: &Path, to: &Path) -> io::Result<()> {
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
+    match std::fs::rename(from, to) {
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => copy_then_remove(from, to),
+        done => done,
     }
-    copy_all(from, to)?;
-    if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
+}
+
+/// A move across drives: the original goes only once the whole copy is there.
+fn copy_then_remove(from: &Path, to: &Path) -> io::Result<()> {
+    let free = to.symlink_metadata().is_err();
+    if let Err(e) = copy_all(from, to) {
+        // Half a copy is of no use, and nothing of it was here before.
+        if free {
+            let _ = remove_all(to);
+        }
+        return Err(e);
+    }
+    remove_all(from).map_err(|e| {
+        let said = format!("copied to {}, but the original couldn't be removed whole: {e}", to.display());
+        io::Error::new(e.kind(), said)
+    })
 }
 
 /// Deletes for good: a file, or a folder with everything in it.
@@ -96,6 +112,36 @@ mod tests {
         assert_eq!(free_copy_name(&dir, ".env"), dir.join(".env copy"));
         std::fs::create_dir(dir.join("src")).unwrap();
         assert_eq!(free_copy_name(&dir, "src"), dir.join("src copy"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_move_across_drives_keeps_the_original_until_the_copy_is_whole() {
+        let dir = scratch("across");
+        std::fs::create_dir_all(dir.join("src/inner")).unwrap();
+        std::fs::write(dir.join("src/inner/x.txt"), "x").unwrap();
+        // The copy can't be made: a file stands where its folder would go.
+        std::fs::write(dir.join("file"), "").unwrap();
+        assert!(copy_then_remove(&dir.join("src"), &dir.join("file/to")).is_err());
+        assert!(dir.join("src/inner/x.txt").exists());
+        copy_then_remove(&dir.join("src"), &dir.join("to")).unwrap();
+        assert!(dir.join("to/inner/x.txt").exists() && !dir.join("src").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A file in use stops a folder's move with all of it still in place.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_in_use_stays_whole() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("in_use");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/a.txt"), "a").unwrap();
+        std::fs::write(dir.join("src/b.txt"), "b").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("src/b.txt")).unwrap();
+        assert!(move_to(&dir.join("src"), &dir.join("to")).is_err());
+        assert!(dir.join("src/a.txt").exists() && !dir.join("to").exists());
+        drop(held);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

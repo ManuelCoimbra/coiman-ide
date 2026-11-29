@@ -4,6 +4,11 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
 
 - Integrated title bar, as in VS Code: menus, the window title and the window buttons share
   one bar. Drag it to move the window, double-click it to maximize, resize from any edge.
+- **Undo of moves, renames and deletes**: `Ctrl+Z` and `Ctrl+Y` with the keyboard in the Explorer or the
+  File Manager, or **File: Undo Move, Rename or Delete** and its Redo: the last 100 since the folder
+  was opened. Open files follow, deletes come back from the Recycle Bin (Windows and Linux), and nothing
+  is written over: what can't go back (its name is taken, its folder is gone, it left the bin) stays
+  where it is, and the status bar says why. Deleting for good, copies and new files aren't undone.
 - File explorer (lazy folder tree), tabs with unsaved markers, breadcrumbs, file-type icons, and create, rename and delete in the Explorer (right-click; delete goes to the Recycle Bin). **New** makes files and folders in the selected folder, or next to the selected file.
 - The Explorer works from the keyboard, with VS Code's keys. A click selects a row and opens a file
   while the keyboard stays in the Explorer; Ctrl+click and Shift+click pick more rows; a double

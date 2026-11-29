@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Undo and redo of moves, renames and deletes, with `Ctrl+Z` and `Ctrl+Y` in the Explorer and the
+  File Manager (**File: Undo Move, Rename or Delete**). Nothing is written over.
+
+### Fixed
+
+- Moving a folder with a file in use no longer copies it and removes part of the original: it
+  stays whole where it was. Across drives, the original goes only once the whole copy is there.
+- The release's packaging finds the web engine's loader whichever Cargo builds it.
+
 ## [0.9.0] - 2026-11-29
 
 ### Added

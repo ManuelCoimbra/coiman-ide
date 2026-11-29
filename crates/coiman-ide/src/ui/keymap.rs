@@ -162,6 +162,9 @@ const EXPLORER_DEFAULTS: &[(&str, Command)] = &[
     ("shift+alt+r", Command::RevealInSystem),
     ("ctrl+k ctrl+shift+alt+c", Command::ExplorerCopyRelativePath),
     ("ctrl+a", Command::ExplorerSelectAll),
+    ("ctrl+z", Command::UndoFileOperation),
+    ("ctrl+y", Command::RedoFileOperation),
+    ("ctrl+shift+z", Command::RedoFileOperation),
 ];
 
 /// Takes `shortcut` from this frame's input. Copy, cut and paste arrive as their own

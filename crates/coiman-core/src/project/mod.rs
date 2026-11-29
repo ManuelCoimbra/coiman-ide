@@ -5,6 +5,7 @@ pub mod dialog_dirs;
 pub mod dir_listing;
 pub mod file_actions;
 pub mod file_ops;
+pub mod file_undo;
 pub mod finder;
 pub mod git;
 pub mod git_graph;

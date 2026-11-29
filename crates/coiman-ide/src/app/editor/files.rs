@@ -8,10 +8,12 @@ use crate::ui::explorer::ExplorerAction;
 use crate::ui::palette::InputKind;
 use crate::ui::theme;
 use crate::watcher::same_path;
+use coiman_core::project::file_undo::Action;
 use coiman_core::{editor::editorconfig, editor::find};
 use coiman_core::{project::project_tree, project::recent};
 use std::path::{Path, PathBuf};
 
+use crate::app::editor::undo_files;
 use crate::app::{BACKUP_INTERVAL, CodeApp, PendingClose, SidebarView, repaint};
 
 impl CodeApp {
@@ -33,6 +35,7 @@ impl CodeApp {
     /// conflicts and deletions, refresh the explorer and Quick Open index.
     pub(crate) fn pump_watcher(&mut self, ctx: &egui::Context) {
         self.pump_deleting();
+        self.pump_undo_files();
         // The Explorer lists folders on its own thread; watch the ones it has
         // shown so changes there are reported without a recursive watch.
         for dir in self.explorer.take_watch_dirs() {
@@ -515,6 +518,7 @@ impl CodeApp {
         }
         match std::fs::rename(&old, &new) {
             Ok(()) => {
+                self.file_undo.list.did(Action::Moved(vec![(old.clone(), new.clone())]));
                 // Open files follow, including those inside a renamed folder.
                 for i in 0..self.docs.len() {
                     let moved = self.docs[i]
@@ -601,18 +605,27 @@ impl CodeApp {
         let (tx, rx) = std::sync::mpsc::channel();
         let wake = repaint(ctx);
         let job = paths.clone();
+        let binned = self.file_undo.binned.0.clone();
         std::thread::spawn(move || {
             let mut failed = Vec::new();
+            let since = undo_files::now();
+            let mut gone = Vec::new();
             for path in &job {
                 let done = if permanent {
                     coiman_core::project::file_ops::remove_all(path).map_err(|e| e.to_string())
                 } else {
                     to_trash(path)
                 };
-                if let Err(e) = done {
-                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    failed.push(format!("{name}: {e}"));
+                match done {
+                    Ok(()) => gone.push(path.clone()),
+                    Err(e) => {
+                        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        failed.push(format!("{name}: {e}"));
+                    }
                 }
+            }
+            if !permanent {
+                let _ = binned.send(Action::Binned { paths: gone, since, until: undo_files::now() });
             }
             let message = if failed.is_empty() {
                 let items = if count == 1 { "1 item".to_owned() } else { format!("{count} items") };
@@ -666,7 +679,7 @@ impl CodeApp {
     /// Moves `files` into `dir`; returns what moved and what couldn't be, with why.
     pub(crate) fn move_into_paths(&mut self, files: &[PathBuf], dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
         use coiman_core::project::file_ops;
-        let (mut moved, mut failed) = (Vec::new(), Vec::new());
+        let (mut moved, mut failed, mut pairs) = (Vec::new(), Vec::new(), Vec::new());
         for from in files {
             let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if from.parent().is_some_and(|parent| same_path(parent, dir)) {
@@ -690,17 +703,23 @@ impl CodeApp {
                             doc.path = Some(path);
                         }
                     }
+                    pairs.push((from.clone(), to));
                     moved.push(from.clone());
                 }
                 Err(e) => failed.push(format!("{name}: {e}")),
             }
         }
+        self.file_undo.list.did(Action::Moved(pairs));
         (moved, failed)
     }
 
     pub(crate) fn open_folder(&mut self, path: PathBuf) {
         use crate::app::slow_step;
         let mut clock = std::time::Instant::now();
+        // What was done in another folder isn't undone from this one.
+        if self.explorer.root.as_ref() != Some(&path) {
+            self.file_undo.list.clear();
+        }
         self.restore_breakpoints(&path);
         slow_step("reading breakpoints", &mut clock);
         self.recent.add_project(&path, recent::now());
@@ -836,12 +855,12 @@ fn child_path(dir: &Path, name: &str) -> Option<PathBuf> {
 
 /// Moves a file or folder to the system's Trash.
 #[cfg(not(target_os = "android"))]
-fn to_trash(path: &Path) -> Result<(), String> {
+pub(crate) fn to_trash(path: &Path) -> Result<(), String> {
     trash::delete(path).map_err(|e| e.to_string())
 }
 
 /// Android has no Trash for apps: say so, rather than delete for good unasked.
 #[cfg(target_os = "android")]
-fn to_trash(_path: &Path) -> Result<(), String> {
+pub(crate) fn to_trash(_path: &Path) -> Result<(), String> {
     Err("there's no Trash here: use Delete Permanently".to_owned())
 }

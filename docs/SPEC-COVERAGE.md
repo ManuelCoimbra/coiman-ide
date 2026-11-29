@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 238, partial 218, missing 382,
+**Summary:** 864 items. Done 240, partial 217, missing 381,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -38,9 +38,9 @@ network 13, rules that hold 13.
 | 19. Plugin ecosystem | 12 | 7 | 2 |  | 2 |
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
-| 22. Operational reliability and developer protection |  | 10 | 15 |  |  |
+| 22. Operational reliability and developer protection | 1 | 9 | 15 |  |  |
 | 23. Trust in what is opened and run | 2 | 2 | 10 |  |  |
-| 24. Work that is never lost | 4 | 2 | 4 |  |  |
+| 24. Work that is never lost | 5 | 2 | 3 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
 | 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
 | 27. Light on the computer |  | 5 | 3 |  |  |
@@ -804,7 +804,7 @@ Added on 2026-11-29. All of it on this computer: nothing sent, nothing running b
 | Backup verification | Missing |  |
 | Recovery history | Partial | Local History per file, Project Snapshots, unsaved work kept between sessions; not in one place |
 | Interrupted operation recovery | Missing |  |
-| Safe file operations | Partial | Copies never overwrite, moves refuse taken names, deletes go to the Recycle Bin; a move of many stopped half way isn't undone |
+| Safe file operations | Done | Copies never overwrite, moves refuse taken names and stay whole when a file is in use, deletes go to the Recycle Bin, and all but copies are undone |
 
 ### Reproducible development
 
@@ -882,7 +882,7 @@ doing only part of it breaks network drives
 | Saving to slow, locked or lost drives | Partial | The error is said and the text stays; no retry |
 | Characters an encoding can't hold | Done | Saving refuses rather than lose them |
 | Undo that survives closing the file | Missing | Local History keeps saved versions |
-| Undo of moves, renames and deletes | Missing | Deletes are in the Recycle Bin |
+| Undo of moves, renames and deletes | Done | Since the folder was opened; deletes not on macOS, whose Trash can't be asked |
 | Git safety net | Missing | Commits no branch reaches any more, and undoing the last Git action |
 | Space checked before large work | Missing | Builds, copies and snapshots |
 | Settings and sessions that repair themselves | Partial | A broken settings file is said; the last good one isn't offered |

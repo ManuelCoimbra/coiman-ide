@@ -344,6 +344,7 @@ pub struct CodeApp {
     delete_pending: Option<(Vec<PathBuf>, bool)>,
     /// A deletion running in the background: the paths and what failed, when it ends.
     deleting: Option<std::sync::mpsc::Receiver<(Vec<PathBuf>, String)>>,
+    file_undo: crate::app::editor::undo_files::UndoFiles,
 }
 impl CodeApp {
     pub fn new(start_path: Option<PathBuf>, ctx: &egui::Context) -> Self {
@@ -498,6 +499,7 @@ impl CodeApp {
             path_template: None,
             delete_pending: None,
             deleting: None,
+            file_undo: Default::default(),
         };
         // Always restore the previous session first so unsaved work is never
         // dropped; a path given on the command line then opens on top of it.
