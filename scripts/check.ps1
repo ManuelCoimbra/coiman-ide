@@ -14,6 +14,6 @@ cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { throw 'Formatting differs: run `cargo fmt --all`.' }
 cargo lint
 if ($LASTEXITCODE -ne 0) { throw 'Clippy found problems.' }
-cargo test --workspace
+cargo test --workspace --no-fail-fast
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
 Write-Host 'All checks passed.'
