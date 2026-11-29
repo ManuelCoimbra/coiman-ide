@@ -67,7 +67,7 @@ impl CodeApp {
             return;
         }
         let Some(folder) = self.restricted_folder() else { return };
-        let mut choice = None;
+        let (mut choice, mut look) = (None, false);
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
@@ -76,6 +76,9 @@ impl CodeApp {
                     "Restricted Mode: do you trust the authors of \"{name}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files."
                 ))
                 .on_hover_text(folder.display().to_string());
+                if ui.button("See What It Can Run").clicked() {
+                    look = true;
+                }
                 if ui.button("Trust Folder").clicked() {
                     choice = Some(true);
                 }
@@ -88,6 +91,9 @@ impl CodeApp {
             Some(true) => self.set_workspace_trust(ui.ctx(), &folder, true),
             Some(false) => self.trust_prompt_hidden = true,
             None => {}
+        }
+        if look {
+            self.show_can_run(ui.ctx());
         }
     }
 

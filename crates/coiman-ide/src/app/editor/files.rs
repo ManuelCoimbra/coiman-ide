@@ -719,6 +719,7 @@ impl CodeApp {
         // What was done in another folder isn't undone from this one.
         if self.explorer.root.as_ref() != Some(&path) {
             self.file_undo.list.clear();
+            self.can_run = None;
         }
         self.restore_breakpoints(&path);
         slow_step("reading breakpoints", &mut clock);

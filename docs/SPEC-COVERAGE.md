@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 240, partial 217, missing 381,
+**Summary:** 864 items. Done 241, partial 216, missing 381,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -39,7 +39,7 @@ network 13, rules that hold 13.
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
 | 22. Operational reliability and developer protection | 1 | 9 | 15 |  |  |
-| 23. Trust in what is opened and run | 2 | 2 | 10 |  |  |
+| 23. Trust in what is opened and run | 3 | 1 | 10 |  |  |
 | 24. Work that is never lost | 5 | 2 | 3 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
 | 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
@@ -855,7 +855,7 @@ for makers of products sold there; software given away without earning from it i
 | Characters that hide | Done | Bidi controls, invisible and private use characters, and stray variation selectors, in open files |
 | Look-alike letters in names | Missing | A Cyrillic `a` in an identifier |
 | Hidden characters across the project and in diffs | Missing | Open files only |
-| What this project can run, before trusting it | Partial | Workspace trust, nothing runs by itself; no list of the tasks, hooks, build scripts and agent settings a folder brings |
+| What this project can run, before trusting it | Done | A list beside the trust question, from the files known to run programs; installed packages aren't looked into |
 | Package install scripts shown before installing | Missing |  |
 | Package names checked before installing | Missing | Whether it exists, how old, how close to a known one; asked on a click |
 | Just-published versions held back | Missing | A day or more; [pnpm does since version 11](https://pnpm.io/supply-chain-security) |

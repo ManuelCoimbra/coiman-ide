@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- What a folder can run, seen before trusting it (**See What It Can Run** beside the question, or
+  **Workspaces: Show What This Folder Can Run**): Git hooks and settings, build and install
+  scripts, tasks, editor settings, agents' hooks and servers, each with its file and line. Only
+  read; nothing runs.
 - Undo and redo of moves, renames and deletes, with `Ctrl+Z` and `Ctrl+Y` in the Explorer and the
   File Manager (**File: Undo Move, Rename or Delete**). Nothing is written over.
 

@@ -489,6 +489,14 @@ servers, Git, Cargo, run configurations, Run Program and debugging are off. Trus
 subfolders and is remembered outside the project. **Workspaces: Trust or Restrict This Folder**
 changes your mind later. The built-in terminal is your own shell and stays available.
 
+**What a folder can run**: **See What It Can Run**, beside the trust question, or **Workspaces: Show What
+This Folder Can Run**, lists what the folder brings that can run programs: Git hooks and settings (a
+`core.fsmonitor`, a filter, an alias), `build.rs` and proc macros, package install scripts, `setup.py`,
+Gradle and CMake files, tasks that run on opening, `.envrc`, container commands, agents' hooks, servers and
+instructions, each with its file and line (a click opens it). It only reads, as text: links and a `.git` that
+points elsewhere aren't followed, characters that don't show are written out, and installed packages and built
+folders aren't looked into. It can miss what a program hides in a file of its own.
+
 ## C and C++ with MinGW (course projects)
 
 Projects laid out as C courses give them (a `makefile`, MinGW on Windows, and VS Code's

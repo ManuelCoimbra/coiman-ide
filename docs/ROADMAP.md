@@ -13,6 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
+- What a folder can run, listed before trusting it.
 - Undo of moves, renames and deletes.
 - The specification's next chapters, 34 to 50: 192 more items, from research.
 - A question before committing debug prints, breakpoints, tests run alone or conflict markers.
@@ -117,7 +118,7 @@ work because more people would use it.
 
 | Version | What | Expected |
 |---|---|---|
-| 0.9.1 | Safety: undo of moves, renames and deletes (done), interrupted operations recovered, what a project can run before it's trusted | December 2026 |
+| 0.9.1 | Safety: undo of moves, renames and deletes (done), what a project can run before it's trusted (done), interrupted operations recovered | December 2026 |
 | 0.10 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow | January 2027 |
 | 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote | February 2027 |
 | 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file | March 2027 |
@@ -137,6 +138,32 @@ Converting code, to find out first: which converters can be trusted (compilers' 
 Cython, Nuitka), what they can't convert, how to compare the two versions' behaviour, and
 whether an agent may help with the rest. It comes as an extension. Its items are added to the
 specification after that research, and the dates looked at again.
+
+## Ideas from Kodemo
+
+From reading [Kodemo](https://github.com/miguel04685/kodemo)'s README (by miguel04685, GPL-3.0) on 2026-11-29.
+Only ideas: its code, pictures and sounds stay its own. Written anew, in this order:
+
+Already in the specification, with Kodemo as a second reason:
+
+- **Energy saver** on battery: less background work, previews put to sleep (row "Battery mode", 0.10).
+- **Sound cues** for errors, crashes and results, optional (row "Sounds for errors, breakpoints and results").
+- **Another interface language**, chosen from the system's on the first start; Kodemo has Brazilian
+  Portuguese (row "The interface in other languages", 0.13).
+- **Heavy parts let go when idle**, and the memory used said (row "Low memory mode").
+
+New, for after 1.0 unless moved up:
+
+- **Drawing by software when the graphics driver fails**, by itself, so old machines can start it.
+- **Minimum and recommended machines** written down, and measured on an old one.
+- **Hover cards in the Explorer**: a picture with its size in pixels, a sound or video's first moment.
+- **CSS design tools**: `border-radius`, `box-shadow` and `font-size` with sliders, seen while chosen.
+- **The preview's size and ratio** in its header.
+- **Boilerplate in an empty file**, taken away by one undo, and starter projects by a short word (`!axum`).
+- **A crash window** that shows the log when it happens, rather than at the next start.
+
+Not taken: checking for updates at startup and downloading models by itself (Coiman opens no
+connections of its own), and installing packages as administrator.
 
 ## Later, each needing a download first
 

@@ -466,6 +466,7 @@ impl CodeApp {
             Command::ExplorerSelectAll => self.explorer.select_all(),
             Command::UndoFileOperation => self.undo_file_operation(ctx, false),
             Command::RedoFileOperation => self.undo_file_operation(ctx, true),
+            Command::ShowCanRun => self.show_can_run(ctx),
             Command::JumpToBracket => {
                 // Jump to the partner of the bracket next to the cursor.
                 if let Some(doc) = self.active_doc() {
