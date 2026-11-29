@@ -108,12 +108,26 @@ program itself gets smaller too:
    Mobile: done (Android). Graphics: done (Shaders; the editor keeps an OpenGL service for it).
 5. Agents: done (the Agents extension; the editor keeps the chat view, and MCP Servers).
 
-## Next, nothing to download
+## Next, on the way to 1.0
 
-From the items `docs/SPEC-COVERAGE.md` still has as missing, in order: each one covers
-several of them, and none needs a download (the network goes through `curl` and `git`).
+The specification is frozen at 864 items (2026-11-29): new ideas go to a list for after 1.0.
 
-- Nothing left here for now: the next items come from `docs/SPEC-COVERAGE.md`'s missing ones.
+| Version | What | Expected |
+|---|---|---|
+| 0.9.1 | Safety: undo of moves, renames and deletes, interrupted operations recovered, what a project can run before it's trusted | December 2026 |
+| 0.10 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow | January 2027 |
+| 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote | February 2027 |
+| 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file | March 2027 |
+| 0.13 | Access: larger targets, spacing, less motion, colour vision, the interface in other languages | April 2027 |
+| 0.14 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | May 2027 |
+| 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | June 2027 (March to October) |
+
+**Every item**: around **November 2028**, between spring 2028 and the end of 2030. The 600 left are
+taken as 240 small ones at 25 a week, 240 middling at 8, and 120 large at 2: 100 weeks from
+December 2026. About 140 were built in the first 15 days, but those were the easier ones.
+What needs hardware, other systems or programs ([HELP-WANTED.md](HELP-WANTED.md)) waits for
+someone who has them, and the 13 items marked Network may never be done. These dates are guesses,
+looked at again at each release.
 
 ## Later, each needing a download first
 
