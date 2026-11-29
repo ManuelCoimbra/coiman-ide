@@ -39,7 +39,8 @@ pub(crate) struct PagePreview {
 
 #[cfg(windows)]
 struct Helper {
-    child: Child,
+    /// Here until it is let go.
+    child: Option<Child>,
     input: ChildStdin,
     lines: Receiver<String>,
 }
@@ -48,13 +49,18 @@ struct Helper {
 impl Drop for Helper {
     fn drop(&mut self) {
         let _ = writeln!(self.input, "quit");
-        // It ends by itself when its stdin closes: waiting here isn't needed, only a last resort.
-        let mut waited = 0;
-        while waited < 10 && matches!(self.child.try_wait(), Ok(None)) {
-            std::thread::sleep(std::time::Duration::from_millis(30));
-            waited += 1;
-        }
-        let _ = self.child.kill();
+        // It ends by itself, removing its profile folder; ended here only if it doesn't.
+        let Some(mut child) = self.child.take() else { return };
+        std::thread::spawn(move || {
+            for _ in 0..100 {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        });
     }
 }
 
@@ -92,7 +98,7 @@ impl PagePreview {
                         ctx.request_repaint();
                     }
                 });
-                self.helper = Some(Helper { child, input, lines });
+                self.helper = Some(Helper { child: Some(child), input, lines });
                 self.note = None;
             }
             Err(e) => self.note = Some(format!("Could not start the page preview: {e}")),
@@ -117,7 +123,7 @@ impl PagePreview {
         while let Ok(line) = h.lines.try_recv() {
             lines.push(line);
         }
-        let ended = matches!(h.child.try_wait(), Ok(Some(_)) | Err(_));
+        let ended = h.child.as_mut().is_none_or(|c| matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
         for line in lines {
             let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
             match word {
@@ -290,7 +296,8 @@ impl CodeApp {
         // Not while one of our own windows or menus lies over it, or ours is minimized.
         let minimized = ctx.input(|i| i.viewport().minimized).unwrap_or(false);
         let over = area.and_then(|r| covered(&ctx, r));
-        if over != self.page_preview.covered_by {
+        // Only the change: what slides in would be a line a frame.
+        if over.is_some() != self.page_preview.covered_by.is_some() {
             coiman_core::applog::info(&format!("page preview covered by {over:?}"));
             self.page_preview.covered_by = over;
         }

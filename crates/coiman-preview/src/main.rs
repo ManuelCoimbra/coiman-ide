@@ -192,10 +192,14 @@ mod windows_main {
     /// A profile folder of this run's own (cookies, storage and cache last no longer than it).
     fn profile() -> std::path::PathBuf {
         let root = std::env::temp_dir().join("coiman-preview");
-        // Old ones, as far as they can be removed (a run still going holds its own open).
+        // Old ones. Renamed first: that fails for a folder of a run still going, which holds files
+        // of its own open, so nothing of it is taken away.
         if let Ok(entries) = std::fs::read_dir(&root) {
             for e in entries.flatten() {
-                let _ = std::fs::remove_dir_all(e.path());
+                let gone = root.join(format!("old-{}-{}", std::process::id(), e.file_name().to_string_lossy()));
+                if std::fs::rename(e.path(), &gone).is_ok() {
+                    let _ = std::fs::remove_dir_all(gone);
+                }
             }
         }
         root.join(std::process::id().to_string())
@@ -252,6 +256,12 @@ mod windows_main {
         };
         let _ = event_loop.run_app(&mut app);
         drop(app);
-        let _ = std::fs::remove_dir_all(data);
+        // The engine's own processes let go of its files a moment after the window.
+        for _ in 0..20 {
+            if std::fs::remove_dir_all(&data).is_ok() || !data.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
     }
 }

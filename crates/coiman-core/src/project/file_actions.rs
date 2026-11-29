@@ -77,7 +77,9 @@ mod tests {
         assert_eq!(labels("data.CSV"), ["Table", "Hex"]);
         assert_eq!(labels("data.tsv"), ["Table", "Hex"]);
         assert_eq!(labels("a.svg"), ["Preview", "Hex"]);
-        assert_eq!(labels("index.html"), ["Live Preview", "Hex"]);
+        // The page in the editor is for Windows for now.
+        let page: &[&str] = if cfg!(windows) { &["Live Preview", "Page", "Hex"] } else { &["Live Preview", "Hex"] };
+        assert_eq!(labels("index.html"), page);
         assert_eq!(labels("a.yaml"), ["Tree", "Format", "Hex"]);
         assert_eq!(labels("Cargo.toml"), ["Tree", "Format", "Hex"]);
         assert_eq!(labels("package.json"), ["Scripts", "Tree", "Format", "Hex"]);

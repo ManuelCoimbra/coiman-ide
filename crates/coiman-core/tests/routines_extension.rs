@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use coiman_core::extensions::plugin::{Event, Permission, PickAction, PickChoice, PluginHost, Update, registry};
+use coiman_core::language::lsp::servers::which;
 
 const ID: &str = "coiman.terminal-commands";
 
@@ -70,16 +71,21 @@ fn routines_extension() {
         ID,
         Event::Picked(PickChoice { pick: "routines".into(), text: "test".into(), action: PickAction::Run }),
     );
-    let Update::RunInTerminal { title, program, args, folder, .. } =
-        wait(&host, |u| matches!(u, Update::RunInTerminal { .. }) || matches!(u, Update::Message { .. }))
-    else {
-        panic!("no terminal")
-    };
-    assert_eq!(title, "Routine: test");
-    assert!(program.to_string_lossy().to_lowercase().contains("sh"), "{program:?}");
-    assert_eq!(args[0], "-c");
-    assert!(args[1].contains("echo test || {"), "{}", args[1]);
-    assert_eq!(folder.canonicalize().unwrap(), ws.canonicalize().unwrap());
+    // Windows has no sh outside Git's own terminal: then it says so.
+    match wait(&host, |u| matches!(u, Update::RunInTerminal { .. } | Update::Message { .. })) {
+        Update::RunInTerminal { title, program, args, folder, .. } => {
+            assert_eq!(title, "Routine: test");
+            assert!(program.to_string_lossy().to_lowercase().contains("sh"), "{program:?}");
+            assert_eq!(args[0], "-c");
+            assert!(args[1].contains("echo test || {"), "{}", args[1]);
+            assert_eq!(folder.canonicalize().unwrap(), ws.canonicalize().unwrap());
+        }
+        Update::Message { text, .. } => {
+            assert!(text.contains("sh isn't on PATH"), "{text}");
+            assert!(which("sh").is_none(), "sh is here");
+        }
+        _ => unreachable!(),
+    }
 
     // The default: PowerShell where it's here, its script encoded, @test put in.
     host.run_command(ID, "routine", "check");
