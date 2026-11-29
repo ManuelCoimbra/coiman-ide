@@ -354,8 +354,8 @@ network 13, rules that hold 13.
 |---|---|---|
 | HTTP request client | Done | HTTP Client extension: `.http` files sent through curl |
 | REST API testing environment | Done | `.http` files, environments, history |
-| GraphQL explorer | Missing |  |
-| WebSocket client | Missing |  |
+| GraphQL explorer | Done | Web Extras: a schema from a file or by introspection through curl, types and search, queries with variables and headers, skeletons, history without secrets |
+| WebSocket client | Done | Web Extras: through Node 22 or later, or Python 3; text and bytes, time and direction of each message |
 | API endpoint explorer | Done | Endpoints by tag, each opening as a `.http` request |
 | OpenAPI specification viewer | Done | OpenAPI extension: endpoints, models, examples |
 | API documentation generation | Partial | API Docs documents the code (cargo doc, pydoc, javadoc, doc comments); no page of HTTP endpoints from the routes in the code |
@@ -551,8 +551,8 @@ network 13, rules that hold 13.
 | Snapshot testing | Partial | insta reviewed in the app; Jest and Vitest updated with `-u` |
 | Visual regression testing | Missing |  |
 | API testing | Done | HTTP Client: `# @assert` lines, Run all with a summary |
-| Load testing | Missing |  |
-| Stress testing | Missing |  |
+| Load testing | Done | Web Extras: k6, oha, hey, ab or wrk you have; results kept and compared; k6 scripts written |
+| Stress testing | Done | Web Extras: the load goes up in steps and stops when errors pass a limit |
 | Security testing | Missing |  |
 | Test environment profiles | Partial | Testing Extras: `.coiman/test-environments.toml`, chosen per run of its panel; the Testing view's own runs don't use them |
 | Parallel test execution management | Done | At once, for every runner that can be told; Cargo through RUST_TEST_THREADS / NEXTEST_TEST_THREADS |

@@ -13,7 +13,7 @@ $env:CARGO_TARGET_DIR = Join-Path $root 'target\plugins'
 $dirs = 'plugins\built-in\comment-highlights', 'plugins\built-in\trailing-spaces', 'plugins\built-in\color-preview',
     'plugins\built-in\scs-sii', 'plugins\extensions\terminal-commands', 'plugins\extensions\class-diagram',
     'plugins\extensions\architecture', 'plugins\extensions\code-health', 'plugins\extensions\git-tools', 'plugins\extensions\git-graph',
-    'plugins\extensions\http-client', 'plugins\extensions\openapi',
+    'plugins\extensions\http-client', 'plugins\extensions\openapi', 'plugins\extensions\web-extras',
     'plugins\extensions\docker', 'plugins\extensions\github-actions', 'plugins\extensions\remote',
     'plugins\extensions\remote-debug', 'plugins\extensions\sql', 'plugins\extensions\redis',
     'plugins\extensions\mongodb', 'plugins\extensions\serial-monitor', 'plugins\extensions\binary-size', 'plugins\extensions\android',

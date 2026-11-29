@@ -1,0 +1,31 @@
+id = "coiman.web-extras"
+name = "Web Extras"
+version = "1.0.0"
+description = "A GraphQL explorer (a schema from a file or by introspection, queries with variables and headers, history without secrets) through curl, a WebSocket client through Node or Python, and load and stress tests with k6, oha, hey, wrk or ab. Uses the programs you have; installs nothing, and connects only on a click that names the host."
+permissions = ["workspace-read", "editor-read", "environment"]
+programs = ["curl", "node", "python", "python3", "k6", "oha", "hey", "ab", "wrk"]
+events = ["opened", "active-changed", "edited"]
+
+[[commands]]
+id = "graphql"
+title = "GraphQL: Show Explorer"
+
+[[commands]]
+id = "graphql-file"
+title = "GraphQL: Explore Schema in This File"
+
+[[commands]]
+id = "websocket"
+title = "WebSocket: Show Client"
+
+[[commands]]
+id = "load"
+title = "Load Test: Show"
+
+[[commands]]
+id = "load-request"
+title = "Load Test: Request at Cursor"
+
+[[panels]]
+id = "web-extras"
+title = "Web Extras"

@@ -650,7 +650,7 @@ appear, and its background work doesn't run.
 
 | Pack | What it brings |
 | --- | --- |
-| Web and APIs | HTTP client, OpenAPI |
+| Web and APIs | HTTP client, OpenAPI, GraphQL explorer, WebSocket client, load and stress tests |
 | Databases | SQLite, PostgreSQL, MySQL, SQL Server, Redis, MongoDB; Jupyter notebooks; data files and saved plots |
 | Containers, remote and CI | Docker, GitHub Actions, Kubernetes, Helm, Terraform and Ansible files, remote folders and SSH terminals, remote debugging |
 | Embedded and systems | Serial monitor, binary size, memory and disassembly views |
@@ -662,8 +662,8 @@ appear, and its background work doesn't run.
 | Terminal extras | Command history and Ctrl+Space suggestions |
 
 Installing a pack also offers its extensions, one after the other (Class Diagram,
-Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights, Project Status and Testing Extras come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
-and OpenAPI with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
+Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights, Project Status and Testing Extras come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client,
+OpenAPI and Web Extras with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
 SQL Databases, Redis, MongoDB and Data Viewers with Databases, Serial Monitor and Binary Size with Embedded
 and systems, Android with Mobile, Shaders with Graphics, Terminal Commands
 with Terminal extras); removing it
@@ -901,6 +901,9 @@ to the earlier <version> build**.
   requests, environments, assertions, history; see [HTTP client](#http-client).
 - **OpenAPI** (`workspace-read`, `workspace-write`, `editor-read`): a spec's endpoints and
   models; see [OpenAPI](#openapi).
+- **Web Extras** (`workspace-read`, `editor-read`, `environment`; programs `curl`, `node`,
+  `python`, `python3`, `k6`, `oha`, `hey`, `ab`, `wrk`): GraphQL, WebSocket, load and stress
+  tests; see [Web extras](#web-extras).
 - **Git Graph** (`workspace-read`; program `git`): the commit graph and what's done from a
   commit; see Git Graph under Git.
 - **Git Tools** (`workspace-read`, `workspace-write`; program `git`): history search,
@@ -1290,6 +1293,65 @@ opens the **OpenAPI** panel.
 - **Models** lists the schemas with their fields, types and which are required.
 - `$ref`s, `allOf`/`oneOf`, server variables and Swagger 2's `host`, `basePath` and body
   parameters are followed. **Go to it** jumps to where the spec declares an endpoint.
+
+## Web extras
+
+The **Web Extras** extension of the Web and APIs pack (`workspace-read`, `editor-read`,
+`environment`). One panel with three tabs. It uses the programs you have and approve, installs
+nothing, and connects only when you press a button that names the host (**Send to
+api.example.com**). Redirects aren't followed.
+
+**Secrets:** a header that holds one (`Authorization`, `Cookie`, a token or key) must name an
+environment variable, `Authorization: Bearer {{$processEnv MY_TOKEN}}`; the value itself is
+refused. It's read when the request is sent, hidden (•••) where the server says it back, and never
+kept, logged or put on a command line.
+
+**GraphQL** (**GraphQL: Show Explorer**, program `curl`):
+
+- **The schema** is read from a `.graphqls`, `.graphql` or `.gql` file or introspection's JSON (the
+  project's are listed; **GraphQL: Explore Schema in This File** reads the one in the editor), or
+  asked of the server with **Ask *host* for its schema**. What the server says can be opened in a
+  tab, to keep.
+- **Queries**, **Mutations**, **Subscriptions** and **Types** with their arguments, descriptions and
+  deprecations, where a type is used, and a search of types, fields, arguments and values.
+  **Write** beside a field writes an operation that asks for it, with its required arguments as
+  variables and the others in a comment.
+- **An operation** is written with variables (JSON) and headers; **Check** looks at its brackets and
+  variables without sending. **Send to *host*** shows the status, time, data, and each error with
+  its path and place. Subscriptions aren't sent: they need the server's own protocol, over the
+  WebSocket tab.
+- **History:** the last 30 operations, without answers. Values of variables, arguments and parts of
+  the address named like a secret are left out.
+
+**WebSocket** (**WebSocket: Show Client**) connects through `node` (22 or later, which has a
+WebSocket of its own), else `python` or `python3` (3.6 or later; nothing but its standard library).
+When neither is there and approved, it says so. Address, subprotocols and headers; text or bytes
+(hexadecimal) sent; messages newest first with their time, direction (→ sent, ← received) and size,
+each to open in a tab; **Copy all**. `{{$processEnv NAME}}` in a message is filled in by the
+program. The last 500 messages are kept while the editor runs, the first 64 KB of each; past 100 in
+a second, the rest are counted, not shown. `curl` and `websocat` can't serve here: an extension
+gives a program its input once, at the start, and curl puts no mark between messages.
+
+**Load and stress tests** (**Load Test: Show**, or **Load test** above a request of a `.http` file,
+with its environment). Programs `oha`, `k6`, `hey`, `ab` or `wrk`: the first that's here, or the one
+chosen.
+
+- **A load test** sends a number of requests, so many at once (wrk: for a number of seconds, up to
+  60). The result: requests a second, average, 50, 90, 95 and 99%, slowest, and the answers by
+  status. An error is a request with no answer or a status from 400 (for ab from 300; wrk counts
+  its own). The last 60 runs are kept; **A** and **B** compare two.
+- **A stress test** goes from one number at once to another in 2 to 10 steps, and stops when errors
+  pass a limit: it says the most the server took within it, and draws requests a second, times and
+  errors by step.
+- **Safety:** an address of this computer (`localhost`, `127.…`, `[::1]`) runs at once, up to 100,000
+  requests and 500 at once. Any other asks first, with the host, the number of requests and that you
+  should test only servers you may test; up to 10,000 requests and 50 at once, and not with wrk,
+  which can't be told a number. **Stop** ends it.
+- A request with a secret goes only through k6 (its script on standard input) or wrk (the
+  environment): the others would have it on their command line. A request that uses another one's
+  response can't be sent this way.
+- **Write a k6 script** opens one for the request, to keep: plain variables filled in, the others
+  read from `__ENV`. **Copy the command** copies the oha, hey or ab command, secrets named.
 
 ## Serial monitor
 
