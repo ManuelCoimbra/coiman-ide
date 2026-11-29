@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A commit asks first about what looks left from debugging: breakpoints in the code, debug prints,
+  tests run alone, conflict markers (`git.ask_leftovers`).
 - A terminal asks before pasting lines that would run by themselves or characters that don't show
   (`terminal.ask_before_paste`); what is pasted can no longer act on the terminal or end the paste
   early. Stray variation selectors count as hidden characters.

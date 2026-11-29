@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use crate::commands::Command;
 use coiman_core::project::git::{self, Commit, FileChange, Hunk, Repo, Stash, Status};
+use coiman_core::project::leftovers::{self, Leftover};
 use egui::{Align, Color32, Pos2, Rect, RichText, Sense, Vec2};
 
 use crate::document::Document;
@@ -56,6 +57,8 @@ enum Msg {
     Lists(Result<(Vec<Commit>, Vec<Stash>), String>),
     CommitFiles(String, Result<Vec<(char, String)>, String>),
     LastMessage(Result<String, String>),
+    /// What the commit about to be made would leave behind, in the repository of this folder.
+    Leftovers(PathBuf, Vec<Leftover>),
     Done {
         result: Result<String, String>,
     },
@@ -179,6 +182,9 @@ pub(crate) struct GitState {
     pub(crate) diff: Option<DiffView>,
     popup: Option<HunkPopup>,
     confirm: Option<Confirm>,
+    /// A commit being looked through, then what it would leave behind, asked about.
+    checking: bool,
+    leftovers: Option<Vec<Leftover>>,
     /// The next commit replaces the last one.
     amend: bool,
     log: Vec<Commit>,
@@ -221,6 +227,8 @@ impl Default for GitState {
             diff: None,
             popup: None,
             confirm: None,
+            checking: false,
+            leftovers: None,
             amend: false,
             log: Vec::new(),
             stashes: Vec::new(),
@@ -373,6 +381,7 @@ impl CodeApp {
                 self.git.repo = repo;
                 self.git.me = me;
                 self.git.status = None;
+                self.git.leftovers = None;
                 self.git.base.clear();
                 self.git.base_gen += 1;
                 if found {
@@ -420,6 +429,17 @@ impl CodeApp {
                 Ok(_) => {}
                 Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
             },
+            Msg::Leftovers(root, found) => {
+                self.git.busy = None;
+                self.git.checking = false;
+                if self.git.repo.as_ref().is_some_and(|r| r.root == root) {
+                    if found.is_empty() {
+                        self.git_commit_now(ctx);
+                    } else {
+                        self.git.leftovers = Some(found);
+                    }
+                }
+            }
             Msg::Done { result } => {
                 self.git.busy = None;
                 self.merge_conflicts.stale = true;
@@ -992,6 +1012,8 @@ impl CodeApp {
             self.git.popup = None;
         }
 
+        self.leftovers_prompt(ctx);
+
         let mut confirmed = None;
         if let Some(c) = &self.git.confirm {
             egui::Window::new(if c.stash.is_some() { "Drop Stash" } else { "Discard Changes" })
@@ -1026,7 +1048,80 @@ impl CodeApp {
 
     // ----- Source Control view, commit, branches ---------------------------------------
 
+    /// Commits, after asking about what would be left behind.
     pub(crate) fn git_commit(&mut self, ctx: &egui::Context) {
+        if self.git.checking || self.git.leftovers.is_some() {
+            return;
+        }
+        let Some(status) = &self.git.status else { return };
+        let amend = self.git.amend;
+        let nothing = status.staged.is_empty() && (amend || status.unstaged.is_empty());
+        let no_message = !amend && self.git.message.trim().is_empty();
+        if !self.settings.git.ask_leftovers || nothing || no_message {
+            self.git_commit_now(ctx);
+            return;
+        }
+        let all = status.staged.is_empty();
+        self.git.checking = true;
+        self.git_job(ctx, Some("Checking the changes…".to_owned()), move |repo| {
+            // A commit isn't held back because it couldn't be looked through.
+            Msg::Leftovers(repo.root.clone(), leftovers::in_commit(repo, all).unwrap_or_default())
+        });
+    }
+
+    fn leftovers_prompt(&mut self, ctx: &egui::Context) {
+        let Some(found) = &self.git.leftovers else { return };
+        let (mut choice, mut open) = (None, None);
+        egui::Window::new("Commit these too?")
+            .id(egui::Id::unique("git_leftovers"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_max_width(640.0);
+                ui.label(match found.len() {
+                    1 => "One line looks left from debugging. Click it to see it.".to_owned(),
+                    n => format!("{n} lines look left from debugging. Click one to see it."),
+                });
+                egui::ScrollArea::both().max_height(260.0).show(ui, |ui| {
+                    for l in found {
+                        if ui.add(egui::Link::new(format!("{}:{}", l.path, l.line))).clicked() {
+                            open = Some((l.path.clone(), l.line));
+                        }
+                        ui.horizontal(|ui| {
+                            ui.add_space(12.0);
+                            ui.add(egui::Label::new(RichText::new(&l.text).monospace()).extend());
+                            ui.label(RichText::new(l.why).color(theme::colors().text_dim));
+                        });
+                    }
+                });
+                ui.label(
+                    RichText::new("A line with leftover:ok in it isn't asked about.").color(theme::colors().text_dim),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Commit Anyway").clicked() {
+                        choice = Some(true);
+                    }
+                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        choice = Some(false);
+                    }
+                });
+            });
+        if let Some((rel, line)) = open {
+            let path = self.git.repo.as_ref().map(|r| r.root.join(&rel));
+            self.git.leftovers = None;
+            if let Some(path) = path {
+                self.open_print(&path, line, 1);
+            }
+        } else if let Some(yes) = choice {
+            self.git.leftovers = None;
+            if yes {
+                self.git_commit_now(ctx);
+            }
+        }
+    }
+
+    fn git_commit_now(&mut self, ctx: &egui::Context) {
         let message = self.git.message.trim().to_owned();
         let Some(status) = &self.git.status else { return };
         if self.git.amend {

@@ -130,7 +130,7 @@ impl CodeApp {
         }
     }
 
-    fn open_print(&mut self, path: &Path, line: usize, column: usize) {
+    pub(crate) fn open_print(&mut self, path: &Path, line: usize, column: usize) {
         self.open_file(path);
         if let Some(doc) = self.docs.get_mut(self.active) {
             let line = line.saturating_sub(1).min(doc.buffer.len_lines() - 1);

@@ -219,6 +219,11 @@ network, and only when you ask. All git work runs in the background.
 - **Remotes**: listed under Remotes, each with an × to remove it; a form adds one (the first is
   `origin`). **Publish to GitHub** creates the repository on GitHub, adds it as `origin` and pushes,
   through the GitHub CLI (`gh`, signed in with `gh auth login`); without it, it says how else.
+- **What a commit would leave behind**: before it's made, the lines it adds are looked through for
+  debugger calls (`dbg!`, `debugger;`, `breakpoint()`, `var_dump`…), tests run alone (`it.only`),
+  conflict markers, and prints in a file that had none. They're listed, a click opens one, and
+  **Commit Anyway** goes ahead. Comments and lines marked `leftover:ok` aren't asked about, nor
+  what a merge brings in; `git.ask_leftovers` turns it off.
 - Under the branch, one line says where it stands: up to date with `origin/main`, commits to push
   or pull, not on the remote yet (Push publishes it), or no remote yet.
 - Git's errors come with what they mean and what to do: no author set, signing in, an SSH key not

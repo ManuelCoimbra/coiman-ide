@@ -637,6 +637,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
         &[
             row("git", "enabled", "Source control", "Needs git on PATH.", Kind::Toggle),
             row("git", "blame_inline", "Inline blame", "Show who last changed the cursor line.", Kind::Toggle),
+            row(
+                "git",
+                "ask_leftovers",
+                "Ask about leftovers",
+                "Debug prints, breakpoints in the code, tests run alone and conflict markers, before a commit.",
+                Kind::Toggle,
+            ),
         ],
     ),
     (

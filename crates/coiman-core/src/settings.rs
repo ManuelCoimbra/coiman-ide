@@ -424,6 +424,8 @@ pub struct GitSettings {
     pub enabled: bool,
     /// Show who last changed the cursor line, after its end.
     pub blame_inline: bool,
+    /// Ask before committing debug prints, breakpoints and the like.
+    pub ask_leftovers: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -497,7 +499,7 @@ impl Default for CargoSettings {
 
 impl Default for GitSettings {
     fn default() -> Self {
-        Self { enabled: true, blame_inline: true }
+        Self { enabled: true, blame_inline: true, ask_leftovers: true }
     }
 }
 
