@@ -440,8 +440,8 @@ mod tests {
     #[ignore]
     fn save_until_killed() {
         let Some(dir) = std::env::var_os("COIMAN_SAVE_UNTIL_KILLED").map(PathBuf::from) else { return };
-        for i in 0u8.. {
-            let text = vec![b'a' + i % 26; 6_000_000];
+        for i in (0u8..26).cycle() {
+            let text = vec![b'a' + i; 6_000_000];
             save_with(Some(&dir.join("rec")), &dir.join("a.txt"), text.len() as u64, &|out| out.write_all(&text))
                 .unwrap();
         }
