@@ -34,6 +34,12 @@ pub(crate) use coiman_core::{
     project::session, project::watcher, settings,
 };
 
+/// The icon the window starts with. On Windows none: eframe would set it over the one in the
+/// theme's accent (`theme::set`), which comes before the first frame.
+fn first_icon() -> egui::IconData {
+    if cfg!(windows) { egui::IconData::default() } else { app_icon() }
+}
+
 /// The window's icon (title bar, taskbar, Alt+Tab), from the icon's 256-pixel picture.
 fn app_icon() -> egui::IconData {
     let png = include_bytes!("../../../assets/icon/coiman-256.png");
@@ -155,7 +161,7 @@ pub fn run_desktop() -> eframe::Result {
             // What Linux desktops match against the launcher (its StartupWMClass) and the
             // Wayland app id, so the window gets the launcher's icon and grouping.
             .with_app_id(coiman_core::desktop_entry::app_id(std::env::var("SNAP_INSTANCE_NAME").ok().as_deref()))
-            .with_icon(std::sync::Arc::new(app_icon()))
+            .with_icon(std::sync::Arc::new(first_icon()))
             .with_inner_size(size)
             .with_maximized(saved_window.is_some_and(|w| w.maximized))
             .with_min_inner_size([640.0, 400.0])

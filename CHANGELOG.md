@@ -18,6 +18,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Moving a folder with a file in use no longer copies it and removes part of the original: it
   stays whole where it was. Across drives, the original goes only once the whole copy is there.
+- Windows: the taskbar icon takes the theme's accent from the start; it stayed blue until the theme was changed.
+- The classic layout's title bar shows Coiman's own icon, in the theme's accent, instead of the old cog.
 - The release's packaging finds the web engine's loader whichever Cargo builds it.
 
 ## [0.9.0] - 2026-11-29

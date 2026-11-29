@@ -614,6 +614,7 @@ impl CodeApp {
             self.terminal.detached = false;
         }
         self.pump_macro(&ctx);
+        crate::ui::theme::settle_window_icon(&ctx);
         if self.pending_close.is_none() && !self.palette.open && !self.keys_ui.capturing() {
             let mark = self.macro_mark();
             if self.editor_focused(&ctx) {

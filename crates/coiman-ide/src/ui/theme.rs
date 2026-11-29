@@ -66,15 +66,35 @@ pub fn colors() -> Palette {
 
 /// Makes `theme` current and restyles egui.
 pub fn set(ctx: &egui::Context, theme: Theme) {
-    let accent = theme.palette.accent;
     set_current(theme);
     apply_visuals(ctx, &colors());
-    // The window's icon takes the accent too, as the logo in the window does.
+    set_window_icon(ctx);
+}
+
+/// The window's icon takes the theme's accent, as the logo in the window does.
+fn set_window_icon(ctx: &egui::Context) {
+    let accent = current().palette.accent;
     if let Some(icon) = crate::ui::icons::window_icon(accent) {
         #[cfg(windows)]
         crate::ui::icons::set_taskbar_icon(&icon);
         ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(icon))));
     }
+}
+
+/// Each frame: sets the window's icon again once the window has been on screen for a moment.
+/// Windows' taskbar asks for it as the window appears, while the app is still starting, and
+/// asks again only when it's set.
+pub fn settle_window_icon(ctx: &egui::Context) {
+    static TIMES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    const AT: [f64; 2] = [0.5, 3.0];
+    let done = TIMES.load(Ordering::Relaxed);
+    let Some(&at) = AT.get(done).filter(|_| cfg!(windows)) else { return };
+    let now = ctx.input(|i| i.time);
+    if now >= at {
+        TIMES.store(done + 1, Ordering::Relaxed);
+        set_window_icon(ctx);
+    }
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(0.5));
 }
 
 /// How long panels, tabs and popups take to change: not at all with reduced motion.

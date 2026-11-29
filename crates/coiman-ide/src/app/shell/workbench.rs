@@ -83,7 +83,7 @@ impl CodeApp {
                         ui.cursor().min + egui::vec2(8.0, HEIGHT / 2.0),
                         egui::vec2(16.0, 16.0),
                     );
-                    paint_logo(ui.painter(), logo);
+                    egui::Image::new(&logo_texture(ui.ctx())).paint_at(ui, logo);
                     ui.add_space(24.0);
                     let (c, end) = self.menu_bar(ui);
                     cmd = c;
@@ -2143,29 +2143,6 @@ fn paint_window_button(
             painter.line_segment([egui::pos2(c.x - s, c.y + s), egui::pos2(c.x + s, c.y - s)], stroke);
         }
     }
-}
-
-/// The app mark in the title bar: Coiman IDE's cog with code brackets.
-fn paint_logo(painter: &egui::Painter, rect: egui::Rect) {
-    let color = theme::colors().accent;
-    let c = rect.center();
-    let r = rect.width() / 2.0;
-    painter.circle_stroke(c, r * 0.62, Stroke::new(1.5, color));
-    for i in 0..8 {
-        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-        let v = egui::vec2(cos, sin);
-        painter.line_segment([c + v * r * 0.62, c + v * r * 0.98], Stroke::new(2.0, color));
-    }
-    let k = r * 0.28;
-    let stroke = Stroke::new(1.3, color);
-    painter.line(
-        vec![egui::pos2(c.x - k * 0.2, c.y - k), egui::pos2(c.x - k * 1.1, c.y), egui::pos2(c.x - k * 0.2, c.y + k)],
-        stroke,
-    );
-    painter.line(
-        vec![egui::pos2(c.x + k * 0.2, c.y - k), egui::pos2(c.x + k * 1.1, c.y), egui::pos2(c.x + k * 0.2, c.y + k)],
-        stroke,
-    );
 }
 
 /// The width of one caption button (minimize, maximize, close).
