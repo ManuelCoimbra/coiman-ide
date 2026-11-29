@@ -1,0 +1,34 @@
+id = "coiman.data-viewers"
+name = "Data Viewers"
+version = "1.0.0"
+description = "Data files looked into without writing code: CSV and TSV as a table with each column's type, missing values and range, sorted, filtered and plotted; Parquet (and pickles, only after a warning) through your own Python; NumPy's .npy and .npz as slices with a heat map; and the pictures your plotting code saves, newest first, two compared."
+permissions = ["workspace-read", "workspace-write", "editor-read"]
+programs = ["python"]
+events = ["saved"]
+# A table or an array is held while it's shown (32 and 64 MB at most), with its sort keys.
+memory = 256
+
+[[commands]]
+id = "table"
+title = "Data: View Table (CSV, TSV, Parquet)"
+
+[[commands]]
+id = "matrix"
+title = "Data: View Matrix (.npy, .npz)"
+
+[[commands]]
+id = "plots"
+title = "Data: Show Plot History"
+
+[[commands]]
+id = "open-data"
+title = "Data: Open Data File..."
+
+[[panels]]
+id = "data"
+title = "Data Viewers"
+
+# These open here, not as bytes in a tab. A pickle is only named: loading it asks first.
+[[openers]]
+extensions = ["npy", "npz", "parquet", "pkl", "pickle"]
+command = "open-data"

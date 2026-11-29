@@ -402,10 +402,10 @@ network 13, rules that hold 13.
 | R notebook support | Missing | R REPL |
 | Julia notebook support | Missing | Julia REPL |
 | Interactive variable explorer | Partial | Debugger variables |
-| DataFrame viewer | Missing |  |
-| Matrix viewer | Missing |  |
-| Interactive plots | Missing |  |
-| Plot history | Missing |  |
+| DataFrame viewer | Done | Data Viewers extension: CSV and TSV; Parquet through your own Python; pickles only after a warning |
+| Matrix viewer | Done | Data Viewers extension: .npy and .npz, slices, heat map |
+| Interactive plots | Partial | Data Viewers extension: line, bar, scatter and histogram of chosen columns, redrawn from a form; no hovering, zooming or panning |
+| Plot history | Done | Data Viewers extension: saved PNG and SVG pictures, newest first, two compared; pictures shown only inline (plt.show) aren't seen |
 | Dataset preview | Done | CSV and TSV tables |
 | CSV data analysis | Partial | Table view, column colours |
 | SQL data exploration | Done | SQLite |

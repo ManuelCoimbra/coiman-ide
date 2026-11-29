@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Data Viewers (Databases pack): CSV and TSV files as a table with each column's type, missing
+  and distinct values, range and mean, filtered, sorted and in pages; line, bar, scatter and
+  histogram charts of chosen columns, saved as SVG; Parquet read by your own Python (pyarrow or
+  pandas); pickles never loaded without a warning and a yes; NumPy's `.npy` and `.npz` as slices
+  with a heat map; and the PNG and SVG pictures your code saves, newest first, two compared.
 - On Windows, a page preview in the editor (**Preview: Open Page in the Editor**): the live
   preview's page beside the code, in the system's web engine in a program of its own, with the
   engine's inspector (elements, styles, console, network, performance, accessibility). The page
