@@ -129,6 +129,12 @@ What needs hardware, other systems or programs ([HELP-WANTED.md](HELP-WANTED.md)
 someone who has them, and the 13 items marked Network may never be done. These dates are guesses,
 looked at again at each release.
 
+## Ideas for after 1.0, to research first
+
+- Code converted between languages (Python to C or C++, C to Assembly and others), as an extension
+  that shows both sides and checks that they behave the same. To find out: which converters
+  can be trusted, what they can't convert, and whether an agent may help with the rest.
+
 ## Later, each needing a download first
 
 Downloads are asked for first, with the file, where it comes from and its size.
