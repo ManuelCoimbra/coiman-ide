@@ -1,7 +1,7 @@
 # Coverage of the IDE Feature Specification
 
 Each item of the revised `Coiman IDE Feature Specification`, checked against the code as of
-2026-11-26 (after v0.7.0). Status:
+2026-11-29 (after v0.8.0). Status:
 
 - **Done**: works and is documented in `docs/FEATURES.md`.
 - **Partial**: some of it exists; the note says what.
@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 672 items. Done 236, partial 201, missing 209,
+**Summary:** 864 items. Done 237, partial 219, missing 382,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -48,8 +48,25 @@ network 13, rules that hold 13.
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
 | 30. What people have long asked editors for | 5 | 8 | 18 |  |  |
 | 31. Reading changes | 2 | 2 | 7 |  |  |
-| 32. Debugging and testing as people do it | 1 | 2 | 9 |  |  |
+| 32. Debugging and testing as people do it | 2 | 2 | 8 |  |  |
 | 33. Learning, teaching and showing |  | 4 | 8 |  |  |
+| 34. Programs for other people's languages |  |  | 8 |  |  |
+| 35. Designing hardware |  |  | 11 |  |  |
+| 36. Machines and factories |  |  | 9 |  |  |
+| 37. Software that must not fail |  |  | 10 |  |  |
+| 38. Proving programs right |  | 1 | 8 |  |  |
+| 39. Numbers that are right |  | 1 | 9 |  |  |
+| 40. Large computers and research |  | 2 | 10 |  |  |
+| 41. Old systems that still run |  | 1 | 10 |  |  |
+| 42. Programs that use language models |  | 2 | 11 |  |  |
+| 43. Promises between programs |  | 3 | 9 |  |  |
+| 44. Scripts and configuration |  | 3 | 10 |  |  |
+| 45. Close to the machine |  | 1 | 14 |  |  |
+| 46. Getting it to people |  |  | 13 |  |  |
+| 47. Why it is the way it is |  |  | 10 |  |  |
+| 48. The user's side of the program |  | 1 | 12 |  |  |
+| 49. Energy |  |  | 7 |  |  |
+| 50. Other kinds of work |  | 3 | 13 |  |  |
 
 ## 0. Principles
 
@@ -1052,7 +1069,7 @@ runs were [flaky](https://www.cs.ubc.ca/~rtholmes/papers/fse_2017_labuschange.pd
 | Item | Status | Note |
 |---|---|---|
 | Prints as debugging, without touching the code | Done | Logpoints, and `dbg!` values collected |
-| Prints and switches left behind, before committing | Missing |  |
+| Prints and switches left behind, before committing | Done | Prints in a file that had none, debugger calls, tests run alone and conflict markers, in the lines the commit adds |
 | Notes of what was tried | Missing | What was thought, what was run, what came of it |
 | What changed since it last worked | Partial | Run History says what broke; not joined with the changes |
 | The commit that broke it, found | Missing | `git bisect`, driven by a test |
@@ -1089,3 +1106,342 @@ Poor setup and documents slow a newcomer's
 | Presenting | Missing | Large type, keys shown, one thing lit |
 | Handing in, with what is needed to run it | Missing | A zip without build output and secrets |
 | Breaks, if wanted | Missing | Off unless turned on |
+
+## 34. Programs for other people's languages
+
+**Why:** Translating is thought of late, and the debt is large
+([an engineer's account](https://transifex.com/?p=21060)); a study of open projects found the practice
+[little changed](https://core.ac.uk/works/26557017). This is the program being written, not Coiman itself (section 26).
+
+| Item | Status | Note |
+|---|---|---|
+| Text in the code that should be translatable | Missing |  |
+| Text taken out to a message file | Missing | As a refactoring, with its comment for translators |
+| Message files side by side (PO, XLIFF, ARB, resx, JSON, Fluent) | Missing | What is missing, unused or out of date in each language |
+| Plurals, genders and placeholders checked | Missing | The same placeholders, and every plural form the language has |
+| Pseudo-languages | Missing | Longer, accented and right-to-left text, to see what breaks |
+| Where each message shows | Missing | From the message to its uses and back |
+| Dates, numbers, names and addresses per region | Missing | Formats shown for several regions at once |
+| Length limits and cut text | Missing |  |
+
+## 35. Designing hardware
+
+**Why:** Verifying takes the most effort of a chip's design (28% in
+[a UK survey](https://dev.to/alpinumblogs/inside-the-uk-fpga-landscape-insights-from-the-desn-industry-survey-2025-52np)), and the waveform viewer
+is one of its [most important tools](https://link.springer.com/chapter/10.1007/978-3-031-98685-7_19).
+
+| Item | Status | Note |
+|---|---|---|
+| Verilog, SystemVerilog and VHDL support | Missing | Coloring, outline and language servers |
+| Simulators run (Icarus, Verilator, GHDL) | Missing | Their errors as problems |
+| Waveform viewer (VCD, FST, GHW) | Missing | From a signal to its source and back |
+| Module hierarchy and ports | Missing |  |
+| Testbenches as tests (cocotb, VUnit, UVM) | Missing |  |
+| Synthesis and timing reports read | Missing | The slow path shown in the source |
+| Clock domain crossings and latches flagged | Missing |  |
+| Register maps (SystemRDL, IP-XACT) | Missing | Headers and documents made from one description |
+| Pin and constraint files checked | Missing |  |
+| High-level hardware languages (Chisel, Amaranth, Spade) | Missing |  |
+| Boards flashed through open tools | Missing | openFPGALoader, after a yes |
+
+## 36. Machines and factories
+
+**Why:** PLC suppliers in general don't support keeping the source in Git
+([CERN, 2021](https://jacow.org/icalepcs2021/papers/TUPV035.pdf)). In robots, people can't tell which source a running node came from:
+[one found it by grep, half an hour in](https://arxiv.org/pdf/1801.05366).
+
+| Item | Status | Note |
+|---|---|---|
+| Structured Text and the other IEC 61131-3 languages | Missing | PLCopen XML too |
+| Ladder and function blocks shown and compared | Missing | Read from their text form |
+| PLC logic tested in simulation | Missing | Open tools only; never on a running machine |
+| ROS 2 packages, nodes and launch files | Missing | From a node to its source |
+| Graph of nodes, topics and services | Missing | Of a system running here |
+| Recordings replayed and plotted (bag, MCAP) | Missing |  |
+| Robot models shown (URDF, SDF) | Missing |  |
+| CAN and Modbus traffic decoded | Missing | DBC files; listening only unless asked |
+| Real-time limits measured | Missing | Worst and usual times of a loop |
+
+## 37. Software that must not fail
+
+**Why:** Standards such as DO-178C and ISO 26262 want every requirement linked to code and tests, and a stronger
+coverage ([MC/DC](https://www.vector.com/en/business-unit/code-testing-and-verification/verification-solutions/coverage-traceability-and-verification-evidence/)) that open tools
+rarely offer. Helping with the evidence is not certifying.
+
+| Item | Status | Note |
+|---|---|---|
+| Requirements kept as files in the project | Missing |  |
+| Links from requirements to code and tests | Missing | And what has none, both ways |
+| Requirements exchanged (ReqIF, CSV) | Missing |  |
+| Coding standards checked (MISRA, CERT, AUTOSAR) | Missing | Through the checkers a person has; the rules' text isn't ours |
+| Deviations recorded, with a reason | Missing |  |
+| Condition coverage (MC/DC) | Missing | From the compilers that measure it |
+| Stack use and worst time, bounded | Missing |  |
+| Evidence gathered in one report | Missing | Versions, settings, results and hashes |
+| Hazard and threat tables beside the code | Missing |  |
+| Reviews with a checklist and a signature | Missing |  |
+
+## 38. Proving programs right
+
+**Why:** Proving is hard to learn, and what is least studied is
+[keeping proofs working and finding why one fails](https://arxiv.org/html/2510.20514v2). Many people struggle
+[just to get a tool running](https://arxiv.org/pdf/2010.16345).
+
+| Item | Status | Note |
+|---|---|---|
+| Proof assistants (Lean, Rocq, Isabelle, Agda) | Partial | Language servers for some; no view of the goals |
+| Goals and hypotheses beside the cursor | Missing |  |
+| Verifiers (Dafny, Verus, Kani, Creusot, Frama-C) | Missing | Failed parts shown with the values that break them |
+| Models checked (TLA+, Alloy, P) | Missing | The steps that lead to a failure, as a trace to walk |
+| Contracts written in the code | Missing | Shown on hover, and tested when they can't be proved |
+| Proofs that take long or come and go | Missing | Times kept; those that change between runs |
+| What is proved, assumed or left out | Missing | `sorry`, `admit`, `assume` listed |
+| Proofs mended after a change | Missing |  |
+| Tool setup checked step by step | Missing |  |
+
+## 39. Numbers that are right
+
+**Why:** Numerical bugs mostly show as [wrong results](https://huiguoo.github.io/files/slides-numerical_bug_study.pdf), not crashes; in
+programs for graphics cards, [about a quarter](https://arxiv.org/pdf/2611.05121) come from precision. Many people
+who write research software don't know [the tools for testing it](https://arxiv.org/html/2501.17739v1).
+
+| Item | Status | Note |
+|---|---|---|
+| Comparing floats for equality, and lost precision | Partial | Where the language's own checker says so |
+| The exact value behind a number | Missing | Bits, rounding and neighbours, on hover |
+| Where a NaN or infinity first appeared | Missing | In a debug run |
+| Overflow and narrowing shown as ranges | Missing |  |
+| Units of measure checked | Missing | From types, names or notes |
+| The same run at another precision, compared | Missing |  |
+| Tolerances chosen for tests | Missing | From how far results really vary |
+| Money never in floats | Missing |  |
+| Random seeds recorded with results | Missing |  |
+| Formulas shown as mathematics | Missing | A line of code as it would be written by hand, and back |
+
+## 40. Large computers and research
+
+**Why:** A 2026 survey asked [422 users of shared computing](https://zenodo.org/records/18860612) where repeating results fails; unlike machines and
+strict access [make it harder](https://arxiv.org/pdf/2508.21289).
+
+| Item | Status | Note |
+|---|---|---|
+| Batch jobs (Slurm, PBS, LSF) | Missing | Written, sent and followed over the person's own SSH |
+| Job scripts checked before they wait in line | Missing | Modules, memory and time asked for |
+| Fortran, with its old forms | Partial | A language server; fixed form and COMMON blocks aren't checked |
+| MPI and OpenMP mistakes | Missing | Tags, counts and shared variables |
+| Parallel debugging by groups of processes | Missing |  |
+| Performance across many processes | Missing | Who waited for whom |
+| Workflows (Snakemake, Nextflow, CWL) | Missing | Graph, what would run again and why |
+| Provenance of each result | Missing | Code, data, settings and machine, as RO-Crate |
+| Large data read in part (HDF5, NetCDF, Zarr) | Missing |  |
+| Citing software, and being cited (CITATION.cff) | Missing |  |
+| Papers with their code (Typst, LaTeX, Quarto) | Partial | LaTeX preview; Quarto in section 30 |
+| References (BibTeX, CSL) | Missing | Keys completed, unused and missing ones |
+
+## 41. Old systems that still run
+
+**Why:** People new to COBOL struggle most with [understanding and locating faults](https://arxiv.org/abs/2105.01830), and
+[few open tools exist](https://arxiv.org/pdf/2206.06260). Nearly every spreadsheet audited, [94%](https://arxiv.org/pdf/0809.3587), held errors.
+
+| Item | Status | Note |
+|---|---|---|
+| COBOL with copybooks expanded | Partial | A language server; copybooks aren't expanded in place |
+| JCL, PL/I, RPG and REXX read | Missing |  |
+| EBCDIC and packed decimals shown | Missing | Through a copybook's layout |
+| Record layouts over a data file | Missing |  |
+| Business rules found and listed | Missing | With the lines they come from |
+| Old dialects and compilers named | Missing | VB6, Delphi, Classic ASP, FoxPro, Perl 4 |
+| Behaviour captured before changing | Missing | Inputs and outputs kept as tests |
+| Moved piece by piece | Missing | What is still in the old system, and who calls it |
+| Spreadsheets read as programs | Missing | Formulas, what feeds what, and odd ones in a row |
+| Macros taken out to text (VBA) | Missing | To compare and review; never run |
+| Access and other desktop databases read | Missing |  |
+
+## 42. Programs that use language models
+
+**Why:** Of 1,262 changes to prompts in public projects, [21.9% were explained](https://arxiv.org/html/2412.17298v2) in the commit, and some
+contradicted the rest of the prompt. People testing them can't tell [wrong from unexpected](https://arxiv.org/pdf/2508.00198). These are tools for the
+program being written; sending anything needs a yes each time, or a local model.
+
+| Item | Status | Note |
+|---|---|---|
+| Prompts as files, with their variables checked | Missing |  |
+| Prompts found in the code | Missing |  |
+| Contradictions and unused parts of a prompt | Missing |  |
+| Tests of answers, scored over several runs | Missing | Spread shown, not one result |
+| Two prompts or models side by side | Missing |  |
+| Cost and tokens before sending | Partial | Context is counted in the agent; not for a program's prompts |
+| Recorded answers replayed | Missing | Tests run with no network |
+| MCP servers written and tried | Partial | Coiman uses them; no bench for writing one |
+| Tool descriptions checked for hidden orders | Missing |  |
+| Searches behind an answer (RAG) inspected | Missing | What was found, and what wasn't used |
+| Where a person's text meets a prompt | Missing | Paths an injection could take |
+| Model files read (safetensors, GGUF, ONNX) | Missing | Their layers and licence; nothing in them run |
+| What a model saw, kept as a record | Missing |  |
+
+## 43. Promises between programs
+
+**Why:** In package ecosystems, many [small releases break](https://arxiv.org/pdf/2605.24397) what uses them: in Go,
+[28.6% of them](https://arxiv.org/pdf/2309.02894). In web interfaces, breaking changes come
+[2.44 times as often](https://design.inf.usi.ch/sites/default/files/biblio/Souhaila_Serbout_PhD_Thesis.pdf) as others.
+
+| Item | Status | Note |
+|---|---|---|
+| A library's public surface compared with its last release | Partial | Symbol changes are found; not judged by version rules |
+| The version number the changes call for | Missing |  |
+| OpenAPI, GraphQL and AsyncAPI compared | Missing | Breaking changes named |
+| Protocol Buffers, Avro, Thrift and Cap'n Proto | Missing | Support, and field numbers never used again |
+| JSON Schema, XSD and their documents | Partial | Language servers check some; schemas aren't compared |
+| Code and schema kept the same | Missing | What was made from what, and when |
+| Contracts between services tested (Pact) | Missing |  |
+| Data contracts on tables and files | Missing |  |
+| Deprecations: who still uses them, and until when | Missing |  |
+| Who would break, among the projects on this computer | Missing |  |
+| Change notes written from the changes | Partial | The commits; breaking changes aren't pointed out |
+| Minimum versions that really work | Missing | Built with the oldest allowed |
+
+## 44. Scripts and configuration
+
+**Why:** Of 116 documented bugs in real shell programs, the usual checker
+[found 36%](https://atlas.cs.brown.edu/pdf/sash:sosp:2026.pdf). Checkers of infrastructure code are
+[often wrong](https://www.cin.ufpe.br/~damorim/publications/reisETAL_ASE22.pdf), so people stop reading them.
+
+| Item | Status | Note |
+|---|---|---|
+| Shell scripts checked | Partial | A language server; ShellCheck only when it is there |
+| What a script would delete or overwrite | Missing | Paths that could be empty or the root |
+| A script's portability | Missing | Bash, POSIX, BusyBox, macOS and Windows differences |
+| Scripts tried on a copy of the folder | Missing |  |
+| Scripts stepped line by line | Missing |  |
+| CUE, Dhall, Jsonnet, KCL, Pkl | Missing | And what they come out as |
+| Nix and Guix | Partial | A Nix language server; no packages or build view |
+| Where a setting's value comes from | Missing | File, environment, default: the one that wins |
+| Two environments' settings compared | Missing | Secrets masked |
+| systemd units, launchd, scheduled tasks | Missing | Checked, and their next run |
+| Cron lines in words | Missing |  |
+| Regular files that are programs (Makefile, justfile, Taskfile) | Partial | Offered to run; not checked |
+| Findings ranked by how often they were right here | Missing | So noise goes down with use |
+
+## 45. Close to the machine
+
+**Why:** For eBPF, people ask most about [the verifier's messages, maps and speed](https://unpaywall.org/10.1145%2F3672197.3673429), and
+[friendly tools are few](https://arxiv.org/html/2410.00026v2). Compilers can say what they didn't optimise, but
+[that is hard to find](https://llvm.org/devmtg/2025-10/slides/technical_talks/stadler.pdf).
+
+| Item | Status | Note |
+|---|---|---|
+| A function's assembly beside it, as compiled here | Missing | Lines matched; compilers and flags compared |
+| What the compiler couldn't optimise, and why | Missing | Its remarks, at their lines |
+| Intermediate code (LLVM IR, MIR, GIMPLE, bytecode) | Missing |  |
+| Calls that were inlined, and sizes of generics | Missing |  |
+| Layout of types: padding and cache lines | Missing |  |
+| Crash dumps opened | Missing | With the symbols of that build |
+| System calls of a run | Missing | strace, ETW, dtrace: whichever is there |
+| eBPF programs, and the verifier's messages explained | Missing |  |
+| Kernel modules and drivers | Missing | Build against chosen headers; in a virtual machine only |
+| Device trees and Kconfig | Missing |  |
+| Undefined behaviour sanitizers as run choices | Missing |  |
+| WebAssembly looked into | Partial | Memory and speed limits for plugins; no text or size view |
+| Linker maps and symbols | Missing | Why this is in the program |
+| Two builds compared, down to functions | Missing |  |
+| Binary formats described and read (Kaitai, 010) | Missing |  |
+
+## 46. Getting it to people
+
+**Why:** Publishing a desktop program means signing for each system, warnings only
+[partly documented](https://www.osola.org.uk/blog/publish_apps.html), and
+[four files or more](https://dev.to/susumun/distributing-a-python-desktop-app-on-windows-and-mac-the-full-release-pipeline-1n4) whose version must match. In Europe, makers must report
+exploited flaws [within a day since 11 September 2026](https://www.traverssmith.com/knowledge/knowledge-container/the-eu-cyber-resilience-acts-vulnerability-and-incident-reporting-requirements-are-now-live/).
+
+| Item | Status | Note |
+|---|---|---|
+| The version, the same in every file | Missing |  |
+| A release checklist that checks itself | Missing |  |
+| Packages for each system described in one place | Missing | MSI, MSIX, DMG, deb, rpm, Flatpak, Snap |
+| What a package would install, listed | Missing | Files, services, registry, permissions |
+| Installing, updating and removing tried in a sandbox | Missing |  |
+| Signing checked: dates, chain, what is unsigned | Missing | Keys stay where the person keeps them |
+| Store rules checked before sending | Missing | Privacy manifests, permissions, icons |
+| Old systems and hardware a build still runs on | Missing |  |
+| Update feeds and their signatures checked | Missing |  |
+| Vulnerabilities that don't affect this (VEX) | Missing |  |
+| A report of a flaw, prepared for the authorities | Missing | A draft to fill in; sent by the person |
+| Release notes for people, from the changes | Missing |  |
+| Rolling back a release, rehearsed | Missing |  |
+
+## 47. Why it is the way it is
+
+**Why:** About half of the projects that record decisions stop at
+[five or fewer](https://research.jku.at/en/publications/using-architecture-decision-records-in-open-source-projects-an-ms/), and about 63% of records were
+[written already accepted](https://conf.researchr.org/details/icsa-2026/icsa-2026-papers/34/Architecture-Decision-Records-Adoption-Impact-and-Developer-Engagement-in-Open-Sou): the thinking wasn't kept.
+
+| Item | Status | Note |
+|---|---|---|
+| Decisions as files, with their options | Missing |  |
+| Decisions shown at the code they rule | Missing |  |
+| Code that goes against a decision | Missing |  |
+| Decisions whose reason is gone | Missing | The library left, the limit lifted |
+| Who knows each part, kept on this computer | Missing | To find someone to ask; never to rate people |
+| Parts only one person knows | Missing |  |
+| Owners of files (CODEOWNERS) checked | Missing | Patterns that match nothing, people gone |
+| Questions asked of the code, and the answers kept | Missing |  |
+| What broke before, and what was learnt | Missing | Notes of incidents, linked to the fix |
+| Promises in the code with a date | Missing | TODO until, remove after |
+
+## 48. The user's side of the program
+
+**Why:** What people meet (access, privacy, a slow phone) is mostly seen after release, when it costs most to change.
+
+| Item | Status | Note |
+|---|---|---|
+| Desktop and mobile interfaces checked for access | Partial | Web pages are; native interfaces aren't |
+| A screen reader's words for the page, as text | Missing |  |
+| Flows tried with the keyboard only | Missing |  |
+| Personal data: what is asked, kept, and for how long | Missing | A map from the form to the database |
+| Permissions asked for, and where they're used | Missing |  |
+| Trackers and third parties in a page | Missing | Listed from the files |
+| Deceptive patterns | Missing | Ticked boxes, hidden costs, a hard way out |
+| How it does on a slow phone or line | Missing |  |
+| How it does offline | Missing |  |
+| Emails shown as their readers will see them | Missing | HTML and plain, dark and light |
+| Text a person can understand | Missing | Long sentences and jargon in messages |
+| Error messages that say what to do | Missing |  |
+| Printing and paper | Missing |  |
+
+## 49. Energy
+
+**Why:** Most people who try to save energy [judge by processor use or time](https://arxiv.org/pdf/2608.30527), few by measuring. Shown energy in the editor,
+people chose the better version [97.7% of the time, against 56.8%](https://repository.tudelft.nl/file/File_48e26246-4451-4519-babb-2a38452f7da3).
+
+| Item | Status | Note |
+|---|---|---|
+| Energy of a run or a test | Missing | From the processor's counters, where the system lets a program read them |
+| Two versions compared | Missing | Several runs, and whether the difference is real |
+| The meter's own cost said | Missing | [It isn't nothing](https://arxiv.org/html/2604.26815) |
+| Energy of builds and checks | Missing | And what could be skipped |
+| Wakeups, polling and timers found | Missing |  |
+| Pages: bytes, images and scripts not used | Missing |  |
+| Heavy work put off to mains power | Missing |  |
+
+## 50. Other kinds of work
+
+**Why:** Whole fields write code in editors not made for them.
+
+| Item | Status | Note |
+|---|---|---|
+| Music and sound (SuperCollider, Faust, Csound, Sonic Pi) | Missing | Run, stop and hear a part |
+| Drawings from code (Processing, p5, OpenSCAD, CadQuery) | Missing | Seen as it changes |
+| 3D models looked at (glTF, STL, OBJ, STEP) | Missing |  |
+| Maps (GeoJSON, Shapefile, GeoPackage, SQL with places) | Missing | Drawn from local files only |
+| Circuits (KiCad, SPICE) | Missing | Drawn, compared and simulated |
+| Quantum programs (OpenQASM, Qiskit, Q#) | Missing | Circuit drawn, small ones simulated here |
+| Smart contracts (Solidity, Move) | Missing | Checked and tested on a local chain; keys never asked for |
+| Life sciences files (FASTA, VCF, PDB) | Missing |  |
+| Statistics languages (R, Stata, SAS, Julia) | Partial | Language servers for some; no plots or data views of their own |
+| Writing long texts | Partial | Markdown, notes and spelling; no outline of chapters or word goals |
+| Games in text (Ink, Twine, Ren'Py) | Missing | Branches drawn, dead ends found |
+| Making a language | Partial | Syntax tree explorer; no grammar tests, conflicts or sample runs |
+| Browser and office add-ons | Missing | Manifests and permissions checked |
+| Chat bots, home automation and small devices' rules | Missing | ESPHome, Home Assistant, Node-RED read as text |
+| Law, rules and forms written as code (Catala, OpenFisca) | Missing |  |
+| Accounts in plain text (Beancount, hledger) | Missing |  |
