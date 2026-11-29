@@ -361,16 +361,16 @@ jobs:
           fi
           echo "REPO_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
       - name: Repositories
-        run: sh packaging/linux/make-repo.sh dist site "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+        run: sh packaging/linux/make-repo.sh dist pages "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: repository
-          path: site
+          path: pages
       - if: steps.key.outputs.signed == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: pages
 
   repository-test:
     name: Install from the repository on ${{ matrix.image }}
