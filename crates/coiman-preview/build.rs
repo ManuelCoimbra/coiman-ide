@@ -23,9 +23,16 @@ fn main() {
         println!("cargo:warning=WebView2Loader.dll isn't in packaging/windows/webview2: the preview won't start");
         return;
     }
-    // OUT_DIR is target/<profile>/build/<crate>-<hash>/out: the profile folder is three up.
+    // OUT_DIR is target/<profile>/build/<crate>-<hash>/out, or .../build/<crate>/<hash>/out since
+    // Cargo 1.100: the profile folder holds `build`.
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    if let Some(profile) = out.ancestors().nth(3) {
-        let _ = std::fs::copy(&source, profile.join("WebView2Loader.dll"));
+    let build = out.ancestors().find(|p| p.file_name().is_some_and(|n| n == "build"));
+    let Some(profile) = build.and_then(|b| b.parent()) else {
+        println!("cargo:warning=WebView2Loader.dll wasn't put beside the program: the preview won't start");
+        return;
+    };
+    if let Err(e) = std::fs::copy(&source, profile.join("WebView2Loader.dll")) {
+        // It may be in use, by a preview that is open: then it's there already.
+        println!("cargo:warning=WebView2Loader.dll: {e}");
     }
 }

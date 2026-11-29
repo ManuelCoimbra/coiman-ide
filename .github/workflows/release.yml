@@ -7,9 +7,18 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A tag whose release wasn't published (v0.9.0), when run by hand"
+        required: true
 
 permissions:
   contents: write
+
+env:
+  # The tag pushed, or the one given when run by hand.
+  TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
 
 jobs:
   release:
@@ -17,6 +26,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - name: Rust toolchain
         shell: pwsh
         run: |
@@ -39,12 +50,12 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          $version = $env:TAG.TrimStart('v')
           $dir = "dist/coiman-ide-$version-windows-x64"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item target/release/coiman-ide.exe, README.md, LICENSE, CHANGELOG.md, PRIVACY.md $dir
           # The page preview in the editor, and the web engine's loader it needs.
-          Copy-Item target/release/coiman-preview.exe, target/release/WebView2Loader.dll $dir
+          Copy-Item target/release/coiman-preview.exe, packaging/windows/webview2/x64/WebView2Loader.dll $dir
           Copy-Item packaging/windows/webview2/NOTICE.txt "$dir/WebView2Loader-NOTICE.txt"
           # Extensions that come with Coiman, installed only when the user asks.
           foreach ($ext in Get-ChildItem plugins/extensions -Directory) {
@@ -57,7 +68,7 @@ jobs:
       - name: Setup program
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          $version = $env:TAG.TrimStart('v')
           $find = { Get-ChildItem "${env:ProgramFiles(x86)}", $env:ProgramFiles, "$env:LOCALAPPDATA/Programs" -Filter ISCC.exe -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
           $iscc = & $find
           if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = & $find }
@@ -69,15 +80,15 @@ jobs:
       - name: Scoop manifest
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          $version = $env:TAG.TrimStart('v')
           ./packaging/windows/scoop-manifest.ps1 -Version $version -Zip "dist/coiman-ide-$version-windows-x64.zip" -Out dist/coiman-ide.json
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
-          gh release create "${{ github.ref_name }}" "dist/coiman-ide-$version-windows-x64.zip" `
+          $version = $env:TAG.TrimStart('v')
+          gh release create $env:TAG "dist/coiman-ide-$version-windows-x64.zip" `
             "dist/coiman-ide-$version-windows-x64-setup.exe" dist/coiman-ide.json `
             --title "Coiman IDE $version" --notes-file notes.md
       # Once the package is in winget-pkgs (the first version goes in by hand, see
@@ -89,11 +100,11 @@ jobs:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
           if (-not $env:WINGET_TOKEN) { Write-Host 'No WINGET_TOKEN secret: winget not updated.'; exit 0 }
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          $version = $env:TAG.TrimStart('v')
           $id = 'ManuelCoimbra.CoimanIDE'
           gh api repos/microsoft/winget-pkgs/contents/manifests/m/ManuelCoimbra/CoimanIDE --silent
           if ($LASTEXITCODE) { Write-Host "$id is not in winget-pkgs yet: submit the first version by hand."; exit 0 }
           Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
-          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/coiman-ide-$version-windows-x64-setup.exe"
+          $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/coiman-ide-$version-windows-x64-setup.exe"
           ./wingetcreate.exe update $id --version $version --urls "$url|x64|user" "$url|x64|machine" --submit --token $env:WINGET_TOKEN
           if ($LASTEXITCODE) { throw "wingetcreate failed: $LASTEXITCODE" }
