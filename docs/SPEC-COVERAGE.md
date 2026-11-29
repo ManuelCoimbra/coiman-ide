@@ -9,6 +9,9 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
+Rows that need hardware, systems or programs the project doesn't have are in
+[HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
+
 **Summary:** 672 items. Done 230, partial 202, missing 214,
 network 13, rules that hold 13.
 

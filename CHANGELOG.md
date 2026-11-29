@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- [Help wanted](docs/HELP-WANTED.md): what needs trying or building on hardware, systems and
+  programs the project doesn't have.
 - Saving survives a crash, a full disk or a lost drive half way: the new text is kept until the
   file is whole, and offered back on the next start. A save no longer writes over a file another
   program has just changed, and a Save As that fails leaves the document where it was.

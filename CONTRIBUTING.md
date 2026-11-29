@@ -2,6 +2,9 @@
 
 Thanks for helping. A few rules keep the editor fast, private and easy to change.
 
+Not writing code? [docs/HELP-WANTED.md](docs/HELP-WANTED.md) lists what needs trying on hardware,
+systems and programs the project doesn't have.
+
 ## Setup
 
 Rust stable (edition 2024). On Windows the GNU toolchain (`stable-x86_64-pc-windows-gnu`) is

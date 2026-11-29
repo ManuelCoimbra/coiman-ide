@@ -129,7 +129,9 @@ already have. [docs/FEATURES.md](docs/FEATURES.md) has all of it.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Have a board, a Mac, a screen reader, a game engine or
+another thing we don't? [Help wanted](docs/HELP-WANTED.md) lists what you could try, without writing
+code. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Thanks
 
