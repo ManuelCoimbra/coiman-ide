@@ -10,6 +10,11 @@
 //! [[bindings]]                     # "-" removes a default binding
 //! key = "ctrl+d"                   # (omit `key` to remove all of its bindings)
 //! command = "-editor.action.addSelectionToNextFindMatch"
+//!
+//! [[bindings]]                     # a saved macro, by its name
+//! key = "ctrl+alt+1"
+//! command = "macros.runSaved"
+//! name = "Quote line"
 //! ```
 
 use std::path::Path;
@@ -192,6 +197,8 @@ pub struct Binding {
     pub editor_only: bool,
     /// Only while the Explorer has the keyboard (`filesExplorerFocus`).
     pub explorer_only: bool,
+    /// The saved macro this runs, for `macros.runSaved`.
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -214,6 +221,7 @@ struct UserBinding {
     key: Option<String>,
     command: String,
     when: Option<String>,
+    name: Option<String>,
 }
 
 impl Keymap {
@@ -225,12 +233,14 @@ impl Keymap {
                 command: *c,
                 editor_only: *e,
                 explorer_only: false,
+                name: None,
             })
             .chain(EXPLORER_DEFAULTS.iter().map(|(k, c)| Binding {
                 keys: parse_keys(k).expect("valid default key"),
                 command: *c,
                 editor_only: false,
                 explorer_only: true,
+                name: None,
             }))
             .collect();
         Self::from_bindings(bindings)
@@ -259,7 +269,8 @@ impl Keymap {
 
     /// Shortcut shown in menus and the palette (the highest-priority binding).
     pub fn shortcut_text(&self, cmd: Command) -> String {
-        self.bindings.iter().rev().find(|b| b.command == cmd).map(|b| format_keys(&b.keys)).unwrap_or_default()
+        let mut own = self.bindings.iter().rev().filter(|b| b.command == cmd && b.name.is_none());
+        own.next().map(|b| format_keys(&b.keys)).unwrap_or_default()
     }
 
     pub fn is_editor_only(&self, cmd: Command) -> bool {
@@ -276,7 +287,8 @@ impl Keymap {
     }
 
     /// Consumes a matching shortcut from this frame's input. `chord` holds the
-    /// first stroke of a two-stroke binding between frames.
+    /// first stroke of a two-stroke binding between frames. A saved macro's binding
+    /// gives its name too.
     pub fn process(
         &self,
         ctx: &egui::Context,
@@ -284,7 +296,7 @@ impl Keymap {
         editor_focused: bool,
         terminal_focused: bool,
         explorer_focused: bool,
-    ) -> Option<Command> {
+    ) -> Option<(Command, Option<String>)> {
         let applies = |b: &Binding| {
             (!b.editor_only || editor_focused)
                 && (!b.explorer_only || explorer_focused)
@@ -309,7 +321,7 @@ impl Keymap {
                 {
                     // The second stroke may also have produced text (e.g. "z"); drop it.
                     ctx.input_mut(|inp| inp.events.retain(|e| !matches!(e, egui::Event::Text(_))));
-                    return Some(b.command);
+                    return Some((b.command, b.name.clone()));
                 }
             }
             return None;
@@ -326,7 +338,7 @@ impl Keymap {
                     if m.alt || m.command || m.ctrl {
                         ctx.input_mut(|inp| inp.events.retain(|e| !matches!(e, egui::Event::Text(_))));
                     }
-                    return Some(b.command);
+                    return Some((b.command, b.name.clone()));
                 }
                 *chord = Some(b.keys[0]);
                 return None;
@@ -397,7 +409,10 @@ pub fn set_binding_in_text(text: &str, id: &str, change: &BindingChange) -> Resu
         _ => Vec::new(),
     };
     let removal = format!("-{id}");
-    bindings.retain(|b| b.get("command").and_then(Value::as_str).is_none_or(|c| c != id && c != removal));
+    // A saved macro's key isn't its command's.
+    bindings.retain(|b| {
+        b.get("name").is_some() || b.get("command").and_then(Value::as_str).is_none_or(|c| c != id && c != removal)
+    });
     let binding = |pairs: &[(&str, &str)]| {
         Value::Table(pairs.iter().map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned()))).collect())
     };
@@ -453,7 +468,7 @@ fn apply_file(path: &Path, bindings: &mut Vec<Binding>, problems: &mut Vec<Strin
                 problems.push(format!("keybindings: unknown command `{id}`"));
                 continue;
             };
-            bindings.retain(|x| !(x.command == cmd && keys.as_ref().is_none_or(|k| *k == x.keys)));
+            bindings.retain(|x| !(x.command == cmd && x.name == b.name && keys.as_ref().is_none_or(|k| *k == x.keys)));
             continue;
         }
         let Some(cmd) = command_from_id(&b.command) else {
@@ -475,7 +490,15 @@ fn apply_file(path: &Path, bindings: &mut Vec<Binding>, problems: &mut Vec<Strin
                 (true, false)
             }
         };
-        bindings.push(Binding { keys, command: cmd, editor_only, explorer_only });
+        let name = b.name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+        if name.is_some() && cmd != Command::MacroRunSaved {
+            problems.push(format!("keybindings: `{}` takes no `name`", b.command));
+            continue;
+        }
+        // A macro edits the text, so its key is the editor's.
+        let editor_only = editor_only || name.is_some();
+        let explorer_only = explorer_only && name.is_none();
+        bindings.push(Binding { keys, command: cmd, editor_only, explorer_only, name });
     }
 }
 
@@ -639,6 +662,49 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A saved macro runs by its name, from the editor only, and the Keyboard Shortcuts
+    /// window's changes to the command leave it.
+    #[test]
+    fn a_key_runs_a_saved_macro_by_name() {
+        let path = std::env::temp_dir().join(format!("coiman-macro-keys-{}.toml", std::process::id()));
+        let text = r#"
+[[bindings]]
+key = "ctrl+alt+1"
+command = "macros.runSaved"
+name = "Quote line"
+
+[[bindings]]
+key = "f7"
+command = "macros.runSaved"
+
+[[bindings]]
+key = "f6"
+command = "editor.action.deleteLines"
+name = "x"
+"#;
+        std::fs::write(&path, text).unwrap();
+        let (km, problems) = Keymap::load_layers(&[Some(&path)]);
+        assert_eq!(problems, ["keybindings: `editor.action.deleteLines` takes no `name`"]);
+        assert_eq!(km.shortcut_text(Command::MacroRunSaved), "F7");
+        let ctx = egui::Context::default();
+        let press = |editor: bool| {
+            let modifiers = Modifiers::COMMAND | Modifiers::ALT;
+            let key = egui::Event::Key { key: Key::Num1, physical_key: None, pressed: true, repeat: false, modifiers };
+            let events = vec![egui::Event::ModifiersChanged(modifiers), key];
+            ctx.begin_pass(egui::RawInput { events, max_texture_side: Some(4096), ..Default::default() });
+            let found = km.process(&ctx, &mut None, editor, false, false);
+            ctx.end_pass().textures_delta.clear();
+            found
+        };
+        assert_eq!(press(true), Some((Command::MacroRunSaved, Some("Quote line".to_owned()))));
+        assert_eq!(press(false), None);
+        let text = set_binding_in_text(text, "macros.runSaved", &BindingChange::Remove).unwrap();
+        assert!(text.contains("Quote line") && !text.contains("f7"), "{text}");
+        std::fs::write(&path, &text).unwrap();
+        assert_eq!(Keymap::load_layers(&[Some(&path)]).0.shortcut_text(Command::MacroRunSaved), "");
+        std::fs::remove_file(&path).unwrap();
+    }
+
     #[test]
     fn a_chord_survives_pressing_ctrl_again() {
         let km = Keymap::defaults();
@@ -648,7 +714,7 @@ mod tests {
             let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
             let max_texture_side = Some(4096);
             ctx.begin_pass(egui::RawInput { events: vec![event], max_texture_side, ..Default::default() });
-            let command = km.process(&ctx, &mut chord, true, false, false);
+            let command = km.process(&ctx, &mut chord, true, false, false).map(|(c, _)| c);
             ctx.end_pass().textures_delta.clear();
             command
         };
@@ -672,7 +738,7 @@ mod tests {
             let max_texture_side = Some(4096);
             let events = vec![egui::Event::ModifiersChanged(modifiers), event];
             ctx.begin_pass(egui::RawInput { events, max_texture_side, ..Default::default() });
-            let command = km.process(&ctx, &mut chord, editor, false, explorer);
+            let command = km.process(&ctx, &mut chord, editor, false, explorer).map(|(c, _)| c);
             ctx.end_pass().textures_delta.clear();
             command
         };

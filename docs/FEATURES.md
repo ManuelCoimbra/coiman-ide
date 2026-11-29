@@ -77,6 +77,22 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
 - Your own snippets (**Snippets: Manage**): type a prefix and press Tab, or **Snippets: Insert
   Snippet**. Bodies use `$1`, `${1:text}` and `$0`, kept in `<config>/snippets.toml`. Only the first
   stop is selected; there is no tabbing between stops yet
+- **Macros** outside Vim and Helix modes, which keep their registers: **Macro: Start Recording**, do
+  the thing once, **Macro: Stop Recording** (or click **Recording macro** in the status bar), then
+  **Macro: Replay**, or **Macro: Replay Many Times...** with a count up to 10,000 or `end` to go on
+  to the end of the file. It records what's typed and deleted, cursor and selection moves by key
+  (Up and Down by lines, whatever is wrapped or folded), copy, cut and paste with a clipboard of
+  the macro's own, editing commands (comment, move, join, sort, case, next occurrence, cursors above
+  and below, structural selection and edits, Emmet), and what a completion or a snippet put in, as it
+  was put in. Not mouse clicks, dialogs, the find bar, saving, running, Git, terminals or extensions,
+  nor changes away from the cursor (an import a completion adds, a tag's partner renamed): the status
+  bar says what was left out. Replaying is one undo step, works at several cursors, and ends at the
+  first step that does nothing (no next match, the last line), at a limit, or with Escape
+  - **Macro: Save...** keeps one by name in `<config>/macros.toml`, a readable line per step (the
+    file's head explains them; **Macro: Edit Saved** opens it); **Macro: Run Saved...** lists them.
+    A trusted project's `.coiman/macros.toml` adds its own. A macro with a mistake is said and left
+    out, and the rest work. To give one a key, in the keybindings file:
+    `key = "ctrl+alt+1"`, `command = "macros.runSaved"`, `name = "Quote line"`
 - Terminal search (`Ctrl+F` in a terminal): scrollback included, across wrapped lines, with match
   case; `Enter` and `Shift+Enter` move through matches
 - Markdown preview (`Ctrl+K V`, **View > Markdown Preview**) beside the editor, updating as you type. It reads CommonMark with GitHub's tables, task lists, strikethrough, footnotes, alerts and math ([pulldown-cmark](https://crates.io/crates/pulldown-cmark)), and draws it in the editor itself, without a web engine: nothing in a document runs.

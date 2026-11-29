@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Macros outside Vim and Helix modes: record typing, keys and editing commands, replay them once,
+  many times or to the end of the file as one undo step, save them by name as readable text
+  (`macros.toml`, or a trusted project's `.coiman/macros.toml`) and run them by a key of their own.
 - A terminal asks before pasting lines that would run by themselves or characters that don't show
   (`terminal.ask_before_paste`); what is pasted can no longer act on the terminal or end the paste
   early. Stray variation selectors count as hidden characters.

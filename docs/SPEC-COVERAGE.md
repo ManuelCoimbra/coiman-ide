@@ -990,7 +990,7 @@ year asked are in the note. Those in other sections aren't repeated.
 | Problems in every file, not only open ones | Partial | Rust and build tools; not every language server (VS Code 1511, 2016) |
 | Settings built on other settings files | Done | `extends` (VS Code 1375, 2016) |
 | Settings per system | Done | `[windows]`, `[macos]`, `[linux]` (VS Code 1152, 2016) |
-| Macros recorded and replayed | Partial | In Vim mode's registers only (VS Code 1229, 2016) |
+| Macros recorded and replayed | Done | Macro: Start Recording and Replay; saved ones by name or key; Vim and Helix modes keep their registers. The find bar's searches aren't recorded (VS Code 1229, 2016) |
 | Formatted text in problem messages | Missing | VS Code 1051, 2018 |
 | Own settings for a project, not shared | Partial | The project's and yours; no third, private layer (VS Code 1048, 2017) |
 | Several projects in one window | Partial | More folders; one project leads (VS Code 948, 2018) |

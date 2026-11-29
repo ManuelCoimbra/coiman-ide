@@ -13,6 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
+- Macros in the plain editor: recorded, replayed as one undo step, saved as readable text, run by a key.
 - Saving that survives a crash half way, and doesn't write over another program's change.
 - Files shared with other programs: the system's clipboard, drags out and in, reveal and open with.
 - Diagrams from the code: activity, sequence and data flow of a function, and the project's components.
