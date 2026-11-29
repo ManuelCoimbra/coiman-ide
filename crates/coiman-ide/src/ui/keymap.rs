@@ -154,6 +154,7 @@ const EXPLORER_DEFAULTS: &[(&str, Command)] = &[
     ("ctrl+x", Command::ExplorerCut),
     ("ctrl+v", Command::ExplorerPaste),
     ("shift+alt+c", Command::ExplorerCopyPath),
+    ("shift+alt+r", Command::RevealInSystem),
     ("ctrl+k ctrl+shift+alt+c", Command::ExplorerCopyRelativePath),
     ("ctrl+a", Command::ExplorerSelectAll),
 ];

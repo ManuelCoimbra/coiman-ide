@@ -171,6 +171,8 @@ pub struct Terminals {
     pub suggest_key: bool,
     /// Color command lines the shell leaves plain.
     pub highlight: bool,
+    /// Files dropped on a terminal from the Explorer, to type the paths of.
+    pub dropped: Option<(u64, Vec<PathBuf>)>,
 }
 
 /// The command line being typed in a shell, as the screen shows it.
@@ -217,6 +219,7 @@ impl Terminals {
             suggest: None,
             suggest_key: false,
             highlight: true,
+            dropped: None,
         }
     }
 
@@ -600,6 +603,11 @@ impl Terminals {
         }
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+        }
+        // Files dropped here are typed as their paths, from the Explorer or another program.
+        super::os_files::spot(ui.ctx(), rect, super::os_files::Spot::Terminal(tab.id));
+        if let Some(files) = response.dnd_release_payload::<super::explorer::DraggedFiles>() {
+            self.dropped = Some((tab.id, files.0.clone()));
         }
 
         let font = FontId::monospace(font_size);

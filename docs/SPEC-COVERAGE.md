@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 504 items. Done 216, partial 150, missing 112,
+**Summary:** 529 items. Done 216, partial 160, missing 127,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -35,6 +35,7 @@ network 13, rules that hold 13.
 | 19. Plugin ecosystem | 12 | 7 | 2 |  | 2 |
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
+| 22. Operational reliability and developer protection |  | 10 | 15 |  |  |
 
 ## 0. Principles
 
@@ -749,3 +750,57 @@ network 13, rules that hold 13.
 | Automated project setup | Partial | Tool install offers |
 | Command sequences | Done | Terminal Commands: routines, steps run in order, stopping at a failure |
 | Custom development routines | Done | Terminal Commands: `.coiman/routines.toml`, routines that call each other |
+
+## 22. Operational reliability and developer protection
+
+Added on 2026-11-29. All of it on this computer: nothing sent, nothing running by itself.
+
+### Project environment diagnostics
+
+| Item | Status | Note |
+|---|---|---|
+| Environment health check | Partial | Language Doctor, for the active file's language; not the whole project at once |
+| Environment drift detection | Missing |  |
+| Missing tool detection | Partial | Language Doctor and Run say what is missing; versions a project asks for aren't compared |
+| Configuration validation | Partial | Infrastructure files, test environments and run configurations; not every tool's |
+| Environment comparison | Missing |  |
+
+### Data integrity and recovery
+
+| Item | Status | Note |
+|---|---|---|
+| Workspace integrity check | Partial | Open files changed or removed by others are said; Project Snapshots compare the folder |
+| Backup verification | Missing |  |
+| Recovery history | Partial | Local History per file, Project Snapshots, unsaved work kept between sessions; not in one place |
+| Interrupted operation recovery | Missing |  |
+| Safe file operations | Partial | Copies never overwrite, moves refuse taken names, deletes go to the Recycle Bin; a move of many stopped half way isn't undone |
+
+### Reproducible development
+
+| Item | Status | Note |
+|---|---|---|
+| Build environment fingerprint | Missing |  |
+| Reproducible build check | Missing |  |
+| Dependency integrity verification | Missing |  |
+| Build provenance | Partial | Run History keeps builds, with their time and result; not tools and versions |
+| Environment export | Missing |  |
+
+### Execution transparency
+
+| Item | Status | Note |
+|---|---|---|
+| Execution history | Partial | Terminal Commands' history, Run History, and each extension's log of the programs it started; not in one place |
+| Execution preview | Partial | Some actions show their command first; not all |
+| Process monitor | Missing |  |
+| Resource limits | Partial | Extensions have memory and time limits; programs run don't |
+| Child process tracking | Missing |  |
+
+### Project compatibility
+
+| Item | Status | Note |
+|---|---|---|
+| Platform compatibility check | Missing |  |
+| Architecture compatibility | Missing |  |
+| Path compatibility | Missing |  |
+| Case sensitivity check | Missing |  |
+| Portability report | Missing |  |

@@ -157,6 +157,12 @@ pub enum ExplorerAction {
     Paste(PathBuf),
     /// These files and folders into this folder, dragged and dropped.
     Move(Vec<PathBuf>, PathBuf),
+    /// Show it in the system's file manager.
+    Reveal(PathBuf),
+    /// Open it with the program the system has for it, or one chosen there.
+    OpenOutside(PathBuf),
+    OpenWith(PathBuf),
+    Properties(PathBuf),
     /// Another folder in this window, beside the project.
     AddRoot,
     /// This folder out of the window (the folder itself stays).
@@ -242,6 +248,9 @@ pub struct Explorer {
     drawing: Vec<RowInfo>,
     /// Files copied (`false`) or cut (`true`) for pasting.
     pub clipboard: Option<(Vec<PathBuf>, bool)>,
+    /// They're to go on the system's clipboard too, or a cut is to be taken off it.
+    pub clip_new: bool,
+    pub clip_forgotten: bool,
     /// Letters typed to jump to a row, and when the last came.
     typed: (String, f64),
     /// The open file when last drawn: the selection follows it when it changes.
@@ -394,6 +403,11 @@ impl Explorer {
     /// Marks a row while dragged files are held over it, and moves them into `dir` when
     /// they're dropped there.
     fn drop_here(&mut self, ui: &egui::Ui, response: &egui::Response, dir: &Path) {
+        // Files from other programs too, on what can be seen of it.
+        let seen = response.rect.intersect(ui.clip_rect());
+        if seen.is_positive() {
+            super::os_files::spot(ui.ctx(), seen, super::os_files::Spot::Folder(dir.to_path_buf()));
+        }
         if response.dnd_hover_payload::<DraggedFiles>().is_some() {
             ui.painter().rect_stroke(
                 response.rect.shrink(1.0),
@@ -471,6 +485,27 @@ impl Explorer {
         }
     }
 
+    /// What other programs can do with a row.
+    fn outside_menu(&mut self, ui: &mut egui::Ui, path: &Path, is_dir: bool) {
+        if ui.button(format!("{}\tShift+Alt+R", super::os_files::reveal_label())).clicked() {
+            self.action = Some(ExplorerAction::Reveal(path.to_path_buf()));
+            ui.close();
+        }
+        let runs = super::os_files::runs(path);
+        if !is_dir && !runs && ui.button("Open in Default Program").clicked() {
+            self.action = Some(ExplorerAction::OpenOutside(path.to_path_buf()));
+            ui.close();
+        }
+        if cfg!(windows) && !is_dir && ui.button("Open With…").clicked() {
+            self.action = Some(ExplorerAction::OpenWith(path.to_path_buf()));
+            ui.close();
+        }
+        if cfg!(windows) && ui.button("Properties").clicked() {
+            self.action = Some(ExplorerAction::Properties(path.to_path_buf()));
+            ui.close();
+        }
+    }
+
     /// Deletes the picked rows, once confirmed: to the Recycle Bin, or for good.
     pub fn delete_picked(&mut self, permanent: bool) {
         let rows = self.picked_rows();
@@ -479,14 +514,22 @@ impl Explorer {
         }
     }
 
-    /// Copies or cuts the picked rows for Paste, with their paths on the clipboard too.
-    pub fn copy_picked(&mut self, ctx: &egui::Context, cut: bool) {
+    /// Copies or cuts the picked rows for Paste, here and in other programs.
+    pub fn copy_picked(&mut self, cut: bool) {
         let rows = self.picked_rows();
         if !rows.is_empty() {
-            let text: Vec<String> = rows.iter().map(|p| p.display().to_string()).collect();
-            ctx.copy_text(text.join("\n"));
-            self.clipboard = Some((rows, cut));
+            self.set_clipboard(rows, cut);
         }
+    }
+
+    pub fn set_clipboard(&mut self, files: Vec<PathBuf>, cut: bool) {
+        self.clipboard = Some((files, cut));
+        self.clip_new = true;
+    }
+
+    /// Whether there may be something to paste, from here or another program.
+    pub fn can_paste(&self) -> bool {
+        self.clipboard.is_some() || super::os_files::may_paste()
     }
 
     /// Puts the picked rows' paths on the clipboard, full or from the open folder.
@@ -508,6 +551,11 @@ impl Explorer {
         }
     }
 
+    /// The row the keyboard is on.
+    pub fn picked_path(&self) -> Option<PathBuf> {
+        self.cursor.clone()
+    }
+
     /// Selects every row but the open folder.
     pub fn select_all(&mut self) {
         let root = self.root.clone();
@@ -516,7 +564,7 @@ impl Explorer {
 
     /// Pastes what was copied or cut into the keyboard's folder.
     pub fn paste_here(&mut self) {
-        if self.clipboard.is_some()
+        if self.can_paste()
             && let Some(dir) = self.target_folder()
         {
             self.action = Some(ExplorerAction::Paste(dir));
@@ -576,6 +624,7 @@ impl Explorer {
                         self.selection = self.cursor.iter().cloned().collect();
                         if self.clipboard.as_ref().is_some_and(|(_, cut)| *cut) {
                             self.clipboard = None;
+                            self.clip_forgotten = true;
                         }
                         return consume(ui, &event);
                     }
@@ -887,6 +936,7 @@ impl Explorer {
         let filtering = self.filter_open && !self.filter.trim().is_empty();
         let area = ui.available_rect_before_wrap();
         ui.interact(area, focus_id(), Sense::focusable_noninteractive());
+        super::os_files::spot(ui.ctx(), area, super::os_files::Spot::Folder(root.clone()));
         self.drawing.clear();
 
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -907,7 +957,7 @@ impl Explorer {
             response.context_menu(|ui| {
                 let dir = self.target_folder();
                 ui.menu_button("New", |ui| self.new_menu(ui, dir));
-                if self.clipboard.is_some() && ui.button("Paste\tCtrl+V").clicked() {
+                if self.can_paste() && ui.button("Paste\tCtrl+V").clicked() {
                     self.action = Some(ExplorerAction::Paste(root.clone()));
                     ui.close();
                 }
@@ -960,7 +1010,7 @@ impl Explorer {
         response.context_menu(|ui| {
             let dir = self.target_folder();
             ui.menu_button("New", |ui| self.new_menu(ui, dir));
-            if self.clipboard.is_some() && ui.button("Paste\tCtrl+V").clicked() {
+            if self.can_paste() && ui.button("Paste\tCtrl+V").clicked() {
                 self.action = Some(ExplorerAction::Paste(root.to_path_buf()));
                 ui.close();
             }
@@ -1110,20 +1160,23 @@ impl Explorer {
             ui.separator();
             let rows = self.picked_rows();
             if ui.button("Cut\tCtrl+X").clicked() {
-                self.clipboard = Some((rows.clone(), true));
+                self.set_clipboard(rows.clone(), true);
                 ui.close();
             }
             if ui.button("Copy\tCtrl+C").clicked() {
-                self.clipboard = Some((rows.clone(), false));
+                self.set_clipboard(rows.clone(), false);
                 ui.close();
             }
-            if self.clipboard.is_some() && ui.button("Paste\tCtrl+V").clicked() {
+            if self.can_paste() && ui.button("Paste\tCtrl+V").clicked() {
                 self.action = Some(ExplorerAction::Paste(dir_of.clone()));
                 ui.close();
             }
             if ui.button("Open in File Manager").clicked() {
                 self.action = Some(ExplorerAction::OpenInFileManager(dir_of));
                 ui.close();
+            }
+            if !cfg!(target_os = "android") {
+                self.outside_menu(ui, &path, is_dir);
             }
             ui.separator();
             if ui.button("Copy Path\tShift+Alt+C").clicked() {

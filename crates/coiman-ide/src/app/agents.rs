@@ -466,10 +466,15 @@ impl AgentsUi {
         });
         self.jump_pill(ui, pal);
         self.delete_modal(ui.ctx(), pal);
-        // Files dropped onto the window attach as context.
-        let dropped: Vec<PathBuf> = ui
-            .ctx()
-            .input(|i| i.raw.dropped_files.iter().filter_map(|file| file.path().to_path_buf().into()).collect());
+        // Files dropped here attach as context; elsewhere on the window they go elsewhere.
+        let here = crate::ui::os_files::pointer(ui.ctx()).is_some_and(|at| ui.max_rect().contains(at));
+        let dropped: Vec<PathBuf> = if here {
+            ui.ctx().input_mut(|i| {
+                i.raw.dropped_files.drain(..).filter_map(|file| file.path().to_path_buf().into()).collect()
+            })
+        } else {
+            Vec::new()
+        };
         for path in dropped {
             self.attach(&path);
         }

@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Files between Coiman and other programs: copy or cut in the Explorer or the File Manager and
+  paste anywhere, paste here what was copied elsewhere (a picture becomes a file), drag rows out
+  to other programs (Windows), and drop files on a folder, a terminal or the editor. **Reveal in
+  File Explorer**, **Open in Default Program**, **Open With…** and **Properties** on a right click.
 - Commands typed in a terminal are colored where the shell leaves them plain
   (`terminal.highlight_commands`), with the theme's colors.
 - Diagrams from the code (Code analysis pack): the function at the cursor as a UML activity

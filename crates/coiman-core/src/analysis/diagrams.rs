@@ -1131,6 +1131,39 @@ mod tests {
     }
 
     #[test]
+    fn they_can_be_drawn() {
+        let src = "impl A {
+    fn run(&mut self, x: i32) -> i32 {
+        for i in 0..x {
+            match i {
+                1 => self.note(i),
+                _ => {}
+            }
+        }
+        if x > 1 { self.note(x); } else { end(); }
+        self.t = x;
+        x
+    }
+    fn note(&self, x: i32) { end(); }
+}
+fn end() {}
+";
+        let at = src.find("for i").unwrap();
+        let sequence = drawn(&[("src/a.rs", src)], "for i");
+        let flow = data_flow(Lang::Rust, src, at).unwrap().mermaid;
+        let activity = crate::analysis::flow::function_activity(Lang::Rust, src, at).unwrap().2;
+        for chart in [sequence, flow, activity] {
+            let look = crate::language::mermaid::Look::Dark;
+            if let Err(e) = crate::language::mermaid::png(&chart, look, 1.0) {
+                panic!(
+                    "{e}:
+{chart}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn rust_data_flow() {
         let src = "impl A {\n    fn total(&mut self, items: &[i32], rate: f64) -> f64 {\n        let sum = add(items);\n        let mut tax = sum * rate;\n        self.last = tax;\n        tax + self.fee\n    }\n}\n";
         let d = data_flow(Lang::Rust, src, src.find("let sum").unwrap()).unwrap();

@@ -9,6 +9,7 @@ pub mod inspector;
 pub mod keymap;
 pub mod ligatures;
 pub mod lsp_ui;
+pub mod os_files;
 pub mod palette;
 pub mod search_panel;
 pub mod terminal;

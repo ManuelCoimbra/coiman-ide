@@ -19,6 +19,19 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   never deleted, cut or
   renamed. These keys are commands in **Keyboard Shortcuts**, marked Explorer, and can be changed
   there or in the keybindings file with `when = "filesExplorerFocus"`.
+- **Files shared with other programs.** Copy or Cut in the Explorer or the File Manager and paste
+  in any program (Windows' File Explorer, an email, a chat): the files themselves, with their paths
+  as text for what only takes text. Files copied or cut elsewhere paste here; a picture on the
+  clipboard pastes as `image.png`. Pasted copies never replace a file. On Windows, drag rows out of
+  the window to copy or link them elsewhere (never a move, so nothing leaves the project by a
+  drag). Files dropped on the window are copied into the folder they're dropped on, typed as quoted
+  paths in a terminal, attached in Agents, or opened anywhere else; a dropped folder opens as the
+  project if none is open, else in the File Manager. Right click for **Reveal in File Explorer**
+  (`Shift+Alt+R`, or **File: Reveal in File Explorer**), **Open in Default Program**, and on
+  Windows **Open With…** and **Properties**. Programs and scripts aren't opened this way. Files
+  that exist only inside another program (an email's attachment, a zip's contents) can't be pasted:
+  save them first. On Linux and macOS, cut files pasted in another program are copied, and paths
+  aren't put as text.
 - **Filter Files** (`Ctrl+Alt+F`, or the magnifier in the Explorer's header) filters the whole
   project, not only open folders: matches show as a tree, Enter opens the first, Down goes into
   them, Escape closes the filter. It searches an index built off the UI thread and rebuilt on
@@ -477,6 +490,7 @@ Projects laid out as C courses give them (a `makefile`, MinGW on Windows, and VS
   the Explorer): folders in place of the editor, in one pane or two, each pane with tabs.
   Beside them are the project, the home folder and its usual folders, the drives, and
   bookmarks. A preview shows the picked file's details and first lines.
+  - **Reveal in File Explorer** and **Open in default program** on a right click.
   - Columns sort by name (file2 before file10), size, date or type, folders first. A filter
     takes words or patterns such as `*.rs`, and hidden files show on request.
   - Click, Ctrl+click and Shift+click (or Shift+arrows) pick several. Drag them onto a

@@ -1127,7 +1127,7 @@ impl CodeApp {
                             }
                             if icons::button(ui, Icon::Folder, "New Folder...").clicked() {
                                 let dir = self.explorer.target_folder();
-                                self.start_explorer_action(ExplorerAction::NewFolder(dir));
+                                self.start_explorer_action(ui.ctx(), ExplorerAction::NewFolder(dir));
                             }
                             let new = icons::button(ui, Icon::Plus, "New...");
                             let dir = self.explorer.target_folder();
@@ -1164,7 +1164,7 @@ impl CodeApp {
                     }
                 }
                 if let Some(action) = self.explorer.action.take() {
-                    self.start_explorer_action(action);
+                    self.start_explorer_action(ui.ctx(), action);
                 }
             }
             SidebarView::Git => self.source_control_view(ui),

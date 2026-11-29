@@ -8,6 +8,7 @@ pub(crate) mod logs;
 pub(crate) mod md_math;
 pub(crate) mod md_preview;
 pub(crate) mod notebook_ui;
+pub(crate) mod os_drops;
 pub(crate) mod page_preview;
 pub(crate) mod preview;
 pub(crate) mod shader_ui;

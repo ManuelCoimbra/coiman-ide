@@ -342,7 +342,7 @@ impl CodeApp {
     }
 
     /// Starts a context menu or header action of the Explorer.
-    pub(crate) fn start_explorer_action(&mut self, action: ExplorerAction) {
+    pub(crate) fn start_explorer_action(&mut self, ctx: &egui::Context, action: ExplorerAction) {
         let root = self.explorer.root.clone();
         match action {
             ExplorerAction::NewFile(dir) => {
@@ -368,9 +368,24 @@ impl CodeApp {
                 self.palette.show_input(InputKind::RenamePath, &name, "New name, then Enter");
             }
             ExplorerAction::Delete(paths, permanent) => self.delete_pending = Some((paths, permanent)),
-            ExplorerAction::Paste(dir) => self.paste_into(&dir),
+            ExplorerAction::Paste(dir) => self.paste_into(ctx, &dir),
             ExplorerAction::Move(paths, dir) => self.move_into(&paths, &dir),
             ExplorerAction::OpenInFileManager(dir) => self.open_file_manager(Some(dir)),
+            ExplorerAction::Reveal(path) => self.reveal_outside(&path),
+            ExplorerAction::OpenOutside(path) => {
+                if let Err(e) = crate::ui::os_files::open_default(&path) {
+                    self.status = Some(e);
+                }
+            }
+            ExplorerAction::OpenWith(path) => {
+                let window = self.page_preview.window.unwrap_or(0);
+                if let Err(e) = crate::ui::os_files::open_with(window, &path) {
+                    self.status = Some(e);
+                }
+            }
+            ExplorerAction::Properties(path) => {
+                crate::ui::os_files::properties(self.page_preview.window.unwrap_or(0), &path);
+            }
             ExplorerAction::AddRoot => {
                 if let Some(dir) =
                     self.file_dialog("workspace_folder").set_title("A folder to add to the workspace").pick_folder()
@@ -519,6 +534,13 @@ impl CodeApp {
         }
     }
 
+    /// Shows a file in the system's file manager.
+    pub(crate) fn reveal_outside(&mut self, path: &Path) {
+        if let Err(e) = crate::ui::os_files::reveal(path) {
+            self.status = Some(e);
+        }
+    }
+
     /// Asks before moving files and folders to the Recycle Bin, or deleting them for good
     /// (Shift+Delete). Enter confirms and Escape cancels, as in VS Code's dialog.
     pub(crate) fn delete_prompt(&mut self, ui: &mut egui::Ui) {
@@ -606,32 +628,6 @@ impl CodeApp {
             Some(if count == 1 { "Deleting 1 item…".to_owned() } else { format!("Deleting {count} items…") });
     }
 
-    /// Pastes the Explorer's copied or cut files into `dir`. Copies take a free name
-    /// ("a copy.rs"); cut files move, and open files follow them.
-    pub(crate) fn paste_into(&mut self, dir: &Path) {
-        let Some((files, cut)) = self.explorer.clipboard.clone() else { return };
-        let failed = if cut {
-            let (moved, why) = self.move_into_paths(&files, dir);
-            self.explorer.clipboard = None;
-            self.explorer.forget(&moved);
-            why
-        } else {
-            Self::copy_into_paths(&files, dir)
-        };
-        self.explorer.refresh();
-        self.finder.mark_stale();
-        self.status = Some(if failed.is_empty() {
-            format!(
-                "{} {} item{}",
-                if cut { "Moved" } else { "Pasted" },
-                files.len(),
-                if files.len() == 1 { "" } else { "s" }
-            )
-        } else {
-            format!("Could not paste {}", failed.join("; "))
-        });
-    }
-
     /// Copies `files` into `dir`, each under a free name ("a copy.rs" when "a.rs" is taken).
     /// Returns what couldn't be copied, with why.
     pub(crate) fn copy_into_paths(files: &[PathBuf], dir: &Path) -> Vec<String> {
@@ -668,7 +664,7 @@ impl CodeApp {
     }
 
     /// Moves `files` into `dir`; returns what moved and what couldn't be, with why.
-    fn move_into_paths(&mut self, files: &[PathBuf], dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
+    pub(crate) fn move_into_paths(&mut self, files: &[PathBuf], dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
         use coiman_core::project::file_ops;
         let (mut moved, mut failed) = (Vec::new(), Vec::new());
         for from in files {

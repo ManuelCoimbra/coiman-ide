@@ -443,11 +443,19 @@ impl CodeApp {
             Command::ExplorerRename => self.explorer.rename_picked(),
             Command::ExplorerDelete => self.explorer.delete_picked(false),
             Command::ExplorerDeletePermanently => self.explorer.delete_picked(true),
-            Command::ExplorerCopy => self.explorer.copy_picked(ctx, false),
-            Command::ExplorerCut => self.explorer.copy_picked(ctx, true),
+            Command::ExplorerCopy => self.explorer.copy_picked(false),
+            Command::ExplorerCut => self.explorer.copy_picked(true),
             Command::ExplorerPaste => self.explorer.paste_here(),
             Command::ExplorerCopyPath => self.explorer.copy_paths(ctx, false),
             Command::ExplorerCopyRelativePath => self.explorer.copy_paths(ctx, true),
+            Command::RevealInSystem => {
+                let picked = self.explorer.picked_path().filter(|_| crate::ui::explorer::Explorer::has_focus(ctx));
+                let open = self.docs.get(self.active).and_then(|d| d.path.clone());
+                match picked.or(open) {
+                    Some(path) => self.reveal_outside(&path),
+                    None => self.status = Some("Open or pick a file first".to_owned()),
+                }
+            }
             Command::ExplorerSelectAll => self.explorer.select_all(),
             Command::JumpToBracket => {
                 // Jump to the partner of the bracket next to the cursor.

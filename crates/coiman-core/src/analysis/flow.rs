@@ -305,7 +305,7 @@ impl Flow {
                 None => out.push_str(&format!("    n{from} --> n{to}\n")),
             }
         }
-        out.push_str(&format!("    style n0 fill:#333,stroke:#333\n    style n{} fill:#333,stroke:#333\n", self.end));
+        out.push_str(&format!("    style n0 fill:#888,stroke:#888\n    style n{} fill:#888,stroke:#888\n", self.end));
         out
     }
 

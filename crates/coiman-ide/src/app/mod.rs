@@ -200,6 +200,8 @@ pub struct CodeApp {
     live: live::Live,
     constant: constant::Constant,
     likely: likely::Likely,
+    /// Files shared with other programs.
+    pub(crate) shared: crate::app::views::os_drops::Shared,
     /// A diagram being made.
     pub(crate) drawing: Option<crate::app::shell::flow_view::Drawing>,
     font_preview: font_preview::FontPreview,
@@ -402,6 +404,7 @@ impl CodeApp {
             constant: Default::default(),
             likely: Default::default(),
             drawing: None,
+            shared: Default::default(),
             font_preview: Default::default(),
             color_preview: Default::default(),
             images: Default::default(),
@@ -516,6 +519,10 @@ impl CodeApp {
 }
 
 impl eframe::App for CodeApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.files_paste_key(ctx, raw_input);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let started = std::time::Instant::now();
         #[cfg(windows)]
@@ -540,6 +547,10 @@ impl CodeApp {
     fn draw_frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.handle_close_request(&ctx);
+        self.share_files(&ctx);
+        if let Some((tab, files)) = self.terminal.dropped.take() {
+            self.type_paths(tab, &files);
+        }
         if std::mem::take(&mut self.settings_reload) {
             self.reload_settings(&ctx);
         }
@@ -1153,6 +1164,7 @@ impl CodeApp {
         self.restore_terminals(&ctx);
         self.close_dialog(&ctx);
         self.run_refusal_ui(&ctx);
+        self.take_file_drops(&ctx);
         cmd = cmd.or(self.tour_ui(&ctx));
 
         if let Some(c) = cmd {

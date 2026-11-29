@@ -292,6 +292,9 @@ enum Do {
     NewFolder(PathBuf, String),
     Clip(Vec<PathBuf>, bool),
     Paste(PathBuf),
+    /// Show it in the system's file manager, or open it with the system's program.
+    Reveal(PathBuf),
+    OpenOutside(PathBuf),
     Note(String),
 }
 
@@ -992,6 +995,7 @@ impl View {
         let mut clicked = None;
         let mut opened = None;
         let mut dropped: Option<(Vec<PathBuf>, PathBuf)> = None;
+        let mut os_spots: Vec<(egui::Rect, PathBuf)> = Vec::new();
         let scroll_to = folder.scroll_to_cursor.then(|| folder.cursor.clone()).flatten();
         folder.scroll_to_cursor = false;
         let font = egui::FontId::proportional(13.0);
@@ -1054,6 +1058,7 @@ impl View {
                 let carried = if picked { folder.picked() } else { vec![entry.path.clone()] };
                 resp.dnd_set_drag_payload(DraggedFiles(carried));
                 if entry.is_dir {
+                    os_spots.push((rect.intersect(ui.clip_rect()), entry.path.clone()));
                     if resp.dnd_hover_payload::<DraggedFiles>().is_some() {
                         painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
                     }
@@ -1096,11 +1101,27 @@ impl View {
                         ui.ctx().copy_text(entry.path.display().to_string());
                         ui.close();
                     }
+                    if !cfg!(target_os = "android") {
+                        if ui.button(crate::ui::os_files::reveal_label()).clicked() {
+                            out.push(Do::Reveal(entry.path.clone()));
+                            ui.close();
+                        }
+                        let opens = !entry.is_dir && !crate::ui::os_files::runs(&entry.path);
+                        if opens && ui.button("Open in default program").clicked() {
+                            out.push(Do::OpenOutside(entry.path.clone()));
+                            ui.close();
+                        }
+                    }
                 });
             }
         });
         // Let go on the list itself (not on a folder in it): into this pane's folder.
         let background = ui.interact(list.inner_rect, egui::Id::unique(("fm_drop", which)), Sense::hover());
+        // Files from other programs: the pane's folder, or a folder in it.
+        crate::ui::os_files::spot(ui.ctx(), list.inner_rect, crate::ui::os_files::Spot::Folder(dir.clone()));
+        for (rect, folder) in os_spots.into_iter().filter(|(r, _)| r.is_positive()) {
+            crate::ui::os_files::spot(ui.ctx(), rect, crate::ui::os_files::Spot::Folder(folder));
+        }
         if dropped.is_none()
             && let Some(files) = background.dnd_release_payload::<DraggedFiles>()
         {
@@ -1310,7 +1331,7 @@ impl CodeApp {
         }
         let mut out = Vec::new();
         let project = self.explorer.root.clone();
-        view.ui(ui, project.as_deref(), self.explorer.clipboard.is_some(), &mut out);
+        view.ui(ui, project.as_deref(), self.explorer.can_paste(), &mut out);
         let saved = view.saved();
         if saved != view.stored {
             if let Err(e) = saved.store() {
@@ -1321,6 +1342,10 @@ impl CodeApp {
         self.file_manager.view = Some(view);
         self.file_manager_do(ui.ctx(), out);
         true
+    }
+
+    pub(crate) fn file_manager_shown(&self) -> bool {
+        self.file_manager.view.as_ref().is_some_and(|v| v.showing)
     }
 
     fn file_manager_do(&mut self, ctx: &egui::Context, out: Vec<Do>) {
@@ -1374,13 +1399,19 @@ impl CodeApp {
                 }
                 Do::Clip(files, cut) => {
                     let what = count(files.len());
-                    self.explorer.clipboard = Some((files, cut));
+                    self.explorer.set_clipboard(files, cut);
                     self.status = Some(format!(
-                        "{} {what}: paste in a folder here or in the Explorer",
+                        "{} {what}: paste in a folder here, in the Explorer or in another program",
                         if cut { "Cut" } else { "Copied" }
                     ));
                 }
-                Do::Paste(dir) => self.paste_into(&dir),
+                Do::Paste(dir) => self.paste_into(ctx, &dir),
+                Do::Reveal(path) => self.reveal_outside(&path),
+                Do::OpenOutside(path) => {
+                    if let Err(e) = crate::ui::os_files::open_default(&path) {
+                        self.status = Some(e);
+                    }
+                }
                 Do::Note(text) => self.status = Some(text),
             }
         }
