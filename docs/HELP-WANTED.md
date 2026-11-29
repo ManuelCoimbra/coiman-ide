@@ -110,8 +110,9 @@ compare with what the tool says itself.
 
 - **Take out what is private:** keys, tokens, passwords, names, addresses, serial numbers, and
   code that isn't yours to share. Look in logs, pictures and file paths too.
-- **Found a way to do harm?** Don't write the details in a public issue: open one that only says
-  you found a security problem, and how to reach you.
+- **Found a way to do harm?** Not in a public issue:
+  [report it privately](https://github.com/ManuelCoimbra/coiman-ide/security/advisories/new). Only the
+  project's maintainers see it until it's fixed.
 - **Only try it on what is yours**, or where you were told you may: this goes for load tests,
   remote machines and devices above all.
 - Flashing a board or signing a build can go wrong. Use one you can spare.
