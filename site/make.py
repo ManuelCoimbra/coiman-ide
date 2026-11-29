@@ -337,19 +337,44 @@ PAGE = f"""<!doctype html>
 <ul>{GO}</ul><p hidden>[[Nothing by that name||Nada com esse nome]]</p></dialog>
 <footer class="status"><a href="{GH}">[[Source||Código]]</a><a href="{GH}/issues">[[Problems and ideas||Problemas e ideias]]</a>
 <a href="{DOC}CHANGELOG.md">[[Changes||Alterações]]</a><a href="@coiman-ide.asc">[[Signing key||Chave de assinatura]]</a>
-<a href="@coiman-ide.sources">APT</a><a href="@coiman-ide.repo">RPM</a>
+<a href="legal.html">[[Legal and privacy||Legal e privacidade]]</a><a href="@coiman-ide.sources">APT</a><a href="@coiman-ide.repo">RPM</a>
 <span class="lang"><a href="@./" lang="en" hreflang="en"[[ aria-current="true"||]]>English</a><a href="@pt/" lang="pt" hreflang="pt"[[|| aria-current="true"]]>Português</a></span></footer>
 <script src="@theme.js"></script>
 </body></html>
 """
 
 
-def in_language(n, base):
-    text = re.sub(r"\[\[(.*?)\|\|(.*?)\]\]", lambda m: m.group(n + 1), PAGE, flags=re.S)
+MAIL = "manuelfaustino.pereira@gmail.com"
+legal = f"""<h1 style="font-size:clamp(2rem,4vw,3rem);max-width:none">[[Legal and privacy||Legal e privacidade]]</h1>
+<p class="lead">[[In plain words. Last changed on 29 November 2026.||Em palavras simples. Última alteração em 29 de novembro de 2026.]]</p>
+<h2 class="t">[[Who makes Coiman||Quem faz o Coiman]]</h2>
+<p>Manuel Pereira. [[Write to||Contacto:]] <a href="mailto:{MAIL}">{MAIL}</a>[[, or open an||, ou abra um]] <a href="{GH}/issues">[[issue on GitHub||pedido no GitHub]]</a>. [[Report security problems privately through||Comunique problemas de segurança em privado através de]] <a href="{GH}/security">[[GitHub's security page||página de segurança do GitHub]]</a>.</p>
+<h2 class="t">[[The licence||A licença]]</h2>
+<p>[[Coiman IDE is free and open source, under the||O Coiman IDE é gratuito e de código aberto, com a]] <a href="{DOC}LICENSE">[[MIT licence||licença MIT]]</a>[[: you may use it, copy it, change it and pass it on, keeping its notice. It comes without any warranty, as the licence says. There is no account, nothing to pay and no further terms to accept. The libraries and data inside it have licences of their own.||: pode usá-lo, copiá-lo, alterá-lo e distribuí-lo, mantendo o aviso. É fornecido sem qualquer garantia, como diz a licença. Não há conta, nada a pagar, nem mais condições a aceitar. As bibliotecas e os dados incluídos têm as suas próprias licenças.]]</p>
+<h2 class="t">[[Privacy of the program||Privacidade do programa]]</h2>
+<p>[[It sends nothing about you to anyone.||Não envia nada sobre si a ninguém.]] <a href="{DOC}PRIVACY.md">PRIVACY.md</a> [[says every file it reads and writes, and every time it can connect.||indica todos os ficheiros que lê e escreve e todas as vezes em que se pode ligar.]]</p>
+<h2 class="t">[[Privacy of this site||Privacidade deste sítio]]</h2>
+<p>[[No cookies, no counters, no advertising, and nothing loaded from elsewhere. The theme you choose is kept in your own browser and sent to no one. The site is hosted by GitHub Pages: GitHub receives your IP address when you open it, as any host does, and may keep it for security||Sem cookies, contadores ou publicidade, e nada é carregado de outros sítios. O tema que escolhe fica no seu navegador e não é enviado a ninguém. O sítio está alojado no GitHub Pages: o GitHub recebe o seu endereço IP quando o abre, como qualquer alojamento, e pode guardá-lo por segurança]] (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">[[GitHub's privacy statement||declaração de privacidade do GitHub, em inglês]]</a>). [[If you write to the address above, your message is used only to answer you.||Se escrever para o endereço acima, a mensagem serve apenas para lhe responder.]]</p>
+<h2 class="t">[[Names and trademarks||Nomes e marcas]]</h2>
+<p>[[Windows, Visual Studio Code, GitHub, Linux, Git, Vim, PostgreSQL, MySQL, MongoDB, Redis, Rust, Python and the other names here belong to their owners. Coiman isn't connected with them or endorsed by them.||Windows, Visual Studio Code, GitHub, Linux, Git, Vim, PostgreSQL, MySQL, MongoDB, Redis, Rust, Python e os outros nomes aqui referidos pertencem aos seus donos. O Coiman não está ligado a eles nem é apoiado por eles.]]</p>
+<p style="margin-top:28px"><a href="./">[[Back to the page||Voltar à página]]</a></p>"""
+_a, _b = PAGE.index('<header class="bar">'), PAGE.index('<footer class="status">')
+LEGAL = (
+    PAGE[:_a].replace("<title>Coiman IDE</title>", "<title>[[Legal and privacy||Legal e privacidade]] - Coiman IDE</title>").replace('href="#welcome"', 'href="#legal"')
+    .replace('hreflang="en" href="@./"', 'hreflang="en" href="@legal.html"').replace('hreflang="pt" href="@pt/"', 'hreflang="pt" href="@pt/legal.html"')
+    + f'<header class="bar"><a class="name" href="./">{LOGO}Coiman IDE</a><a class="run" style="margin-left:auto" href="{GH}/releases/latest">{PLAY}[[Download||Transferir]]</a></header>'
+    + '<main class="main" style="max-width:860px;margin:10px auto;padding:0 10px">' + editor("legal", "legal.md", "legal.md", legal) + "</main><div hidden>" + THEMES + "</div>"
+    + PAGE[_b:].replace('href="@./" lang="en"', 'href="@legal.html" lang="en"').replace('href="@pt/" lang="pt"', 'href="@pt/legal.html" lang="pt"')
+)
+
+
+def in_language(n, base, page=PAGE):
+    text = re.sub(r"\[\[(.*?)\|\|(.*?)\]\]", lambda m: m.group(n + 1), page, flags=re.S)
     assert "[[" not in text and "||" not in text, "an unfinished text"
     return re.sub(r'(src|href)="@(?:\./)?', rf'\1="{base}', text).replace('href=""', 'href="./"')
 
 
-(HERE / "index.html").write_text(in_language(0, ""), encoding="utf-8", newline="\n")
-(HERE / "pt").mkdir(exist_ok=True)
-(HERE / "pt" / "index.html").write_text(in_language(1, "../"), encoding="utf-8", newline="\n")
+for name, page in (("index.html", PAGE), ("legal.html", LEGAL)):
+    (HERE / "pt").mkdir(exist_ok=True)
+    (HERE / name).write_text(in_language(0, "", page), encoding="utf-8", newline="\n")
+    (HERE / "pt" / name).write_text(in_language(1, "../", page), encoding="utf-8", newline="\n")

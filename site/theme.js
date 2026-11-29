@@ -9,70 +9,72 @@ for (const box of document.querySelectorAll('input[name=theme]')) {
   });
 }
 
-const palette = document.querySelector('.palette');
-const field = palette.querySelector('input');
-const rows = [...palette.querySelectorAll('li')];
-let at = 0;
-const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const shown = () => rows.filter(r => !r.hidden);
-function mark(n) {
-  const list = shown();
-  at = list.length ? (n + list.length) % list.length : 0;
-  rows.forEach(r => r.classList.toggle('on', r === list[at]));
-  list[at]?.scrollIntoView({ block: 'nearest' });
-}
-function filter() {
-  const words = plain(field.value).split(/\s+/);
-  rows.forEach(r => { r.hidden = !words.every(w => plain(r.textContent).includes(w)); });
-  palette.querySelector('p').hidden = shown().length > 0;
-  mark(0);
-}
-function open() {
-  if (palette.open) return;
-  field.value = '';
-  filter();
-  palette.showModal();
-  field.focus();
-}
-document.querySelector('.find.nojs').hidden = true;
-document.querySelector('.find.nojs').style.display = 'none';
-const button = document.querySelector('button.find');
-button.hidden = false;
-button.addEventListener('click', open);
-field.addEventListener('input', filter);
-palette.addEventListener('click', e => {
-  if (e.target === palette) return palette.close();
-  const link = e.target.closest('a');
-  if (!link) return;
-  if (link.dataset.theme) {
-    e.preventDefault();
-    document.getElementById('t-' + link.dataset.theme).click();
+if (document.querySelector('.palette')) {
+  const palette = document.querySelector('.palette');
+  const field = palette.querySelector('input');
+  const rows = [...palette.querySelectorAll('li')];
+  let at = 0;
+  const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const shown = () => rows.filter(r => !r.hidden);
+  function mark(n) {
+    const list = shown();
+    at = list.length ? (n + list.length) % list.length : 0;
+    rows.forEach(r => r.classList.toggle('on', r === list[at]));
+    list[at]?.scrollIntoView({ block: 'nearest' });
   }
-  palette.close();
-});
-field.addEventListener('keydown', e => {
-  if (e.key === 'ArrowDown') mark(at + 1);
-  else if (e.key === 'ArrowUp') mark(at - 1);
-  else if (e.key === 'Enter') shown()[at]?.querySelector('a').click();
-  else return;
-  e.preventDefault();
-});
-document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); }
-});
-
-const links = new Map([...document.querySelectorAll('.tree a')].map(a => [a.hash.slice(1), a]));
-function follow() {
-  let here = 'welcome';
-  for (const id of links.keys()) if (document.getElementById(id).getBoundingClientRect().top < innerHeight * 0.4) here = id;
-  if (innerHeight + scrollY > document.body.scrollHeight - 4) here = [...links.keys()].pop();
-  links.forEach((a, id) => {
-    a.classList.toggle('here', id === here);
-    if (id === here) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+  function filter() {
+    const words = plain(field.value).split(/\s+/);
+    rows.forEach(r => { r.hidden = !words.every(w => plain(r.textContent).includes(w)); });
+    palette.querySelector('p').hidden = shown().length > 0;
+    mark(0);
+  }
+  function open() {
+    if (palette.open) return;
+    field.value = '';
+    filter();
+    palette.showModal();
+    field.focus();
+  }
+  document.querySelector('.find.nojs').hidden = true;
+  document.querySelector('.find.nojs').style.display = 'none';
+  const button = document.querySelector('button.find');
+  button.hidden = false;
+  button.addEventListener('click', open);
+  field.addEventListener('input', filter);
+  palette.addEventListener('click', e => {
+    if (e.target === palette) return palette.close();
+    const link = e.target.closest('a');
+    if (!link) return;
+    if (link.dataset.theme) {
+      e.preventDefault();
+      document.getElementById('t-' + link.dataset.theme).click();
+    }
+    palette.close();
   });
+  field.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') mark(at + 1);
+    else if (e.key === 'ArrowUp') mark(at - 1);
+    else if (e.key === 'Enter') shown()[at]?.querySelector('a').click();
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); }
+  });
+
+  const links = new Map([...document.querySelectorAll('.tree a')].map(a => [a.hash.slice(1), a]));
+  function follow() {
+    let here = 'welcome';
+    for (const id of links.keys()) if (document.getElementById(id).getBoundingClientRect().top < innerHeight * 0.4) here = id;
+    if (innerHeight + scrollY > document.body.scrollHeight - 4) here = [...links.keys()].pop();
+    links.forEach((a, id) => {
+      a.classList.toggle('here', id === here);
+      if (id === here) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+    });
+  }
+  addEventListener('scroll', follow, { passive: true });
+  follow();
 }
-addEventListener('scroll', follow, { passive: true });
-follow();
 
 // Motion: each scene's own scroll, from 0 to 1, for the style sheet. Off when less motion is asked for.
 const still = matchMedia('(prefers-reduced-motion: reduce)');
