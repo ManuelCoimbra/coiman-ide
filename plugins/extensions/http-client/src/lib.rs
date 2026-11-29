@@ -1,6 +1,7 @@
 //! HTTP Client: `.http` files get "▶ Send" and "Copy as curl" above each request; the panel
 //! shows the response, the environment used, the file's history of responses, and two
-//! compared. Requests go out through `curl`, run as an approved job.
+//! compared. `# @assert` lines are checked against each response, and every request of a file
+//! can be sent one after the other, with a summary. Requests go out through `curl`, run as an approved job.
 
 // The bindings wit-bindgen writes.
 #![allow(clippy::too_many_arguments)]
@@ -10,13 +11,15 @@ wit_bindgen::generate!({
     world: "plugin",
 });
 
+mod assert;
 mod request;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Mutex;
 
+use assert::Check;
 use coiman::plugin::host;
-use coiman::plugin::types::{Block, Button, CodeLens, JobResult, Row, Span};
+use coiman::plugin::types::{Block, Button, CodeLens, JobResult, Problem, Row, Severity, Span};
 use request::{Entry, History, Response};
 
 const RED: u32 = 0xE5484D;
@@ -31,7 +34,13 @@ enum Tab {
     Headers,
     History,
     Compare,
+    /// Every request of the file, sent one after the other.
+    All,
 }
+
+/// A request's assertions: the line and text of each, and it with its variables filled in (or
+/// why they can't be).
+type Asserts = Vec<(usize, String, Result<String, String>)>;
 
 /// A request on its way.
 struct Sending {
@@ -39,8 +48,39 @@ struct Sending {
     file: String,
     name: Option<String>,
     label: String,
+    line: usize,
     method: String,
     url: String,
+    asserts: Asserts,
+}
+
+/// What one request of the file came to, when all are sent.
+struct Outcome {
+    label: String,
+    line: usize,
+    /// What came, or why nothing did.
+    result: Result<Entry, String>,
+}
+
+impl Outcome {
+    /// A request with no assertions passes unless the server says it's wrong.
+    fn passed(&self) -> bool {
+        match &self.result {
+            Ok(e) if e.checks.is_empty() => e.response.status < 400,
+            Ok(e) => e.checks.iter().all(Check::passed),
+            Err(_) => false,
+        }
+    }
+}
+
+/// Every request of a file, being sent.
+struct All {
+    path: String,
+    file: request::File,
+    left: VecDeque<request::Request>,
+    running: bool,
+    stopped: bool,
+    done: Vec<Outcome>,
 }
 
 #[derive(Default)]
@@ -59,6 +99,9 @@ struct State {
     tab: Tab,
     /// Two history entries to compare (indexes).
     pick: (Option<usize>, Option<usize>),
+    all: Option<All>,
+    /// Assertions that failed, shown on their lines: by file, then by the request's line.
+    failed: HashMap<String, BTreeMap<usize, Vec<Check>>>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -97,7 +140,7 @@ fn lenses() {
         return;
     }
     let file = request::parse(&doc.text);
-    let lenses: Vec<CodeLens> = file
+    let mut lenses: Vec<CodeLens> = file
         .requests
         .iter()
         .flat_map(|r| {
@@ -108,6 +151,14 @@ fn lenses() {
             ]
         })
         .collect();
+    if file.requests.len() > 1 || file.requests.iter().any(|r| !r.asserts.is_empty()) {
+        lenses.push(CodeLens {
+            line: 1,
+            title: "▶ Run all".into(),
+            command: "run-all".into(),
+            argument: String::new(),
+        });
+    }
     host::set_code_lenses(&doc.path, &lenses);
 }
 
@@ -125,7 +176,8 @@ fn request_at(line: &str) -> Result<(String, request::File, request::Request), S
     Ok((doc.path, file, req))
 }
 
-fn ready(path: &str, file: &request::File, req: &request::Request) -> Result<request::Ready, String> {
+/// The request with its values filled in, and its assertions too.
+fn ready(path: &str, file: &request::File, req: &request::Request) -> Result<(request::Ready, Asserts), String> {
     let envs = request::environments(path, &read);
     let env_name = with(|s| {
         s.envs = envs.clone();
@@ -140,7 +192,9 @@ fn ready(path: &str, file: &request::File, req: &request::Request) -> Result<req
         dotenv: request::dotenv(path, &read),
         outside: &Editor,
     };
-    request::prepare(req, &values, path, &|p| host::read_file(p))
+    let ready = request::prepare(req, &values, path, &|p| host::read_file(p))?;
+    let asserts = req.asserts.iter().map(|(line, text)| (*line, text.clone(), values.fill(text))).collect();
+    Ok((ready, asserts))
 }
 
 fn show_file(path: &str) {
@@ -156,28 +210,147 @@ fn show_file(path: &str) {
 
 fn send(line: &str) -> Result<(), String> {
     let (path, file, req) = request_at(line)?;
+    if with(|s| s.all.as_ref().is_some_and(|a| a.running)) {
+        return Err("The file's requests are being sent: stop them first, or wait".into());
+    }
     show_file(&path);
-    let ready = match ready(&path, &file, &req) {
-        Ok(r) => r,
-        Err(e) => {
-            with(|s| s.error = Some(e));
-            return Ok(());
-        }
-    };
+    if let Err(e) = start(&path, &file, &req) {
+        with(|s| s.error = Some(e));
+    }
+    Ok(())
+}
+
+fn start(path: &str, file: &request::File, req: &request::Request) -> Result<(), String> {
+    let (ready, asserts) = ready(path, file, req)?;
     let (args, stdin) = request::curl_args(&ready);
     let job = host::start_job("curl", &args, &stdin)?;
     with(|s| {
         s.error = None;
         s.sending = Some(Sending {
             job,
-            file: path,
+            file: path.to_owned(),
             name: req.name.clone(),
             label: req.label(),
+            line: req.line,
             method: ready.method,
             url: ready.url,
+            asserts,
         });
     });
     Ok(())
+}
+
+/// Sends every request of the file in front, one after the other: later ones may use the
+/// responses of those before.
+fn run_all() -> Result<(), String> {
+    let doc = host::active_document()?.ok_or("Open a .http file first")?;
+    if !request::is_http_file(&doc.path) {
+        return Err("Open a .http file first".into());
+    }
+    if with(|s| s.sending.is_some() || s.all.as_ref().is_some_and(|a| a.running)) {
+        return Err("A request is on its way: wait for it, or stop it".into());
+    }
+    let file = request::parse(&doc.text);
+    if file.requests.is_empty() {
+        return Err("There's no request in this file".into());
+    }
+    show_file(&doc.path);
+    let left = file.requests.iter().cloned().collect();
+    with(|s| {
+        s.error = None;
+        s.tab = Tab::All;
+        // Responses of an earlier run don't stand in for this one's.
+        s.named.remove(&doc.path);
+        s.failed.remove(&doc.path);
+        s.all = Some(All { path: doc.path.clone(), file, left, running: true, stopped: false, done: Vec::new() });
+    });
+    mark(&doc.path);
+    next();
+    Ok(())
+}
+
+/// Starts the next request of a run of all; one that can't be sent is noted and passed over.
+fn next() {
+    loop {
+        let Some((path, file, req)) = with(|s| {
+            let all = s.all.as_mut().filter(|a| a.running)?;
+            let req = if all.stopped { None } else { all.left.pop_front() };
+            if req.is_none() {
+                all.running = false;
+            }
+            Some((all.path.clone(), all.file.clone(), req))
+        }) else {
+            return;
+        };
+        let Some(req) = req else {
+            let text = with(|s| s.all.as_ref().map(|a| summary(a).0)).unwrap_or_default();
+            host::show_message(&text);
+            return;
+        };
+        match start(&path, &file, &req) {
+            Ok(()) => return,
+            Err(e) => with(|s| {
+                if let Some(all) = &mut s.all {
+                    all.done.push(Outcome { label: req.label(), line: req.line, result: Err(e) });
+                }
+            }),
+        }
+    }
+}
+
+/// How a run of all went, in words, and its colour.
+fn summary(all: &All) -> (String, u32) {
+    let passed = all.done.iter().filter(|o| o.passed()).count();
+    let failed = all.done.len() - passed;
+    let checks = || all.done.iter().filter_map(|o| o.result.as_ref().ok()).flat_map(|e| &e.checks);
+    let (held, asked) = (checks().filter(|c| c.passed()).count(), checks().count());
+    let mut text = format!("{passed} of {} requests passed", all.done.len());
+    if failed > 0 {
+        text.push_str(&format!(", {failed} failed"));
+    }
+    text.push_str(&format!("; {held} of {asked} assertions hold"));
+    if all.running {
+        return (format!("{text}, {} to go", all.left.len() + 1), DIM);
+    }
+    if !all.left.is_empty() {
+        text.push_str(&format!("; stopped with {} not sent", all.left.len()));
+    }
+    (
+        text,
+        if failed > 0 {
+            RED
+        } else if all.left.is_empty() {
+            GREEN
+        } else {
+            AMBER
+        },
+    )
+}
+
+/// The assertions of a file that failed, as problems on their lines.
+fn mark(path: &str) {
+    let items: Vec<Problem> = with(|s| {
+        s.failed
+            .get(path)
+            .into_iter()
+            .flat_map(|requests| requests.values().flatten())
+            .map(|c| Problem {
+                line: c.line as u32 + 1,
+                start: 0,
+                end: 200,
+                severity: Severity::Error,
+                message: format!("{}: {}", c.text, c.error.as_deref().unwrap_or_default()),
+            })
+            .collect()
+    });
+    host::set_problems(path, &items);
+}
+
+fn checks(asserts: Asserts, r: &Response) -> Vec<Check> {
+    asserts
+        .into_iter()
+        .map(|(line, text, filled)| Check { line, text, error: filled.and_then(|t| assert::check(&t, r)).err() })
+        .collect()
 }
 
 fn finished(job: JobResult) {
@@ -186,14 +359,17 @@ fn finished(job: JobResult) {
     else {
         return;
     };
-    match request::read_curl(job.exit_code, &job.stdout, &job.stderr, &sent.url) {
+    let running = with(|s| s.all.as_ref().is_some_and(|a| a.running));
+    let result = match request::read_curl(job.exit_code, &job.stdout, &job.stderr, &sent.url) {
         Ok(resp) => {
+            let checks = checks(sent.asserts, &resp);
             let entry = Entry {
                 when: host::now().unix_millis,
-                request: sent.label,
+                request: sent.label.clone(),
                 method: sent.method,
                 url: sent.url,
                 response: resp,
+                checks,
             };
             let mut all = History::read(&host::storage_read());
             let text = all.remember(&sent.file, entry.clone());
@@ -201,24 +377,47 @@ fn finished(job: JobResult) {
                 host::show_message(&format!("Couldn't keep the response: {e}"));
             }
             let r = &entry.response;
-            host::show_message(&format!("{} {} in {:.0} ms", r.status, r.reason, r.millis));
+            let failed: Vec<Check> = entry.checks.iter().filter(|c| !c.passed()).cloned().collect();
+            if !running {
+                let mut text = format!("{} {} in {:.0} ms", r.status, r.reason, r.millis);
+                if !entry.checks.is_empty() {
+                    let held = entry.checks.len() - failed.len();
+                    text.push_str(&format!("; {held} of {} assertions hold", entry.checks.len()));
+                }
+                host::show_message(&text);
+            }
             with(|s| {
                 if let Some(name) = &sent.name {
                     s.named.entry(sent.file.clone()).or_default().insert(name.clone(), entry.response.clone());
                 }
+                s.failed.entry(sent.file.clone()).or_default().insert(sent.line, failed);
                 if s.file.as_deref() == Some(sent.file.as_str()) {
                     s.history = all.of(&sent.file);
                     // Older picks now point one further down.
                     let shift = |p: Option<usize>| p.map(|i| i + 1);
                     s.pick = (shift(s.pick.0), shift(s.pick.1));
                 }
-                s.shown = Some(entry);
-                if matches!(s.tab, Tab::History | Tab::Compare) {
+                s.shown = Some(entry.clone());
+                if !running && matches!(s.tab, Tab::History | Tab::Compare | Tab::All) {
                     s.tab = Tab::Body;
                 }
             });
+            mark(&sent.file);
+            Ok(entry)
         }
-        Err(e) => with(|s| s.error = Some(e)),
+        Err(e) => Err(e),
+    };
+    if running {
+        let stopped = job.exit_code.is_none();
+        with(|s| {
+            if let Some(all) = &mut s.all {
+                let result = result.map_err(|e| if stopped { "Stopped".to_owned() } else { e });
+                all.done.push(Outcome { label: sent.label, line: sent.line, result });
+            }
+        });
+        next();
+    } else if let Err(e) = result {
+        with(|s| s.error = Some(e));
     }
     render();
 }
@@ -260,11 +459,51 @@ fn time_of_day(millis: i64) -> String {
     format!("{h:02}:{m:02}:{s:02}")
 }
 
+/// An assertion: ✓, or ✗ and what's wrong.
+fn check_row(c: &Check) -> Row {
+    let (mark, color) = if c.passed() { ("✓", GREEN) } else { ("✗", RED) };
+    let mut cells =
+        vec![span(mark, Some(color)), Span { text: c.text.clone(), color: None, bold: false, monospace: true }];
+    cells.extend(c.error.as_ref().map(|e| span(e, Some(RED))));
+    Row { cells, buttons: vec![] }
+}
+
+/// A request of a run of all, and its assertions that failed.
+fn outcome_rows(index: usize, o: &Outcome) -> Vec<Row> {
+    let (mark, color) = if o.passed() { ("✓", GREEN) } else { ("✗", RED) };
+    let mut cells =
+        vec![span(mark, Some(color)), Span { text: o.label.clone(), color: None, bold: true, monospace: false }];
+    let mut buttons = vec![button("Go to it", "go", &(o.line + 1).to_string())];
+    let mut rows = Vec::new();
+    match &o.result {
+        Err(e) => cells.push(span(e, Some(RED))),
+        Ok(e) => {
+            let held = e.checks.iter().filter(|c| c.passed()).count();
+            cells.push(span(e.response.status.to_string(), Some(status_color(e.response.status))));
+            cells.push(span(format!("{:.0} ms", e.response.millis), Some(DIM)));
+            let text = match e.checks.len() {
+                0 => "no assertions".to_owned(),
+                n => format!("{held} of {n}"),
+            };
+            cells.push(span(text, Some(DIM)));
+            buttons.push(button("Show", "all-show", &index.to_string()));
+            rows.extend(e.checks.iter().filter(|c| !c.passed()).map(check_row));
+        }
+    }
+    rows.insert(0, Row { cells, buttons });
+    rows
+}
+
 fn render() {
     let blocks = with(|s| {
         let mut b = Vec::new();
         let name = s.file.clone().unwrap_or_else(|| "No .http file yet".into());
-        let mut top = vec![button("Send", "send", "")];
+        let running = s.all.as_ref().is_some_and(|a| a.running);
+        let mut top = if running {
+            vec![button("Stop", "stop", "")]
+        } else {
+            vec![button("Send", "send", ""), button("Run all", "run-all", "")]
+        };
         if let Some(file) = &s.file {
             // The environments, the chosen one marked.
             let current = s.env.get(&request::folder_of(file)).cloned();
@@ -287,6 +526,7 @@ fn render() {
             (Tab::Headers, "Headers".to_owned(), "headers"),
             (Tab::History, format!("History  {}", s.history.len()), "history"),
             (Tab::Compare, "Compare".to_owned(), "compare"),
+            (Tab::All, "All requests".to_owned(), "all"),
         ];
         b.push(bar(tabs
             .iter()
@@ -315,6 +555,9 @@ fn render() {
                     Some(DIM),
                 ),
             ]));
+            if !entry.checks.is_empty() {
+                b.push(Block::Rows(entry.checks.iter().map(check_row).collect()));
+            }
         }
         match s.tab {
             Tab::Body => match &s.shown {
@@ -410,6 +653,21 @@ fn render() {
                     _ => b.push(Block::Spans(vec![span("Choose A and B in History.", Some(DIM))])),
                 }
             }
+            Tab::All => match &s.all {
+                None => b.push(Block::Spans(vec![span(
+                    "Run all sends every request of the file in front, one after the other, and checks their \
+                     # @assert lines.",
+                    Some(DIM),
+                )])),
+                Some(all) => {
+                    let (text, color) = summary(all);
+                    b.push(Block::Spans(vec![
+                        Span { text: text.clone(), color: Some(color), bold: true, monospace: false },
+                        span(format!("   {}", all.path), Some(DIM)),
+                    ]));
+                    b.push(Block::Rows(all.done.iter().enumerate().flat_map(|(i, o)| outcome_rows(i, o)).collect()));
+                }
+            },
         }
         b
     });
@@ -423,11 +681,39 @@ fn command(id: &str, arg: &str) -> Result<(), String> {
         "send" => send(arg)?,
         "curl" => {
             let (path, file, req) = request_at(arg)?;
-            let ready = ready(&path, &file, &req)?;
+            let (ready, _) = ready(&path, &file, &req)?;
             host::copy_text(&request::curl_line(&ready));
             host::show_message("Copied the request as a curl command");
             return Ok(());
         }
+        "run-all" => {
+            if let Err(e) = run_all() {
+                with(|s| s.error = Some(e));
+            }
+        }
+        "stop" => {
+            let job = with(|s| {
+                let all = s.all.as_mut().filter(|a| a.running)?;
+                all.stopped = true;
+                s.sending.as_ref().map(|x| x.job)
+            });
+            if let Some(job) = job {
+                host::cancel_job(job);
+            }
+        }
+        "go" => {
+            if let Some(path) = with(|s| s.all.as_ref().map(|a| a.path.clone())) {
+                return host::open_location(&path, arg.parse().unwrap_or(1));
+            }
+        }
+        "all-show" => with(|s| {
+            let i = arg.parse::<usize>().unwrap_or(usize::MAX);
+            let entry = s.all.as_ref().and_then(|a| a.done.get(i)).and_then(|o| o.result.as_ref().ok()).cloned();
+            if let Some(e) = entry {
+                s.shown = Some(e);
+                s.tab = Tab::Body;
+            }
+        }),
         "show" => {
             if let Ok(Some(doc)) = host::active_document()
                 && request::is_http_file(&doc.path)
@@ -452,6 +738,7 @@ fn command(id: &str, arg: &str) -> Result<(), String> {
                 "headers" => Tab::Headers,
                 "history" => Tab::History,
                 "compare" => Tab::Compare,
+                "all" => Tab::All,
                 _ => Tab::Body,
             }
         }),
@@ -506,7 +793,14 @@ impl Guest for Plugin {
     fn on_event(event: Event) {
         match event {
             Event::JobFinished(job) => finished(job),
-            Event::Opened(_) | Event::ActiveChanged(_) | Event::Edited(_) => lenses(),
+            Event::Opened(_) | Event::ActiveChanged(_) => lenses(),
+            Event::Edited(path) => {
+                // Lines move as it's edited: what failed is said again at the next run.
+                if with(|s| s.failed.remove(&path).is_some()) {
+                    mark(&path);
+                }
+                lenses();
+            }
             _ => {}
         }
     }

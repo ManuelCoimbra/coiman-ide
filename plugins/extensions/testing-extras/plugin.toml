@@ -1,0 +1,27 @@
+id = "coiman.testing-extras"
+name = "Testing Extras"
+version = "1.0.0"
+description = "Mutation testing (cargo-mutants, mutmut, Stryker) with the mutants no test noticed on their lines, property-based tests (proptest, quickcheck, Hypothesis) with the failing example each shrank to, fuzz targets (cargo-fuzz, Atheris) with their crash inputs, and named test environments. Uses the tools you have; installs nothing."
+permissions = ["workspace-read", "workspace-write", "editor-read", "environment"]
+programs = ["cargo", "python", "node", "npm", "go", "dotnet"]
+events = ["saved"]
+
+[[commands]]
+id = "mutation"
+title = "Testing: Mutation Testing"
+
+[[commands]]
+id = "properties"
+title = "Testing: Property-Based Tests"
+
+[[commands]]
+id = "fuzz"
+title = "Testing: Fuzzing"
+
+[[commands]]
+id = "environments"
+title = "Testing: Test Environments"
+
+[[panels]]
+id = "testing-extras"
+title = "Testing Extras"

@@ -9,6 +9,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Commands typed in a terminal are colored where the shell leaves them plain
   (`terminal.highlight_commands`), with the theme's colors.
+- Testing Extras (Code analysis pack): mutation testing with cargo-mutants, mutmut and Stryker
+  (surviving mutants listed and noted on their lines); property-based tests of proptest, quickcheck
+  and Hypothesis with the failing example each shrank to; cargo-fuzz and Atheris targets with their
+  crash inputs in hex and text, run again one at a time; and test environments, named sets of
+  variables in `.coiman/test-environments.toml` whose secrets are read from the environment and
+  never shown. It installs nothing: a missing tool is named with its install command.
+- HTTP Client: `# @assert` lines check the status, headers, JSON, body and time of a response
+  (✓ or ✗ under it, and a problem on the line), and **Run all** sends every request of a file with
+  a summary.
+
 - On Windows, a page preview in the editor (**Preview: Open Page in the Editor**): the live
   preview's page beside the code, in the system's web engine in a program of its own, with the
   engine's inspector (elements, styles, console, network, performance, accessibility). The page

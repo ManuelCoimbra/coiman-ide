@@ -243,6 +243,45 @@ fn web_extensions() {
     host.run_command(HTTP, "open-body", "");
     wait(&host, |u| matches!(u, Update::OpenText(_)));
 
+    // Assertions: each with its request, the failed ones on their lines; then the whole file.
+    let (port, asked) = server(4);
+    let checks = format!(
+        "@host = 127.0.0.1:{port}\n@want = t1\n\n### Log in\n# @name login\n# @assert status == 201\n# @assert json $.token == {{{{want}}}}\nPOST http://{{{{host}}}}/login\n\n{{}}\n\n# @assert header Content-Type contains json\n\n### Orders\n# @assert json $.n == 3\n# @assert json $.auth contains t1\nGET http://{{{{host}}}}/orders\nAuthorization: Bearer {{{{login.response.body.$.token}}}}\n\n### Broken\n# @assert status == 200\nGET http://{{{{nope}}}}/x\n\n### Plain\nGET http://{{{{host}}}}/plain\n"
+    );
+    std::fs::write(ws.join("api/checks.http"), &checks).unwrap();
+    host.set_document(Some(document("api/checks.http", &checks, 1)));
+    host.event(EventKind::Opened, Event::Opened("api/checks.http".into()));
+    match wait(&host, |u| matches!(u, Update::CodeLenses { path, .. } if path == "api/checks.http")) {
+        Update::CodeLenses { lenses, .. } => {
+            assert!(lenses.iter().any(|l| l.line == 1 && l.title == "▶ Run all" && l.command == "run-all"));
+        }
+        _ => unreachable!(),
+    }
+    host.run_command(HTTP, "send", "7");
+    message(&host, "3 of 3 assertions hold");
+    assert!(asked.recv_timeout(Duration::from_secs(30)).unwrap().ends_with("\r\n\r\n{}"));
+    let one = panel(&host, "✓ | header Content-Type contains json");
+    assert!(one.contains("✓ | status == 201") && one.contains("✓ | json $.token == {{want}}"), "{one}");
+
+    host.run_command(HTTP, "run-all", "");
+    match wait(&host, |u| matches!(u, Update::Problems { items, .. } if !items.is_empty())) {
+        Update::Problems { path, items, .. } => {
+            assert_eq!(path, "api/checks.http");
+            assert_eq!((items.len(), items[0].line), (1, 15));
+            assert_eq!(items[0].message, "json $.n == 3: it is 2");
+        }
+        _ => unreachable!(),
+    }
+    let all = panel(&host, "2 of 4 requests passed, 2 failed; 4 of 5 assertions hold");
+    assert!(all.contains("✓ | Log in | 201 |") && all.contains("| 3 of 3 [Go to it go 8]"), "{all}");
+    assert!(all.contains("✗ | Orders | 200 |") && all.contains("✗ | json $.n == 3 | it is 2"), "{all}");
+    assert!(all.contains("✗ | Broken | {{nope}} isn't defined"), "{all}");
+    assert!(all.contains("✓ | Plain | 200 |") && all.contains("| no assertions [Go to it go"), "{all}");
+    host.run_command(HTTP, "all-show", "1");
+    panel(&host, "✗ | json $.n == 3 | it is 2");
+    host.event(EventKind::Edited, Event::Edited("api/checks.http".into()));
+    wait(&host, |u| matches!(u, Update::Problems { path, items, .. } if path == "api/checks.http" && items.is_empty()));
+
     // OpenAPI: the spec's lens, its endpoints, one written to a .http file beside it.
     load(&host, "openapi", &[WorkspaceRead, WorkspaceWrite, EditorRead], &[]);
     const API: &str = "coiman.openapi";
