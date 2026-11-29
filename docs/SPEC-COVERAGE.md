@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 602 items. Done 222, partial 186, missing 168,
+**Summary:** 672 items. Done 230, partial 202, missing 214,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -36,13 +36,17 @@ network 13, rules that hold 13.
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
 | 22. Operational reliability and developer protection |  | 10 | 15 |  |  |
-| 23. Trust in what is opened and run |  | 3 | 10 |  |  |
+| 23. Trust in what is opened and run |  | 3 | 11 |  |  |
 | 24. Work that is never lost | 4 | 2 | 4 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
 | 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
-| 29. Change that stays safe over time |  | 4 | 6 |  |  |
+| 29. Change that stays safe over time |  | 4 | 9 |  |  |
+| 30. What people have long asked editors for | 5 | 8 | 18 |  |  |
+| 31. Reading changes | 2 | 2 | 7 |  |  |
+| 32. Debugging and testing as people do it | 1 | 2 | 9 |  |  |
+| 33. Learning, teaching and showing |  | 4 | 8 |  |  |
 
 ## 0. Principles
 
@@ -814,7 +818,7 @@ Added on 2026-11-29. All of it on this computer: nothing sent, nothing running b
 
 ## 23. Trust in what is opened and run
 
-Sections 23 to 29 were added on 2026-11-29 from research into what developers lose work, time and
+Sections 23 to 33 were added on 2026-11-29 from research into what developers lose work, time and
 secrets to, each item checked against the code that day. **Why** says where it came from.
 
 **Why:** malware now hides in characters that don't show, in a project's own settings files that
@@ -834,6 +838,7 @@ for makers of products sold there; software given away without earning from it i
 | What this project can run, before trusting it | Partial | Workspace trust, nothing runs by itself; no list of the tasks, hooks, build scripts and agent settings a folder brings |
 | Package install scripts shown before installing | Missing |  |
 | Package names checked before installing | Missing | Whether it exists, how old, how close to a known one; asked on a click |
+| Just-published versions held back | Missing | A day or more; [pnpm does since version 11](https://pnpm.io/supply-chain-security) |
 | Lockfile changes reviewed | Partial | Code Health, Dependencies: changes since a commit; no warning for a changed source or hash |
 | Warning before pasting commands | Missing | Several lines or hidden characters pasted into a terminal |
 | Secrets kept out of what is shared | Missing | Copies, attachments, agents and snapshots aren't checked |
@@ -961,4 +966,123 @@ failures happen, without a study behind them.
 | Saved data old versions can read | Missing | Formats and schemas compared between versions |
 | End of life of languages and tools | Partial | Project Status knows some old floors; no dates |
 | Handing a project over | Partial | Generate Overview; not how to build, run and release it, checked |
+| Comments that no longer match their code | Missing | Changes that leave them behind were about 1.5 times as likely to [bring in a bug](https://arxiv.org/html/2409.10781v1) |
+| Configuration checked against the code | Missing | Mistakes in it are among [the main causes of failures](https://www.netapp.com/atg/publications/publications-an-empirical-study-on-configuration-errors-in-commercial-and-open-source-systems-20115823) |
+| Cryptography in use, and the weak or quantum-breakable | Missing | [An inventory first, then what to do about it](https://arxiv.org/pdf/2503.19531) |
 | Links and commands in documents that still work | Partial | Project Docs finds broken links between documents; commands aren't tried |
+
+## 30. What people have long asked editors for
+
+**Why:** the requests with the most votes still open on 2026-11-29, from
+[VS Code](https://github.com/microsoft/vscode/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc),
+[Zed](https://github.com/zed-industries/zed/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc),
+[Helix](https://github.com/helix-editor/helix/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc) and
+[Neovim](https://github.com/neovim/neovim/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc). Votes and the
+year asked are in the note. Those in other sections aren't repeated.
+
+| Item | Status | Note |
+|---|---|---|
+| Interface font size apart from the code's | Done | `workbench.ui_font_size`; the font itself can't be chosen (VS Code 3808, 2015) |
+| Mouse shortcuts of one's own | Missing | VS Code 1938, 2016; Zed 202 |
+| Problems in every file, not only open ones | Partial | Rust and build tools; not every language server (VS Code 1511, 2016) |
+| Settings built on other settings files | Done | `extends` (VS Code 1375, 2016) |
+| Settings per system | Done | `[windows]`, `[macos]`, `[linux]` (VS Code 1152, 2016) |
+| Macros recorded and replayed | Partial | In Vim mode's registers only (VS Code 1229, 2016) |
+| Formatted text in problem messages | Missing | VS Code 1051, 2018 |
+| Own settings for a project, not shared | Partial | The project's and yours; no third, private layer (VS Code 1048, 2017) |
+| Several projects in one window | Partial | More folders; one project leads (VS Code 948, 2018) |
+| Tab groups, named and coloured | Missing | VS Code 858, 2020 |
+| Tabs down the side | Missing | VS Code 663, 2020 |
+| Views in windows of their own | Partial | The terminal and the panel (VS Code 810, 2017; Zed 474 and 298, 2024) |
+| Reading inside zip archives | Missing | VS Code 645, 2019 |
+| Printing, and PDF | Missing | VS Code 627, 2016 |
+| Terminal colours shown in files | Partial | The log view (VS Code 380, 2017) |
+| Files picked for a search | Partial | By pattern; not from a picked set (VS Code 359, 2017) |
+| Focus that follows the mouse | Missing | VS Code 353, 2020 |
+| Smooth scrolling | Done | `editor.smooth_scrolling` (Zed 922, 2023) |
+| Jumping to any place by two letters | Missing | Zed 479 and 403 |
+| Undo as a tree | Missing | Zed 127, 2024; Helix 51, 2021 |
+| Undo of cursor moves and selections | Missing | Helix 96, 2022 |
+| Spelling in comments and text | Missing | Helix 66, 2024 |
+| Saving as administrator when needed | Missing | Zed 152, 2024; Neovim 99, 2020 |
+| A switch that turns all network use off | Missing | Nothing connects by itself already (Zed 156 and 172) |
+| Shortcuts on keyboards that aren't Latin | Missing | By where the key is (Zed 113, 2024) |
+| Elastic tab stops | Missing | Neovim 110, 2014 |
+| Jujutsu | Missing | Zed 587, 2024; Helix 50, 2023 |
+| Several Git repositories at once | Partial | The folder chosen in Source Control (Zed 109, 2026) |
+| Quarto and Org files | Missing | Zed 128 and 110, 2024 |
+| A file kept in view, and quick slots | Missing | Pinned tabs, and a few files a key away (Helix 45, 2022) |
+| Telemetry only after a yes | Done | There is none (VS Code 1005, 2023) |
+
+## 31. Reading changes
+
+**Why:** in an experiment with 106 developers, defects in the last file of a review were
+[64% less likely to be found](https://arxiv.org/pdf/2609.22610); of 1,355 surveyed, only 10.2% think alphabetical
+order best and 66% want to choose ([ICSE 2026](https://arxiv.org/pdf/2609.04207)). Merges by structure resolve more
+than merges by line, and [miss some real conflicts](https://arxiv.org/pdf/2608.11345), so they need a look.
+
+| Item | Status | Note |
+|---|---|---|
+| Differences by structure, not by line | Missing | Zed 320, 2024 |
+| Moved code shown as moved | Missing |  |
+| Spacing left out of differences | Done | In the diff view |
+| Order of files in a review | Missing | By what depends on what, or by risk |
+| What is reviewed, kept | Partial | Code Review keeps comments and a verdict; not which files were read |
+| Merges by structure, offered and checked | Missing | With the program for it, where there is one |
+| Three versions side by side | Done | The Merge Conflicts window: current, incoming, and what both started from when git wrote it (Zed 171 and 109) |
+| Single lines committed | Partial | By hunk; not by line (Zed 160, 2025) |
+| Fixes put in the commit they belong to | Missing | And a series kept in order on top |
+| Differences of notebooks, tables and pictures | Missing |  |
+| A change said in words | Missing | From its structure: added, renamed, changed signature |
+
+## 32. Debugging and testing as people do it
+
+**Why:** many use prints although a debugger is there
+([176 developers surveyed](https://research.tudelft.nl/en/publications/on-the-dichotomy-of-debugging-behavior-among-programmers)),
+and forget them: one study found
+[548,880 such lines](https://arxiv.org/abs/2501.09892) removed by later commits. Many regular expressions mean
+something else in another language, about [10% differ in speed](https://arxiv.org/pdf/2105.04397), and most developers don't
+know [their risks](https://arxiv.org/pdf/2303.02555). Of 863,878 notebooks run again,
+[24% ran through and 4% gave the same](https://leomurta.github.io/papers/pimentel2019a.pdf). 13% of failing test
+runs were [flaky](https://www.cs.ubc.ca/~rtholmes/papers/fse_2017_labuschange.pdf).
+
+| Item | Status | Note |
+|---|---|---|
+| Prints as debugging, without touching the code | Done | Logpoints, and `dbg!` values collected |
+| Prints and switches left behind, before committing | Missing |  |
+| Notes of what was tried | Missing | What was thought, what was run, what came of it |
+| What changed since it last worked | Partial | Run History says what broke; not joined with the changes |
+| The commit that broke it, found | Missing | `git bisect`, driven by a test |
+| Tests an edit reaches, run by themselves | Missing | Impact lists the affected test files |
+| A failing test made smaller | Partial | Property-based tests only |
+| Regular expression workshop | Missing | What it means, samples, other languages, slow cases |
+| Traces and measurements of a local run | Missing | OpenTelemetry received on this computer only |
+| Notebooks: cells out of date or out of order | Missing |  |
+| Notebooks run from nothing, and compared | Missing |  |
+| Random, time and order made to repeat | Missing | Seeds and clocks of test runs, kept |
+
+## 33. Learning, teaching and showing
+
+**Why:** full editors
+[overwhelm beginners](https://www.academia.edu/28871992/Evaluation_of_a_Frame_based_Programming_Editor), and error
+messages that are short, plain and say what to do
+[get mistakes fixed sooner](https://scispace.com/papers/error-message-readability-and-novice-debugging-performance-742o5sde3a).
+People leak keys [while sharing their screen](https://dev.to/razcodev/i-leaked-an-api-key-while-screen-sharing-this-chrome-extension-wouldve-saved-me-fbg).
+Poor setup and documents slow a newcomer's
+[first work](https://newsletter.getdx.com/p/onboarding). In surveys of programmers, most have
+[neck or eye strain](https://dijms.journals.ekb.eg/article_420108_8339c287d03c98fac94f0f6430dd4574.pdf).
+
+| Item | Status | Note |
+|---|---|---|
+| A simple mode, that grows | Missing | Fewer things on screen for a beginner |
+| Error messages in plain words | Partial | Git's errors; not compilers' |
+| Worked examples and exercises | Partial | Sample projects; no steps, checks or hints |
+| Seeing a program run | Partial | The debugger; no picture of memory and calls for learners |
+| Exam mode | Missing | Offline, chosen tools only, and a record the student can see |
+| How a piece of work came to be | Missing | A record the author chooses to share; kept here |
+| Documents of the version used, offline | Partial | API Docs builds a project's own; none for languages and libraries |
+| First day in a project | Missing | Steps to build, test and run it, checked one by one |
+| Showing the screen safely | Missing | Secrets, paths and names masked while presenting |
+| Presenting | Missing | Large type, keys shown, one thing lit |
+| Handing in, with what is needed to run it | Missing | A zip without build output and secrets |
+| Breaks, if wanted | Missing | Off unless turned on |
