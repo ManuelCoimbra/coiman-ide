@@ -651,7 +651,7 @@ appear, and its background work doesn't run.
 | Pack | What it brings |
 | --- | --- |
 | Web and APIs | HTTP client, OpenAPI |
-| Databases | SQLite, PostgreSQL, MySQL, SQL Server, Redis, MongoDB; Jupyter notebooks |
+| Databases | SQLite, PostgreSQL, MySQL, SQL Server, Redis, MongoDB; Jupyter notebooks; data files and saved plots |
 | Containers, remote and CI | Docker, GitHub Actions, Kubernetes, Helm, Terraform and Ansible files, remote folders and SSH terminals, remote debugging |
 | Embedded and systems | Serial monitor, binary size, memory and disassembly views |
 | Mobile | Android |
@@ -664,7 +664,7 @@ appear, and its background work doesn't run.
 Installing a pack also offers its extensions, one after the other (Class Diagram,
 Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights, Project Status and Testing Extras come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
 and OpenAPI with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
-SQL Databases, Redis and MongoDB with Databases, Serial Monitor and Binary Size with Embedded
+SQL Databases, Redis, MongoDB and Data Viewers with Databases, Serial Monitor and Binary Size with Embedded
 and systems, Android with Mobile, Shaders with Graphics, Terminal Commands
 with Terminal extras); removing it
 uninstalls them. The choice is `[packs] installed`
@@ -1919,6 +1919,61 @@ or `mysql` client, `sqlcmd`, `redis-cli` and `mongosh` (on `PATH`, where their i
 them, or unpacked into the config folder's `tools` folder). No database code is built
 into the app, and it opens no connections of its own: the clients do. Results keep 10,000
 rows each.
+
+## Data viewers
+
+The **Data Viewers** extension (Databases pack) looks into data files without code. Its panel has
+three tabs. It reads only files in the open folder, and fetches and installs nothing. (The
+editor's own CSV table view, **CSV: Toggle Table View**, stays: it shows the text being edited.)
+
+- **Table** (**Data: View Table (CSV, TSV, Parquet)** takes the file in front, or lists the
+  project's data files): the delimiter and the header are found, or say whether the first row has
+  the names.
+  - **Rows**, 100 to a page and 40 columns across. One filter (contains, is, less than, at least,
+    is missing…) on a column or any of them, and one order: numbers by value, missing values last.
+    It is read again when it is saved in the editor, the filter kept.
+  - **Columns**: each one's guessed type (whole number, number, date, true or false, text), missing
+    values, distinct values, smallest, largest, mean and standard deviation. **Values** lists the
+    30 most common, and **Only these rows** filters by one. A code with zeros in front (`007`)
+    stays text, and after `;` a comma is the decimal mark.
+  - **Chart**: a **Line** or **Scatter** of one to three columns over another (numbers, dates or
+    the row number), a **Bar** for each value of a column (rows counted, or another column's sum,
+    mean, smallest or largest; 40 at most), or a **Histogram**. **From** and **to** narrow it, and
+    the filter's rows are the ones drawn. The panel draws lines, bars and a density grid of points,
+    and lists the values. **Show as a picture** opens the chart as SVG on a page (with **Show
+    picture**, as it is kept outside the project) and **Save SVG** puts it in the project, never
+    over a file there. Up to 3,000 points are drawn, evenly spaced rows of more.
+  - A large file: the first 32 MB, 1,000,000 rows and 2,000 columns, and the panel says so. Up to
+    10,000 distinct values of a column are counted. UTF-8 only.
+- **Parquet** is read by your own Python (the project's interpreter, `pyarrow` or else `pandas`),
+  if `python` was approved at install and the folder is trusted: up to 200,000 rows or 12 MB of
+  text. Without them the panel says what is missing. Modules in the open folder can't stand in for
+  Python's.
+- **Pickles** (`.pkl`, `.pickle`): loading one runs whatever code is inside it, so opening one only
+  says that. It is loaded by Python after ticking a box and pressing **Run its code and load it**,
+  asked anew each time and again if the file's size has changed, and never in a folder that isn't
+  trusted. Data frames, series, arrays, lists and dictionaries of lists show as a table, anything
+  else as its text.
+- **Matrix** (**Data: View Matrix (.npy, .npz)**): NumPy arrays, read here without Python. Whole
+  numbers, floats (16 to 64 bits), complex numbers, true and false, text, bytes, dates and lengths
+  of time, either byte order, C and Fortran order. Choose which axes go down and across and where
+  the others stay; the panel shows 60 rows by 24 columns, the slice's smallest, largest and mean
+  and how many values aren't finite, a heat map of the whole slice (each cell an average), and a
+  plot for one axis. The heat map can be shown or saved as SVG. An `.npz` lists its arrays, packed
+  or not.
+  - The header is read as data, never run. An array whose header asks for more than the file holds
+    isn't read. Arrays up to 64 MB are held; of a larger one only the values shown are read, with
+    no range and the heat map of those values; a packed one over 64 MB isn't unpacked. Structured
+    arrays and Python objects aren't shown.
+- **Plot history** (**Data: Show Plot History**): the PNG and SVG pictures in the project (what Git
+  ignores left out) or in a folder chosen in it (ignored or not, 6 folders deep), newest first,
+  with the time saved, size in pixels and bytes. Press **Look again** after a run: nothing hooks
+  into your Python, so a plot only shown in a window isn't listed.
+  - **Show** opens one on a page, **Open file** the file, **Compare** on two opens both on one page
+    with what differs, and **Forget** takes one off the list (the file stays; saved again, it is
+    listed again). When a picture is saved over, the older one stays listed, and its text is kept
+    in the extension's folder for the 40 newest SVGs (256 KB each): those can still be shown and
+    compared. An older PNG isn't kept.
 
 ## Code structure
 

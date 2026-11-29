@@ -15,6 +15,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 - Testing Extras: mutation testing, property-based tests with their failing examples, fuzz targets with their crash inputs, and test environments.
 - HTTP client: `# @assert` lines checked against responses, and a whole file run with a summary.
+- Data Viewers: CSV, TSV and Parquet tables with their columns and charts, NumPy slices with heat maps, and the plots your code saves.
 - A page preview in the editor (Windows): the live preview's page in the system's web engine, local only, with its inspector.
 - Build Insights: build and cache folders by size with cargo clean after a yes, why cargo rebuilt each crate, and build timings with units at once.
 - Project Status: git state, languages, outdated conventions and structure suggestions in one panel, read again on save.

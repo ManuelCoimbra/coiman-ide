@@ -9,7 +9,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 504 items. Done 206, partial 147, missing 125,
+**Summary:** 504 items. Done 213, partial 149, missing 116,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -23,12 +23,12 @@ network 13, rules that hold 13.
 | 7. Documentation and developer knowledge | 10 | 8 | 1 |  |  |
 | 8. Web development | 9 | 10 | 7 |  |  |
 | 9. Database development | 18 | 5 |  |  |  |
-| 10. Data science and machine learning | 5 | 3 | 14 |  |  |
+| 10. Data science and machine learning | 8 | 4 | 10 |  |  |
 | 11. Systems programming and embedded development | 5 | 5 | 14 |  |  |
 | 12. Game development | 1 | 6 | 14 |  |  |
 | 13. Mobile development | 4 | 5 | 6 |  |  |
 | 14. DevOps, containers and cloud development | 7 | 7 | 8 | 2 | 1 |
-| 15. Testing and quality assurance | 6 | 6 | 9 |  |  |
+| 15. Testing and quality assurance | 10 | 7 | 4 |  |  |
 | 16. Security and code quality | 10 | 7 | 2 |  |  |
 | 17. Accessibility and user experience | 9 | 7 | 4 |  |  |
 | 18. Remote development and distributed workflows | 4 | 4 | 6 | 1 | 4 |
@@ -402,10 +402,10 @@ network 13, rules that hold 13.
 | R notebook support | Missing | R REPL |
 | Julia notebook support | Missing | Julia REPL |
 | Interactive variable explorer | Partial | Debugger variables |
-| DataFrame viewer | Missing |  |
-| Matrix viewer | Missing |  |
-| Interactive plots | Missing |  |
-| Plot history | Missing |  |
+| DataFrame viewer | Done | Data Viewers extension: CSV and TSV; Parquet through your own Python; pickles only after a warning |
+| Matrix viewer | Done | Data Viewers extension: .npy and .npz, slices, heat map |
+| Interactive plots | Partial | Data Viewers extension: line, bar, scatter and histogram of chosen columns, redrawn from a form; no hovering, zooming or panning |
+| Plot history | Done | Data Viewers extension: saved PNG and SVG pictures, newest first, two compared; pictures shown only inline (plt.show) aren't seen |
 | Dataset preview | Done | CSV and TSV tables |
 | CSV data analysis | Partial | Table view, column colours |
 | SQL data exploration | Done | SQLite |

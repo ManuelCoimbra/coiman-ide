@@ -47,8 +47,9 @@ pub const PACKS: [Pack; 10] = [
             "SQLite, PostgreSQL, MySQL and SQL Server: tables, queries, plans, ER diagrams",
             "Redis keys and values, and a console; MongoDB collections and documents",
             "Jupyter notebooks",
+            "Data files: CSV, TSV, Parquet and NumPy arrays looked into and plotted; the plots your code saves",
         ],
-        extensions: &["coiman.sql", "coiman.redis", "coiman.mongodb"],
+        extensions: &["coiman.sql", "coiman.redis", "coiman.mongodb", "coiman.data-viewers"],
     },
     Pack {
         id: DEVOPS,
