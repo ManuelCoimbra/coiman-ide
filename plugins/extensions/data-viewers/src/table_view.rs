@@ -404,10 +404,10 @@ impl View {
 
     fn head(&self, t: &Table, b: &mut Vec<Block>) {
         b.push(Block::Heading(format!(
-            "{}: {} rows, {} columns",
+            "{}: {}, {}",
             self.path,
-            thousands(t.count() as u64),
-            thousands(t.columns.len() as u64)
+            counted(t.count(), "row"),
+            counted(t.columns.len(), "column")
         )));
         if let Some((from, total, _)) = &self.from {
             b.push(dim(from.clone()));
@@ -669,6 +669,11 @@ impl View {
 
 fn percent(n: u64, of: u64) -> String {
     format!("{:.1}%", n as f64 * 100.0 / of.max(1) as f64)
+}
+
+/// "1 row", "2 rows".
+fn counted(n: usize, what: &str) -> String {
+    format!("{} {what}{}", thousands(n as u64), if n == 1 { "" } else { "s" })
 }
 
 /// A chart as the panel can draw it: lines as the editor's plot, bars as rows, points as a grid

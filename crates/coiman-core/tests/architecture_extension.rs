@@ -148,6 +148,21 @@ fn architecture_extension() {
     assert!(g.nodes.iter().any(|n| n.id == "src"), "{:?}", g.nodes.iter().map(|n| &n.id).collect::<Vec<_>>());
     assert!(g.title.contains("folders"));
 
+    // Components: the folders, with the files others import as what they provide.
+    std::fs::create_dir_all(ws.join("src/net")).unwrap();
+    std::fs::write(
+        ws.join("src/net/mod.rs"),
+        "use crate::util;
+",
+    )
+    .unwrap();
+    host.run_command(ID, "components", "");
+    let page = wait(&host, |u| matches!(u, Update::Markdown { .. }));
+    let Update::Markdown { title, text, .. } = page else { unreachable!() };
+    assert_eq!(title, "Components");
+    assert!(text.contains("flowchart LR") && text.contains("src/net<br/>1 file") && text.contains("util.rs"), "{text}");
+    std::fs::remove_dir_all(ws.join("src/net")).unwrap();
+
     host.set_document(Some(Document {
         path: "src/util.rs".into(),
         language: "Rust".into(),

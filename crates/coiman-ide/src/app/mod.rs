@@ -200,6 +200,8 @@ pub struct CodeApp {
     live: live::Live,
     constant: constant::Constant,
     likely: likely::Likely,
+    /// A diagram being made.
+    pub(crate) drawing: Option<crate::app::shell::flow_view::Drawing>,
     font_preview: font_preview::FontPreview,
     color_preview: color_preview::ColorPreview,
     images: image_view::Viewer,
@@ -399,6 +401,7 @@ impl CodeApp {
             live: Default::default(),
             constant: Default::default(),
             likely: Default::default(),
+            drawing: None,
             font_preview: Default::default(),
             color_preview: Default::default(),
             images: Default::default(),
@@ -563,6 +566,7 @@ impl CodeApp {
         self.pump_live(&ctx);
         self.pump_constant(&ctx);
         self.pump_likely(&ctx);
+        self.pump_drawing();
         self.pump_markup(&ctx);
         self.pump_shaders(&ctx);
         self.pump_bulb(&ctx);

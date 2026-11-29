@@ -9,13 +9,13 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 - **Network**: would need a service on the network.
 - **Holds**: a rule the specification sets for a kind of feature, and Coiman keeps it today.
 
-**Summary:** 504 items. Done 213, partial 149, missing 116,
+**Summary:** 504 items. Done 216, partial 150, missing 112,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
 |---|---|---|---|---|---|
 | 1. Code intelligence and static analysis | 7 | 7 | 2 |  |  |
-| 2. Architecture and dependency analysis | 19 | 5 | 5 |  |  |
+| 2. Architecture and dependency analysis | 22 | 5 | 2 |  |  |
 | 3. Advanced debugging and performance analysis | 17 | 6 | 15 |  |  |
 | 4. Git and collaboration | 15 | 2 | 1 | 9 | 3 |
 | 5. Build systems and dependency management | 14 | 20 | 4 | 1 | 3 |
@@ -34,7 +34,7 @@ network 13, rules that hold 13.
 | 18. Remote development and distributed workflows | 4 | 4 | 6 | 1 | 4 |
 | 19. Plugin ecosystem | 12 | 7 | 2 |  | 2 |
 | 20. Workspace and project management | 7 | 10 |  |  |  |
-| 21. Experimental and differentiating features | 14 | 13 | 10 |  |  |
+| 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
 
 ## 0. Principles
 
@@ -83,9 +83,9 @@ network 13, rules that hold 13.
 |---|---|---|
 | Interactive class diagrams | Done | Class Diagram extension: the project or the file in front; zoom, find, pick, open |
 | UML class diagrams | Done | Class Diagram extension: from the code of 13 languages, exported as SVG, Mermaid or PlantUML |
-| UML sequence diagrams | Missing | Previewed when written in Mermaid |
-| UML activity diagrams | Missing |  |
-| UML component diagrams | Missing |  |
+| UML sequence diagrams | Done | Of the function at the cursor, from the code of 9 languages; calls followed by name |
+| UML activity diagrams | Done | Of the function at the cursor, from the code of 9 languages |
+| UML component diagrams | Done | Architecture extension: packages or folders, what each provides and requires; Mermaid and PlantUML |
 | Package dependency diagrams | Done | Architecture, Folders |
 | Module dependency graphs | Done | 8 languages |
 | Project architecture visualisation | Done |  |
@@ -714,7 +714,7 @@ network 13, rules that hold 13.
 | Execution flow visualisation | Partial | A function's flowchart (ifs, loops, returns) from its code; not from a run |
 | Memory layout visualisation | Missing |  |
 | Object relationship visualisation | Missing |  |
-| Data flow diagrams | Missing |  |
+| Data flow diagrams | Partial | Inside the function at the cursor; not across the project |
 | Function call graphs | Partial | Call hierarchy |
 | Real-time variable visualisation | Missing |  |
 | Algorithm visualisation | Missing |  |

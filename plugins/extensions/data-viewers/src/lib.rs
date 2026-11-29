@@ -293,7 +293,11 @@ fn open(path: &str) -> Result<(), String> {
         }
         "pkl" | "pickle" => {
             show_table_tab();
-            with(|s| s.pickle = Some((path, size)));
+            with(|s| {
+                s.pickle = Some((path, size));
+                // Nothing of another file under the warning.
+                s.table = table_view::View::default();
+            });
             render();
         }
         "png" | "svg" => plots_view::open_picture(&path)?,

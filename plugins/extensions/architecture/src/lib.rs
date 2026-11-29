@@ -20,6 +20,7 @@ wit_bindgen::generate!({
 mod arch;
 mod build;
 mod changes;
+mod components;
 mod deps;
 mod rules;
 
@@ -52,6 +53,7 @@ const GREEN: u32 = 0x57C06A;
 enum Want {
     Files,
     Folders,
+    Components,
     Impact(String),
     /// How the graph changed since this revision.
     Since(String),
@@ -160,6 +162,7 @@ fn step() {
     graph.edges = scan.edges;
     match scan.want {
         Want::Files => show(&graph, false),
+        Want::Components => show_components(&graph),
         Want::Folders => show(&arch::by_folder(&graph), true),
         Want::Impact(file) => impact(&graph, &file),
         Want::Since(rev) => since_start(graph, scan.files, scan.texts, rev),
@@ -494,14 +497,29 @@ fn rules_report(graph: &Graph, blocks: &mut Vec<Block>) {
 }
 
 /// The project's own packages and their dependencies on each other, from the build files.
-fn build_graph() -> Result<(), String> {
+/// The project's packages, from its build files.
+fn packages() -> Result<build::BuildGraph, String> {
     let mut files = std::collections::BTreeMap::new();
     for path in host::list_files("", MAX_FILES)?.into_iter().filter(|p| build::is_build_file(p)).take(2000) {
         if let Ok(text) = host::read_file(&path) {
             files.insert(path, text);
         }
     }
-    let g = build::read(&files);
+    Ok(build::read(&files))
+}
+
+fn show_components(graph: &Graph) {
+    let found = components::read(graph, &packages().unwrap_or_default().packages);
+    if found.all.len() < 2 {
+        host::show_message("One component here: the files are all in one package or folder");
+        return;
+    }
+    host::show_message(&format!("{} components", found.all.len()));
+    host::show_markdown("Components", &found.page());
+}
+
+fn build_graph() -> Result<(), String> {
+    let g = packages()?;
     if g.packages.is_empty() {
         return Err("No workspace here: no Cargo.toml with [package], package.json with a name, Gradle settings file \
              or pom.xml"
@@ -683,6 +701,7 @@ impl Guest for Plugin {
         match id.as_str() {
             "files" => start(Want::Files),
             "folders" => start(Want::Folders),
+            "components" => start(Want::Components),
             "build" => build_graph(),
             // The file graph's report has the rules.
             "rules" => start(Want::Files),

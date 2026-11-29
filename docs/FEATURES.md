@@ -1744,10 +1744,28 @@ as far as they were approved at install, in trusted folders.
   the last 7 and 30 days, the days with use, today's projects, the last 14 days and every
   project's total.
 - **Architecture: Show Flow of Function at Cursor** draws the function around the cursor as a
-  Mermaid flowchart, opened with its preview: ifs with yes and no, loops with each and done,
-  returns to the end and breaks out of their loop; plain statements in a row share one box.
-  Rust, Python, JavaScript, TypeScript, Java, C, C++, C# and Go. A `let … else` or a
-  `?` stays inside its box.
+  Mermaid flowchart, opened with its preview: ifs with yes and no, matches and switches with each
+  case, loops with each and done, returns and throws to the end, breaks out of their loop,
+  continues back to it; plain statements in a row share one box.
+  Rust, Python, JavaScript, TypeScript, Java, C, C++, C# and Go. A `let … else`, a
+  `?`, or a match inside a larger expression stays inside its box. **Show Activity Diagram of
+  Function at Cursor** draws the same as a UML activity diagram.
+- **Architecture: Show Sequence Diagram of Function at Cursor** (the same languages): the
+  project's functions it calls, in order, as a Mermaid sequence diagram. Ifs, matches and
+  switches are `alt` or `opt` blocks, loops `loop` blocks; calls are followed into the functions
+  they reach, across files, up to four deep and 120 calls. A lifeline is a type, or a file for
+  functions outside one. Calls are followed by name, without a build: to the same type for
+  `self` and `this`, to the type or module a call names, to the same file, or to the only
+  function of that name. One that could be several isn't drawn, nor is a library's. A method whose
+  name is the project's only one of that name is taken to be it, whatever it's called on.
+- **Architecture: Show Data Flow of Function at Cursor** (the same languages): how values get from
+  the parameters and the object's fields, through variables and calls, to what the function
+  returns and keeps. The order things happen in, and which branch, isn't shown.
+- **Architecture: Show Component Diagram** (the Architecture extension): the project's packages
+  (Cargo, npm, Gradle, Maven), or its folders without them, as UML components; the files others
+  import as the interfaces they provide, and a dashed arrow from each component that requires
+  one, with how many of its files do. With the PlantUML text under it. The 30 largest
+  components, four interfaces each.
 - **Remote over SSH**, an extension of the Containers pack (`workspace-read`, `terminal` for
   the ssh config; programs `ssh` and `tar`), in the **Remote** panel. **Remote: Open SSH
   Folder...** works on a folder on another machine: it asks for the ssh host (the hosts of

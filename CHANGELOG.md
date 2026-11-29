@@ -9,6 +9,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Commands typed in a terminal are colored where the shell leaves them plain
   (`terminal.highlight_commands`), with the theme's colors.
+- Diagrams from the code (Code analysis pack): the function at the cursor as a UML activity
+  diagram, as a sequence diagram of the project's functions it calls (followed across files, with
+  its ifs and loops), and as a data flow diagram from its parameters to what it returns and keeps;
+  and the project as a UML component diagram, its packages or folders with what each provides and
+  requires.
 - Testing Extras (Code analysis pack): mutation testing with cargo-mutants, mutmut and Stryker
   (surviving mutants listed and noted on their lines); property-based tests of proptest, quickcheck
   and Hypothesis with the failing example each shrank to; cargo-fuzz and Atheris targets with their

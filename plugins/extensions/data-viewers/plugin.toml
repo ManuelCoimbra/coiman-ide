@@ -1,6 +1,6 @@
 id = "coiman.data-viewers"
 name = "Data Viewers"
-version = "1.0.0"
+version = "1.0.1"
 description = "Data files looked into without writing code: CSV and TSV as a table with each column's type, missing values and range, sorted, filtered and plotted; Parquet (and pickles, only after a warning) through your own Python; NumPy's .npy and .npz as slices with a heat map; and the pictures your plotting code saves, newest first, two compared."
 permissions = ["workspace-read", "workspace-write", "editor-read"]
 programs = ["python"]

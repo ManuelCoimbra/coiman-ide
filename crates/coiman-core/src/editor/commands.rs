@@ -103,6 +103,12 @@ pub enum Command {
     SessionStatistics,
     /// The control flow of the function at the cursor, as a Mermaid flowchart.
     ShowFunctionFlow,
+    /// The same as a UML activity diagram.
+    ShowActivityDiagram,
+    /// What the function at the cursor calls of the project, in order.
+    ShowSequenceDiagram,
+    /// How values flow through the function at the cursor.
+    ShowDataFlow,
     /// Test runs, flaky tests and builds, kept between sessions.
     ShowRunHistory,
     /// Insta's pending snapshots, to accept or reject; Jest and Vitest's `-u`.
@@ -325,6 +331,9 @@ impl Command {
         Some(match self {
             Command::ShowMemory | Command::ShowDisassembly => SYSTEMS,
             Command::ShowFunctionFlow
+            | Command::ShowActivityDiagram
+            | Command::ShowSequenceDiagram
+            | Command::ShowDataFlow
             | Command::SessionStatistics
             | Command::ShowRunHistory
             | Command::ShowCoverage
@@ -444,6 +453,9 @@ pub const COMMANDS: &[(Command, &str)] = &[
     (Command::ShowLanguageServers, "Language Servers: Show Status"),
     (Command::SessionStatistics, "Project: Show Session Statistics"),
     (Command::ShowFunctionFlow, "Architecture: Show Flow of Function at Cursor"),
+    (Command::ShowActivityDiagram, "Architecture: Show Activity Diagram of Function at Cursor"),
+    (Command::ShowSequenceDiagram, "Architecture: Show Sequence Diagram of Function at Cursor"),
+    (Command::ShowDataFlow, "Architecture: Show Data Flow of Function at Cursor"),
     (Command::ShowRunHistory, "Testing: Show Run History (Tests, Flaky Tests, Builds)"),
     (Command::ReviewSnapshots, "Testing: Review Snapshots"),
     (Command::NewTerminal, "Terminal: Create New Terminal"),
@@ -710,6 +722,9 @@ pub const COMMAND_IDS: &[(Command, &str)] = &[
     (Command::ShowLanguageServers, "coiman.showLanguageServers"),
     (Command::SessionStatistics, "coiman.sessionStatistics"),
     (Command::ShowFunctionFlow, "coiman.showFunctionFlow"),
+    (Command::ShowActivityDiagram, "coiman.showActivityDiagram"),
+    (Command::ShowSequenceDiagram, "coiman.showSequenceDiagram"),
+    (Command::ShowDataFlow, "coiman.showDataFlow"),
     (Command::ShowRunHistory, "coiman.showRunHistory"),
     (Command::ReviewSnapshots, "coiman.reviewSnapshots"),
     (Command::AttachToProcess, "coiman.debug.attachToProcess"),

@@ -3,6 +3,7 @@
 //! the Code Health and Architecture extensions'.
 
 pub mod complexity;
+pub mod diagrams;
 pub mod flow;
 
 /// Folders of downloaded or built things, never the project's own code: skipped even where

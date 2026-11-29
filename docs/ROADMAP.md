@@ -13,6 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
+- Diagrams from the code: activity, sequence and data flow of a function, and the project's components.
 - Testing Extras: mutation testing, property-based tests with their failing examples, fuzz targets with their crash inputs, and test environments.
 - HTTP client: `# @assert` lines checked against responses, and a whole file run with a summary.
 - Data Viewers: CSV, TSV and Parquet tables with their columns and charts, NumPy slices with heat maps, and the plots your code saves.
