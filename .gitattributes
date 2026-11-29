@@ -1,3 +1,6 @@
 # Linux packaging runs on Linux: keep its line endings LF whatever the checkout.
 packaging/** text eol=lf
 *.sh text eol=lf
+# Scripts built into an extension: the same bytes on every system, so its plugin.wasm is too.
+plugins/extensions/web-extras/src/*.js text eol=lf
+plugins/extensions/web-extras/src/*.py text eol=lf
