@@ -545,16 +545,16 @@ network 13, rules that hold 13.
 | Test dependency visualisation | Partial | Impact lists the tests a file reaches |
 | Test coverage heatmaps | Partial | Coverage in the gutter |
 | Branch coverage | Partial | Read, not shown |
-| Mutation testing | Missing |  |
-| Property-based testing integration | Missing |  |
-| Fuzz testing integration | Missing |  |
+| Mutation testing | Done | Testing Extras: cargo-mutants, mutmut, Stryker; survivors listed and noted on their lines |
+| Property-based testing integration | Done | Testing Extras: proptest, quickcheck, Hypothesis; run one, the failing example it shrank to |
+| Fuzz testing integration | Done | Testing Extras: cargo-fuzz, Atheris; crash inputs in hex and text, run again |
 | Snapshot testing | Partial | insta reviewed in the app; Jest and Vitest updated with `-u` |
 | Visual regression testing | Missing |  |
-| API testing | Missing |  |
+| API testing | Done | HTTP Client: `# @assert` lines, Run all with a summary |
 | Load testing | Missing |  |
 | Stress testing | Missing |  |
 | Security testing | Missing |  |
-| Test environment profiles | Missing |  |
+| Test environment profiles | Partial | Testing Extras: `.coiman/test-environments.toml`, chosen per run of its panel; the Testing view's own runs don't use them |
 | Parallel test execution management | Done | At once, for every runner that can be told; Cargo through RUST_TEST_THREADS / NEXTEST_TEST_THREADS |
 | Test failure analysis | Partial | Failure place, message, Problems, failing streaks |
 

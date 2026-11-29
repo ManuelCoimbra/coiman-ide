@@ -33,7 +33,10 @@ pub const PACKS: [Pack; 10] = [
         id: WEB,
         name: "Web and APIs",
         description: "Send HTTP requests and read OpenAPI specs.",
-        features: &["HTTP client (.http files, environments, history)", "OpenAPI and Swagger endpoints and models"],
+        features: &[
+            "HTTP client (.http files, environments, assertions, history)",
+            "OpenAPI and Swagger endpoints and models",
+        ],
         extensions: &["coiman.http-client", "coiman.openapi"],
     },
     Pack {
@@ -102,6 +105,7 @@ pub const PACKS: [Pack; 10] = [
             "API docs: cargo doc, pydoc or javadoc; a page from doc comments; dependencies and their licences",
             "Build insights: build and cache folders by size, why cargo rebuilt, parallel build timings",
             "Project status: git, languages, outdated conventions, structure suggestions",
+            "Testing extras: mutation testing, property-based tests, fuzzing, test environments",
         ],
         extensions: &[
             "coiman.class-diagram",
@@ -114,6 +118,7 @@ pub const PACKS: [Pack; 10] = [
             "coiman.apidocs",
             "coiman.buildinfo",
             "coiman.status",
+            "coiman.testing-extras",
         ],
     },
     Pack {

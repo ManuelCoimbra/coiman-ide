@@ -21,6 +21,8 @@
 //! `rest-client.environmentVariables`), earlier responses of named requests, and `{{$uuid}}`,
 //! `{{$timestamp}}`, `{{$randomInt 1 10}}`, `{{$datetime iso8601}}`, `{{$processEnv NAME}}`,
 //! `{{$dotenv NAME}}`.
+//!
+//! `# @assert status == 200` lines say what the response must be (see `assert.rs`).
 
 use std::collections::HashMap;
 
@@ -54,6 +56,8 @@ pub struct Request {
     pub insecure: bool,
     /// `# @timeout 10`: seconds.
     pub timeout: Option<u32>,
+    /// `# @assert …`: what the response must be, with the line (0-based) of each.
+    pub asserts: Vec<(usize, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +84,12 @@ pub struct File {
 fn comment(line: &str) -> Option<&str> {
     let t = line.trim_start();
     t.strip_prefix('#').or_else(|| t.strip_prefix("//")).map(str::trim)
+}
+
+/// What an `# @assert …` line asks.
+fn assertion(line: &str) -> Option<&str> {
+    let rest = comment(line)?.strip_prefix("@assert")?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
 }
 
 fn variable(line: &str) -> Option<(String, String)> {
@@ -118,7 +128,9 @@ pub fn parse(text: &str) -> File {
                 continue;
             }
             if let Some(c) = comment(line) {
-                if let Some(d) = c.strip_prefix('@') {
+                if let Some(a) = assertion(line) {
+                    req.asserts.push((i, a.to_owned()));
+                } else if let Some(d) = c.strip_prefix('@') {
                     let mut words = d.split_whitespace();
                     match words.next() {
                         Some("name") => req.name = words.next().map(str::to_owned),
@@ -160,13 +172,25 @@ pub fn parse(text: &str) -> File {
         }
         // Headers, up to a blank line.
         while i < end && !lines[i].trim().is_empty() {
-            if comment(lines[i]).is_none()
+            if let Some(a) = assertion(lines[i]) {
+                req.asserts.push((i, a.to_owned()));
+            } else if comment(lines[i]).is_none()
                 && let Some((name, value)) = lines[i].split_once(':')
             {
                 req.headers.push((name.trim().to_owned(), value.trim().to_owned()));
             }
             i += 1;
         }
+        // Assertions may come last, after the body.
+        let mut end = end;
+        let mut last = Vec::new();
+        while end > i && (lines[end - 1].trim().is_empty() || assertion(lines[end - 1]).is_some()) {
+            end -= 1;
+            if let Some(a) = assertion(lines[end]) {
+                last.push((end, a.to_owned()));
+            }
+        }
+        req.asserts.extend(last.into_iter().rev());
         // The body: what's left, without JetBrains' response handlers (`> {% … %}`, `>> file`).
         let mut body: Vec<&str> = lines[i.min(end)..end].to_vec();
         while body.first().is_some_and(|l| l.trim().is_empty()) {
@@ -612,6 +636,13 @@ impl Response {
                 Some(i) => (&part[..i], &part[i..]),
                 None => (part, ""),
             };
+            // How many: `$.items.length`.
+            if key == "length"
+                && indexes.is_empty()
+                && let Some(items) = at.as_array()
+            {
+                return Some(items.len().to_string());
+            }
             if !key.is_empty() {
                 at = at.get(key)?;
             }
@@ -763,6 +794,9 @@ pub struct Entry {
     pub method: String,
     pub url: String,
     pub response: Response,
+    /// What its `# @assert` lines came to.
+    #[serde(default)]
+    pub checks: Vec<crate::assert::Check>,
 }
 
 /// How many responses a file keeps, how much of each body, and how much all files keep.
@@ -903,6 +937,16 @@ mod tests {
         assert_eq!(up.body, Some(Body::File("./payload.json".to_owned())));
         assert_eq!(request_at(&f, 17).unwrap().method, "GET");
         assert_eq!(request_at(&f, 0).unwrap().name.as_deref(), Some("login"));
+        let f = parse(
+            "# @assert status == 200\nGET http://h/a\n# @assert time < 500\nA: b\n\n// @assert body contains x\n\n###\nPOST http://h/b\n\n# @assert json $.a == 1\nx\n# not an assertion\n# @asserts no\n\n# @assert status < 300\n\n",
+        );
+        let asserts = |i: usize| f.requests[i].asserts.iter().map(|(l, t)| (*l, t.as_str())).collect::<Vec<_>>();
+        assert_eq!(asserts(0), [(0, "status == 200"), (2, "time < 500"), (5, "body contains x")]);
+        assert_eq!((f.requests[0].body.as_ref(), f.requests[0].headers.len()), (None, 1));
+        // Only those at the very end: the body keeps its own lines.
+        assert_eq!(asserts(1), [(15, "status < 300")]);
+        let body = Body::Text("# @assert json $.a == 1\nx\n# not an assertion\n# @asserts no".to_owned());
+        assert_eq!(f.requests[1].body, Some(body));
         // Just an address is a GET.
         assert_eq!(parse("https://example.com/x").requests[0].method, "GET");
     }
@@ -1011,6 +1055,7 @@ mod tests {
                 method: "GET".into(),
                 url: "u".into(),
                 response: response("x"),
+                checks: Vec::new(),
             };
             e.response.body = "y".repeat(KEEP_BODY + 10);
             h.remember("a.http", e);

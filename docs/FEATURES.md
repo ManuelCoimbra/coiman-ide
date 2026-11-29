@@ -652,13 +652,13 @@ appear, and its background work doesn't run.
 | Embedded and systems | Serial monitor, binary size, memory and disassembly views |
 | Mobile | Android |
 | Graphics | Shader problems while typing, shader preview |
-| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs, build insights, project status |
+| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs, build insights, project status, mutation testing, property-based tests, fuzzing, test environments |
 | Git, more of it | Git Graph, history search, submodules, hooks, `.gitignore` rules |
 | Agents | Agents (opencode), MCP servers |
 | Terminal extras | Command history and Ctrl+Space suggestions |
 
 Installing a pack also offers its extensions, one after the other (Class Diagram,
-Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights and Project Status come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
+Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights, Project Status and Testing Extras come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client
 and OpenAPI with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
 SQL Databases, Redis and MongoDB with Databases, Serial Monitor and Binary Size with Embedded
 and systems, Android with Mobile, Shaders with Graphics, Terminal Commands
@@ -866,6 +866,9 @@ to the earlier <version> build**.
   [Build insights](#build-insights).
 - **Project Status** (`workspace-read`; program `git`): one panel with the project's git state,
   languages, outdated conventions and structure suggestions; see [Project status](#project-status).
+- **Testing Extras** (`workspace-read`, `workspace-write`, `editor-read`, `environment`; programs
+  `cargo`, `python`, `node`, `npm`, `go`, `dotnet`): mutation testing, property-based tests,
+  fuzzing and test environments; see [Testing extras](#testing-extras).
 - **Code Health** (`workspace-read`; programs `cargo`, `npm`, `python`, `poetry`, `uv`, `git`):
   secrets, security, complexity, debt, duplicates, docs, dependencies, licences, audits and the
   project overview; see [Code health](#code-health).
@@ -891,7 +894,7 @@ to the earlier <version> build**.
 - **Docker** (`workspace-read`; program `docker`): containers, images, Compose; see **Docker** further down,
   beside the remote folders.
 - **HTTP Client** (`workspace-read`, `editor-read`, `environment`; program `curl`): `.http`
-  requests, environments, history; see [HTTP client](#http-client).
+  requests, environments, assertions, history; see [HTTP client](#http-client).
 - **OpenAPI** (`workspace-read`, `workspace-write`, `editor-read`): a spec's endpoints and
   models; see [OpenAPI](#openapi).
 - **Git Graph** (`workspace-read`; program `git`): the commit graph and what's done from a
@@ -1235,6 +1238,30 @@ files, the format JetBrains' HTTP Client and VS Code's REST Client use, are sent
   folder; an undefined name says which and where to define it.
 - **The response** (in the HTTP Client panel, **HTTP: Show Client**): status, time, size,
   where redirects ended; the body (JSON indented), to copy or open in a tab; the headers.
+- **Assertions:** comments of a request that say what its response must be, above the request
+  line, among the headers, or last, after the body:
+
+  ```http
+  ### Orders
+  # @assert status == 200
+  # @assert header Content-Type contains json
+  # @assert json $.items.length > 0
+  # @assert json $.user == "{{user}}"
+  # @assert time < 500
+  GET {{host}}/orders
+  ```
+
+  They look at `status`, `time` (milliseconds), `body`, `header NAME` or `json PATH`
+  (`.length` is how many an array has), with `==`, `!=`, `<`, `<=`, `>`, `>=`, `contains`,
+  `not contains`, `starts with`, `ends with`, `exists` or `missing`. Numbers compare as numbers,
+  and `{{variables}}` are filled in. Each shows under the response as ✓ or ✗ with what came
+  instead; a failed one is also a problem on its line, until the file is edited. One that can't
+  be read fails, and says what can be written.
+- **Run all** (above the file's first line, in the panel, or **HTTP: Run All Requests in This
+  File**) sends every request in order, so later ones can use the responses of earlier ones, and
+  lists them with a summary: requests passed and failed, assertions that hold. A request with no
+  assertions passes when its status is below 400; one that can't be sent fails and the rest go
+  on. **Stop** stops it.
 - **History:** each file keeps its last 30 responses, bodies up to 64 KB, 3 MB for all files
   (in the extension's storage in the config folder, not the project). A body is kept as
   text: a binary download or `< file` isn't kept byte for byte. Choose **A** and **B** to **Compare** them: the status, headers that differ
@@ -1405,6 +1432,55 @@ runs, in the **Benchmarks** panel (**Benchmarks: Show History**).
   very different lengths fit together.
 - **Compare** picks any two runs (by commit and time) and shows the same table between them.
 - **Forget runs…** clears this project's history, after asking.
+
+## Testing extras
+
+The **Testing Extras** extension (Code analysis pack) adds, in the **Testing Extras** panel, four
+tabs about tests. It runs the tools you have, in trusted folders and once approved, and installs
+none: one that isn't there is named, with the command that installs it. What a run prints shows as
+it goes, **Stop** stops it, and **More arguments** are passed on to the tool.
+
+- **Mutation** (**Testing: Mutation Testing**): the tool changes the code a little at a time and
+  runs the tests; a change no test notices is a gap in them. **cargo-mutants** (the whole project,
+  or the Rust file in front), **mutmut**, **Stryker** (StrykerJS, run from the project's own
+  `node_modules`; the whole project or the file in front) and **Stryker.NET**. The results are read
+  from what each leaves: `mutants.out`, `mutants/` (mutmut 3), `mutmut results` and `mutmut show`
+  (mutmut 2, whose surviving mutants are asked for one by one, the first 60 with their line),
+  `reports/mutation/mutation.json` and the newest `StrykerOutput`. So a run made in a terminal or
+  by CI shows too, after **Read again**.
+  - Each surviving mutant is listed with its file and line, to open, and is a note on that line in
+    the editor and in Problems. Code that no test runs is told apart.
+  - The score is the share of mutants the tests noticed (one that made them hang counts).
+  - A file changed since the run says so in the list, and its notes go: its lines may have moved.
+  - Stryker runs in the open folder only; reports of packages in its subfolders are read.
+- **Properties** (**Testing: Property-Based Tests**) lists the tests of proptest, quickcheck and
+  Hypothesis, with **Open** and **Run** (`cargo test`, or pytest), and the failing example each
+  shrank to: from what the last run printed, from proptest's regression files
+  (`proptest-regressions/`, `*.proptest-regressions`) and from Hypothesis' patches
+  (`.hypothesis/patches`). A failing example of the last run is a note on its test. A regression
+  file doesn't say which test an example is of: it's told by the names of its values, and where
+  two tests have the same ones it is listed apart.
+- **Fuzzing** (**Testing: Fuzzing**) lists the targets of cargo-fuzz and Atheris, with **Fuzz** (for
+  the seconds set) and the inputs that made each fail. **Show** shows one as hex and as text (the
+  first 4 KB), **Run again** runs the target on it once, to see whether it still fails.
+  cargo-fuzz needs nightly Rust: **Nightly** runs `cargo +nightly`, and rustup is told not to fetch
+  a toolchain that isn't there. Atheris' inputs go to `fuzz-artifacts/` beside the script, with a
+  `.gitignore` of its own.
+- **Environments** (**Testing: Test Environments**): named sets of environment variables in
+  `.coiman/test-environments.toml`. Every run in the panel has a choice of one, remembered for the
+  project; **Run cargo test**, pytest, `npm test`, `go test` or `dotnet test` runs all the tests in
+  it. The Testing view's own runs don't use them.
+
+  ```toml
+  [local]
+  DATABASE_URL = "postgres://localhost/test"
+  API_KEY = { env = "MY_API_KEY" }
+  ```
+
+  A secret has no place in the project: `{ env = "NAME" }` reads it from that variable when a run
+  starts, and a run is refused when it isn't set. The panel's form refuses to write a value that
+  looks like a secret, and one written by hand is hidden and flagged. Values read that way are
+  blotted out (•••) of what the run prints. `PATH`, `HOME` and the like can't be set.
 
 ## Infrastructure files
 
