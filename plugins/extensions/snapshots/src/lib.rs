@@ -3,6 +3,10 @@
 //! file. Snapshots are kept by `git` in a repository of their own in the plugin's data folder:
 //! never in the project, and never in the project's own Git repository. What git would ignore
 //! (`.gitignore`), and `target/` and `node_modules/`, isn't kept.
+//!
+//! A restore that stops half way (Coiman closed, a full disk) leaves a ref of its own in that
+//! repository, `refs/restoring/<snapshot>`, naming the snapshot of how things were before it. The
+//! panel offers then to finish it, or to put back what it changed.
 
 // The bindings wit-bindgen writes.
 #![allow(clippy::too_many_arguments)]
@@ -56,6 +60,8 @@ enum Then {
     FileDiff(String),
     Restored(String),
     RestoredFile(String),
+    /// A stopped restore's changes put back.
+    PutBack(String),
 }
 
 /// A side's tree: a revision, or what job `n` printed.
@@ -93,6 +99,8 @@ struct State {
     confirm: Option<(bool, String)>,
     /// Snapshots taken since the panel opened.
     taken: u32,
+    /// Restores that stopped half way: the snapshot's tag, and the commit of how things were.
+    stopped: Vec<(String, String)>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -283,8 +291,10 @@ fn finish() {
     match run.then {
         Then::List(n) => {
             let snaps = parse::snapshots(&out(n));
+            let stopped = parse::stopped_restores(&out(n + 1));
             with(|s| {
                 s.snaps = snaps;
+                s.stopped = stopped;
                 s.listed = true;
             });
             render();
@@ -321,6 +331,12 @@ fn finish() {
             with(|s| s.comparison = None);
             list();
         }
+        Then::PutBack(name) => {
+            host::show_message(&format!(
+                "Put back what restoring {name} changed; files it added stay, and so does the snapshot \"Before restoring {name}\""
+            ));
+            list();
+        }
         Then::RestoredFile(path) => {
             host::show_message(&format!("{path} is as it was in the snapshot"));
             let again = with(|s| s.comparison.as_ref().map(|c| (c.left.clone(), c.right.clone())));
@@ -333,28 +349,39 @@ fn finish() {
 
 // ----- what it does ------------------------------------------------------------------------------
 
+const LIST: &str = "--format=%(refname:short)%09%(creatordate:unix)%09%(subject)";
+const STOPPED: &str = "--format=%(refname:lstrip=2)%09%(objectname)";
+
+/// The jobs that list the snapshots, then the restores that stopped.
+fn list_jobs() -> [Job; 2] {
+    [
+        git(&["for-each-ref", "refs/tags", "--sort=-creatordate", LIST]),
+        git(&["for-each-ref", "refs/restoring", STOPPED]),
+    ]
+}
+
 fn list() {
-    let fmt = "--format=%(refname:short)%09%(creatordate:unix)%09%(subject)";
-    if let Err(e) = start(vec![git(&["for-each-ref", "refs/tags", "--sort=-creatordate", fmt])], Then::List(0)) {
+    if let Err(e) = start(list_jobs().into(), Then::List(0)) {
         fail(e);
     }
 }
 
-/// The jobs that keep the open folder in a new snapshot named `name`.
-fn take_jobs(name: &str, first: usize) -> Vec<Job> {
+/// The jobs that keep the open folder in a new snapshot named `name`, and its tag.
+fn take_jobs(name: &str, first: usize) -> (Vec<Job>, String) {
     let tag = format!("s{}-{:04x}", host::now().unix_millis / 1000, host::random() & 0xffff);
-    vec![
+    let jobs = vec![
         git(&["add", "-A", "."]),
         git(&["write-tree"]),
         git(&["commit-tree", &format!("{{{}}}", first + 2), "-m", name]),
         git(&["tag", &tag, &format!("{{{}}}", first + 3)]),
-    ]
+    ];
+    (jobs, tag)
 }
 
 fn take(name: &str) -> Result<(), String> {
     let name = parse::clean_name(name);
     // outs[0] is init's: take's own jobs are outs[1..].
-    start(take_jobs(&name, 0), Then::Taken(name.clone()))
+    start(take_jobs(&name, 0).0, Then::Taken(name.clone()))
 }
 
 /// The jobs that make a side's tree (after `done` jobs), and where its tree is then.
@@ -411,11 +438,36 @@ fn restore(tag: &str) -> Result<(), String> {
             .map(|x| if x.name.is_empty() { "Snapshot".to_owned() } else { x.name.clone() })
     })
     .ok_or("That snapshot isn't there any more")?;
-    // What there is now is kept first, so a restore can be undone.
-    let mut jobs = take_jobs(&parse::clean_name(&format!("Before restoring {name}")), 0);
+    // What there is now is kept first, so a restore can be undone; and while it runs, a ref
+    // says so, for a restore that stops half way.
+    let (mut jobs, before) = take_jobs(&parse::clean_name(&format!("Before restoring {name}")), 0);
+    let marker = format!("refs/restoring/{tag}");
+    jobs.push(git(&["update-ref", &marker, &before]));
     jobs.push(git(&["checkout", tag, "--", "."]));
+    jobs.push(git(&["update-ref", "-d", &marker]));
     with(|s| s.confirm = None);
     start(jobs, Then::Restored(name))
+}
+
+fn snap_name(tag: &str) -> String {
+    with(|s| s.snaps.iter().find(|x| x.tag == tag).map(label)).unwrap_or_else(|| tag.to_owned())
+}
+
+/// A stopped restore: finished (`finish`), its changes put back, or let be (`leave`).
+fn stopped_restore(tag: &str, how: &str) -> Result<(), String> {
+    let before = with(|s| s.stopped.iter().find(|(t, _)| t == tag).map(|(_, b)| b.clone()))
+        .ok_or("That restore isn't waiting any more")?;
+    let marker = format!("refs/restoring/{tag}");
+    let name = snap_name(tag);
+    let done = git(&["update-ref", "-d", &marker]);
+    match how {
+        "finish" => start(vec![git(&["checkout", tag, "--", "."]), done], Then::Restored(name)),
+        "back" => start(vec![git(&["checkout", &before, "--", "."]), done], Then::PutBack(name)),
+        _ => {
+            let [a, b] = list_jobs();
+            start(vec![done, a, b], Then::List(1))
+        }
+    }
 }
 
 fn restore_file(path: &str) -> Result<(), String> {
@@ -435,13 +487,14 @@ fn delete(tag: &str) -> Result<(), String> {
             s.comparison = None;
         }
     });
-    let fmt = "--format=%(refname:short)%09%(creatordate:unix)%09%(subject)";
+    let [a, b] = list_jobs();
     start(
         vec![
             git(&["tag", "-d", tag]),
             // Frees what only that snapshot kept.
             git(&["gc", "-q", "--prune=now"]),
-            git(&["for-each-ref", "refs/tags", "--sort=-creatordate", fmt]),
+            a,
+            b,
         ],
         Then::List(2),
     )
@@ -469,6 +522,24 @@ fn render() {
         }
         if s.run.is_some() {
             b.push(Block::Spans(vec![span("Working…", Some(DIM))]));
+        }
+        for (tag, _) in &s.stopped {
+            let name = s.snaps.iter().find(|x| &x.tag == tag).map(label).unwrap_or_else(|| tag.clone());
+            b.push(Block::Spans(vec![span(
+                format!(
+                    "Restoring {name} stopped half way: some files may be as in the snapshot, others as they were. \
+                     Finish it, or put back what it changed (files it added stay)."
+                ),
+                Some(AMBER),
+            )]));
+            b.push(Block::Rows(vec![Row {
+                cells: vec![],
+                buttons: vec![
+                    button("Finish", "restore-finish", tag),
+                    button("Put back", "restore-back", tag),
+                    button("Leave it", "restore-leave", tag),
+                ],
+            }]));
         }
         if let Some((is_restore, tag)) = &s.confirm {
             let name = s.snaps.iter().find(|x| &x.tag == tag).map(label).unwrap_or_else(|| tag.clone());
@@ -653,6 +724,9 @@ fn command(id: &str, arg: &str) -> Result<(), String> {
         }
         "diff" => file_diff(arg)?,
         "restore-file" => restore_file(arg)?,
+        "restore-finish" => stopped_restore(arg, "finish")?,
+        "restore-back" => stopped_restore(arg, "back")?,
+        "restore-leave" => stopped_restore(arg, "leave")?,
         "open" => host::open_location(arg, 1)?,
         _ => return Err(format!("unknown command {id}")),
     }

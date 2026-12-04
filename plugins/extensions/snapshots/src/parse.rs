@@ -22,6 +22,18 @@ pub fn snapshots(out: &str) -> Vec<Snap> {
         .collect()
 }
 
+/// `git for-each-ref refs/restoring --format=%(refname:lstrip=2)%09%(objectname)`: restores that
+/// stopped half way, as the snapshot's tag and the commit of how things were before.
+pub fn stopped_restores(out: &str) -> Vec<(String, String)> {
+    out.lines()
+        .filter_map(|l| {
+            let (tag, before) = l.split_once('\t')?;
+            let (tag, before) = (tag.trim(), before.trim());
+            (!tag.is_empty() && !before.is_empty()).then(|| (tag.to_owned(), before.to_owned()))
+        })
+        .collect()
+}
+
 /// A file that differs between the two sides.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
@@ -97,6 +109,13 @@ mod tests {
             Snap { tag: "s1795812413-ab12".into(), time: 1_795_812_413, name: "Before the refactor".into() }
         );
         assert_eq!(s[1].name, "");
+    }
+
+    #[test]
+    fn reads_stopped_restores() {
+        let out = "s1764-ab12\t0123abcd\n\nbroken\n";
+        assert_eq!(stopped_restores(out), [("s1764-ab12".to_owned(), "0123abcd".to_owned())]);
+        assert!(stopped_restores("").is_empty());
     }
 
     #[test]

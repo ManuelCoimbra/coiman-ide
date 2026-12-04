@@ -159,10 +159,62 @@ fn snapshots_extension() {
     let left = wait_panel(&host, "Snapshots (1)");
     assert!(left.contains("Before the change |"), "{left}");
 
-    // Nothing was made in the project itself.
-    assert!(!ws.join(".git").exists());
+    // A restore stopped half way, as one leaves it: what there was kept in a snapshot, the ref
+    // that says a restore is going on, and only some of the files restored.
     let data = coiman_core::settings::config_dir().unwrap().join("plugins/data").join(ID);
     let sub = format!("{:016x}", fnv(&ws.to_string_lossy()));
+    let repo = data.join(&sub);
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "core.autocrlf=false"])
+            .arg("--git-dir")
+            .arg(&repo)
+            .arg("--work-tree")
+            .arg(&ws)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    let stop_half_way = || {
+        w("a.txt", "edited\n");
+        w("src/main.rs", "changed\n");
+        git(&["add", "-A", "."]);
+        let tree = git(&["write-tree"]);
+        let commit = git(&["commit-tree", &tree, "-m", "Before restoring Before the change"]);
+        let tag = format!("s{}-half", commit.len());
+        git(&["tag", "-f", &tag, &commit]);
+        git(&["update-ref", &format!("refs/restoring/{first}"), &tag]);
+        w("a.txt", "one\ntwo\n");
+    };
+    stop_half_way();
+    host.run_command(ID, "show", "");
+    let half = wait_panel(&host, "stopped half way");
+    assert!(half.contains(&format!("[Put back {first}]")), "{half}");
+    host.run_command(ID, "restore-back", &first);
+    let back = wait_panel(&host, "Snapshots (");
+    assert!(!back.contains("stopped half way"), "{back}");
+    assert_eq!(std::fs::read_to_string(ws.join("a.txt")).unwrap(), "edited\n");
+    assert_eq!(std::fs::read_to_string(ws.join("src/main.rs")).unwrap(), "changed\n");
+    stop_half_way();
+    host.run_command(ID, "show", "");
+    wait_panel(&host, "stopped half way");
+    host.run_command(ID, "restore-finish", &first);
+    let done = wait_panel(&host, "Snapshots (");
+    assert!(!done.contains("stopped half way"), "{done}");
+    assert_eq!(std::fs::read_to_string(ws.join("a.txt")).unwrap(), "one\ntwo\n");
+    assert_eq!(std::fs::read_to_string(ws.join("src/main.rs")).unwrap(), "fn main() {}\n");
+    stop_half_way();
+    host.run_command(ID, "show", "");
+    wait_panel(&host, "stopped half way");
+    host.run_command(ID, "restore-leave", &first);
+    let left = wait_panel(&host, "Snapshots (");
+    assert!(!left.contains("stopped half way"), "{left}");
+    assert_eq!(std::fs::read_to_string(ws.join("src/main.rs")).unwrap(), "changed\n", "left as it is");
+
+    // Nothing was made in the project itself.
+    assert!(!ws.join(".git").exists());
     assert!(data.join(&sub).join("HEAD").exists(), "the snapshots' own repository");
     let _ = std::fs::remove_dir_all(data.join(sub));
     let _ = std::fs::remove_dir_all(&ws);

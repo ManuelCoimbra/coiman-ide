@@ -9,6 +9,16 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   was opened. Open files follow, deletes come back from the Recycle Bin (Windows and Linux), and nothing
   is written over: what can't go back (its name is taken, its folder is gone, it left the bin) stays
   where it is, and the status bar says why. Deleting for good, copies and new files aren't undone.
+- **Work on files that stopped half way.** A copy, a move, a delete, or a Replace in Files that
+  changes files on the disk keeps a note while it runs (in the config folder's `operations`),
+  written to the disk before and after each item. If Coiman stops part way (a crash, a full disk,
+  a lost drive, the power), the next start shows **Work that was stopped**: what it was, and each
+  item done, stopped half way or not done. **Finish** does what is left (an item stopped half way
+  is done again from its start, what of it was there going to the Recycle Bin); **Put Back**
+  sends the copies made to the Recycle Bin, moves back what moved, takes what was deleted out of
+  the Recycle Bin, and gives replaced files their text from before; **Leave It** keeps
+  everything as it is; **Later** asks again next time. Nothing is written over, nothing happens
+  unasked, and a file changed since is left as it is. What was deleted for good can't come back.
 - File explorer (lazy folder tree), tabs with unsaved markers, breadcrumbs, file-type icons, and create, rename and delete in the Explorer (right-click; delete goes to the Recycle Bin). **New** makes files and folders in the selected folder, or next to the selected file.
 - The Explorer works from the keyboard, with VS Code's keys. A click selects a row and opens a file
   while the keyboard stays in the Explorer; Ctrl+click and Shift+click pick more rows; a double
@@ -1196,7 +1206,9 @@ takes one at once). Where local history keeps each file, a snapshot keeps them a
   files count, and nothing is written in it.
 - **Restore…** brings every file the snapshot kept back as it was, after asking; files made since
   stay. What there was before is kept first, as a snapshot named "Before restoring …", so a
-  restore can be undone.
+  restore can be undone. A restore that stops half way (Coiman closed, a full disk) is shown the
+  next time the panel opens: **Finish** it, **Put back** what it changed (files it added stay),
+  or **Leave it**.
 - **Delete…** removes a snapshot, after asking, and frees what only it kept.
 
 ## Architecture

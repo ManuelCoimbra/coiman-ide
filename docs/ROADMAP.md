@@ -13,6 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
+- Work on files that stopped half way, offered back: finished or put back.
 - The website, and what a folder can run, listed before trusting it.
 - Undo of moves, renames and deletes.
 - The specification's next chapters, 34 to 50: 192 more items, from research.
@@ -118,7 +119,7 @@ work because more people would use it.
 
 | Version | What | Expected |
 |---|---|---|
-| 0.9.1 | Safety: undo of moves, renames and deletes (done), what a project can run before it's trusted (done), interrupted operations recovered | December 2026 |
+| 0.9.1 | Safety: undo of moves, renames and deletes, what a project can run before it's trusted, interrupted operations recovered (all done) | December 2026 |
 | 0.10 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow | January 2027 |
 | 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote | February 2027 |
 | 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file | March 2027 |

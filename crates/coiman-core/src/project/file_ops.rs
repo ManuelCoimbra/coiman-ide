@@ -49,17 +49,40 @@ pub fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Copies into `to` what of `from` isn't there yet: what is there already stays as it is.
+pub fn copy_missing(from: &Path, to: &Path) -> io::Result<()> {
+    if to.symlink_metadata().is_err() {
+        return copy_all(from, to);
+    }
+    if from.is_dir() && to.is_dir() {
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_missing(&entry.path(), &to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Moves a file or folder to `to`; across drives, copies it and removes the original. Any other
 /// failure (a file in use) leaves everything where it was.
 pub fn move_to(from: &Path, to: &Path) -> io::Result<()> {
+    move_noting(from, to, |_| ())
+}
+
+/// [`move_to`], telling `copying` across drives: `false` as the copy starts, `true` once it is
+/// whole, before the original is removed.
+pub fn move_noting(from: &Path, to: &Path, mut copying: impl FnMut(bool)) -> io::Result<()> {
     match std::fs::rename(from, to) {
-        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => copy_then_remove(from, to),
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
+            copying(false);
+            copy_then_remove(from, to, || copying(true))
+        }
         done => done,
     }
 }
 
 /// A move across drives: the original goes only once the whole copy is there.
-fn copy_then_remove(from: &Path, to: &Path) -> io::Result<()> {
+fn copy_then_remove(from: &Path, to: &Path, copied: impl FnOnce()) -> io::Result<()> {
     let free = to.symlink_metadata().is_err();
     if let Err(e) = copy_all(from, to) {
         // Half a copy is of no use, and nothing of it was here before.
@@ -68,6 +91,7 @@ fn copy_then_remove(from: &Path, to: &Path) -> io::Result<()> {
         }
         return Err(e);
     }
+    copied();
     remove_all(from).map_err(|e| {
         let said = format!("copied to {}, but the original couldn't be removed whole: {e}", to.display());
         io::Error::new(e.kind(), said)
@@ -122,9 +146,11 @@ mod tests {
         std::fs::write(dir.join("src/inner/x.txt"), "x").unwrap();
         // The copy can't be made: a file stands where its folder would go.
         std::fs::write(dir.join("file"), "").unwrap();
-        assert!(copy_then_remove(&dir.join("src"), &dir.join("file/to")).is_err());
+        assert!(copy_then_remove(&dir.join("src"), &dir.join("file/to"), || panic!("not copied")).is_err());
         assert!(dir.join("src/inner/x.txt").exists());
-        copy_then_remove(&dir.join("src"), &dir.join("to")).unwrap();
+        let mut noted = false;
+        copy_then_remove(&dir.join("src"), &dir.join("to"), || noted = true).unwrap();
+        assert!(noted);
         assert!(dir.join("to/inner/x.txt").exists() && !dir.join("src").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -159,6 +185,12 @@ mod tests {
         assert!(dir.join("moved/inner/x.txt").exists());
         assert!(is_within(&dir.join("src/inner"), &dir.join("src")));
         assert!(!is_within(&dir.join("srcx"), &dir.join("src")));
+        // Only what is missing is copied.
+        std::fs::write(dir.join("moved/y.txt"), "kept").unwrap();
+        std::fs::remove_file(dir.join("moved/inner/x.txt")).unwrap();
+        copy_missing(&dir.join("src"), &dir.join("moved")).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("moved/y.txt")).unwrap(), "kept");
+        assert_eq!(std::fs::read_to_string(dir.join("moved/inner/x.txt")).unwrap(), "x");
         remove_all(&dir.join("moved")).unwrap();
         assert!(!dir.join("moved").exists());
         std::fs::remove_dir_all(&dir).unwrap();

@@ -109,6 +109,7 @@ from where:
 | `<config>\trusted_folders.toml` | yes | when you trust or restrict a folder | which folders may run things (workspace trust) |
 | `<config>\history\` | yes | on every save (and outside change) of a file | local history: earlier versions of your files (`history.enabled = false` turns it off) |
 | `<config>\recovery\` | only while a file is saved | on every save | the whole new text, removed once the file is whole; after a save stopped half way it stays until you restore or discard it (`files.safe_save = false` turns it off) |
+| `<config>\operations\` | only while files are copied, moved, deleted or replaced in | at each item of that work | what the work is and how far it got (the paths); for Replace in Files, each changed file's text from before. Removed when the work ends; after a crash it stays until you finish it, put it back or leave it |
 | `<config>\plugins\` (plugin files, `plugins.lock`) | yes | when you install, update, uninstall, enable or change a plugin's permissions | installed plugins, their hashes, trusted publisher keys and what you granted |
 | `<config>\lsp\` | yes | when you agree to download a language server (clangd, jdtls, its Java runtime) | language servers Coiman IDE installed itself; jdtls keeps its index there too |
 | `<config>\codelldb\` | yes | when you agree to download the debugger | CodeLLDB, the debug adapter |

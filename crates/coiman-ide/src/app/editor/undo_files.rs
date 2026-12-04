@@ -37,7 +37,7 @@ pub(crate) fn now() -> i64 {
 /// Takes `paths`, deleted between these moments, out of the Recycle Bin. Returns what came back,
 /// and what didn't with why.
 #[cfg(any(windows, target_os = "linux"))]
-fn restore(paths: &[PathBuf], since: i64, until: i64) -> (Vec<PathBuf>, Vec<String>) {
+pub(crate) fn restore(paths: &[PathBuf], since: i64, until: i64) -> (Vec<PathBuf>, Vec<String>) {
     let (mut back, mut failed) = (Vec::new(), Vec::new());
     let items = match trash::os_limited::list() {
         Ok(items) => items,
@@ -71,7 +71,7 @@ fn restore(paths: &[PathBuf], since: i64, until: i64) -> (Vec<PathBuf>, Vec<Stri
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn restore(_paths: &[PathBuf], _since: i64, _until: i64) -> (Vec<PathBuf>, Vec<String>) {
+pub(crate) fn restore(_paths: &[PathBuf], _since: i64, _until: i64) -> (Vec<PathBuf>, Vec<String>) {
     (Vec::new(), vec!["this system's Trash can't be asked to put things back: do it there".to_owned()])
 }
 
@@ -138,7 +138,7 @@ impl CodeApp {
     }
 
     /// Open files follow what moved, and the lists are read again.
-    fn files_moved(&mut self, moved: &[(PathBuf, PathBuf)]) {
+    pub(crate) fn files_moved(&mut self, moved: &[(PathBuf, PathBuf)]) {
         for (from, to) in moved {
             for doc in &mut self.docs {
                 let follows = doc.path.as_ref().and_then(|p| file_ops::moved_path(p, from, to));

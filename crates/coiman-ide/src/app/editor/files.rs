@@ -9,6 +9,7 @@ use crate::ui::palette::InputKind;
 use crate::ui::theme;
 use crate::watcher::same_path;
 use coiman_core::project::file_undo::Action;
+use coiman_core::project::op_journal::{Journal, Plan};
 use coiman_core::{editor::editorconfig, editor::find};
 use coiman_core::{project::project_tree, project::recent};
 use std::path::{Path, PathBuf};
@@ -313,17 +314,33 @@ impl CodeApp {
             return;
         };
         let (mut count, mut files, mut failed) = (0, 0, Vec::new());
+        // What is changed on the disk keeps a note, for a Replace that stops half way.
+        let open =
+            |docs: &[Document], path: &Path| docs.iter().any(|d| d.path.as_deref().is_some_and(|p| same_path(p, path)));
+        let on_disk: Vec<PathBuf> = job.files.iter().filter(|p| !open(&self.docs, p)).cloned().collect();
+        let mut note = Journal::start(&Plan::Replace {
+            files: on_disk.clone(),
+            query: job.options.query.clone(),
+            match_case: job.options.match_case,
+            whole_word: job.options.whole_word,
+            regex: job.options.regex,
+            with: job.with.clone(),
+        });
         for path in &job.files {
             let done = if let Some(doc) =
                 self.docs.iter_mut().find(|d| d.path.as_deref().is_some_and(|p| same_path(p, path)))
             {
                 doc.replace_all(&job.options, &job.with)
             } else {
+                let i = on_disk.iter().position(|p| p == path).unwrap_or(usize::MAX);
                 // Only UTF-8 text: anything else would be damaged by rewriting it.
                 std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|text| {
                     let (new, n) = find::replace_in_text(&text, &job.options, &job.with)?;
                     if n > 0 {
+                        note.keep(i, text.as_bytes());
+                        note.begin(i, None);
                         coiman_core::editor::safe_save::write(path, new).map_err(|e| e.to_string())?;
+                        note.done(i);
                     }
                     Ok(n)
                 })
@@ -336,6 +353,7 @@ impl CodeApp {
                 Err(_) => failed.push(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             }
         }
+        note.end();
         self.status = Some(if failed.is_empty() {
             format!("Replaced {count} occurrences in {files} files")
         } else {
@@ -610,20 +628,26 @@ impl CodeApp {
             let mut failed = Vec::new();
             let since = undo_files::now();
             let mut gone = Vec::new();
-            for path in &job {
+            let mut note = Journal::start(&Plan::Delete { paths: job.clone(), permanent });
+            for (i, path) in job.iter().enumerate() {
+                note.begin(i, None);
                 let done = if permanent {
                     coiman_core::project::file_ops::remove_all(path).map_err(|e| e.to_string())
                 } else {
                     to_trash(path)
                 };
                 match done {
-                    Ok(()) => gone.push(path.clone()),
+                    Ok(()) => {
+                        note.done(i);
+                        gone.push(path.clone());
+                    }
                     Err(e) => {
                         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         failed.push(format!("{name}: {e}"));
                     }
                 }
             }
+            note.end();
             if !permanent {
                 let _ = binned.send(Action::Binned { paths: gone, since, until: undo_files::now() });
             }
@@ -646,16 +670,21 @@ impl CodeApp {
     pub(crate) fn copy_into_paths(files: &[PathBuf], dir: &Path) -> Vec<String> {
         use coiman_core::project::file_ops;
         let mut failed = Vec::new();
-        for from in files {
+        let mut note = Journal::start(&Plan::Copy { files: files.to_vec(), into: dir.to_path_buf() });
+        for (i, from) in files.iter().enumerate() {
             let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if from.is_dir() && file_ops::is_within(dir, from) {
                 failed.push(format!("{name}: a folder can't go inside itself"));
                 continue;
             }
-            if let Err(e) = file_ops::copy_all(from, &file_ops::free_copy_name(dir, &name)) {
-                failed.push(format!("{name}: {e}"));
+            let to = file_ops::free_copy_name(dir, &name);
+            note.begin(i, Some(&to));
+            match file_ops::copy_all(from, &to) {
+                Ok(()) => note.done(i),
+                Err(e) => failed.push(format!("{name}: {e}")),
             }
         }
+        note.end();
         failed
     }
 
@@ -680,7 +709,8 @@ impl CodeApp {
     pub(crate) fn move_into_paths(&mut self, files: &[PathBuf], dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
         use coiman_core::project::file_ops;
         let (mut moved, mut failed, mut pairs) = (Vec::new(), Vec::new(), Vec::new());
-        for from in files {
+        let mut note = Journal::start(&Plan::Move { files: files.to_vec(), into: dir.to_path_buf() });
+        for (i, from) in files.iter().enumerate() {
             let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if from.parent().is_some_and(|parent| same_path(parent, dir)) {
                 continue;
@@ -694,8 +724,10 @@ impl CodeApp {
                 failed.push(format!("{name} already exists there"));
                 continue;
             }
-            match file_ops::move_to(from, &to) {
+            note.begin(i, Some(&to));
+            match file_ops::move_noting(from, &to, |whole| note.across(i, whole)) {
                 Ok(()) => {
+                    note.done(i);
                     for doc in &mut self.docs {
                         let follows = doc.path.as_ref().and_then(|p| file_ops::moved_path(p, from, &to));
                         if let Some(path) = follows {
@@ -709,6 +741,7 @@ impl CodeApp {
                 Err(e) => failed.push(format!("{name}: {e}")),
             }
         }
+        note.end();
         self.file_undo.list.did(Action::Moved(pairs));
         (moved, failed)
     }

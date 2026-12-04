@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 241, partial 216, missing 381,
+**Summary:** 864 items. Done 242, partial 216, missing 380,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -38,7 +38,7 @@ network 13, rules that hold 13.
 | 19. Plugin ecosystem | 12 | 7 | 2 |  | 2 |
 | 20. Workspace and project management | 7 | 10 |  |  |  |
 | 21. Experimental and differentiating features | 14 | 14 | 9 |  |  |
-| 22. Operational reliability and developer protection | 1 | 9 | 15 |  |  |
+| 22. Operational reliability and developer protection | 2 | 9 | 14 |  |  |
 | 23. Trust in what is opened and run | 3 | 1 | 10 |  |  |
 | 24. Work that is never lost | 5 | 2 | 3 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
@@ -803,7 +803,7 @@ Added on 2026-11-29. All of it on this computer: nothing sent, nothing running b
 | Workspace integrity check | Partial | Open files changed or removed by others are said; Project Snapshots compare the folder |
 | Backup verification | Missing |  |
 | Recovery history | Partial | Local History per file, Project Snapshots, unsaved work kept between sessions; not in one place |
-| Interrupted operation recovery | Missing |  |
+| Interrupted operation recovery | Done | Copies, moves, deletes and Replace in Files keep a note while they run; the next start says what was done and offers to finish it or put it back. Project Snapshots does the same for a restore |
 | Safe file operations | Done | Copies never overwrite, moves refuse taken names and stay whole when a file is in use, deletes go to the Recycle Bin, and all but copies are undone |
 
 ### Reproducible development

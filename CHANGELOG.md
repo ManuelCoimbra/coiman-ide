@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Work on files that stopped half way is offered back on the next start: a copy, a move, a
+  delete or a Replace in Files, with what was done and what wasn't. **Finish** it, **Put Back**
+  what was done, or **Leave It**. Nothing is written over. Project Snapshots does the same for a
+  restore stopped half way.
 - A [website](https://manuelcoimbra.github.io/coiman-ide/), in English and Portuguese.
 - What a folder can run, seen before trusting it (**See What It Can Run** beside the question, or
   **Workspaces: Show What This Folder Can Run**): Git hooks and settings, build and install

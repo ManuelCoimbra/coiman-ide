@@ -12,6 +12,7 @@ pub mod git;
 pub mod git_graph;
 pub mod history;
 pub mod leftovers;
+pub mod op_journal;
 pub mod project_tree;
 pub mod recent;
 pub mod remote_folder;
