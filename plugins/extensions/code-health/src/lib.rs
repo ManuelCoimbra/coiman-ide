@@ -22,6 +22,10 @@ mod health;
 mod lockfiles;
 mod overview;
 mod packages;
+// Maven's pom.xml, read the way Project Metadata reads it.
+#[path = "../../metadata/src/pom.rs"]
+#[allow(dead_code)] // Only the reading of dependencies is used here.
+mod pom;
 mod secrets;
 mod security;
 mod undocumented;
@@ -373,8 +377,14 @@ fn check_updates() {
         list.push(("python", &["-m", "pip", "list", "--outdated", "--format=json"], Job::Outdated(Ecosystem::Pip)));
     }
     let mut notes = start_jobs(&list);
-    if list.is_empty() {
-        notes.push("No Cargo.toml, package.json or Python project here".to_owned());
+    if has(&files, "pom.xml") {
+        notes.push(
+            "Maven: newer versions aren't looked up (Code Health doesn't run Maven); the Dependencies tree lists what pom.xml declares"
+                .to_owned(),
+        );
+    }
+    if notes.is_empty() && list.is_empty() {
+        notes.push("No Cargo.toml, package.json, Python project or pom.xml here: no dependencies to check".to_owned());
     }
     with(|h| h.updates = Some((Vec::new(), notes)));
     render();
@@ -390,7 +400,10 @@ fn run_audits() {
         list.push(("npm", &["audit", "--json"], Job::Audit("npm")));
     }
     let mut notes = start_jobs(&list);
-    if list.is_empty() {
+    if has(&files, "pom.xml") {
+        notes.push("Maven: dependencies aren't audited (Code Health runs cargo audit and npm audit only)".to_owned());
+    }
+    if notes.is_empty() && list.is_empty() {
         notes.push("No Cargo.lock or package-lock.json here: nothing to audit".to_owned());
     }
     with(|h| h.audit = Some((Vec::new(), notes)));
@@ -1074,7 +1087,9 @@ fn dependencies_tab(h: &Health, b: &mut Vec<Block>) {
         }
     }
     if h.locks.is_empty() {
-        b.push(Block::Text("No lockfile here (Cargo.lock, package-lock.json, poetry.lock or uv.lock).".into()));
+        b.push(Block::Text(
+            "No lockfile here (Cargo.lock, package-lock.json, poetry.lock or uv.lock) and no pom.xml.".into(),
+        ));
         return;
     }
     for lock in &h.locks {
@@ -1341,7 +1356,7 @@ fn open(argument: &str) -> Result<(), String> {
 
 fn package(argument: &str, remove: bool) -> Result<(), String> {
     let (eco, name) = argument.split_once('|').ok_or("no package")?;
-    let eco = [Ecosystem::Cargo, Ecosystem::Npm, Ecosystem::Poetry, Ecosystem::Uv, Ecosystem::Pip]
+    let eco = [Ecosystem::Cargo, Ecosystem::Npm, Ecosystem::Poetry, Ecosystem::Uv, Ecosystem::Pip, Ecosystem::Maven]
         .into_iter()
         .find(|e| e.label() == eco)
         .ok_or("unknown package manager")?;

@@ -25,7 +25,7 @@ impl CodeApp {
         self.deleting = None;
         // In a remote folder's mirror, what is really gone here goes there too.
         let removed: Vec<std::path::PathBuf> = gone.iter().filter(|p| !p.exists()).cloned().collect();
-        self.plugins_deleted(&removed);
+        self.paths_deleted(&removed);
         self.explorer.forget(&gone);
         self.explorer.refresh();
         self.finder.mark_stale();
@@ -45,6 +45,9 @@ impl CodeApp {
         let changes = self.watcher.drain();
         if changes.git || changes.structure || !changes.paths.is_empty() {
             self.git_refresh_soon(ctx, 0.3);
+        }
+        if changes.structure || !changes.paths.is_empty() {
+            self.plugin_panels_stale();
         }
         if changes.structure {
             self.explorer.refresh();
@@ -550,7 +553,7 @@ impl CodeApp {
                 }
                 self.explorer.refresh();
                 self.finder.mark_stale();
-                self.plugins_renamed(&old, &new);
+                self.path_moved(&old, &new);
             }
             Err(e) => self.status = Some(format!("Could not rename: {e}")),
         }
@@ -735,6 +738,7 @@ impl CodeApp {
                             doc.path = Some(path);
                         }
                     }
+                    self.path_moved(from, &to);
                     pairs.push((from.clone(), to));
                     moved.push(from.clone());
                 }

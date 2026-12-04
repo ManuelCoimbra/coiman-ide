@@ -1,7 +1,7 @@
 id = "coiman.metadata"
 name = "Project Metadata"
-version = "1.0.0"
-description = "The project's name, version, description, licence and repository as its Cargo.toml, package.json and pyproject.toml say them, edited in a form and written back in place, comments and all."
+version = "1.1.0"
+description = "The project's name, version, description, licence and repository as its Cargo.toml, package.json, pyproject.toml and pom.xml say them (and, for Maven, the Java version, dependencies and build plugins), edited in a form and written back in place, comments and all."
 permissions = ["workspace-read", "workspace-write"]
 programs = []
 

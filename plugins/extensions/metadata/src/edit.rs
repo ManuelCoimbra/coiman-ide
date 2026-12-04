@@ -15,11 +15,17 @@ pub enum Kind {
     /// TOML, the keys under this table (`package` for Cargo, `project` for pyproject).
     Toml(&'static str),
     Json,
+    /// Maven's `pom.xml`.
+    Pom,
 }
 
 /// The project files read, and how.
-pub const FILES: [(&str, Kind); 3] =
-    [("Cargo.toml", Kind::Toml("package")), ("package.json", Kind::Json), ("pyproject.toml", Kind::Toml("project"))];
+pub const FILES: [(&str, Kind); 4] = [
+    ("Cargo.toml", Kind::Toml("package")),
+    ("package.json", Kind::Json),
+    ("pyproject.toml", Kind::Toml("project")),
+    ("pom.xml", Kind::Pom),
+];
 
 /// A TOML or JSON basic string's text, unescaped (the common escapes only).
 fn unquote(v: &str) -> Option<String> {
@@ -104,12 +110,13 @@ pub fn get(text: &str, kind: Kind, key: &str) -> Option<String> {
     let line = match kind {
         Kind::Toml(t) => toml_line(text, t, key),
         Kind::Json => json_line(text, key),
+        Kind::Pom => return crate::pom::get(text, key),
     };
     let Some(n) = line else { return Some(String::new()) };
     let l = text.lines().nth(n)?;
     let value = match kind {
         Kind::Toml(_) => l.split_once('=')?.1,
-        Kind::Json => l.split_once(':')?.1.trim().trim_end_matches(','),
+        Kind::Json | Kind::Pom => l.split_once(':')?.1.trim().trim_end_matches(','),
     };
     unquote(value)
 }
@@ -117,11 +124,14 @@ pub fn get(text: &str, kind: Kind, key: &str) -> Option<String> {
 /// `text` with `key` set to `value` (added after the table's or object's last key when new;
 /// left out when `value` is empty and the key isn't there).
 pub fn set(text: &str, kind: Kind, key: &str, value: &str) -> Result<String, String> {
+    if kind == Kind::Pom {
+        return crate::pom::set(text, key, value);
+    }
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     let found = match kind {
         Kind::Toml(t) => toml_line(text, t, key),
-        Kind::Json => json_line(text, key),
+        Kind::Json | Kind::Pom => json_line(text, key),
     };
     match (found, kind) {
         (Some(n), Kind::Toml(_)) => {
@@ -155,6 +165,7 @@ pub fn set(text: &str, kind: Kind, key: &str, value: &str) -> Result<String, Str
             }
             lines.insert(at, format!("{key} = {}", quote(value)));
         }
+        (_, Kind::Pom) => unreachable!("pom.xml is changed above"),
         (None, Kind::Json) => {
             // After the first top-level key, with its indent.
             let first = lines.iter().position(|l| l.trim_start().starts_with('"')).ok_or("the object is empty")?;
@@ -177,7 +188,10 @@ pub fn check(file: &str, key: &str, value: &str) -> Option<String> {
         "name" if file == "package.json" && (v != v.to_lowercase() || v.contains(' ')) => {
             Some("npm names are lowercase, with no spaces".into())
         }
-        "name" if file != "package.json" && v.contains(' ') => Some("The name can't have spaces".into()),
+        // Maven's <name> is what it's called, spaces and all.
+        "name" if file != "package.json" && file != "pom.xml" && v.contains(' ') => {
+            Some("The name can't have spaces".into())
+        }
         "version" if file == "Cargo.toml" || file == "package.json" => {
             let core = v.split(['-', '+']).next().unwrap_or("");
             let ok = core.split('.').count() == 3
@@ -229,5 +243,7 @@ mod tests {
         assert!(check("Cargo.toml", "version", "1.2.3-beta.1").is_none());
         assert!(check("package.json", "name", "My App").is_some());
         assert!(check("pyproject.toml", "version", "2024.1").is_none());
+        assert!(check("pom.xml", "name", "Shop MVP").is_none());
+        assert!(check("pom.xml", "version", "1.0-SNAPSHOT").is_none());
     }
 }

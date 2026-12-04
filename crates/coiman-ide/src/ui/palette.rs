@@ -386,6 +386,33 @@ impl Palette {
         self.query.strip_prefix('#').map(str::trim)
     }
 
+    /// Built-in commands and those of the extensions running, ranked together: (label, detail,
+    /// result, highlighted label chars). `strict` keeps only those with every word of the query,
+    /// as Search Everywhere's All tab does.
+    fn commands(&self, keymap: &Keymap, q: &str, strict: bool) -> Vec<(String, String, PaletteResult, Vec<usize>)> {
+        let commands: Vec<(&str, String, PaletteResult)> =
+            COMMANDS
+                .iter()
+                .filter(|(cmd, name)| {
+                    !self.hidden_commands.contains(cmd)
+                        && cmd.pack().is_none_or(|p| !self.packs_off.contains(&p))
+                        && (!strict || words_match(name, q))
+                })
+                .map(|(cmd, name)| (*name, keymap.shortcut_text(*cmd), PaletteResult::Run(*cmd)))
+                .chain(self.plugin_commands.iter().filter(|(title, _)| !strict || words_match(title, q)).map(
+                    |(title, key)| (title.as_str(), "extension".to_owned(), PaletteResult::RunPlugin(key.clone())),
+                ))
+                .collect();
+        let order = rank(commands.iter().map(|c| c.0), q);
+        let mut commands: Vec<Option<(&str, String, PaletteResult)>> = commands.into_iter().map(Some).collect();
+        order
+            .into_iter()
+            .filter_map(|(i, hl)| {
+                commands[i].take().map(|(name, detail, outcome)| (name.to_owned(), detail, outcome, hl))
+            })
+            .collect()
+    }
+
     pub fn ui(&mut self, ctx: &egui::Context, finder: &mut FileFinder, keymap: &Keymap) -> Option<PaletteResult> {
         // Arrives from a little higher up.
         let arrived = theme::eased(ctx, egui::Id::unique("palette_arrival"), self.open);
@@ -441,18 +468,8 @@ impl Palette {
                 }
             }
             if wanted(EverywhereTab::Commands) && (!all || !q.is_empty()) {
-                let commands: Vec<&(Command, &str)> = COMMANDS
-                    .iter()
-                    .filter(|(cmd, name)| {
-                        !self.hidden_commands.contains(cmd)
-                            && cmd.pack().is_none_or(|p| !self.packs_off.contains(&p))
-                            && (!all || words_match(name, &q))
-                    })
-                    .collect();
-                for (i, hl) in rank(commands.iter().map(|(_, name)| *name), &q).into_iter().take(cap(6, 500)) {
-                    let (cmd, name) = commands[i];
-                    items.push((name.to_string(), keymap.shortcut_text(*cmd), PaletteResult::Run(*cmd), hl));
-                }
+                // Built-in commands and those of the extensions running, ranked together.
+                items.extend(self.commands(keymap, &q, all).into_iter().take(cap(6, 500)));
             }
             if wanted(EverywhereTab::Settings) && (!all || !q.is_empty()) {
                 let rows: Vec<&(String, String)> =
@@ -473,24 +490,8 @@ impl Palette {
             }
         } else if let Some(q) = self.query.strip_prefix('>') {
             // Built-in and plugin commands, ranked together.
-            let commands: Vec<(&str, String, PaletteResult)> =
-                COMMANDS
-                    .iter()
-                    .filter(|(cmd, _)| {
-                        !self.hidden_commands.contains(cmd) && cmd.pack().is_none_or(|p| !self.packs_off.contains(&p))
-                    })
-                    .map(|(cmd, name)| (*name, keymap.shortcut_text(*cmd), PaletteResult::Run(*cmd)))
-                    .chain(self.plugin_commands.iter().map(|(title, key)| {
-                        (title.as_str(), "plugin".to_owned(), PaletteResult::RunPlugin(key.clone()))
-                    }))
-                    .collect();
-            let order = rank(commands.iter().map(|c| c.0), q);
-            let mut commands: Vec<Option<(&str, String, PaletteResult)>> = commands.into_iter().map(Some).collect();
-            for (i, hl) in order {
-                if let Some((name, detail, outcome)) = commands[i].take() {
-                    items.push((name.to_owned(), detail, outcome, hl));
-                }
-            }
+            let q = q.to_owned();
+            items.extend(self.commands(keymap, &q, false));
         } else if self.query.starts_with('#') {
             empty_text = "Type to search symbols in the project (needs a language server)";
             for (i, (name, detail)) in self.symbols.iter().enumerate() {
@@ -1002,6 +1003,24 @@ mod tests {
             (false, false, 0.5),
         ];
         assert_eq!(fired(&frames), [0.3]);
+    }
+
+    #[test]
+    fn extension_commands_are_found_everywhere() {
+        let p = Palette {
+            plugin_commands: vec![("Class Diagram: Whole Project".into(), "coiman.class-diagram/project".into())],
+            ..Default::default()
+        };
+        let keymap = Keymap::defaults();
+        for strict in [true, false] {
+            let found = p.commands(&keymap, "class diagram", strict);
+            let first = found.first().expect("a command");
+            assert_eq!(first.0, "Class Diagram: Whole Project");
+            assert_eq!(first.1, "extension");
+            assert!(matches!(&first.2, PaletteResult::RunPlugin(k) if k == "coiman.class-diagram/project"));
+        }
+        // Built-in commands are still there with it.
+        assert!(p.commands(&keymap, "toggle terminal", true).iter().any(|c| matches!(c.2, PaletteResult::Run(_))));
     }
 
     #[test]

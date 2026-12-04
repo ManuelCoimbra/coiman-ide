@@ -1,6 +1,7 @@
 //! Project Metadata: the open folder's name, version, description, licence and repository, as
-//! its `Cargo.toml`, `package.json` and `pyproject.toml` say them, edited in a form and written
-//! back in place (comments and the rest of the file kept).
+//! its `Cargo.toml`, `package.json`, `pyproject.toml` and `pom.xml` say them, edited in a form
+//! and written back in place (comments and the rest of the file kept). For Maven, also what it
+//! builds with: the Java version, dependencies and build plugins.
 
 // The bindings wit-bindgen writes.
 #![allow(clippy::too_many_arguments)]
@@ -11,11 +12,12 @@ wit_bindgen::generate!({
 });
 
 pub mod edit;
+pub mod pom;
 
 use std::sync::Mutex;
 
 use coiman::plugin::host;
-use coiman::plugin::types::{Block, Button, FieldKind, Form, FormField, FormValues, Span};
+use coiman::plugin::types::{Block, Button, FieldKind, Form, FormField, FormValues, Row, Span};
 use edit::{FIELDS, FILES};
 
 const RED: u32 = 0xE5484D;
@@ -77,12 +79,55 @@ fn render() {
         {
             b.push(Block::Spans(vec![span(text, Some(if *error { RED } else { GREEN }))]));
         }
+        if kind == edit::Kind::Pom {
+            maven(&mut b, &text);
+        }
         b.push(Block::Button(Button { label: "Open file".into(), command: "open".into(), argument: file.into() }));
     }
     if !any {
-        b.push(Block::Text("No Cargo.toml, package.json or pyproject.toml at the top of the open folder.".into()));
+        b.push(Block::Text(
+            "No project file here: Project Metadata reads Cargo.toml, package.json, pyproject.toml and pom.xml at the top of the open folder.".into(),
+        ));
     }
     host::set_panel("metadata", &b);
+}
+
+fn row(cells: &[&str]) -> Row {
+    Row { cells: cells.iter().map(|t| span(*t, None)).collect(), buttons: vec![] }
+}
+
+/// What a Maven project builds with, read from its pom.xml.
+fn maven(b: &mut Vec<Block>, text: &str) {
+    let facts = pom::facts(text);
+    b.push(Block::Rows(facts.iter().map(|(k, v)| row(&[k, v])).collect()));
+    let deps = pom::dependencies(text);
+    b.push(Block::Heading(format!("Dependencies ({})", deps.len())));
+    if deps.is_empty() {
+        b.push(Block::Spans(vec![span("None declared", Some(DIM))]));
+    } else {
+        b.push(Block::Rows(
+            deps.iter()
+                .map(|d| row(&[&format!("{}:{}", d.group, d.artifact), or_managed(&d.version), &d.scope]))
+                .collect(),
+        ));
+    }
+    let plugins = pom::plugins(text);
+    if !plugins.is_empty() {
+        b.push(Block::Heading(format!("Build plugins ({})", plugins.len())));
+        b.push(Block::Rows(
+            plugins
+                .iter()
+                .map(|p| {
+                    let group = if p.group.is_empty() { "org.apache.maven.plugins" } else { &p.group };
+                    row(&[&format!("{group}:{}", p.artifact), or_managed(&p.version)])
+                })
+                .collect(),
+        ));
+    }
+}
+
+fn or_managed(version: &str) -> &str {
+    if version.is_empty() { "(managed)" } else { version }
 }
 
 fn save(f: FormValues) -> Result<String, String> {

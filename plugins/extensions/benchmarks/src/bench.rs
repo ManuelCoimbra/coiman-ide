@@ -184,9 +184,40 @@ pub fn regressions(old: &Run, new: &Run, threshold: f64) -> Vec<(String, f64)> {
         .collect()
 }
 
+/// Why the open folder has nothing to run benchmarks with, if it hasn't: `has` says whether a
+/// file is at its top.
+pub fn no_setup(has: impl Fn(&str) -> bool) -> Option<String> {
+    if has("Cargo.toml") || has("go.mod") {
+        return None;
+    }
+    let other =
+        [("pom.xml", "Maven"), ("build.gradle", "Gradle"), ("build.gradle.kts", "Gradle"), ("package.json", "npm")]
+            .into_iter()
+            .find(|(f, _)| has(f));
+    Some(match other {
+        Some((file, tool)) => format!(
+            "No supported benchmark setup: this is a {tool} project ({file}). Benchmarks runs cargo bench \
+             (Cargo.toml, with Criterion or #[bench]) and go test -bench (go.mod) only; {tool} benchmarks, \
+             such as JMH, aren't supported."
+        ),
+        None => "No supported benchmark setup: Benchmarks runs cargo bench (Cargo.toml, with Criterion or \
+                 #[bench]) or go test -bench (go.mod), and neither is at the top of the open folder."
+            .to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_why_there_is_nothing_to_run() {
+        assert_eq!(no_setup(|f| f == "Cargo.toml"), None);
+        assert_eq!(no_setup(|f| f == "go.mod" || f == "pom.xml"), None);
+        let maven = no_setup(|f| f == "pom.xml").unwrap();
+        assert!(maven.contains("Maven project (pom.xml)") && maven.contains("JMH"), "{maven}");
+        assert!(no_setup(|_| false).unwrap().contains("neither is at the top"));
+    }
 
     #[test]
     fn criterion() {

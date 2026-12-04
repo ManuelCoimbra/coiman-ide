@@ -147,7 +147,7 @@ impl CodeApp {
                     doc.path = Some(path);
                 }
             }
-            self.plugins_renamed(from, to);
+            self.path_moved(from, to);
         }
         let gone: Vec<PathBuf> = moved.iter().map(|(from, _)| from.clone()).collect();
         self.explorer.forget(&gone);
@@ -182,7 +182,7 @@ impl CodeApp {
             && let Action::Binned { paths, .. } = &done.action
         {
             let paths = paths.clone();
-            self.plugins_deleted(&paths);
+            self.paths_deleted(&paths);
             self.explorer.forget(&paths);
         }
         self.explorer.refresh();

@@ -112,6 +112,10 @@ pub struct StatusItemDecl {
 pub struct ViewDecl {
     pub id: String,
     pub title: String,
+    /// The command that fills it: a panel shown with nothing in it yet runs this once, for
+    /// the folder open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,6 +236,13 @@ impl Manifest {
         {
             return Err(format!("memory = {mb}: from 16 to {MAX_MEMORY_MB} (MB)"));
         }
+        for view in self.panels.iter().chain(&self.tree_views) {
+            if let Some(c) = &view.command
+                && !self.commands.iter().any(|d| &d.id == c)
+            {
+                return Err(format!("\"{}\" is filled by undeclared command \"{c}\"", view.id));
+            }
+        }
         for item in &self.status_items {
             if let Some(c) = &item.command
                 && !self.commands.iter().any(|d| &d.id == c)
@@ -321,6 +332,7 @@ command = "report"
 [[panels]]
 id = "report"
 title = "Words"
+command = "report"
 "#;
 
     #[test]
@@ -341,15 +353,28 @@ title = "Words"
         assert!(m.permissions.contains(&Permission::EditorRead));
         assert_eq!(m.status_items[0].alignment, Alignment::Right);
 
-        let bad = SAMPLE.replace("command = \"report\"", "command = \"missing\"");
+        assert_eq!(m.panels[0].command.as_deref(), Some("report"), "what fills it");
+        let bad = SAMPLE.replace(
+            "alignment = \"right\"
+command = \"report\"",
+            "alignment = \"right\"
+command = \"missing\"",
+        );
         assert!(parse(&bad).unwrap_err().contains("undeclared command"));
+        let bad = SAMPLE.replace(
+            "title = \"Words\"
+command = \"report\"",
+            "title = \"Words\"
+command = \"missing\"",
+        );
+        assert!(parse(&bad).unwrap_err().contains("filled by undeclared command"));
         assert!(parse(&SAMPLE.replace("example.word-count", "WordCount")).is_err());
         assert!(parse(&SAMPLE.replace("1.2.0", "1.2")).is_err());
 
         let mut next = m.clone();
         next.version = "1.3.0".into();
         next.permissions.insert(Permission::WorkspaceRead);
-        next.tree_views.push(ViewDecl { id: "todo".into(), title: "TODOs".into() });
+        next.tree_views.push(ViewDecl { id: "todo".into(), title: "TODOs".into(), command: None });
         next.panels.clear();
         let d = diff(&m, &next);
         assert_eq!(d.added_permissions, vec![Permission::WorkspaceRead]);

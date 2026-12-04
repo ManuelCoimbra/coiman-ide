@@ -21,6 +21,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Android: a program run with **Run** takes what is typed on the keyboard (Python's `input()`,
+  say), shows it, and prints each line from the left edge. A port's terminal on pipes now does
+  what a terminal would; `Started` has a `piped` field for ports that build it themselves
+  ([#2](https://github.com/manuelcoimbra/coiman-ide/issues/2)).
+- Extension commands, such as Class Diagram's, show in Search Everywhere's Commands, not only after `>`.
+- Recent files follow what is done in Coiman: deleting a folder removes the files that were in
+  it, and renaming or moving one takes them along, after a restart too.
+- An extension's panel no longer says only "Nothing to show yet": shown empty, it runs the
+  command that fills it for the open folder, and fills again a moment after files change. While
+  it waits it says why: reading the project, no folder open, the extension not running, or which
+  of its commands fill it.
+- Maven projects: Project Metadata reads and edits `pom.xml` (name, version, description,
+  licence, repository) and shows the Java version, the dependencies and the build plugins. Code
+  Health lists `pom.xml`'s dependencies in its tree and says that it doesn't look up newer
+  versions or audit them for Maven. Benchmarks says it doesn't run Maven benchmarks (such as JMH)
+  instead of showing an empty history.
 - Moving a folder with a file in use no longer copies it and removes part of the original: it
   stays whole where it was. Across drives, the original goes only once the whole copy is there.
 - Windows: the taskbar icon takes the theme's accent from the start; it stayed blue until the theme was changed.

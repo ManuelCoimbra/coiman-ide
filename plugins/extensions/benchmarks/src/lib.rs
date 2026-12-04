@@ -129,6 +129,9 @@ fn save(new: Option<Run>) -> Result<(), String> {
 
 /// The program and arguments that run this folder's benchmarks.
 fn runner() -> Result<(&'static str, Vec<String>), String> {
+    if let Some(why) = bench::no_setup(|f| host::read_file(f).is_ok()) {
+        return Err(why);
+    }
     if host::read_file("Cargo.toml").is_ok() {
         // Every member of a workspace, not only its default ones.
         return Ok(("cargo", vec!["bench".into(), "--workspace".into()]));
@@ -136,7 +139,7 @@ fn runner() -> Result<(&'static str, Vec<String>), String> {
     if host::read_file("go.mod").is_ok() {
         return Ok(("go", ["test", "-run", "^$", "-bench", ".", "./..."].map(str::to_owned).to_vec()));
     }
-    Err("No Cargo.toml or go.mod at the top of the open folder: nothing to run benchmarks with".into())
+    Err(bench::no_setup(|_| false).unwrap_or_default())
 }
 
 fn start_run() -> Result<(), String> {
@@ -302,12 +305,23 @@ fn table(old: Option<&Run>, new: &Run, threshold: f64) -> Block {
 }
 
 fn render() {
+    let no_setup = bench::no_setup(|f| host::read_file(f).is_ok());
     let blocks = with(|s| {
         let running = s.job.is_some();
+        // Nothing to run and nothing kept: only why.
+        if let Some(why) = &no_setup
+            && s.runs.is_empty()
+            && !running
+        {
+            return vec![Block::Text(why.clone())];
+        }
         let mut b = vec![Block::Rows(vec![Row {
             cells: vec![],
             buttons: if running {
                 vec![button("Stop", "stop", "")]
+            } else if no_setup.is_some() {
+                // Nothing to run here; the runs kept from before can still go.
+                vec![button("Forget runs…", "forget", "")]
             } else {
                 vec![button("Run benchmarks", "run", ""), button("Forget runs…", "forget", "")]
             },

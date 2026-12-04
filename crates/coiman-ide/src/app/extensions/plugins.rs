@@ -77,6 +77,12 @@ pub(crate) struct PluginPanel {
     id: String,
     pub(crate) title: String,
     blocks: Vec<Block>,
+    /// The command that fills it, run once when it's shown with nothing in it.
+    fill: Option<String>,
+    /// That command was run for the folder open: what it shows is on its way.
+    asked: bool,
+    /// Files changed since it was filled, and when: it fills again.
+    stale_since: Option<std::time::Instant>,
 }
 
 pub(crate) struct PluginTree {
@@ -190,7 +196,15 @@ pub(crate) struct PluginState {
     /// A plugin whose command just ran: its next panel comes to the front. Other panel updates
     /// (a log that streams) leave the tab shown alone.
     reveal: Option<String>,
+    /// Each plugin's last command run, and when.
+    last_run: HashMap<String, (String, std::time::Instant)>,
+    /// Plugins whose last command was run by a panel filling itself: they fill the panel, and
+    /// open no window or tab of their own (a graph, a page) until a command is run by hand.
+    pub(super) auto: HashSet<String>,
 }
+
+/// Seconds a panel waits after files change before it fills again.
+const PANEL_REFRESH_DELAY: f64 = 2.0;
 
 /// The lens command of a plugin's code lens: its arguments are (plugin, command, argument).
 pub(crate) const PLUGIN_LENS: &str = "coiman.plugin.lens";
@@ -465,6 +479,9 @@ impl CodeApp {
                 id: p.id.clone(),
                 title: p.title.clone(),
                 blocks: Vec::new(),
+                fill: p.command.clone().or_else(|| m.commands.iter().find(|c| c.id == "show").map(|c| c.id.clone())),
+                asked: false,
+                stale_since: None,
             });
         }
         for t in &m.tree_views {
@@ -539,6 +556,12 @@ impl CodeApp {
         if self.plugins.workspace != self.explorer.root {
             self.plugins.workspace = self.explorer.root.clone();
             host.set_workspace(self.explorer.root.clone());
+            // What the panels showed was about the other folder: they fill again when shown.
+            for panel in &mut self.plugins.panels {
+                panel.blocks.clear();
+                panel.asked = false;
+                panel.stale_since = None;
+            }
         }
         // What was done in the chat view goes to the extension that fills it.
         if let Some((plugin, actions)) = self.agents.take_actions() {
@@ -669,6 +692,12 @@ impl CodeApp {
                 }
             }
             Update::Message { plugin, text } => {
+                // Said instead of filling the panel it was asked to fill: the panel says it.
+                for panel in
+                    self.plugins.panels.iter_mut().filter(|p| p.plugin == plugin && p.asked && p.blocks.is_empty())
+                {
+                    panel.blocks = vec![Block::Text(text.clone())];
+                }
                 self.status = Some(format!("{}: {text}", self.plugin_name(&plugin)));
             }
             Update::Open { path, line } => {
@@ -687,6 +716,7 @@ impl CodeApp {
             }
             Update::Pick { plugin, pick } => self.show_plugin_pick(plugin, pick),
             Update::Graph { plugin, graph } => self.show_plugin_graph(plugin, graph),
+            Update::Markdown { plugin, .. } if self.plugins.auto.contains(&plugin) => {}
             Update::Markdown { text, .. } => self.open_markdown_page(&text),
             Update::CommitDiff { commit, path, .. } => {
                 let short: String = commit.chars().take(7).collect();
@@ -837,7 +867,9 @@ impl CodeApp {
                 host.set_terminal_line(self.terminal.line_at_cursor().as_ref().map(terminal_line));
                 host.set_document(self.plugin_document());
                 self.plugins.reveal = Some(plugin.to_owned());
+                self.plugins.auto.remove(plugin);
                 host.run_command(plugin, command, argument);
+                self.plugins.last_run.insert(plugin.to_owned(), (command.to_owned(), std::time::Instant::now()));
             }
             _ => self.status = Some(format!("{} isn't running", self.plugin_name(plugin))),
         }
@@ -1641,15 +1673,38 @@ impl CodeApp {
     pub(crate) fn plugin_panel(&mut self, ui: &mut egui::Ui, index: usize) {
         let pal = theme::colors();
         let gl = self.shader.gl.clone();
+        // Shown with nothing in it: what fills it runs, once for the folder open; and again a
+        // moment after files change, while it shows what that command showed.
+        let running = |id: &str| self.plugins.infos.iter().any(|i| i.id == id && i.running);
+        let fill = self.plugins.panels.get(index).and_then(|p| {
+            let empty = p.blocks.is_empty() && !p.asked;
+            let changed = p.stale_since.is_some_and(|t| t.elapsed().as_secs_f64() > PANEL_REFRESH_DELAY);
+            ((empty || changed) && running(&p.plugin)).then(|| p.fill.clone()).flatten()
+        });
+        if let Some(command) = fill {
+            let plugin = self.plugins.panels[index].plugin.clone();
+            self.plugins.panels[index].asked = true;
+            self.plugins.panels[index].stale_since = None;
+            self.run_plugin(&plugin, &command, "");
+            self.plugins.auto.insert(plugin);
+        } else if self.plugins.panels.get(index).is_some_and(|p| p.stale_since.is_some()) {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(PANEL_REFRESH_DELAY));
+        }
         let Some(panel) = self.plugins.panels.get(index) else { return };
+        let empty = panel.blocks.is_empty().then(|| self.empty_panel(panel));
         let mut run = None;
         let mut open_at: Option<(String, u32)> = None;
         let mut forms = std::mem::take(&mut self.plugins.forms);
         let mut submitted: Option<coiman_core::extensions::plugin::FormValues> = None;
         let rgb = |c: u32| egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            if panel.blocks.is_empty() {
-                ui.label(RichText::new("Nothing to show yet.").color(pal.text_dim));
+            if let Some((text, commands)) = &empty {
+                ui.label(RichText::new(text).color(pal.text_dim));
+                for (id, title) in commands {
+                    if ui.button(title).clicked() {
+                        run = Some((id.clone(), String::new()));
+                    }
+                }
             }
             for (index, block) in panel.blocks.iter().enumerate() {
                 match block {
@@ -1826,6 +1881,46 @@ impl CodeApp {
             self.open_file(&root.join(path));
             self.jump_to_symbol_line(line.saturating_sub(1) as usize);
         }
+    }
+
+    /// Files changed: the panels showing what their own command filled them with fill again
+    /// when next shown. Not a panel with a form (what's typed would go), nor just after its
+    /// command ran (what the command itself wrote).
+    pub(crate) fn plugin_panels_stale(&mut self) {
+        for panel in &mut self.plugins.panels {
+            let filled_by_it = self.plugins.last_run.get(&panel.plugin).is_some_and(|(command, at)| {
+                Some(command) == panel.fill.as_ref() && at.elapsed().as_secs_f64() > PANEL_REFRESH_DELAY
+            });
+            let form = panel.blocks.iter().any(|b| matches!(b, Block::Form(_)));
+            if panel.asked && filled_by_it && !form && panel.stale_since.is_none() {
+                panel.stale_since = Some(std::time::Instant::now());
+            }
+        }
+    }
+
+    /// What an empty panel says, and the commands that can fill it, as (id, title).
+    fn empty_panel(&self, panel: &PluginPanel) -> (String, Vec<(String, String)>) {
+        let info = self.plugins.infos.iter().find(|i| i.id == panel.plugin);
+        let name = self.plugin_name(&panel.plugin);
+        if !info.is_some_and(|i| i.running) {
+            return (
+                format!(
+                    "{name} isn't running, so nothing fills this panel. The Extensions view (Ctrl+Shift+X) turns it on."
+                ),
+                Vec::new(),
+            );
+        }
+        if self.explorer.root.is_none() {
+            return ("Open a folder: this panel shows what it finds in the project.".to_owned(), Vec::new());
+        }
+        if panel.asked {
+            return (format!("{name} is reading the project…"), Vec::new());
+        }
+        let commands = info
+            .and_then(|i| i.manifest.as_ref())
+            .map(|m| m.commands.iter().map(|c| (c.id.clone(), c.title.clone())).collect())
+            .unwrap_or_default();
+        (format!("Nothing here yet: {name} fills this panel when one of its commands runs."), commands)
     }
 
     /// Plugin tree views, as sections at the bottom of the Explorer.

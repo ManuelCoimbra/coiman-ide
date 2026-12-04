@@ -71,9 +71,12 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   shows a few of each with an × each, More and Clear; **File > Open Recent** has the same with
   their places, and the project menu (the folder name at the top) lists recent projects as the bar
   shows the open one: badge, name, a Git mark for a repository and an × that removes it while the
-  menu stays open. The menu is as wide as the longest name. Then **Manage Recent**. A folder or file that's gone stays
-  listed, struck through and marked "not found", since its drive may only be disconnected: opening
-  it says so, and **File: Remove Missing from Recently Opened** drops all such entries. Clearing
+  menu stays open. The menu is as wide as the longest name. Then **Manage Recent**. What is
+  deleted in Coiman (the Explorer, the File Manager, undo and redo, work finished after a stop)
+  leaves the list, with every file that was inside a deleted folder; what is renamed or moved
+  there stays listed at its new place, with what was inside. A folder or file that's gone some
+  other way stays listed, struck through and marked "not found", since its drive may only be
+  disconnected: opening it says so, and **File: Remove Missing from Recently Opened** drops all such entries. Clearing
   asks first. The list lives in `recent.json` in the config folder; the old folders-only list
   still reads.
 - The status bar's indentation opens a picker: spaces, tabs, or detect from the content
@@ -765,7 +768,12 @@ Plugins are WebAssembly components written against `crates/coiman-core/wit/plugi
   with `permission denied`.
 - **Contribution points** are declared in `plugin.toml` and drawn by the editor:
   - status bar items;
-  - bottom panel tabs (headings, text, code, lists, buttons, colored text, tables, diffs);
+  - bottom panel tabs (headings, text, code, lists, buttons, colored text, tables, diffs). A
+    panel's `command` names the command that fills it (`show` when not said): shown empty, the
+    panel runs it once for the open folder, and again a moment after files change while it
+    shows what that command filled it with (not while it holds a form). Until then it says why
+    it's empty: reading the project, no folder open, the extension not running, or a button for
+    each of its commands. A message the command sends instead shows in the panel;
   - tree views in the Explorer;
   - Command Palette commands;
   - pick lists (`show-pick`): a box to type in and rows to choose from, below the terminal's
@@ -1101,7 +1109,7 @@ install a server (Node.js, the .NET SDK, Go), it says what to install. Downloade
 | Islands | The window's panels are rounded islands on a darker canvas, in any color theme. `workbench.ui = "classic"` brings back square panels edge to edge |
 | Top bar | In the island layout: every menu behind one button, the project with its own initials and color, the branch, what Run starts, Run, Debug, Go to File and Settings |
 | Tool rails | In the island layout, icons on both edges of the window open tools on that side; click again to close. Drag an icon to the other rail to move its tool there: the panel's tools take the whole panel to the right. It's remembered with the session |
-| Search Everywhere | Shift twice, or the search button, opens one box over files, symbols, commands, settings and text. Tab goes through them; Ctrl+P, Ctrl+Shift+P and the rest keep working. `workbench.double_shift` turns Shift twice off |
+| Search Everywhere | Shift twice, or the search button, opens one box over files, symbols, commands (the running extensions' too), settings and text. Tab goes through them; Ctrl+P, Ctrl+Shift+P and the rest keep working. `workbench.double_shift` turns Shift twice off |
 | Logs | Two files in `<config>/logs`. `coiman-ide.log` says what the app did: commands, files opened, clicks, status messages and each change to what's on screen, with times. `crash.log` holds each panic's place, message, backtrace and the last lines of the log, and notes a session that ended without closing. **Developer: Open Log** and **Developer: Open Crash Log** open them. They stay on this computer and never hold text you type |
 | Motion | Panels slide, a line slides between tabs, and rail icons and popups ease in, in under a sixth of a second. `workbench.reduced_motion` makes it all immediate |
 | File buttons | Beside the tabs, what the active file can do: Preview for Markdown and SVG, Table for CSV, Live Preview for HTML, Tree and Format for JSON, YAML and TOML, Scripts for `package.json`, Header/Source and Flags for C and C++, Log View, Run Tests and Coverage, REPL, and Hex for anything |
@@ -1560,6 +1568,10 @@ runs, in the **Benchmarks** panel (**Benchmarks: Show History**).
   or `#[bench]`'s on nightly Rust) or, in a Go module, `go test -bench`, showing what it prints
   as it goes. A harness of the project's own is read too when it prints a table with a `p50`
   column (Coiman's own `cargo bench` does): each row's p50 is its time. **Stop** stops it.
+- With neither a `Cargo.toml` nor a `go.mod` at the top of the folder, the panel says there is no
+  supported benchmark setup, and names the build tool it found instead (Maven's `pom.xml`,
+  Gradle, npm): their benchmarks, such as JMH, aren't run. Runs kept from before can still be
+  forgotten.
 - Each run is kept with the commit it was made at (`abc1234+` when there were changes not
   committed), at most 100 runs per project, in the extension's own storage.
 - The latest run is shown against the one before: each benchmark's time, what it was, and the
@@ -1738,8 +1750,16 @@ connections, and runs only `cargo` and `npm`, once approved.
 ## Project metadata
 
 The **Project Metadata** extension (Code analysis pack) shows, for each of `Cargo.toml`,
-`package.json` and `pyproject.toml` at the top of the open folder, a form with its **name,
-version, description, licence and repository** (**Project: Edit Metadata**).
+`package.json`, `pyproject.toml` and Maven's `pom.xml` at the top of the open folder, a form with
+its **name, version, description, licence and repository** (**Project: Edit Metadata**). With
+none of them, it says which files it reads.
+
+- For `pom.xml`, also what the project builds with: its `groupId:artifactId`, packaging, Java
+  version (from `maven.compiler.release`, `maven.compiler.source`, `java.version` or the compiler
+  plugin's settings), parent and modules; each dependency with its version (`${…}` read from
+  `<properties>`) and scope; and the build plugins. The licence is `<licenses><license><name>`
+  and the repository `<scm><url>`: when there is no `<licenses>` or `<scm>` yet, Save says to
+  add it in the file. Maven's name may have spaces.
 
 - **Save** writes only the values changed, in place: comments, the order of keys and the rest of
   the file stay as they were. A value not there yet is added to `[package]` (`[project]` in
@@ -1956,11 +1976,13 @@ as far as they were approved at install, in trusted folders.
   moved to another version (with whether it's a major, minor or patch step), the project's
   own left out. It needs `git` approved at install.
 - **Dependencies:** each lockfile in the folder (`Cargo.lock`, `package-lock.json`,
-  `poetry.lock`, `uv.lock`) as a tree under **Dependencies** in the Explorer, from the
+  `poetry.lock`, `uv.lock`; and Maven's `pom.xml`, with only the dependencies it declares, since
+  Maven keeps no lockfile) as a tree under **Dependencies** in the Explorer, from the
   project's own packages down, a level opened per click; and the packages pinned at more than
   one version, with what wants each version.
   - **Check for updates** asks `cargo update --dry-run`, `npm outdated` and, for a Python
-    project, the project's `pip list --outdated` (they ask their registries themselves). Each
+    project, the project's `pip list --outdated` (they ask their registries themselves). For
+    Maven it says that newer versions aren't looked up: Code Health doesn't run Maven. Each
     package shows its version now, what an update gets within the project's requirement,
     and the newest, marked a major, minor or patch step.
   - **Update** and **Remove** run the package manager's own command in a terminal
@@ -1972,7 +1994,7 @@ as far as they were approved at install, in trusted folders.
   `node_modules`. Each is rated permissive, weak copyleft (MPL, LGPL, EPL), copyleft (GPL,
   AGPL) or unknown, reading SPDX expressions with `OR` and `AND`.
 - **Audits:** **Run the audits** runs `cargo audit` beside a `Cargo.lock` and `npm audit`
-  beside a `package-lock.json`, most severe first, with the fix and each advisory's address.
+  beside a `package-lock.json` (Maven's dependencies aren't audited, and it says so), most severe first, with the fix and each advisory's address.
   These tools fetch the lists of known vulnerabilities themselves. When one isn't installed,
   the tab says how to get it.
 

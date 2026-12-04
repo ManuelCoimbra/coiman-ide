@@ -77,6 +77,10 @@ impl CodeApp {
             }
             return;
         }
+        // Filling a panel by itself, it changes a graph of its own on screen but opens none.
+        if self.plugins.auto.contains(&plugin) && !self.plugins.graph.as_ref().is_some_and(|g| g.plugin == plugin) {
+            return;
+        }
         self.plugins.graph = Some(Shown::new(plugin, graph));
     }
 

@@ -64,6 +64,23 @@ impl CodeApp {
         }
     }
 
+    /// Deleted in the editor: gone from Recent too, with what was inside, and for the plugins.
+    pub(crate) fn paths_deleted(&mut self, paths: &[PathBuf]) {
+        self.plugins_deleted(paths);
+        let gone: usize = paths.iter().map(|p| self.recent.forget_within(p)).sum();
+        if gone > 0 {
+            self.remember_recent();
+        }
+    }
+
+    /// Renamed or moved in the editor: Recent follows, with what was inside, and the plugins.
+    pub(crate) fn path_moved(&mut self, from: &Path, to: &Path) {
+        self.plugins_renamed(from, to);
+        if self.recent.moved(from, to) {
+            self.remember_recent();
+        }
+    }
+
     /// Saves the recent list, saying so if it can't be.
     pub(crate) fn remember_recent(&mut self) {
         if let Err(e) = recent::save(&self.recent) {

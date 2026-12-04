@@ -59,6 +59,32 @@ impl Recent {
         before != self.projects.len() + self.files.len()
     }
 
+    /// Forgets `path` and everything inside it, after it was deleted. How many went.
+    pub fn forget_within(&mut self, path: &Path) -> usize {
+        let before = self.projects.len() + self.files.len();
+        self.projects.retain(|e| !e.path.starts_with(path));
+        self.files.retain(|e| !e.path.starts_with(path));
+        before - self.projects.len() - self.files.len()
+    }
+
+    /// Follows a rename or a move: `from`, and everything inside it, is now under `to`. Whether
+    /// anything listed moved.
+    pub fn moved(&mut self, from: &Path, to: &Path) -> bool {
+        let mut any = false;
+        for list in [&mut self.projects, &mut self.files] {
+            for e in list.iter_mut() {
+                if let Some(path) = crate::project::file_ops::moved_path(&e.path, from, to) {
+                    e.path = path;
+                    any = true;
+                }
+            }
+            // Listed twice now: the newer one stays.
+            let mut seen = std::collections::HashSet::new();
+            list.retain(|e| seen.insert(e.path.clone()));
+        }
+        any
+    }
+
     /// Forgets every entry whose folder or file is gone. How many went.
     pub fn remove_missing(&mut self) -> usize {
         let before = self.projects.len() + self.files.len();
@@ -167,6 +193,45 @@ mod tests {
         assert!(recent.projects.is_empty());
         recent.clear();
         assert!(recent.is_empty());
+    }
+
+    #[test]
+    fn a_deleted_folder_takes_what_was_in_it() {
+        let root = Path::new("root");
+        let mut recent = Recent::default();
+        recent.add_project(root, 1);
+        recent.add_file(&root.join("app").join("src").join("Main.java"), 1);
+        recent.add_file(&root.join("app").join("pom.xml"), 2);
+        recent.add_file(&root.join("apps.txt"), 3);
+        recent.add_file(&root.join("other.rs"), 4);
+        assert_eq!(recent.forget_within(&root.join("app")), 2);
+        let files: Vec<_> = recent.files.iter().map(|e| e.path.clone()).collect();
+        assert_eq!(files, [root.join("other.rs"), root.join("apps.txt")], "a name that only starts the same stays");
+        assert_eq!(recent.projects.len(), 1);
+        assert_eq!(recent.forget_within(&root.join("other.rs")), 1, "a file alone");
+        assert_eq!(recent.forget_within(&root.join("nothing")), 0);
+    }
+
+    #[test]
+    fn a_renamed_or_moved_folder_takes_what_was_in_it() {
+        let root = Path::new("root");
+        let mut recent = Recent::default();
+        recent.add_file(&root.join("old").join("a.rs"), 1);
+        recent.add_file(&root.join("old").join("deep").join("b.rs"), 2);
+        recent.add_file(&root.join("older.rs"), 3);
+        assert!(recent.moved(&root.join("old"), &root.join("new")));
+        let files: Vec<_> = recent.files.iter().map(|e| e.path.clone()).collect();
+        assert_eq!(
+            files,
+            [root.join("older.rs"), root.join("new").join("deep").join("b.rs"), root.join("new").join("a.rs")]
+        );
+        assert_eq!(recent.files[2].opened, 1, "when it was opened stays");
+        assert!(!recent.moved(&root.join("gone"), &root.join("x")));
+        // Moved onto one already listed: listed once, the newer kept.
+        recent.add_file(&root.join("c.rs"), 9);
+        assert!(recent.moved(&root.join("older.rs"), &root.join("c.rs")));
+        assert_eq!(recent.files.iter().filter(|e| e.path == root.join("c.rs")).count(), 1);
+        assert_eq!(recent.files[0].opened, 9);
     }
 
     #[test]

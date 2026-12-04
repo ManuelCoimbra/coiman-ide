@@ -20,6 +20,8 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 
 pub use alacritty_terminal;
 
+use super::cooked::{self, Cooked};
+
 /// This process's PATH, then what `other` adds to it.
 fn merged_path(other: Option<&std::ffi::OsStr>) -> Option<std::ffi::OsString> {
     let own = std::env::var_os("PATH")?;
@@ -173,6 +175,9 @@ pub struct Started {
     pub process: Box<dyn TerminalProcess>,
     /// The tab's name, when not the program's.
     pub name: Option<String>,
+    /// No terminal behind it (pipes): Coiman shows what is typed and sends it a line at a time
+    /// on Enter, and starts each line it prints at the left edge, as a terminal would.
+    pub piped: bool,
 }
 
 impl Started {
@@ -184,7 +189,13 @@ impl Started {
         if let Some(stderr) = child.stderr.take() {
             output.push(Box::new(stderr));
         }
-        Ok(Self { output, input: Box::new(input), process: Box::new(ChildProcess(Mutex::new(child))), name })
+        Ok(Self {
+            output,
+            input: Box::new(input),
+            process: Box::new(ChildProcess(Mutex::new(child))),
+            name,
+            piped: true,
+        })
     }
 }
 
@@ -238,6 +249,8 @@ pub struct Session {
     /// Program name, e.g. "powershell".
     pub name: String,
     exited: bool,
+    /// For a program on pipes: the line being typed, and what shows it.
+    cooked: Option<Mutex<(Cooked, Processor)>>,
 }
 
 impl Session {
@@ -310,7 +323,7 @@ impl Session {
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer: Writer = Arc::new(Mutex::new(pair.master.take_writer().map_err(|e| e.to_string())?));
         let (term, tx, notices, shared_size, wake) = emulator(&writer, size, scrollback, wake);
-        spawn_reader(&term, &wake, reader)?;
+        spawn_reader(&term, &wake, reader, false)?;
         // On Windows the output pipe stays open after the shell exits, so
         // exits are detected by waiting on the process itself.
         std::thread::Builder::new()
@@ -325,7 +338,7 @@ impl Session {
         let name =
             Path::new(&program).file_stem().map_or_else(|| program.clone(), |s| s.to_string_lossy().into_owned());
         let backend = Backend::Pty { master: pair.master, killer, pid };
-        Ok(Self { term, writer, backend, notices, size, shared_size, name, exited: false })
+        Ok(Self { term, writer, backend, notices, size, shared_size, name, exited: false, cooked: None })
     }
 
     /// A session over a program a port started.
@@ -339,7 +352,7 @@ impl Session {
         let writer: Writer = Arc::new(Mutex::new(started.input));
         let (term, tx, notices, shared_size, wake) = emulator(&writer, size, scrollback, wake);
         for reader in started.output {
-            spawn_reader(&term, &wake, reader)?;
+            spawn_reader(&term, &wake, reader, started.piped)?;
         }
         let process: Arc<dyn TerminalProcess> = Arc::from(started.process);
         let waited = Arc::clone(&process);
@@ -359,7 +372,18 @@ impl Session {
         let name = started.name.unwrap_or_else(|| {
             Path::new(program).file_stem().map_or_else(|| program.to_owned(), |s| s.to_string_lossy().into_owned())
         });
-        Ok(Self { term, writer, backend: Backend::Port(process), notices, size, shared_size, name, exited: false })
+        let cooked = started.piped.then(|| Mutex::new((Cooked::default(), Processor::new())));
+        Ok(Self {
+            term,
+            writer,
+            backend: Backend::Port(process),
+            notices,
+            size,
+            shared_size,
+            name,
+            exited: false,
+            cooked,
+        })
     }
 
     /// The emulator state (grid, cursor, modes); hold the lock briefly.
@@ -369,8 +393,30 @@ impl Session {
 
     /// Sends input (typed text or escape sequences) to the program.
     pub fn write(&self, bytes: &[u8]) {
-        if !self.exited {
+        if self.exited {
+            return;
+        }
+        let Some(cooked) = &self.cooked else {
             write_all(&self.writer, bytes);
+            return;
+        };
+        let mut cooked = cooked.lock().unwrap_or_else(|e| e.into_inner());
+        let (line, shown) = &mut *cooked;
+        let typed = line.typed(bytes);
+        if !typed.echo.is_empty() {
+            shown.advance(&mut *self.term.lock(), &typed.echo);
+        }
+        if !typed.send.is_empty() {
+            write_all(&self.writer, &typed.send);
+        }
+        if typed.end {
+            // Its input closes: what reads it sees the end.
+            *self.writer.lock().unwrap_or_else(|e| e.into_inner()) = Box::new(std::io::sink());
+        }
+        if typed.interrupt
+            && let Backend::Port(process) = &self.backend
+        {
+            process.kill();
         }
     }
 
@@ -460,6 +506,7 @@ fn spawn_reader(
     term: &Arc<FairMutex<Term<Listener>>>,
     wake: &Arc<dyn Fn() + Send + Sync>,
     mut reader: Box<dyn Read + Send>,
+    piped: bool,
 ) -> Result<(), String> {
     let (term, wake) = (Arc::clone(term), Arc::clone(wake));
     std::thread::Builder::new()
@@ -467,9 +514,14 @@ fn spawn_reader(
         .spawn(move || {
             let mut processor: Processor = Processor::new();
             let mut buf = vec![0u8; 64 * 1024];
+            let mut after_cr = false;
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
+                    Ok(n) if piped => {
+                        processor.advance(&mut *term.lock(), &cooked::new_lines(&buf[..n], &mut after_cr));
+                        wake();
+                    }
                     Ok(n) => {
                         processor.advance(&mut *term.lock(), &buf[..n]);
                         wake();

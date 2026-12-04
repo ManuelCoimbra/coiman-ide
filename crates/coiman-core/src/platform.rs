@@ -91,12 +91,19 @@ mod tests {
             if !request.program.starts_with("coiman-port") {
                 return None;
             }
-            let mut cmd = if cfg!(windows) { Command::new("cmd") } else { Command::new("sh") };
-            if cfg!(windows) {
-                cmd.args(["/c", "echo port-ok"]);
-            } else {
-                cmd.args(["-c", "echo port-ok"]);
-            }
+            let ask = request.program == "coiman-port-ask";
+            let mut cmd = if cfg!(windows) { Command::new("powershell") } else { Command::new("sh") };
+            match (cfg!(windows), ask) {
+                (true, false) => cmd.args(["-NoProfile", "-Command", "'port-ok'"]),
+                (false, false) => cmd.args(["-c", "echo port-ok"]),
+                // Asks a name on its input, as a Run of `input()` does.
+                (true, true) => cmd.args([
+                    "-NoProfile",
+                    "-Command",
+                    "$n = [Console]::In.ReadLine(); [Console]::Out.Write(\"hi $n`nsecond`n\")",
+                ]),
+                (false, true) => cmd.args(["-c", "read n; printf 'hi %s\\nsecond\\n' \"$n\""]),
+            };
             cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
             Some(cmd.spawn().map_err(|e| e.to_string()).and_then(|c| Started::from_child(c, Some("port".into()))))
         })));
@@ -115,6 +122,19 @@ mod tests {
         assert!(asked.contains(&("coiman-port-shell".to_owned(), true, true)), "{asked:?}");
         drop(Session::spawn_args("coiman-port-run", &[], &std::env::temp_dir(), &[], size, 10, || {}).unwrap());
         assert!(ASKED.lock().unwrap().contains(&("coiman-port-run".to_owned(), false, true)));
+
+        // On pipes: what is typed shows, goes as a line on Enter, and each line printed starts
+        // at the left edge.
+        let mut ask = Session::spawn_args("coiman-port-ask", &[], &std::env::temp_dir(), &[], size, 10, || {}).unwrap();
+        ask.write(b"Anx\x7fa");
+        assert!(ask.screen_text().starts_with("Ana\n"), "typed keys show: {:?}", ask.screen_text());
+        ask.write(b"\r");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline && !ask.screen_text().contains("second") {
+            ask.poll();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(ask.screen_text().starts_with("Ana\nhi Ana\nsecond\n"), "screen: {:?}", ask.screen_text());
     }
 
     /// One test sets both hooks: they can be set once a process.

@@ -1,6 +1,6 @@
 id = "coiman.docs"
 name = "Project Docs"
-version = "1.0.0"
+version = "1.1.0"
 description = "The project's Markdown documents, read without a build: an index with their titles and headings, the links between them as a graph, broken links and documents nothing links to, and documents older than the code they mention (from git's history)."
 permissions = ["workspace-read"]
 programs = ["git"]
@@ -24,3 +24,4 @@ title = "Docs: Find Outdated Documents"
 [[panels]]
 id = "docs"
 title = "Project Docs"
+command = "index"

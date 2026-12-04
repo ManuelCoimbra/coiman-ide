@@ -156,6 +156,10 @@ to {}", to.display()));
         let Some(Ok((what, paths, out))) = self.stopped_work.busy.as_ref().map(Receiver::try_recv) else { return };
         self.stopped_work.busy = None;
         self.files_moved(&out.moved);
+        // What a deletion finished took away.
+        let gone: Vec<std::path::PathBuf> =
+            paths.iter().filter(|p| !p.exists() && !out.moved.iter().any(|(from, _)| from == *p)).cloned().collect();
+        self.paths_deleted(&gone);
         for doc in self.docs.iter_mut().filter(|d| d.path.as_ref().is_some_and(|p| paths.contains(p))) {
             doc.check_disk();
         }

@@ -144,6 +144,7 @@ title = "{name}: Refresh"
 [[panels]]
 id = "main"
 title = "{name}"
+command = "refresh"
 "#
         ),
         Template::Problems => r#"description = "Lists lines longer than 100 characters as problems, on save."

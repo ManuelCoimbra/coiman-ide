@@ -1,5 +1,6 @@
 //! A project's dependencies as its lockfiles pin them (`Cargo.lock`, `package-lock.json`,
-//! `poetry.lock`, `uv.lock`): the tree of what needs what, packages pinned at more than one
+//! `poetry.lock`, `uv.lock`; Maven's `pom.xml`, which names only the direct ones): the tree of
+//! what needs what, packages pinned at more than one
 //! version, and which are out of date, as the package managers themselves say
 //! (`cargo update --dry-run`, `npm outdated`, `pip list --outdated`). Updating or removing one
 //! is the package manager's own command, run in a terminal.
@@ -16,6 +17,8 @@ pub enum Ecosystem {
     Uv,
     /// The project's Python environment, through pip (no lockfile).
     Pip,
+    /// Maven: no lockfile, the direct dependencies `pom.xml` declares.
+    Maven,
 }
 
 impl Ecosystem {
@@ -26,6 +29,7 @@ impl Ecosystem {
             Self::Poetry => "Poetry",
             Self::Uv => "uv",
             Self::Pip => "pip",
+            Self::Maven => "Maven",
         }
     }
 }
@@ -96,11 +100,12 @@ pub struct Conflict {
 }
 
 /// The lockfiles a project may have, and what reads each.
-pub const LOCKFILES: [(&str, Ecosystem); 4] = [
+pub const LOCKFILES: [(&str, Ecosystem); 5] = [
     ("Cargo.lock", Ecosystem::Cargo),
     ("package-lock.json", Ecosystem::Npm),
     ("poetry.lock", Ecosystem::Poetry),
     ("uv.lock", Ecosystem::Uv),
+    ("pom.xml", Ecosystem::Maven),
 ];
 
 /// A package whose pinned versions differ between two lockfiles: added (`from` empty),
@@ -147,11 +152,26 @@ pub fn read_lock(file: &str, eco: Ecosystem, text: &str) -> Result<Lock, String>
         Ecosystem::Npm => parse_npm_lock(text),
         Ecosystem::Poetry | Ecosystem::Uv => parse_python_lock(text, eco),
         Ecosystem::Pip => return Err("pip has no lockfile".to_owned()),
+        Ecosystem::Maven => Ok(parse_pom(text)),
     }?;
     Ok(Lock { ecosystem: eco, file: PathBuf::from(file), packages, roots })
 }
 
 type Parsed = (Vec<Package>, Vec<usize>);
+
+/// `pom.xml`: the project, needing each dependency it declares (`group:artifact`, at the
+/// version given, `${…}` read from `<properties>`; what those need in turn isn't written there).
+pub fn parse_pom(text: &str) -> Parsed {
+    let name = crate::pom::value(text, "project/artifactId").unwrap_or_default();
+    let version = crate::pom::value(text, "project/version").unwrap_or_default();
+    let mut packages = vec![Package { name, version, deps: Vec::new() }];
+    for d in crate::pom::dependencies(text) {
+        let at = packages.len();
+        packages[0].deps.push(at);
+        packages.push(Package { name: format!("{}:{}", d.group, d.artifact), version: d.version, deps: Vec::new() });
+    }
+    (packages, vec![0])
+}
 
 /// `Cargo.lock`: `[[package]]` with `name`, `version`, `dependencies = ["name", "name 1.0"]`;
 /// the project's own packages have no `source`.
@@ -433,6 +453,8 @@ pub fn update_command(eco: Ecosystem, name: &str) -> Option<(String, Vec<String>
         Ecosystem::Uv => own("uv", &["lock", "--upgrade-package", name]),
         // `python` is the project's interpreter.
         Ecosystem::Pip => own("python", &["-m", "pip", "install", "--upgrade", name]),
+        // Changed in pom.xml by hand.
+        Ecosystem::Maven => None,
     }
 }
 
@@ -445,12 +467,27 @@ pub fn remove_command(eco: Ecosystem, name: &str) -> Option<(String, Vec<String>
         Ecosystem::Poetry => own("poetry", &["remove", name]),
         Ecosystem::Uv => own("uv", &["remove", name]),
         Ecosystem::Pip => own("python", &["-m", "pip", "uninstall", "-y", name]),
+        Ecosystem::Maven => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_pom_as_its_direct_dependencies() {
+        let pom = include_str!("../../../../crates/coiman-core/tests/fixtures/java-maven/pom.xml");
+        let lock = read_lock("pom.xml", Ecosystem::Maven, pom).unwrap();
+        assert_eq!(lock.roots, [0]);
+        assert_eq!(lock.packages[0].name, "shop-mvp");
+        let direct: Vec<(&str, &str)> =
+            lock.packages[1..].iter().map(|p| (p.name.as_str(), p.version.as_str())).collect();
+        assert_eq!(direct, [("org.openjfx:javafx-controls", "17.0.2"), ("org.junit.jupiter:junit-jupiter", "5.11.4")]);
+        assert_eq!(lock.direct().len(), 2);
+        assert!(lock.conflicts().is_empty());
+        assert_eq!(update_command(Ecosystem::Maven, "x"), None);
+    }
 
     #[test]
     fn cargo_lock_tree_and_conflicts() {
