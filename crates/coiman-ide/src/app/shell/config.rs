@@ -176,6 +176,11 @@ impl CodeApp {
                 fonts.families.entry(family).or_default().push(name.clone());
             }
         }
+        // The Terminal style writes everything in the code font.
+        if crate::ui::theme::style() == crate::ui::theme::Style::Terminal {
+            let code = fonts.families.get(&egui::FontFamily::Monospace).cloned().unwrap_or_default();
+            fonts.families.insert(egui::FontFamily::Proportional, code);
+        }
         ctx.set_fonts(fonts);
     }
 
@@ -251,6 +256,7 @@ impl CodeApp {
                 match new.workbench.style.trim() {
                     "flat" => Some(theme::Style::Flat),
                     "bevel" => Some(theme::Style::Bevel),
+                    "terminal" => Some(theme::Style::Terminal),
                     _ => None,
                 },
             );

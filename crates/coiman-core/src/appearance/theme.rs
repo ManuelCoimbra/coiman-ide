@@ -1,6 +1,7 @@
 //! Color themes. Built in: Coiman Dark and Coiman Light (the icon's colors), Olive Console
 //! (olive panels with raised and sunken edges, as game menus and consoles of the early 2000s
-//! looked) and VS Code's "Dark Modern"; any VS Code color theme (`.json`, comments and trailing commas allowed,
+//! looked), Green Terminal and Amber Terminal (a phosphor screen's one color on black) and VS
+//! Code's "Dark Modern"; any VS Code color theme (`.json`, comments and trailing commas allowed,
 //! `include` chains followed) can be loaded for workbench colors and token colors.
 //! Installed VS Code themes are discovered for the Color Theme picker.
 
@@ -141,6 +142,9 @@ pub enum Style {
     /// Square corners and 1-pixel edges: buttons and windows raised (light above and left,
     /// dark below and right), text fields and pressed buttons sunken, separators etched.
     Bevel,
+    /// A phosphor screen: square outlines, one fixed-width font for everything, text with a
+    /// faint halo, and faint lines across the window.
+    Terminal,
 }
 
 const fn rgb(hex: u32) -> Color {
@@ -262,8 +266,8 @@ pub const DEFAULT_LIGHT_THEME: &str = "Coiman Light";
 pub const FOLLOW_SYSTEM: &str = "Follow system (light or dark)";
 
 /// The themes built in, by name: (name, theme).
-pub fn built_in_names() -> [&'static str; 4] {
-    ["Coiman Dark", "Coiman Light", "Olive Console", "Dark Modern"]
+pub fn built_in_names() -> [&'static str; 6] {
+    ["Coiman Dark", "Coiman Light", "Olive Console", "Green Terminal", "Amber Terminal", "Dark Modern"]
 }
 
 /// True when `name`, from the `workbench.color_theme` setting, leaves the theme to the
@@ -382,6 +386,125 @@ const OLIVE_SEMANTIC: &[(&str, Option<u32>, bool)] = &[
     ("property.readonly", Some(0xe0a96d), false),
     ("*.deprecated", None, true),
 ];
+
+/// The colors of a phosphor screen, from dim to bright, with red kept for errors.
+struct Phosphor {
+    black: u32,
+    shade: u32,
+    deep: u32,
+    low: u32,
+    dim: u32,
+    mid: u32,
+    text: u32,
+    warm: u32,
+    bright: u32,
+    white: u32,
+    red: u32,
+}
+
+const GREEN_TERMINAL: Phosphor = Phosphor {
+    black: 0x070c08,
+    shade: 0x0a110b,
+    deep: 0x0f1a10,
+    low: 0x123d1e,
+    dim: 0x1f6b35,
+    mid: 0x2f9a4c,
+    text: 0x41e06a,
+    warm: 0xb8ff6a,
+    bright: 0x7dff9b,
+    white: 0xd0ffd8,
+    red: 0xff5f56,
+};
+
+const AMBER_TERMINAL: Phosphor = Phosphor {
+    black: 0x0c0803,
+    shade: 0x120c04,
+    deep: 0x1a1207,
+    low: 0x3a280c,
+    dim: 0x6b4a16,
+    mid: 0x9a6a1f,
+    text: 0xf0a830,
+    warm: 0xffe08a,
+    bright: 0xffd27a,
+    white: 0xfff0c8,
+    red: 0xff6a4a,
+};
+
+/// A phosphor screen's theme: one color in shades on black, in the Terminal style.
+fn terminal(name: &str, c: &Phosphor) -> Theme {
+    let palette = Palette {
+        dark: true,
+        style: Style::Terminal,
+        editor_bg: rgb(c.shade),
+        editor_fg: rgb(c.text),
+        sidebar_bg: rgb(c.shade),
+        activity_bg: rgb(c.black),
+        tab_active_bg: rgb(c.deep),
+        tab_inactive_bg: rgb(c.shade),
+        tab_active_fg: rgb(c.bright),
+        tab_inactive_fg: rgb(c.mid),
+        accent: rgb(c.bright),
+        status_bg: rgb(c.shade),
+        status_fg: rgb(c.text),
+        border: rgb(c.dim),
+        text: rgb(c.text),
+        text_dim: rgb(c.mid),
+        line_number: rgb(c.dim),
+        line_number_active: rgb(c.bright),
+        modified: rgb(c.warm),
+        added: rgb(c.bright),
+        removed: rgb(c.red),
+        selection: rgb(c.low),
+        cursor: rgb(c.bright),
+        indent_guide: rgb(c.deep),
+        indent_guide_active: rgb(c.dim),
+        current_line: rgb(c.deep),
+        bracket_match: rgb(c.low),
+        rainbow: [rgb(c.bright), rgb(c.text), rgb(c.warm)],
+        bracket_unexpected: rgb(c.red),
+        widget_bg: rgb(c.shade),
+        hover_bg: rgb(c.low),
+    };
+    // Code told apart by brightness, as a one-color screen can.
+    let rules: Vec<(&str, u32, bool)> = vec![
+        ("comment", c.mid, true),
+        ("string", c.warm, false),
+        ("constant.numeric", c.white, false),
+        ("constant.language", c.white, false),
+        ("constant.character.escape", c.warm, false),
+        ("keyword", c.bright, false),
+        ("keyword.control", c.bright, false),
+        ("keyword.operator", c.text, false),
+        ("storage", c.bright, false),
+        ("storage.type", c.bright, false),
+        ("entity.name.function", c.white, false),
+        ("support.function", c.white, false),
+        ("entity.name.type", c.warm, false),
+        ("support.type", c.warm, false),
+        ("entity.name.tag", c.bright, false),
+        ("entity.other.attribute-name", c.warm, false),
+        ("variable", c.text, false),
+        ("variable.language", c.bright, false),
+        ("variable.other.constant", c.white, false),
+        ("support.type.property-name", c.text, false),
+        ("markup.heading", c.bright, false),
+        ("markup.inline.raw", c.warm, false),
+        ("markup.underline.link", c.white, false),
+        ("punctuation.definition.tag", c.mid, false),
+    ];
+    let semantic: Vec<(&str, Option<u32>, bool)> = vec![
+        ("class", Some(c.warm), false),
+        ("struct", Some(c.warm), false),
+        ("interface", Some(c.warm), false),
+        ("enum", Some(c.warm), false),
+        ("typeParameter", Some(c.warm), false),
+        ("enumMember", Some(c.white), false),
+        ("variable.readonly", Some(c.white), false),
+        ("property.readonly", Some(c.white), false),
+        ("*.deprecated", None, true),
+    ];
+    Theme { name: name.to_owned(), palette, rules: token_rules(&rules), semantic: semantic_rules(&semantic) }
+}
 
 const LIGHT: Palette = Palette {
     dark: false,
@@ -1108,6 +1231,12 @@ pub fn resolve(name: &str, available: &[ThemeEntry]) -> (Theme, Option<String>) 
     if name.eq_ignore_ascii_case("Olive Console") {
         return (olive_console(), None);
     }
+    if name.eq_ignore_ascii_case("Green Terminal") {
+        return (terminal("Green Terminal", &GREEN_TERMINAL), None);
+    }
+    if name.eq_ignore_ascii_case("Amber Terminal") {
+        return (terminal("Amber Terminal", &AMBER_TERMINAL), None);
+    }
     let error = (!name.eq_ignore_ascii_case("Dark Modern")).then(|| format!("Color theme `{name}` not found"));
     (builtin(), error)
 }
@@ -1194,6 +1323,21 @@ mod tests {
         assert!(stands_out(p.editor_fg, p.selection), "text stays readable when selected");
         assert!(built_in_names().contains(&"Olive Console"));
         assert_eq!(resolve(DEFAULT_THEME, &[]).0.palette.style, Style::Flat);
+    }
+
+    #[test]
+    fn terminal_themes_are_one_color_and_readable() {
+        for name in ["Green Terminal", "Amber Terminal"] {
+            let (t, error) = resolve(&name.to_lowercase(), &[]);
+            assert_eq!((t.name.as_str(), error), (name, None));
+            let p = t.palette;
+            assert!(p.dark && p.style == Style::Terminal);
+            assert!(stands_out(p.text, p.editor_bg) && stands_out(p.accent, p.editor_bg));
+            assert!(stands_out(p.text_dim, p.editor_bg) && stands_out(p.editor_fg, p.selection));
+            assert!(stands_out(p.removed, p.editor_bg), "errors still show");
+            assert!(t.rules.iter().any(|r| r.scope == "comment" && r.italic));
+            assert!(built_in_names().contains(&name));
+        }
     }
 
     #[test]

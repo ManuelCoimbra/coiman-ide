@@ -407,8 +407,23 @@ impl CodeApp {
                             let font = egui::TextStyle::Body.resolve(ui.style());
                             let keys = self.keymap.shortcut_text(Command::SearchEverywhere);
                             let keys = if keys.is_empty() { "Double Shift".to_owned() } else { keys };
-                            let hint = if width >= 300.0 { "Search files, symbols, commands" } else { "Search" };
                             let text_rect = rect.with_min_x(rect.left() + 30.0).with_max_x(rect.right() - 8.0);
+                            // The long hint and the keys when both fit (a wide font, as the
+                            // Terminal style's, may not), else the short hint, then no keys.
+                            let small = egui::FontId::proportional(font.size * 0.85);
+                            let measure = |text: &str, font: &egui::FontId| {
+                                p.layout_no_wrap(text.to_owned(), font.clone(), pal.text_dim).size().x
+                            };
+                            let keys_width = measure(&keys, &small) + 12.0;
+                            let room = text_rect.width() - 2.0;
+                            let long = "Search files, symbols, commands";
+                            let (hint, show_keys) = if measure(long, &font) + keys_width <= room {
+                                (long, true)
+                            } else if measure("Search", &font) + keys_width <= room {
+                                ("Search", true)
+                            } else {
+                                ("Search", false)
+                            };
                             p.with_clip_rect(text_rect).text(
                                 egui::pos2(text_rect.left(), rect.center().y),
                                 egui::Align2::LEFT_CENTER,
@@ -416,8 +431,7 @@ impl CodeApp {
                                 font.clone(),
                                 pal.text_dim,
                             );
-                            if width >= 300.0 {
-                                let small = egui::FontId::proportional(font.size * 0.85);
+                            if show_keys {
                                 p.text(
                                     rect.right_center() - egui::vec2(10.0, 0.0),
                                     egui::Align2::RIGHT_CENTER,

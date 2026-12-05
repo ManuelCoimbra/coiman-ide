@@ -164,6 +164,8 @@ pub struct CodeApp {
     look: look::Look,
     /// What the log last said about what's on screen, and last status.
     logged_ui: String,
+    /// Whether the window's text is in the code font, as the Terminal style wants.
+    mono_ui: bool,
     logged_status: Option<String>,
     /// The Agents view: OpenCode on this computer.
     agents: agents::AgentsUi,
@@ -384,6 +386,7 @@ impl CodeApp {
             double_shift: Default::default(),
             look: Default::default(),
             logged_ui: String::new(),
+            mono_ui: false,
             logged_status: None,
             agents: Default::default(),
             panel_visible: false,
@@ -563,6 +566,11 @@ impl CodeApp {
     /// One frame of the window.
     fn draw_frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        let mono = crate::ui::theme::style() == crate::ui::theme::Style::Terminal;
+        if mono != self.mono_ui {
+            self.mono_ui = mono;
+            self.install_fonts(&ctx);
+        }
         self.handle_close_request(&ctx);
         self.share_files(&ctx);
         if let Some((tab, files)) = self.terminal.dropped.take() {

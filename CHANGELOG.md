@@ -10,8 +10,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Olive Console** theme: olive-green panels, khaki text and a mustard accent, in the style
   of early-2000s game menus and consoles. Buttons, windows, menus, cards and panels have
   raised edges. Text fields and pressed buttons are sunken, and separators are etched.
-- **Style** setting (`workbench.style`): the theme's own look, flat for every theme, or
-  bevelled for every theme, in that theme's colors.
+- **Green Terminal** and **Amber Terminal** themes, in a new Terminal style: one color in
+  shades on black, the code font everywhere, square outlines, a faint glow on text and faint
+  scanlines.
+- **Style** setting (`workbench.style`): the theme's own look, or flat, bevelled or terminal
+  for every theme, in that theme's colors.
 - Work on files that stopped half way is offered back on the next start: a copy, a move, a
   delete or a Replace in Files, with what was done and what wasn't. **Finish** it, **Put Back**
   what was done, or **Leave It**. Nothing is written over. Project Snapshots does the same for a

@@ -1,6 +1,5 @@
 //! Widgets the workbench is built from: the editor view, Explorer, palette, terminal, search, keymap, icons and themes.
 
-pub mod bevel;
 pub mod editor_view;
 pub mod explorer;
 pub mod file_dialog;
@@ -9,6 +8,7 @@ pub mod icons;
 pub mod inspector;
 pub mod keymap;
 pub mod ligatures;
+pub mod look;
 pub mod lsp_ui;
 pub mod os_files;
 pub mod palette;

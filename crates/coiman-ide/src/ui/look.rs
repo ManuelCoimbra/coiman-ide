@@ -1,4 +1,7 @@
-//! Raised and sunken edges for themes in the Bevel style (`Style::Bevel`).
+//! How a theme's style changes what egui draws, beyond its colors: the Bevel style's raised
+//! and sunken edges (`Style::Bevel`) and the Terminal style's square outlines, glowing text
+//! and scanlines (`Style::Terminal`). Both work on each frame's shapes just before they go to
+//! the screen, so Coiman's own drawing gets the look as well as egui's widgets.
 //!
 //! egui draws a widget's border as one stroke of one color. For a bevel, the theme gives
 //! widgets marker colors as their border ([`RAISED`], [`SUNKEN`], [`ETCHED`]), and just
@@ -11,6 +14,9 @@
 //! Coiman's own panels, cards and dock are drawn without markers, so while the bevel is on
 //! every box is made square, a box outlined in the theme's border color gets raised edges
 //! too, and a line in that color is etched.
+//!
+//! In the Terminal style every box is made square, text gets a faint halo in its own color, as
+//! on a phosphor screen, and faint dark lines run across the whole window.
 
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,12 +34,18 @@ pub const WINDOW: Color32 = Color32::from_rgba_premultiplied(1, 1, 1, 2);
 
 static ON: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
-static EDGES: RwLock<Edges> = RwLock::new(Edges {
-    light: Color32::WHITE,
-    dark: Color32::BLACK,
-    field: Color32::TRANSPARENT,
-    border: Color32::TRANSPARENT,
-});
+static LOOK: RwLock<Look> = RwLock::new(Look { edges: None, glow: false, scanlines: None });
+
+/// What to change in each frame's shapes. Every box is made square whenever a look is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// Bevelled edges, in these colors.
+    pub edges: Option<Edges>,
+    /// A faint halo around text, in the text's own color.
+    pub glow: bool,
+    /// Lines across the whole window, in this (faint) color.
+    pub scanlines: Option<Color32>,
+}
 
 /// The colors of the edges, the fill that marks a text field, and the theme's border color,
 /// which outlines Coiman's own cards and panels.
@@ -45,34 +57,87 @@ pub struct Edges {
     pub border: Color32,
 }
 
-/// Turns the edges on (with these colors) or off, and hooks them into `ctx` the first time.
-pub fn set(ctx: &egui::Context, edges: Option<Edges>) {
-    if let Some(edges) = edges {
-        *EDGES.write().unwrap_or_else(std::sync::PoisonError::into_inner) = edges;
+/// Turns a look on, or (`None`) off, and hooks it into `ctx` the first time.
+pub fn set(ctx: &egui::Context, look: Option<Look>) {
+    if let Some(look) = look {
+        *LOOK.write().unwrap_or_else(std::sync::PoisonError::into_inner) = look;
     }
-    ON.store(edges.is_some(), Ordering::Relaxed);
-    if edges.is_some() && !INSTALLED.swap(true, Ordering::Relaxed) {
-        ctx.add_plugin(Bevels);
+    ON.store(look.is_some(), Ordering::Relaxed);
+    if look.is_some() && !INSTALLED.swap(true, Ordering::Relaxed) {
+        ctx.add_plugin(Looks);
     }
 }
 
-struct Bevels;
+struct Looks;
 
-impl egui::Plugin for Bevels {
+impl egui::Plugin for Looks {
     fn debug_name(&self) -> &'static str {
-        "bevels"
+        "theme style"
     }
 
-    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
         if !ON.load(Ordering::Relaxed) {
             return;
         }
-        let edges = *EDGES.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let look = *LOOK.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let ppp = output.pixels_per_point;
         for clipped in &mut output.shapes {
-            redraw(&mut clipped.shape, &edges, ppp);
+            match &look.edges {
+                Some(edges) => redraw(&mut clipped.shape, edges, ppp),
+                None => square(&mut clipped.shape),
+            }
+            if look.glow {
+                glow(&mut clipped.shape, ppp);
+            }
+        }
+        if let Some(color) = look.scanlines {
+            let screen = ctx.content_rect();
+            output.shapes.push(egui::epaint::ClippedShape::new(screen, scanlines(screen, color, ppp)));
         }
     }
+}
+
+/// Makes every box in `shape` square.
+pub(crate) fn square(shape: &mut Shape) {
+    match shape {
+        Shape::Vec(shapes) => shapes.iter_mut().for_each(square),
+        Shape::Rect(r) => r.corner_radius = CornerRadius::ZERO,
+        _ => {}
+    }
+}
+
+/// Puts a faint copy of each text a pixel to either side, under it: a phosphor's halo.
+pub(crate) fn glow(shape: &mut Shape, ppp: f32) {
+    match shape {
+        Shape::Vec(shapes) => shapes.iter_mut().for_each(|s| glow(s, ppp)),
+        Shape::Text(text) => {
+            let px = 1.0 / ppp.max(0.5);
+            let halo = |dx: f32| {
+                let mut copy = text.clone();
+                copy.pos.x += dx;
+                copy.opacity_factor *= 0.28;
+                Shape::Text(copy)
+            };
+            let original = Shape::Text(text.clone());
+            *shape = Shape::Vec(vec![halo(-px), halo(px), original]);
+        }
+        _ => {}
+    }
+}
+
+/// Lines a physical pixel high every three pixels down `screen`, as one mesh.
+pub(crate) fn scanlines(screen: Rect, color: Color32, ppp: f32) -> Shape {
+    let mut mesh = egui::Mesh::default();
+    let px = 1.0 / ppp.max(0.5);
+    let mut y = (screen.top() * ppp).round() / ppp;
+    while y < screen.bottom() {
+        mesh.add_colored_rect(
+            Rect::from_min_max(Pos2::new(screen.left(), y), Pos2::new(screen.right(), y + px)),
+            color,
+        );
+        y += 3.0 * px;
+    }
+    Shape::mesh(mesh)
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -247,6 +312,28 @@ mod tests {
         redraw(&mut menu, &EDGES, 1.0);
         let top = strips(&menu).into_iter().find(|(r, _)| r.top() == 0.0 && r.height() == 1.0).unwrap();
         assert_eq!(top.1, EDGES.light);
+    }
+
+    #[test]
+    fn terminal_text_glows_and_lines_cross_the_screen() {
+        let ctx = egui::Context::default();
+        let mut galley = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            galley = Some(ui.painter().layout_no_wrap("hi".into(), egui::FontId::monospace(12.0), Color32::GREEN));
+        });
+        output.textures_delta.clear();
+        let galley = galley.unwrap();
+        let mut text = Shape::galley(Pos2::new(10.0, 10.0), galley, Color32::GREEN);
+        glow(&mut text, 1.0);
+        let Shape::Vec(parts) = &text else { panic!() };
+        assert_eq!(parts.len(), 3, "two faint copies under the text");
+        let screen = Rect::from_min_max(Pos2::ZERO, Pos2::new(100.0, 30.0));
+        let Shape::Mesh(mesh) = scanlines(screen, Color32::from_black_alpha(20), 1.0) else { panic!() };
+        assert_eq!(mesh.vertices.len(), 10 * 4, "a line every third pixel");
+        let mut card = Shape::rect_filled(screen, 8.0, Color32::RED);
+        square(&mut card);
+        let Shape::Rect(r) = &card else { panic!() };
+        assert_eq!(r.corner_radius, CornerRadius::ZERO);
     }
 
     #[test]

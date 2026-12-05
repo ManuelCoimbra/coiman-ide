@@ -58,15 +58,16 @@ pub fn set_islands(ctx: &egui::Context, on: bool) {
     apply_visuals(ctx, &colors());
 }
 
-/// `workbench.style`: 0 follows the theme, 1 flat, 2 bevelled.
+/// `workbench.style`: 0 follows the theme, 1 flat, 2 bevelled, 3 terminal.
 static STYLE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// Draws every theme flat or bevelled, or (`None`) each as it comes, and restyles egui.
+/// Draws every theme in one style, or (`None`) each in its own, and restyles egui.
 pub fn set_style_override(ctx: &egui::Context, style: Option<Style>) {
     let code = match style {
         None => 0,
         Some(Style::Flat) => 1,
         Some(Style::Bevel) => 2,
+        Some(Style::Terminal) => 3,
     };
     STYLE.store(code, Ordering::Relaxed);
     apply_visuals(ctx, &colors());
@@ -77,6 +78,7 @@ pub fn style() -> Style {
     match STYLE.load(Ordering::Relaxed) {
         1 => Style::Flat,
         2 => Style::Bevel,
+        3 => Style::Terminal,
         _ => current().palette.style,
     }
 }
@@ -165,7 +167,7 @@ pub fn island_frame(fill: Color32, inner: Margin, gaps: Margin) -> egui::Frame {
     let frame = egui::Frame::new().fill(fill).inner_margin(inner);
     if bevelled() {
         // Square, standing out from the canvas.
-        let edge = Stroke::new(1.0, crate::ui::bevel::WINDOW);
+        let edge = Stroke::new(1.0, crate::ui::look::WINDOW);
         return if islands() { frame.outer_margin(gaps).stroke(edge) } else { frame };
     }
     if islands() { frame.outer_margin(gaps).corner_radius(CornerRadius::same(RADIUS)) } else { frame }
@@ -247,7 +249,7 @@ fn apply_visuals(ctx: &egui::Context, p: &Palette) {
     let bevel = p.style == Style::Bevel;
     if bevel {
         // Square corners and marked edges, which `bevel` draws raised, sunken or etched.
-        use crate::ui::bevel::{ETCHED, RAISED, SUNKEN, WINDOW};
+        use crate::ui::look::{ETCHED, RAISED, SUNKEN, WINDOW};
         w.noninteractive.bg_stroke = Stroke::new(1.0, ETCHED);
         w.inactive.bg_stroke = Stroke::new(1.0, RAISED);
         w.hovered.bg_stroke = Stroke::new(1.0, RAISED);
@@ -271,13 +273,41 @@ fn apply_visuals(ctx: &egui::Context, p: &Palette) {
     if bevel {
         visuals.text_edit_bg_color = Some(field);
     }
-    let edges = bevel.then(|| crate::ui::bevel::Edges {
-        light: p.sidebar_bg.lerp_to_gamma(Color32::WHITE, 0.3),
-        dark: p.border.lerp_to_gamma(Color32::BLACK, 0.35),
-        field,
-        border: p.border,
-    });
-    crate::ui::bevel::set(ctx, edges);
+    let terminal = p.style == Style::Terminal;
+    if terminal {
+        // Square outlines in the dim shade, lit up in the bright one under the pointer.
+        let (dim, lit) = (Stroke::new(1.0, p.border), Stroke::new(1.0, p.accent));
+        w.noninteractive.bg_stroke = dim;
+        w.inactive.bg_stroke = dim;
+        w.hovered.bg_stroke = lit;
+        w.active.bg_stroke = lit;
+        w.open.bg_stroke = lit;
+        visuals.window_stroke = dim;
+        visuals.window_corner_radius = CornerRadius::ZERO;
+        visuals.menu_corner_radius = CornerRadius::ZERO;
+        visuals.window_shadow = egui::Shadow::NONE;
+        visuals.popup_shadow = egui::Shadow::NONE;
+        for widget in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            widget.corner_radius = CornerRadius::ZERO;
+        }
+    }
+    let look = if bevel {
+        Some(crate::ui::look::Look {
+            edges: Some(crate::ui::look::Edges {
+                light: p.sidebar_bg.lerp_to_gamma(Color32::WHITE, 0.3),
+                dark: p.border.lerp_to_gamma(Color32::BLACK, 0.35),
+                field,
+                border: p.border,
+            }),
+            glow: false,
+            scanlines: None,
+        })
+    } else if terminal {
+        Some(crate::ui::look::Look { edges: None, glow: true, scanlines: Some(Color32::from_black_alpha(46)) })
+    } else {
+        None
+    };
+    crate::ui::look::set(ctx, look);
     // egui keeps a style for light mode and one for dark, and picks by the system's mode:
     // both get the same look, or a change there would bring back egui's own colors.
     ctx.all_styles_mut(|style| style.visuals = visuals.clone());

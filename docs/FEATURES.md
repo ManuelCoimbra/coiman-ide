@@ -2249,10 +2249,14 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   edges, light above and left and dark below and right. Text fields and pressed buttons are
   sunken, and separators are etched. Corners are square and windows have no shadow. Coiman's
   own cards, panels and dock are square with raised edges too.
+- **Green Terminal** and **Amber Terminal** themes: a phosphor screen's one color in shades
+  on black. Code is told apart by brightness, with comments dim and in italics, and red kept
+  for errors. Their Terminal style writes everything in the code font, draws square outlines
+  that light up under the pointer, gives text a faint halo and runs faint lines across the
+  window.
 - **Style** (`workbench.style`, Settings > Workbench): **From the theme** (the default:
-  Olive Console bevelled, the others flat), **Flat** for every theme, or **Bevelled** for
-  every theme, which gives any theme square corners with raised and sunken edges in its own
-  colors.
+  Olive Console bevelled, the Terminal themes in the Terminal style, the others flat),
+  **Flat**, **Bevelled** or **Terminal** for every theme, in that theme's colors.
 - **Color themes** (`Ctrl+K Ctrl+T`): any VS Code theme. In the picker, a theme the pointer
   rests on for a second is shown without being chosen; leaving brings the chosen one back. The picker lists themes from the
   installed VS Code (bundled and `~/.vscode/extensions`) and `<config>\themes`;

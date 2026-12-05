@@ -359,8 +359,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "workbench",
                 "style",
                 "Style",
-                "The theme's own look, flat everywhere, or bevelled: square, with raised and sunken edges.",
-                Kind::Choice(&[("theme", "From the theme"), ("flat", "Flat"), ("bevel", "Bevelled")]),
+                "The theme's own look, flat, bevelled (raised and sunken edges) or terminal (one font, glowing text).",
+                Kind::Choice(&[
+                    ("theme", "From the theme"),
+                    ("flat", "Flat"),
+                    ("bevel", "Bevelled"),
+                    ("terminal", "Terminal"),
+                ]),
             ),
             row("workbench", "zoom", "Zoom", "Scale of the whole window. 1.25 is 125%.", Kind::Decimal(0.5, 3.0)),
             row(
