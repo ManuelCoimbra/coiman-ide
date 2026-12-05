@@ -5,7 +5,7 @@
 //! before a frame goes to the screen each marked box is redrawn with a light edge above and
 //! to the left and a dark one below and to the right (the other way round when sunken). A
 //! marked line becomes an etched groove: dark with light beside it. Text fields, filled with
-//! the editor's color, are sunken whatever their marker says. A marker left over on a shape
+//! their own color ([`Edges::field`]), are sunken whatever their marker says. A marker left over on a shape
 //! this doesn't redraw is all but transparent, so it never shows as a stray color.
 //!
 //! Coiman's own panels, cards and dock are drawn without markers, so while the bevel is on

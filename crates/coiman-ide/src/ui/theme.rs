@@ -262,10 +262,19 @@ fn apply_visuals(ctx: &egui::Context, p: &Palette) {
             widget.corner_radius = CornerRadius::ZERO;
         }
     }
+    // Text fields get the editor's color off by one step in blue, which no other widget has,
+    // so the bevel can sink exactly them.
+    let field = {
+        let [r, g, b, _] = p.editor_bg.to_array();
+        Color32::from_rgb(r, g, if b == 255 { 254 } else { b + 1 })
+    };
+    if bevel {
+        visuals.text_edit_bg_color = Some(field);
+    }
     let edges = bevel.then(|| crate::ui::bevel::Edges {
         light: p.sidebar_bg.lerp_to_gamma(Color32::WHITE, 0.3),
         dark: p.border.lerp_to_gamma(Color32::BLACK, 0.35),
-        field: p.editor_bg,
+        field,
         border: p.border,
     });
     crate::ui::bevel::set(ctx, edges);
