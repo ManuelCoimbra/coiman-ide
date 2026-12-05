@@ -46,6 +46,10 @@ pub struct FileWatcher {
     /// Folders watched one level deep: those the Explorer has listed, and the
     /// parents of open files.
     extra_dirs: HashSet<PathBuf>,
+    /// Watched folders reached through a symbolic link, by where the link leads: events name
+    /// the real place (`/private/var/...` on a Mac for `/var/...`), and are given back the name
+    /// the folder was watched by.
+    aliases: Vec<(PathBuf, PathBuf)>,
 }
 
 impl FileWatcher {
@@ -62,7 +66,7 @@ impl FileWatcher {
             std::thread::spawn(move || watch_worker(watcher, worker));
             commands
         });
-        Self { commands, rx, root: None, extra_dirs: HashSet::new() }
+        Self { commands, rx, root: None, extra_dirs: HashSet::new(), aliases: Vec::new() }
     }
 
     /// Watches `root` and its `.git` folder. The root itself is watched one
@@ -101,6 +105,7 @@ impl FileWatcher {
                 }
             }
         }
+        self.note_alias(root);
         self.root = Some(root.to_path_buf());
         // The root is watched by `Dir` above; remember it so listing it doesn't
         // add the same watch again.
@@ -118,8 +123,23 @@ impl FileWatcher {
         if !self.extra_dirs.insert(dir.to_path_buf()) {
             return;
         }
+        self.note_alias(dir);
         if let Some(commands) = &self.commands {
             let _ = commands.send(WatchCmd::Dir(dir.to_path_buf()));
+        }
+    }
+
+    /// Remembers where `dir` really is, when a link leads there. Not on Windows, where the
+    /// real path differs only by its `\?\` prefix and events already use the given name.
+    fn note_alias(&mut self, dir: &Path) {
+        if cfg!(windows) {
+            return;
+        }
+        if let Ok(real) = dir.canonicalize()
+            && real != dir
+            && !self.aliases.iter().any(|(r, _)| *r == real)
+        {
+            self.aliases.push((real, dir.to_path_buf()));
         }
     }
 
@@ -137,7 +157,8 @@ impl FileWatcher {
             if !matches!(event.kind, EventKind::Access(_)) && event.paths.iter().any(|p| is_git_state(p)) {
                 changes.git = true;
             }
-            let paths: Vec<PathBuf> = event.paths.into_iter().filter(|p| !in_ignored_dir(p)).collect();
+            let paths: Vec<PathBuf> =
+                event.paths.into_iter().filter(|p| !in_ignored_dir(p)).map(|p| unalias(p, &self.aliases)).collect();
             if paths.is_empty() {
                 continue;
             }
@@ -167,6 +188,15 @@ fn watch_worker(mut watcher: RecommendedWatcher, commands: Receiver<WatchCmd>) {
 }
 
 /// `.git/index`, `.git/HEAD` or a file under `.git/refs`.
+/// `path` under the name its watched folder was given, when it came through a link.
+fn unalias(path: PathBuf, aliases: &[(PathBuf, PathBuf)]) -> PathBuf {
+    aliases
+        .iter()
+        .filter_map(|(real, given)| path.strip_prefix(real).ok().map(|rest| (real, given.join(rest))))
+        .max_by_key(|(real, _)| real.components().count())
+        .map_or(path, |(_, named)| named)
+}
+
 fn is_git_state(path: &Path) -> bool {
     let mut parts = path.components().map(|c| c.as_os_str().to_string_lossy());
     let Some(_) = parts.by_ref().find(|c| c == ".git") else { return false };
@@ -257,6 +287,19 @@ mod tests {
         std::fs::write(&file, "two").unwrap();
         assert!(wait_for(&mut w, |c| c.paths.iter().any(|p| same_path(p, &file))), "nested change reported");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Events through a link come back under the name the folder was watched by; the deepest
+    /// link wins, and paths elsewhere stay as they are.
+    #[test]
+    fn link_paths_come_back_under_the_watched_name() {
+        let aliases = vec![
+            (PathBuf::from("/private/var/t"), PathBuf::from("/var/t")),
+            (PathBuf::from("/private/var/t/deep"), PathBuf::from("/home/me/deep")),
+        ];
+        assert_eq!(unalias(PathBuf::from("/private/var/t/a/b.rs"), &aliases), PathBuf::from("/var/t/a/b.rs"));
+        assert_eq!(unalias(PathBuf::from("/private/var/t/deep/c.rs"), &aliases), PathBuf::from("/home/me/deep/c.rs"));
+        assert_eq!(unalias(PathBuf::from("/other/d.rs"), &aliases), PathBuf::from("/other/d.rs"));
     }
 
     #[test]

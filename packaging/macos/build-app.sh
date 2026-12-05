@@ -7,6 +7,8 @@ set -eu
 program=$1
 version=$2
 out=$3
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
