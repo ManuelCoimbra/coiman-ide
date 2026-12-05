@@ -51,8 +51,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   shortcut to the same program that was pinned or put in the Start menu by hand gets the app id
   too, so the pin and the running window are one button, and the accent's icon, from a copy
   beside the program (Windows 11's taskbar draws a pinned button blank when its icon is in the
-  config folder). Where the program's folder can't be written, it keeps the program's icon; an
-  icon someone chose is kept.
+  config folder). The pinned button changes as soon as the theme does. Where the program's
+  folder can't be written, it keeps the program's icon; an icon someone chose is kept.
 - Code Health says how many files it read and parsed (**Checked 12 files (9 parsed for
   complexity)**), so a folder with nothing to read isn't taken for a clean one.
 - The Agents icon, menu item and command show only while the Agents pack is installed and its

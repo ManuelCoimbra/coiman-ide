@@ -481,7 +481,7 @@ fn shortcut_files() -> Vec<std::path::PathBuf> {
 /// shows it; beside the program it shows. Where the program's folder can't be written (an
 /// install for every user), the shortcuts keep the program's own icon. A shortcut whose icon
 /// someone chose is left with it, and so are shortcuts to other programs or to another copy of
-/// Coiman. The taskbar reads a pinned icon again when Windows starts it (sign-in).
+/// Coiman. The taskbar draws a pinned button again on the shell's "file types changed" notice.
 #[cfg(windows)]
 fn update_shortcuts(icon: &std::path::Path) {
     #[repr(C)]
@@ -623,6 +623,7 @@ fn update_shortcuts(icon: &std::path::Path) {
         if CoInitializeEx(std::ptr::null(), 0x2) < 0 {
             return;
         }
+        let mut any = false;
         for file in shortcut_files() {
             let mut link: *mut Object<ShellLink> = std::ptr::null_mut();
             let made = CoCreateInstance(
@@ -681,13 +682,17 @@ fn update_shortcuts(icon: &std::path::Path) {
                         (stores.unknown.release)(store as *mut Object<Unknown>);
                     }
                     if changed && (files.save)(persist, std::ptr::null(), 1) >= 0 {
-                        // SHCNE_UPDATEITEM with a path: the taskbar draws the button again.
-                        SHChangeNotify(0x0000_2000, 0x0005, path.as_ptr(), std::ptr::null());
+                        any = true;
                     }
                 }
                 (files.unknown.release)(persist as *mut Object<Unknown>);
             }
             (links.unknown.release)(as_unknown);
+        }
+        if any {
+            // SHCNE_ASSOCCHANGED: the taskbar reads its pinned icons again at once. It ignores
+            // SHCNE_UPDATEITEM on the shortcut until Explorer restarts.
+            SHChangeNotify(0x0800_0000, 0, std::ptr::null(), std::ptr::null());
         }
         CoUninitialize();
     }

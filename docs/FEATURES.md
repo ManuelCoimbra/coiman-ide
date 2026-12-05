@@ -2265,8 +2265,7 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   well, from a copy (`coiman-icon-*.ico`) beside the program: Windows 11's taskbar draws a
   pinned button blank when its icon is in the config folder. Where the program's folder can't be
   written (an install for every user), they keep the program's icon; an icon someone chose
-  for the shortcut is kept. The taskbar reads a pinned icon again when it starts (at sign-in),
-  so a new accent shows there from then.
+  for the shortcut is kept. A new accent shows on the pinned button at once.
 - **Font ligatures** (`editor.font_ligatures`, on): with a code font that has them (Fira Code,
   JetBrains Mono, Cascadia Code, set in `editor.font_family`), `->`, `=>`, `!=`, `>=`, `===`,
   `<!--` and the rest are drawn as the font joins them. Each character keeps its cell, so the
