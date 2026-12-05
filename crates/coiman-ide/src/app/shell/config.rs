@@ -245,6 +245,16 @@ impl CodeApp {
             theme::set_dock(new.workbench.ui == "dock");
             theme::set_islands(ctx, new.workbench.ui != "classic");
         }
+        if first || new.workbench.style != old.workbench.style {
+            theme::set_style_override(
+                ctx,
+                match new.workbench.style.trim() {
+                    "flat" => Some(theme::Style::Flat),
+                    "bevel" => Some(theme::Style::Bevel),
+                    _ => None,
+                },
+            );
+        }
         if first || new.workbench.color_theme != old.workbench.color_theme {
             let name = self.theme_setting(ctx);
             // The built-in theme needs no scan of installed VS Code themes.

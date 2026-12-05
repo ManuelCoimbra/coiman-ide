@@ -1,5 +1,6 @@
-//! Color themes. Built in: Coiman Dark and Coiman Light (the icon's colors) and VS Code's
-//! "Dark Modern"; any VS Code color theme (`.json`, comments and trailing commas allowed,
+//! Color themes. Built in: Coiman Dark and Coiman Light (the icon's colors), Olive Console
+//! (olive panels with raised and sunken edges, as game menus and consoles of the early 2000s
+//! looked) and VS Code's "Dark Modern"; any VS Code color theme (`.json`, comments and trailing commas allowed,
 //! `include` chains followed) can be loaded for workbench colors and token colors.
 //! Installed VS Code themes are discovered for the Color Theme picker.
 
@@ -14,6 +15,8 @@ use serde_json::{Map, Value};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette<C = Color> {
     pub dark: bool,
+    /// How widgets and frames are drawn, beyond their colors.
+    pub style: Style,
     pub editor_bg: C,
     pub editor_fg: C,
     pub sidebar_bg: C,
@@ -53,6 +56,7 @@ impl<C: Copy> Palette<C> {
     pub fn map<D>(&self, f: impl Fn(C) -> D) -> Palette<D> {
         Palette {
             dark: self.dark,
+            style: self.style,
             editor_bg: f(self.editor_bg),
             editor_fg: f(self.editor_fg),
             sidebar_bg: f(self.sidebar_bg),
@@ -128,12 +132,24 @@ impl Color {
     }
 }
 
+/// How a theme draws widgets and frames, beyond their colors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Style {
+    /// Flat fills and thin lines, as VS Code.
+    #[default]
+    Flat,
+    /// Square corners and 1-pixel edges: buttons and windows raised (light above and left,
+    /// dark below and right), text fields and pressed buttons sunken, separators etched.
+    Bevel,
+}
+
 const fn rgb(hex: u32) -> Color {
     Color::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
 const DARK: Palette = Palette {
     dark: true,
+    style: Style::Flat,
     editor_bg: rgb(0x1f1f1f),
     editor_fg: rgb(0xcccccc),
     sidebar_bg: rgb(0x181818),
@@ -169,6 +185,7 @@ const DARK: Palette = Palette {
 /// what's picked, focused or pointed at, and text a blue-tinted white.
 const COIMAN: Palette = Palette {
     dark: true,
+    style: Style::Flat,
     editor_bg: rgb(0x0f1a33),
     editor_fg: rgb(0xd5def0),
     sidebar_bg: rgb(0x0c1630),
@@ -204,6 +221,7 @@ const COIMAN: Palette = Palette {
 /// mode gets the same family of colors as one in dark mode.
 const COIMAN_LIGHT: Palette = Palette {
     dark: false,
+    style: Style::Flat,
     editor_bg: rgb(0xffffff),
     editor_fg: rgb(0x1b2540),
     sidebar_bg: rgb(0xf3f6fc),
@@ -244,8 +262,8 @@ pub const DEFAULT_LIGHT_THEME: &str = "Coiman Light";
 pub const FOLLOW_SYSTEM: &str = "Follow system (light or dark)";
 
 /// The themes built in, by name: (name, theme).
-pub fn built_in_names() -> [&'static str; 3] {
-    ["Coiman Dark", "Coiman Light", "Dark Modern"]
+pub fn built_in_names() -> [&'static str; 4] {
+    ["Coiman Dark", "Coiman Light", "Olive Console", "Dark Modern"]
 }
 
 /// True when `name`, from the `workbench.color_theme` setting, leaves the theme to the
@@ -279,8 +297,95 @@ pub fn coiman_light() -> Theme {
     }
 }
 
+/// Olive Console: olive-green panels, khaki text and a mustard accent, with raised and sunken
+/// edges, as game menus and developer consoles of the early 2000s looked.
+pub fn olive_console() -> Theme {
+    Theme {
+        name: "Olive Console".to_owned(),
+        palette: OLIVE,
+        rules: token_rules(OLIVE_RULES),
+        semantic: semantic_rules(OLIVE_SEMANTIC),
+    }
+}
+
+const OLIVE: Palette = Palette {
+    dark: true,
+    style: Style::Bevel,
+    editor_bg: rgb(0x3e4637),
+    editor_fg: rgb(0xd8ded3),
+    sidebar_bg: rgb(0x4c5844),
+    activity_bg: rgb(0x454f3e),
+    tab_active_bg: rgb(0x4c5844),
+    tab_inactive_bg: rgb(0x3e4637),
+    tab_active_fg: rgb(0xd8ded3),
+    tab_inactive_fg: rgb(0xa0aa95),
+    accent: rgb(0xc4b550),
+    status_bg: rgb(0x4c5844),
+    status_fg: rgb(0xd8ded3),
+    border: rgb(0x292e23),
+    text: rgb(0xd8ded3),
+    text_dim: rgb(0xa0aa95),
+    line_number: rgb(0x8a967d),
+    line_number_active: rgb(0xc4b550),
+    modified: rgb(0xc4b550),
+    added: rgb(0x9cc46a),
+    removed: rgb(0xd8725a),
+    selection: rgb(0x6b6528),
+    cursor: rgb(0xc4b550),
+    indent_guide: rgb(0x4f5a46),
+    indent_guide_active: rgb(0x7d8a70),
+    current_line: rgb(0x444d3d),
+    bracket_match: rgb(0x5e6b52),
+    rainbow: [rgb(0xc4b550), rgb(0x9cc46a), rgb(0xd39b5b)],
+    bracket_unexpected: rgb(0xe0603a),
+    widget_bg: rgb(0x4c5844),
+    hover_bg: rgb(0x5a6650),
+};
+
+/// Olive Console's code colors: khaki, sage and mustard on olive.
+const OLIVE_RULES: &[(&str, u32, bool)] = &[
+    ("comment", 0x8e9a82, false),
+    ("string", 0xd6c27a, false),
+    ("constant.numeric", 0xe0a96d, false),
+    ("constant.language", 0xe0a96d, false),
+    ("constant.character.escape", 0xd39b5b, false),
+    ("keyword", 0xa9c97f, false),
+    ("keyword.control", 0xc4b550, false),
+    ("keyword.operator", 0xd8ded3, false),
+    ("storage", 0xa9c97f, false),
+    ("storage.type", 0xa9c97f, false),
+    ("entity.name.function", 0xeee2a8, false),
+    ("support.function", 0xeee2a8, false),
+    ("entity.name.type", 0x9fc7b0, false),
+    ("support.type", 0x9fc7b0, false),
+    ("entity.name.tag", 0xa9c97f, false),
+    ("entity.other.attribute-name", 0xd6c27a, false),
+    ("variable", 0xd8ded3, false),
+    ("variable.language", 0xa9c97f, false),
+    ("variable.other.constant", 0xe0a96d, false),
+    ("support.type.property-name", 0xc9d3bd, false),
+    ("markup.heading", 0xc4b550, false),
+    ("markup.inline.raw", 0xd6c27a, false),
+    ("markup.underline.link", 0xc4b550, false),
+    ("punctuation.definition.tag", 0x8e9a82, false),
+];
+
+/// Olive Console's semantic colors: kinds of type told apart in sage and pale greens.
+const OLIVE_SEMANTIC: &[(&str, Option<u32>, bool)] = &[
+    ("class", Some(0x9fc7b0), false),
+    ("struct", Some(0xb5d199), false),
+    ("interface", Some(0xc3d6ab), false),
+    ("enum", Some(0xc3d6ab), false),
+    ("typeParameter", Some(0xc3d6ab), false),
+    ("enumMember", Some(0xe0a96d), false),
+    ("variable.readonly", Some(0xe0a96d), false),
+    ("property.readonly", Some(0xe0a96d), false),
+    ("*.deprecated", None, true),
+];
+
 const LIGHT: Palette = Palette {
     dark: false,
+    style: Style::Flat,
     editor_bg: rgb(0xffffff),
     editor_fg: rgb(0x3b3b3b),
     sidebar_bg: rgb(0xf8f8f8),
@@ -830,6 +935,7 @@ pub fn load_vscode_theme(path: &Path, ui_theme: Option<&str>) -> Result<Theme, S
     }
     let palette = Palette {
         dark,
+        style: Style::Flat,
         editor_bg,
         editor_fg,
         sidebar_bg: col(&["sideBar.background"], editor_bg),
@@ -999,6 +1105,9 @@ pub fn resolve(name: &str, available: &[ThemeEntry]) -> (Theme, Option<String>) 
     if name.eq_ignore_ascii_case("Coiman Light") {
         return (coiman_light(), None);
     }
+    if name.eq_ignore_ascii_case("Olive Console") {
+        return (olive_console(), None);
+    }
     let error = (!name.eq_ignore_ascii_case("Dark Modern")).then(|| format!("Color theme `{name}` not found"));
     (builtin(), error)
 }
@@ -1073,6 +1182,18 @@ mod tests {
         assert!(!light.rules.is_empty() && !light.semantic.is_empty());
         let builtin_names = built_in_names();
         assert!(builtin_names.contains(&DEFAULT_THEME) && builtin_names.contains(&DEFAULT_LIGHT_THEME));
+    }
+
+    #[test]
+    fn olive_console_has_raised_edges_and_readable_colors() {
+        let (olive, error) = resolve("olive console", &[]);
+        assert_eq!((olive.name.as_str(), error), ("Olive Console", None));
+        let p = olive.palette;
+        assert!(p.dark && p.style == Style::Bevel);
+        assert!(stands_out(p.accent, p.editor_bg) && stands_out(p.text, p.sidebar_bg));
+        assert!(stands_out(p.editor_fg, p.selection), "text stays readable when selected");
+        assert!(built_in_names().contains(&"Olive Console"));
+        assert_eq!(resolve(DEFAULT_THEME, &[]).0.palette.style, Style::Flat);
     }
 
     #[test]

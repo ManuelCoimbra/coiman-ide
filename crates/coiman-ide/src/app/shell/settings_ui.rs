@@ -355,6 +355,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "Rounded islands with gaps between them, or the classic square panels.",
                 Kind::Choice(&[("dock", "Dock"), ("islands", "Islands"), ("classic", "Classic")]),
             ),
+            row(
+                "workbench",
+                "style",
+                "Style",
+                "The theme's own look, flat everywhere, or bevelled: square, with raised and sunken edges.",
+                Kind::Choice(&[("theme", "From the theme"), ("flat", "Flat"), ("bevel", "Bevelled")]),
+            ),
             row("workbench", "zoom", "Zoom", "Scale of the whole window. 1.25 is 125%.", Kind::Decimal(0.5, 3.0)),
             row(
                 "workbench",

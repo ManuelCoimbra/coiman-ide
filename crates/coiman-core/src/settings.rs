@@ -325,6 +325,9 @@ pub struct WorkbenchSettings {
     /// The window's layout: "dock" (tools in a dock at the bottom, opening as sheets over the
     /// code), "islands", or "classic" for square panels edge to edge.
     pub ui: String,
+    /// How widgets and panels are drawn: "theme" (the color theme's own look), "flat", or
+    /// "bevel" (square, with raised and sunken edges) whatever the theme.
+    pub style: String,
     /// Explorer: show a chain of packages holding only each other as one row, `org.example`.
     pub compact_folders: bool,
     /// Explorer: show `a.test.ts`, `a.js` and `a.css` under `a.ts`.
@@ -620,6 +623,7 @@ impl Default for WorkbenchSettings {
             agents_enabled: true,
             max_fps: 0,
             ui: "dock".to_owned(),
+            style: "theme".to_owned(),
             compact_folders: true,
             explorer_sort_order: "default".to_owned(),
             touch: "off".to_owned(),

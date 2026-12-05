@@ -58,9 +58,38 @@ pub fn set_islands(ctx: &egui::Context, on: bool) {
     apply_visuals(ctx, &colors());
 }
 
+/// `workbench.style`: 0 follows the theme, 1 flat, 2 bevelled.
+static STYLE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Draws every theme flat or bevelled, or (`None`) each as it comes, and restyles egui.
+pub fn set_style_override(ctx: &egui::Context, style: Option<Style>) {
+    let code = match style {
+        None => 0,
+        Some(Style::Flat) => 1,
+        Some(Style::Bevel) => 2,
+    };
+    STYLE.store(code, Ordering::Relaxed);
+    apply_visuals(ctx, &colors());
+}
+
+/// The style the window is drawn in: the setting's, else the theme's.
+pub fn style() -> Style {
+    match STYLE.load(Ordering::Relaxed) {
+        1 => Style::Flat,
+        2 => Style::Bevel,
+        _ => current().palette.style,
+    }
+}
+
+/// True when the window is drawn bevelled: square corners, raised and sunken edges.
+pub fn bevelled() -> bool {
+    style() == Style::Bevel
+}
+
 /// Colors of the current theme.
 pub fn colors() -> Palette {
-    let palette = current().palette;
+    let mut palette = current().palette;
+    palette.style = style();
     if islands() { palette.islands().map(c32) } else { palette.map(c32) }
 }
 
@@ -134,6 +163,11 @@ pub fn island_gaps(left: bool, right: bool, top: bool, bottom: bool) -> Margin {
 /// A panel's frame: filled and rounded inside its gaps.
 pub fn island_frame(fill: Color32, inner: Margin, gaps: Margin) -> egui::Frame {
     let frame = egui::Frame::new().fill(fill).inner_margin(inner);
+    if bevelled() {
+        // Square, standing out from the canvas.
+        let edge = Stroke::new(1.0, crate::ui::bevel::WINDOW);
+        return if islands() { frame.outer_margin(gaps).stroke(edge) } else { frame };
+    }
     if islands() { frame.outer_margin(gaps).corner_radius(CornerRadius::same(RADIUS)) } else { frame }
 }
 
@@ -146,6 +180,9 @@ pub fn round_island_corners(ctx: &egui::Context, islands: &[Rect]) {
 /// The same rounding, for an island that meets another one on a side: that
 /// side stays square, so there is a clean seam instead of a cut-out corner.
 pub fn round_island_corners_sides(ctx: &egui::Context, islands: &[Rect], left: bool, right: bool) {
+    if bevelled() {
+        return;
+    }
     let id = egui::LayerId::new(egui::Order::Background, egui::Id::unique("island_corners"));
     let painter = ctx.layer_painter(id);
     let canvas = colors().activity_bg;
@@ -207,6 +244,31 @@ fn apply_visuals(ctx: &egui::Context, p: &Palette) {
             widget.corner_radius = CornerRadius::same(5);
         }
     }
+    let bevel = p.style == Style::Bevel;
+    if bevel {
+        // Square corners and marked edges, which `bevel` draws raised, sunken or etched.
+        use crate::ui::bevel::{ETCHED, RAISED, SUNKEN, WINDOW};
+        w.noninteractive.bg_stroke = Stroke::new(1.0, ETCHED);
+        w.inactive.bg_stroke = Stroke::new(1.0, RAISED);
+        w.hovered.bg_stroke = Stroke::new(1.0, RAISED);
+        w.active.bg_stroke = Stroke::new(1.0, SUNKEN);
+        w.open.bg_stroke = Stroke::new(1.0, SUNKEN);
+        visuals.window_stroke = Stroke::new(1.0, WINDOW);
+        visuals.window_corner_radius = CornerRadius::ZERO;
+        visuals.menu_corner_radius = CornerRadius::ZERO;
+        visuals.window_shadow = egui::Shadow::NONE;
+        visuals.popup_shadow = egui::Shadow::NONE;
+        for widget in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            widget.corner_radius = CornerRadius::ZERO;
+        }
+    }
+    let edges = bevel.then(|| crate::ui::bevel::Edges {
+        light: p.sidebar_bg.lerp_to_gamma(Color32::WHITE, 0.3),
+        dark: p.border.lerp_to_gamma(Color32::BLACK, 0.35),
+        field: p.editor_bg,
+        border: p.border,
+    });
+    crate::ui::bevel::set(ctx, edges);
     // egui keeps a style for light mode and one for dark, and picks by the system's mode:
     // both get the same look, or a change there would bring back egui's own colors.
     ctx.all_styles_mut(|style| style.visuals = visuals.clone());

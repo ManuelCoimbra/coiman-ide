@@ -2244,6 +2244,15 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   picker, goes back to it after choosing a theme; a theme chosen by hand or by the schedule
   always wins. Settings from before this kept the Coiman Dark they had.
   `COIMAN_SYSTEM_THEME=light` or `dark` stands in for the computer's mode, to try it.
+- **Olive Console** theme: olive-green panels, khaki text and a mustard accent, as game menus
+  and developer consoles looked in the early 2000s. Its buttons, windows and menus have raised
+  edges, light above and left and dark below and right. Text fields and pressed buttons are
+  sunken, and separators are etched. Corners are square and windows have no shadow. Coiman's
+  own cards, panels and dock are square with raised edges too.
+- **Style** (`workbench.style`, Settings > Workbench): **From the theme** (the default:
+  Olive Console bevelled, the others flat), **Flat** for every theme, or **Bevelled** for
+  every theme, which gives any theme square corners with raised and sunken edges in its own
+  colors.
 - **Color themes** (`Ctrl+K Ctrl+T`): any VS Code theme. In the picker, a theme the pointer
   rests on for a second is shown without being chosen; leaving brings the chosen one back. The picker lists themes from the
   installed VS Code (bundled and `~/.vscode/extensions`) and `<config>\themes`;
