@@ -2261,9 +2261,12 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   window keeps it. The installer's shortcuts share the app id, so a pinned one and the running
   window are one button. Shortcuts to the same program pinned to the taskbar or put in the
   Start menu by hand get the app id too, when Coiman starts or the theme changes; shortcuts to
-  other programs, or to another copy of Coiman, are left alone. A pinned button keeps the
-  program's own icon: Windows 11's taskbar draws it blank when the shortcut's icon is a file of
-  Coiman's, so the accent shows on the running window's own button only when nothing is pinned.
+  other programs, or to another copy of Coiman, are left alone. They get the accent's icon as
+  well, from a copy (`coiman-icon-*.ico`) beside the program: Windows 11's taskbar draws a
+  pinned button blank when its icon is in the config folder. Where the program's folder can't be
+  written (an install for every user), they keep the program's icon; an icon someone chose
+  for the shortcut is kept. The taskbar reads a pinned icon again when it starts (at sign-in),
+  so a new accent shows there from then.
 - **Font ligatures** (`editor.font_ligatures`, on): with a code font that has them (Fira Code,
   JetBrains Mono, Cascadia Code, set in `editor.font_family`), `->`, `=>`, `!=`, `>=`, `===`,
   `<!--` and the rest are drawn as the font joins them. Each character keeps its cell, so the

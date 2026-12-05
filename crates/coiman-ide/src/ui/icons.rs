@@ -476,10 +476,12 @@ fn shortcut_files() -> Vec<std::path::PathBuf> {
 
 /// Gives the user's shortcuts to this program (a pinned taskbar button, the Start menu)
 /// Coiman's app id, so the running window joins a pinned button instead of getting one of its
-/// own. Their icon stays the program's: Windows 11's taskbar draws a pinned button blank when
-/// its shortcut's icon is a file in the config folder (`icon`'s), though everything else shows
-/// it, so a shortcut an earlier Coiman pointed there gets the program's icon back. Shortcuts to
-/// other programs, or to another copy of Coiman, are left alone.
+/// own, and the accent's icon: a copy of `icon` beside the program. Windows 11's taskbar draws
+/// a pinned button blank when its icon is a file in the config folder, though everything else
+/// shows it; beside the program it shows. Where the program's folder can't be written (an
+/// install for every user), the shortcuts keep the program's own icon. A shortcut whose icon
+/// someone chose is left with it, and so are shortcuts to other programs or to another copy of
+/// Coiman. The taskbar reads a pinned icon again when Windows starts it (sign-in).
 #[cfg(windows)]
 fn update_shortcuts(icon: &std::path::Path) {
     #[repr(C)]
@@ -585,8 +587,35 @@ fn update_shortcuts(icon: &std::path::Path) {
         _ => false,
     };
     let Ok(exe) = std::env::current_exe() else { return };
-    let exe_wide = wide(exe.as_os_str());
-    let ours_dir = icon.parent().map(|d| d.display().to_string().to_lowercase()).unwrap_or_default();
+    let config_dir = icon.parent().map(|d| d.display().to_string().to_lowercase()).unwrap_or_default();
+    let beside =
+        exe.parent().zip(icon.file_name()).map(|(dir, name)| dir.join(format!("coiman-{}", name.to_string_lossy())));
+    // The copy beside the program, older ones removed; else the program's own icon.
+    let wanted = beside
+        .filter(|copy| copy.exists() || std::fs::copy(icon, copy).is_ok())
+        .inspect(|copy| {
+            let dir = copy.parent().map(std::fs::read_dir);
+            for old in dir.into_iter().flatten().flatten().filter_map(Result::ok).map(|e| e.path()) {
+                let name = old.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if old != *copy && name.starts_with("coiman-icon-") && name.ends_with(".ico") {
+                    let _ = std::fs::remove_file(old);
+                }
+            }
+        })
+        .unwrap_or_else(|| exe.clone());
+    let wanted_text = wanted.display().to_string();
+    let wanted_wide = wide(wanted.as_os_str());
+    let exe_text = exe.display().to_string().to_lowercase();
+    let exe_dir = exe.parent().map(|d| d.display().to_string().to_lowercase()).unwrap_or_default();
+    // Icons Coiman set or the program's own: those it may change. Any other was someone's choice.
+    let ours_icon = |current: &str| {
+        let current = current.to_lowercase();
+        let file = std::path::Path::new(&current).file_name().map(|n| n.to_string_lossy().into_owned());
+        current.is_empty()
+            || current == exe_text
+            || (!config_dir.is_empty() && current.starts_with(&config_dir))
+            || (current.starts_with(&exe_dir) && file.is_some_and(|f| f.starts_with("coiman-icon-")))
+    };
     let app_id = wide(std::ffi::OsStr::new(WINDOWS_APP_ID));
     // SAFETY: COM on this thread only, each object released before CoUninitialize; buffers
     // and strings outlive the calls that use them.
@@ -623,9 +652,10 @@ fn update_shortcuts(icon: &std::path::Path) {
                     && same(std::path::Path::new(&text(&target)), &exe);
                 if ours {
                     (links.get_icon_location)(link, current.as_mut_ptr(), current.len() as i32, &mut index);
-                    let mut changed = !ours_dir.is_empty() && text(&current).to_lowercase().starts_with(&ours_dir);
+                    let current = text(&current);
+                    let mut changed = !current.eq_ignore_ascii_case(&wanted_text) && ours_icon(&current);
                     if changed {
-                        (links.set_icon_location)(link, exe_wide.as_ptr(), 0);
+                        (links.set_icon_location)(link, wanted_wide.as_ptr(), 0);
                     }
                     let mut store: *mut Object<PropertyStore> = std::ptr::null_mut();
                     if (links.unknown.query_interface)(as_unknown, &IID_PROPERTY_STORE, &mut store as *mut _ as *mut _)
