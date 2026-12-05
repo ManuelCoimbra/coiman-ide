@@ -30,7 +30,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
   and Maven: New Project choose their destination there (a new folder can be made first), and so
   do Save As, Add Folder to Workspace, the plugin, background, breakpoint, coverage, profile, log
   and hex pickers and path settings. **Reveal in File Manager** and **Properties** open Coiman's
-  own views on every system; Android keeps its picker.
+  own views on every system; Android keeps its picker. The File Manager's **Reveal in File
+  Explorer** is gone, so Coiman opens no system file manager.
+- Folders take the icon pack's icons in the Explorer and the File Manager (Material Icon Theme
+  and vscode-icons): by name, open or closed, and the project's folder. A pack without them keeps
+  Coiman's own folder.
+- Markdown from GitHub reads as it does there: HTML headings (`<h1 align="center">`) are
+  headings, not plain lines; `<p>` and `<div>` are paragraphs of their own; the room between
+  paragraphs, headings, code, tables and lists follows the text size, and nested lists and
+  quotes no longer leave extra gaps.
+- Windows 11's taskbar shows the icon in the theme's accent, not the program's blue one: each
+  window gets Coiman's app id and that icon. The installer's shortcuts share the app id.
+- Code Health says how many files it read and parsed (**Checked 12 files (9 parsed for
+  complexity)**), so a folder with nothing to read isn't taken for a clean one.
 - The Agents icon, menu item and command show only while the Agents pack is installed and its
   extension runs, rather than leading to "isn't running".
 - Installing or updating an extension with a long description, changelog or list of permissions

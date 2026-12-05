@@ -558,13 +558,6 @@ impl CodeApp {
         }
     }
 
-    /// Shows a file in the system's file manager.
-    pub(crate) fn reveal_outside(&mut self, path: &Path) {
-        if let Err(e) = crate::ui::os_files::reveal(path) {
-            self.status = Some(e);
-        }
-    }
-
     /// Asks before moving files and folders to the Recycle Bin, or deleting them for good
     /// (Shift+Delete). Enter confirms and Escape cancels, as in VS Code's dialog.
     pub(crate) fn delete_prompt(&mut self, ui: &mut egui::Ui) {

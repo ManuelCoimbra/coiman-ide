@@ -130,7 +130,7 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   - **Code blocks** have the editor's colors, their language, a **Copy** button, and scroll sideways. **Tables** have their columns aligned, a header row and striped rows, and scroll sideways when they don't fit.
   - **Task lists**: a click on a box ticks or clears it in the text, and Undo takes it back. In a notebook, it changes the cell.
   - **Footnotes** are numbered, at the bottom, with links there and back (↩). **Alerts** (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) have their icon and color.
-  - **HTML**: `<details>` folds (Markdown inside included), and `<b>`, `<i>`, `<s>`, `<code>`, `<kbd>`, `<sub>`, `<sup>`, `<br>`, `<a>` and `<img>` are read. Tags that only arrange a page (`<div>`, `<span>`, `<table>`…) are left out around their text. Any other tag (`<script>`, `<iframe>`, `<form>`…) is shown as the text it is.
+  - **HTML**: `<details>` folds (Markdown inside included), and `<b>`, `<i>`, `<s>`, `<code>`, `<kbd>`, `<sub>`, `<sup>`, `<br>`, `<a>` and `<img>` are read. `<h1>` to `<h6>` are headings, as the tops of many READMEs written for GitHub have, and `<p>`, `<div>` and `<hr>` are paragraphs and a rule. Other tags that only arrange a page (`<span>`, `<table>`…) are left out around their text. Any other tag (`<script>`, `<iframe>`, `<form>`…) is shown as the text it is.
   - **Pictures** beside the file (PNG, JPEG, GIF, WebP, BMP, SVG) are drawn. One outside the open folder shows its path and a **Show picture** button. One on the web shows its address and a **Load picture** button, and says which site loading it contacts: nothing is fetched until you click. The system's `curl` then fetches it (up to 16 MB, an `https` address never by way of an insecure one) into the config folder's `pictures`, which keeps the last 200, so it shows from there afterwards.
   - **Links** open in the browser, open the file they name here, or scroll to a `#heading`, a footnote or an `<a id>`. Where the link under the pointer leads shows at the bottom of the preview before you click; for a file outside the open folder, that is its whole path. Going to a heading in the editor, from the Outline too, brings it into view in the preview.
   - **Diagrams**: ```mermaid blocks are drawn as diagrams (flowchart, class, sequence, state, ER, and the other kinds Mermaid knows) by [merman](https://crates.io/crates/merman), without a browser, in Mermaid's light or dark theme to match the editor; a diagram that can't be drawn shows its text and why. `.mmd` and `.mermaid` files preview as their diagram. ```plantuml (or ```puml) blocks and `.puml`, `.plantuml`, `.pu`, `.iuml` and `.wsd` files are drawn by PlantUML itself, in its dark mode with a dark theme: a `plantuml*.jar` in the config folder's `tools/plantuml` (run with Java), or a `plantuml` program on PATH. Coiman downloads nothing; without PlantUML the block shows its text and where to put it. `@startuml`/`@enduml` are added when missing.
@@ -560,9 +560,8 @@ Projects laid out as C courses give them (a `makefile`, MinGW on Windows, and VS
   the Explorer): folders in place of the editor, in one pane or two, each pane with tabs.
   Beside them are the project, the home folder and its usual folders, the drives, and
   bookmarks. A preview shows the picked file's details and first lines.
-  - **Properties**, **Open in default program** and, to hand a folder to the system's own file
-    manager when that is wanted, **Reveal in File Explorer** (Finder, or the containing folder
-    elsewhere) on a right click. It is the one place Coiman opens the system's file manager.
+  - **Properties** and **Open in default program** on a right click. Coiman never opens the
+    system's file manager: files and folders are shown, picked and chosen here.
   - Columns sort by name (file2 before file10), size, date or type, folders first. A filter
     takes words or patterns such as `*.rs`, and hidden files show on request.
   - Click, Ctrl+click and Shift+click (or Shift+arrows) pick several. Drag them onto a
@@ -2257,7 +2256,11 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   window's icon (taskbar, Alt+Tab) takes the theme's accent color, its hexagon a deep shade
   of it. The accent is the first of the theme's focus border, active border, button and
   link colors that stands out from its background. Wayland keeps the launcher's icon: a
-  window can't change it there.
+  window can't change it there. On Windows the window has Coiman's app id and the accent icon
+  to relaunch with, so Windows 11's taskbar shows it too, and a pin made from the running
+  window keeps it. A shortcut pinned before keeps the icon it was pinned with (Windows owns
+  it): unpin it and pin the running window. The installer's shortcuts share the app id, so a
+  pinned one and the running window are one button.
 - **Font ligatures** (`editor.font_ligatures`, on): with a code font that has them (Fira Code,
   JetBrains Mono, Cascadia Code, set in `editor.font_family`), `->`, `=>`, `!=`, `>=`, `===`,
   `<!--` and the rest are drawn as the font joins them. Each character keeps its cell, so the
@@ -2272,7 +2275,11 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   Light), taken unchanged from their MIT-licensed extensions (`data/themes/LICENSES.md`).
 - **File icon packs** (**Preferences: File Icon Theme**, `workbench.icon_theme`): Material
   Icon Theme (the default), Catppuccin (Latte's icons in light themes) and vscode-icons, all
-  MIT. A VS Code icon theme whose icons are SVG files can be added from Open VSX.
+  MIT. A VS Code icon theme whose icons are SVG files can be added from Open VSX. Folders take
+  the pack's icons too, in the Explorer and the File Manager: by name (`src`, `test`, `docs`),
+  open or closed, and the project's own folder. A pack with no folder icons (Catppuccin for now)
+  keeps Coiman's outline, colored by what the folder holds; a pack added from Open VSX before
+  folders came gets them when added again.
 - **Themes from Open VSX** (**Preferences: Get Themes from Open VSX**, or Settings > More
   themes): search open-vsx.org for color and icon themes and install them; **Use** applies
   one at once. `curl` does the fetching, so the app opens no connections; only the

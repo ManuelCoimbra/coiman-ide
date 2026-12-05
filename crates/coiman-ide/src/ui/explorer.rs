@@ -302,6 +302,8 @@ pub fn focus_id() -> egui::Id {
 #[derive(Clone, Copy)]
 struct FolderLook {
     expanded: bool,
+    /// A folder of the workspace itself, at the top.
+    root: bool,
     kind: FolderKind,
     module: bool,
 }
@@ -778,7 +780,7 @@ impl Explorer {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let marks = self.marks(&path, focused);
             let response = if is_dir {
-                let look = FolderLook { expanded: true, kind: FolderKind::Plain, module: false };
+                let look = FolderLook { expanded: true, root: false, kind: FolderKind::Plain, module: false };
                 row(ui, depth, &name, "", marks, Row::Folder(look))
             } else {
                 let place = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
@@ -825,7 +827,7 @@ impl Explorer {
             label = format!("{label}.{name}");
         }
         let expanded = self.expanded.contains(&end);
-        (end, label, FolderLook { expanded, kind, module })
+        (end, label, FolderLook { expanded, root: false, kind, module })
     }
 
     /// Which files of a folder go under which.
@@ -950,7 +952,7 @@ impl Explorer {
                 root.file_name().map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
             let module = self.listing(&root).iter().any(|e| !e.is_dir && project_tree::is_module_file(&e.name));
             let expanded = self.expanded.contains(&root);
-            let look = FolderLook { expanded, kind: FolderKind::Plain, module };
+            let look = FolderLook { expanded, root: true, kind: FolderKind::Plain, module };
             let marks = self.marks(&root, focused);
             let response = row(ui, 0, &name, &home_relative(&root), marks, Row::Folder(look));
             self.drawing.push(RowInfo { path: root.clone(), opens: true, expanded, is_dir: true, depth: 0 });
@@ -1003,7 +1005,7 @@ impl Explorer {
     fn extra_root_ui(&mut self, ui: &mut egui::Ui, root: &Path, focused: bool, clicked: &mut Option<PathBuf>) {
         let name = root.file_name().map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
         let expanded = self.expanded.contains(root);
-        let look = FolderLook { expanded, kind: FolderKind::Plain, module: false };
+        let look = FolderLook { expanded, root: true, kind: FolderKind::Plain, module: false };
         let marks = self.marks(root, focused);
         let response = row(ui, 0, &name, &home_relative(root), marks, Row::Folder(look));
         self.drawing.push(RowInfo { path: root.to_path_buf(), opens: true, expanded, is_dir: true, depth: 0 });
@@ -1278,13 +1280,17 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
             let chevron = if look.expanded { Icon::ChevronDown } else { Icon::ChevronRight };
             icons::paint(&painter, icon_box(x).shrink(size * 0.1), chevron, dim);
             let place = icon_box(x + size);
-            icons::paint(&painter, place, Icon::Folder, folder_color(look.kind));
             let at = |px: f32, py: f32| place.min + egui::vec2(px, py) * size;
+            // The icon pack's folder, by name; else Coiman's outline, colored and marked by kind.
+            let packed = icons::paint_pack_folder(&painter, place, text, look.expanded, look.root);
+            if !packed {
+                icons::paint(&painter, place, Icon::Folder, folder_color(look.kind));
+            }
             match look.kind {
-                FolderKind::Package => {
+                FolderKind::Package if !packed => {
                     painter.circle_filled(at(0.5, 0.58), size * 0.09, folder_color(look.kind));
                 }
-                FolderKind::Resources | FolderKind::TestResources => {
+                FolderKind::Resources | FolderKind::TestResources if !packed => {
                     let stroke = egui::Stroke::new(1.0, Color32::from_rgb(0xE0, 0xB0, 0x40));
                     for (y, from) in [(0.46, 0.46), (0.59, 0.34), (0.72, 0.46)] {
                         painter.line_segment([at(from, y), at(0.8, y)], stroke);

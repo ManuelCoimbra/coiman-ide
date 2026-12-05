@@ -380,6 +380,10 @@ pub(crate) fn window_icon(accent: coiman_core::appearance::theme::Color) -> Opti
 
 /// Windows' taskbar and Alt+Tab show a window's big icon, which egui leaves as the program's
 /// own: this sets it on this thread's top windows (the main one, a popped-out terminal).
+/// Windows 11's taskbar shows the program's icon whatever the window's is, so each window also
+/// gets Coiman's app id and this icon as the one to relaunch with (as browsers do for
+/// profiles); a pin made from the running window keeps it. A shortcut pinned before keeps the
+/// icon it was pinned with.
 #[cfg(windows)]
 pub(crate) fn set_taskbar_icon(icon: &egui::IconData) {
     #[link(name = "user32")]
@@ -429,9 +433,116 @@ pub(crate) fn set_taskbar_icon(icon: &egui::IconData) {
     unsafe { EnumThreadWindows(GetCurrentThreadId(), collect, &mut windows as *mut Vec<isize> as isize) };
     const WM_SETICON: u32 = 0x0080;
     const ICON_BIG: usize = 1;
+    let ico = taskbar_ico(&png);
     for hwnd in windows {
         // SAFETY: a message to our own window with an icon handle that stays alive.
         unsafe { SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon) };
+        if let Some(ico) = &ico {
+            relaunch_with(hwnd, ico);
+        }
+    }
+}
+
+/// The app id Coiman's windows and its installer's shortcuts share, so a pinned shortcut and
+/// the running window are one taskbar button.
+#[cfg(windows)]
+pub(crate) const WINDOWS_APP_ID: &str = "Coiman.IDE";
+
+/// Writes the icon as an `.ico` file (one PNG picture) in the config folder, named after its
+/// picture so Windows, which keeps icons by file, sees a new one when the accent changes.
+/// Older ones are removed.
+#[cfg(windows)]
+fn taskbar_ico(png: &[u8]) -> Option<std::path::PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let dir = coiman_core::settings::config_dir()?.join("taskbar");
+    std::fs::create_dir_all(&dir).ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    png.hash(&mut hasher);
+    let path = dir.join(format!("icon-{:016x}.ico", hasher.finish()));
+    if !path.exists() {
+        // ICONDIR, one ICONDIRENTRY (0 for 256 pixels), then the PNG.
+        let mut ico = vec![0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0];
+        ico.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        ico.extend_from_slice(&22u32.to_le_bytes());
+        ico.extend_from_slice(png);
+        std::fs::write(&path, ico).ok()?;
+    }
+    for old in std::fs::read_dir(&dir).ok()?.filter_map(Result::ok).map(|e| e.path()) {
+        if old != path && old.extension().is_some_and(|e| e == "ico") {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+    Some(path)
+}
+
+/// Gives a window Coiman's app id, with `icon` and this program as what the taskbar shows and
+/// relaunches it with.
+#[cfg(windows)]
+fn relaunch_with(hwnd: isize, icon: &std::path::Path) {
+    #[repr(C)]
+    struct Guid(u32, u16, u16, [u8; 8]);
+    #[repr(C)]
+    struct PropertyKey {
+        fmtid: Guid,
+        pid: u32,
+    }
+    /// A PROPVARIANT holding a string (VT_LPWSTR): its type, three reserved words, the pointer.
+    #[repr(C)]
+    struct PropVariant {
+        vt: u16,
+        reserved: [u16; 3],
+        text: *const u16,
+        rest: usize,
+    }
+    #[repr(C)]
+    struct Store {
+        vtbl: *const StoreVtbl,
+    }
+    #[repr(C)]
+    struct StoreVtbl {
+        query_interface: usize,
+        add_ref: usize,
+        release: unsafe extern "system" fn(*mut Store) -> u32,
+        get_count: usize,
+        get_at: usize,
+        get_value: usize,
+        set_value: unsafe extern "system" fn(*mut Store, *const PropertyKey, *const PropVariant) -> i32,
+        commit: unsafe extern "system" fn(*mut Store) -> i32,
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHGetPropertyStoreForWindow(hwnd: isize, riid: *const Guid, store: *mut *mut Store) -> i32;
+    }
+    const IID_IPROPERTYSTORE: Guid =
+        Guid(0x886D_8EEB, 0x8CF2, 0x4446, [0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99]);
+    // PKEY_AppUserModel_*: RelaunchCommand 2, RelaunchIconResource 3, RelaunchDisplayNameResource 4, ID 5.
+    let key = |pid| PropertyKey {
+        fmtid: Guid(0x9F4C_2855, 0x9F79, 0x4B39, [0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3]),
+        pid,
+    };
+    let Ok(exe) = std::env::current_exe() else { return };
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let values = [
+        (2, wide(&format!("\"{}\"", exe.display()))),
+        (3, wide(&icon.display().to_string())),
+        (4, wide("Coiman IDE")),
+        (5, wide(WINDOWS_APP_ID)),
+    ];
+    let mut store: *mut Store = std::ptr::null_mut();
+    // SAFETY: our own window; on success `store` is a live IPropertyStore we release below.
+    if unsafe { SHGetPropertyStoreForWindow(hwnd, &IID_IPROPERTYSTORE, &mut store) } < 0 || store.is_null() {
+        return;
+    }
+    // SAFETY: the store's own functions on it; SetValue copies the value, whose text lives
+    // in `values` until after the calls.
+    unsafe {
+        let vtbl = &*(*store).vtbl;
+        for (pid, text) in &values {
+            let value = PropVariant { vt: 31, reserved: [0; 3], text: text.as_ptr(), rest: 0 };
+            (vtbl.set_value)(store, &key(*pid), &value);
+        }
+        (vtbl.commit)(store);
+        (vtbl.release)(store);
     }
 }
 
@@ -522,15 +633,36 @@ pub fn paint_ring(painter: &egui::Painter, rect: Rect, letter: &str, color: Colo
     );
 }
 
-fn paint_theme_icon(painter: &egui::Painter, rect: Rect, path: &str) {
-    let ctx = painter.ctx().clone();
+/// Whether the color theme is a light one, for packs with icons for each.
+fn light_theme() -> bool {
     let pal = crate::ui::theme::colors();
-    let light = pal.editor_bg.r() as u32 + pal.editor_bg.g() as u32 + pal.editor_bg.b() as u32 > 384;
-    let icon = file_icons::icon_for(path, light);
+    pal.editor_bg.r() as u32 + pal.editor_bg.g() as u32 + pal.editor_bg.b() as u32 > 384
+}
+
+/// Draws one of the pack's icons; false when it has no such icon or it doesn't draw.
+fn paint_packed(painter: &egui::Painter, rect: Rect, icon: &'static str) -> bool {
+    let ctx = painter.ctx().clone();
     let pixels = (rect.width() * ctx.pixels_per_point()).round().max(1.0) as u32;
-    if let Some(texture) = file_icon_texture(&ctx, icon, pixels) {
-        let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-        painter.image(texture.id(), rect, whole, Color32::WHITE);
+    let Some(texture) = file_icon_texture(&ctx, icon, pixels) else { return false };
+    let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    painter.image(texture.id(), rect, whole, Color32::WHITE);
+    true
+}
+
+fn paint_theme_icon(painter: &egui::Painter, rect: Rect, path: &str) {
+    paint_packed(painter, rect, file_icons::icon_for(path, light_theme()));
+}
+
+/// Draws a folder's icon from the icon pack: by its name, open or closed, or the project's
+/// root. Returns false, drawing nothing, when the pack has none: the caller draws its own.
+pub fn paint_pack_folder(painter: &egui::Painter, rect: Rect, name: &str, open: bool, root: bool) -> bool {
+    file_icons::folder_icon_for(name, open, root, light_theme()).is_some_and(|icon| paint_packed(painter, rect, icon))
+}
+
+/// A folder's icon: the pack's, or else Coiman's own outline in `color`.
+pub fn paint_folder(painter: &egui::Painter, rect: Rect, name: &str, open: bool, color: Color32) {
+    if !paint_pack_folder(painter, rect, name, open, false) {
+        paint(painter, rect, if open { Icon::FolderOpen } else { Icon::Folder }, color);
     }
 }
 

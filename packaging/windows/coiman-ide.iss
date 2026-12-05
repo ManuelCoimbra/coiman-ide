@@ -55,8 +55,9 @@ Type: filesandordirs; Name: "{app}\extensions"
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Coiman IDE"; Filename: "{app}\coiman-ide.exe"
-Name: "{autodesktop}\Coiman IDE"; Filename: "{app}\coiman-ide.exe"; Tasks: desktopicon
+; The app id the program's windows have, so a pinned shortcut and the running window are one button.
+Name: "{autoprograms}\Coiman IDE"; Filename: "{app}\coiman-ide.exe"; AppUserModelID: "Coiman.IDE"
+Name: "{autodesktop}\Coiman IDE"; Filename: "{app}\coiman-ide.exe"; Tasks: desktopicon; AppUserModelID: "Coiman.IDE"
 
 [Run]
 Filename: "{app}\coiman-ide.exe"; Description: "{cm:LaunchProgram,Coiman IDE}"; Flags: nowait postinstall skipifsilent

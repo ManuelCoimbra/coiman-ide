@@ -19,13 +19,19 @@ struct Seen {
 
 /// Runs `command` and waits until nothing new has come for a while.
 fn run(host: &PluginHost, id: &str, command: &str) -> Seen {
-    host.run_command(id, command, "");
+    run_with(host, id, command, "")
+}
+
+/// [`run`] with an argument.
+fn run_with(host: &PluginHost, id: &str, command: &str, argument: &str) -> Seen {
+    host.run_command(id, command, argument);
     let mut seen = Seen::default();
     let start = Instant::now();
     let mut changed = Instant::now();
     // Until something came and then nothing more for a while.
     let quiet = |seen: &Seen, changed: Instant| {
-        !(seen.panel.is_empty() && seen.graph.is_empty()) && changed.elapsed() > Duration::from_secs(3)
+        !(seen.panel.is_empty() && seen.graph.is_empty() && seen.messages.is_empty())
+            && changed.elapsed() > Duration::from_secs(3)
     };
     while start.elapsed() < Duration::from_secs(120) && !quiet(&seen, changed) {
         for u in host.poll() {
@@ -134,6 +140,13 @@ fn java_maven_project() {
     let (host, id) = load(&ws, "code-health", None);
     let check = run(&host, &id, "check");
     assert!(check.panel.contains("Debt  3"), "the TODOs: {}", check.panel);
+    assert!(
+        check.messages.iter().any(|m| m.starts_with("Checked ") && m.contains("files (9 parsed for complexity)")),
+        "the Java files read: {:?}",
+        check.messages
+    );
+    let debt = run_with(&host, &id, "tab", "debt");
+    assert!(debt.panel.contains(".java:"), "where each TODO is: {}", debt.panel);
     let updates = run(&host, &id, "updates");
     assert!(updates.panel.contains("Maven: newer versions aren't looked up"), "{}", updates.panel);
     assert!(updates.panel.contains("pom.xml"), "{}", updates.panel);
@@ -221,5 +234,47 @@ fn java_maven_project() {
     assert!(one.graph.contains("ShoppingCartPresenter [class]"), "{}\n{:?}", one.graph, one.messages);
     drop(host);
 
+    let _ = std::fs::remove_dir_all(&ws);
+}
+
+/// A folder with nothing any of them reads: each says so, rather than an empty panel.
+#[test]
+fn nothing_to_read() {
+    let ws = std::env::temp_dir().join(format!("coiman-nothing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ws);
+    std::fs::create_dir_all(&ws).unwrap();
+    std::fs::write(
+        ws.join("notes.txt"),
+        "hello
+",
+    )
+    .unwrap();
+    for (ext, cmd, want) in [
+        ("architecture", "files", "No source files of a language it reads"),
+        ("class-diagram", "project", "No source files of a language it reads"),
+        ("code-health", "check", "Checked 1 file (0 parsed for complexity)"),
+        ("code-health", "updates", "no dependencies to check"),
+        ("docs", "index", "No Markdown documents"),
+        ("metadata", "show", "No project file here"),
+        ("benchmarks", "show", "No supported benchmark setup"),
+        ("status", "show", "1 file"),
+    ] {
+        let (host, id) = load(&ws, ext, None);
+        let seen = run(&host, &id, cmd);
+        let all = format!(
+            "{}
+{}",
+            seen.panel,
+            seen.messages.join(
+                "
+"
+            )
+        );
+        assert!(
+            all.contains(want),
+            "{ext} {cmd}: {want:?} in:
+{all}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&ws);
 }

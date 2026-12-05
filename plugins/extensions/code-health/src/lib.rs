@@ -109,6 +109,9 @@ struct Health {
     // What is being read.
     files: Vec<String>,
     next: usize,
+    /// Files read, and those parsed for functions (complexity).
+    read: usize,
+    parsed: usize,
     reading: bool,
     sources: Vec<(String, String)>,
     // What was found.
@@ -218,6 +221,7 @@ fn step() {
             h.next += 1;
             count += 1;
             let Ok(text) = host::read_file(&path) else { continue };
+            h.read += 1;
             bytes += text.len();
             let size = text.len() as u64;
             if secrets::worth_reading(Path::new(&path)) && size <= secrets::MAX_BYTES {
@@ -233,6 +237,7 @@ fn step() {
             if PARSED.contains(&ext.as_str())
                 && let Ok(found) = host::syntax_functions(&path)
             {
+                h.parsed += 1;
                 h.functions.extend(found.into_iter().map(|f| Function {
                     path: path.clone(),
                     name: f.name,
@@ -313,12 +318,19 @@ fn step() {
     render_tree();
     let gates = with(|h| gates_of(h));
     let failing = gates.iter().filter(|g| !g.passes()).count();
-    host::show_message(&if gates.is_empty() {
-        "Checked".to_owned()
-    } else if failing == 0 {
-        format!("Checked: all {} gates pass", gates.len())
+    let (read, parsed) = with(|h| (h.read, h.parsed));
+    // Say what was read, so a folder with nothing readable isn't taken for a clean one.
+    let what = if read == 0 {
+        "Nothing checked: no files could be read in this folder".to_owned()
     } else {
-        format!("Checked: {failing} of {} gates fail", gates.len())
+        format!("Checked {} ({parsed} parsed for complexity)", plural(read, "file"))
+    };
+    host::show_message(&if gates.is_empty() || read == 0 {
+        what
+    } else if failing == 0 {
+        format!("{what}: all {} gates pass", gates.len())
+    } else {
+        format!("{what}: {failing} of {} gates fail", gates.len())
     });
     render();
 }

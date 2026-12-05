@@ -191,6 +191,14 @@ struct Builder {
     anchors: HashMap<String, usize>,
     /// Inside a heading: only inline text fits.
     heading: bool,
+    /// Inside an HTML heading (`<h1>`…`<h6>`, as many READMEs written for GitHub have): its
+    /// level and the line it starts on.
+    html_heading: Option<(u8, usize)>,
+    /// The line the event being read starts on (counted at headings and HTML); in a block of
+    /// HTML, the line of the tag being read.
+    line: usize,
+    /// The line a block of HTML starts on.
+    html_line: usize,
     /// Labels of the footnotes the document has, in small letters.
     defined: HashSet<String>,
     /// Footnotes' labels, numbered in the order they're first referred to, and how often.
@@ -403,6 +411,22 @@ impl Builder {
                 self.links.push(attribute(attrs, "href").unwrap_or_default());
             }
             "br" => self.line_break(),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if !self.heading && self.table.is_none() => {
+                if closing {
+                    self.end_html_heading();
+                } else if self.html_heading.is_none() {
+                    self.flush();
+                    self.html_heading = Some((name.as_bytes()[1] - b'0', self.line));
+                }
+            }
+            // Blocks of their own, as the browser shows them, not lines run together.
+            "p" | "div" | "center" | "section" | "article" | "header" | "footer" | "main" | "figure" | "blockquote"
+            | "table" | "ul" | "ol" | "dl"
+                if !self.heading && self.table.is_none() && self.html_heading.is_none() =>
+            {
+                self.flush();
+            }
+            "hr" if !self.heading && self.table.is_none() && self.html_heading.is_none() => self.block(Block::Rule),
             "img" => {
                 let url = attribute(attrs, "src").unwrap_or_default();
                 let alt = attribute(attrs, "alt").unwrap_or_default();
@@ -418,10 +442,33 @@ impl Builder {
         }
     }
 
+    /// Ends an HTML heading: what was read since it began is its text.
+    fn end_html_heading(&mut self) {
+        let Some((level, line)) = self.html_heading.take() else { return };
+        while matches!(self.inlines.last(), Some(Inline::Break)) {
+            self.inlines.pop();
+        }
+        let mut text = std::mem::take(&mut self.inlines);
+        // The spaces HTML has around the words aren't part of the title.
+        if let Some(Inline::Text(t, _)) = text.iter_mut().find(|i| matches!(i, Inline::Text(..))) {
+            *t = t.trim_start().to_owned();
+        }
+        if let Some(Inline::Text(t, _)) = text.iter_mut().rev().find(|i| matches!(i, Inline::Text(..))) {
+            *t = t.trim_end().to_owned();
+        }
+        if text.is_empty() {
+            return;
+        }
+        let anchor = self.anchor(&text);
+        self.top().blocks.push(Block::Heading { level, line, text, anchor });
+    }
+
     /// A block of raw HTML, as text with the tags above applied.
     fn html_block(&mut self, html: &str) {
         let mut rest = html;
+        let start = self.html_line;
         while !rest.is_empty() {
+            self.line = start + html[..html.len() - rest.len()].matches('\n').count();
             if let Some(comment) = rest.strip_prefix("<!--") {
                 rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
             } else if rest.starts_with('<')
@@ -445,6 +492,7 @@ impl Builder {
             }
         }
         // Whatever the HTML left open ends with it.
+        self.end_html_heading();
         self.close_styles();
         self.flush();
     }
@@ -482,6 +530,7 @@ impl Builder {
             Tag::HtmlBlock => {
                 self.flush();
                 self.html = Some(String::new());
+                self.html_line = self.line;
             }
             Tag::List(start) => {
                 self.flush();
@@ -626,6 +675,7 @@ impl Builder {
 
     /// `at` is where in the text it is, and `line` the line it starts on.
     fn event(&mut self, event: Event, at: Range<usize>, line: usize) {
+        self.line = line;
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag, line),
@@ -651,7 +701,10 @@ impl Builder {
             }
             Event::Html(html) => match &mut self.html {
                 Some(block) => block.push_str(&html),
-                None => self.html_block(&html),
+                None => {
+                    self.html_line = self.line;
+                    self.html_block(&html);
+                }
             },
             Event::InlineHtml(html) => self.html_tag(&html),
             Event::SoftBreak => self.text(" "),
@@ -733,13 +786,20 @@ pub fn parse(text: &str) -> Vec<Block> {
         table: None,
         anchors: HashMap::new(),
         heading: false,
+        html_heading: None,
+        line: 0,
+        html_line: 0,
         defined,
         noted: Vec::new(),
         notes: Vec::new(),
     };
     let (mut counted, mut line) = (0, 0);
     for (event, at) in Parser::new_ext(text, options).into_offset_iter() {
-        if matches!(event, Event::End(TagEnd::Heading(_))) && at.start >= counted {
+        let counts = matches!(
+            event,
+            Event::End(TagEnd::Heading(_)) | Event::Html(_) | Event::InlineHtml(_) | Event::Start(Tag::HtmlBlock)
+        );
+        if counts && at.start >= counted {
             line += text.as_bytes()[counted..at.start].iter().filter(|b| **b == b'\n').count();
             counted = at.start;
         }
@@ -1030,6 +1090,66 @@ mod tests {
         // A tag left open ends with its paragraph.
         let blocks = parse("a <b>b\n\nc\n");
         assert_eq!(blocks[1], Block::Paragraph(vec![text("c")]));
+    }
+
+    #[test]
+    fn html_headings_and_blocks_as_github_shows_them() {
+        // The top of many READMEs written for GitHub.
+        let doc = concat!(
+            "# Intro
+
+<h1 align=\"center\">
+  <img src=\"logo.png\" alt=\"Logo\"><br>
+  Shop <b>MVP</b>
+</h1>
+
+",
+            "<p align=\"center\">First part.</p>
+<p align=\"center\">Second part.</p>
+
+<h3>Next</h3>
+
+text
+"
+        );
+        let blocks = parse(doc);
+        let [
+            Block::Heading { level: 1, .. },
+            Block::Heading { level: 1, line: 2, text, anchor },
+            Block::Paragraph(first),
+            Block::Paragraph(second),
+            Block::Heading { level: 3, text: next, .. },
+            Block::Paragraph(_),
+        ] = blocks.as_slice()
+        else {
+            panic!("{blocks:#?}")
+        };
+        assert_eq!(plain(text), "Logo Shop MVP", "the logo's words, then the title");
+        assert!(text.contains(&styled("MVP", |s| s.bold = true)));
+        assert_eq!(anchor, "shop-mvp");
+        assert_eq!(
+            (plain(first), plain(second), plain(next)),
+            ("First part.".into(), "Second part.".into(), "Next".into())
+        );
+        // A heading left open ends with its HTML; <hr> is a rule.
+        assert!(matches!(
+            parse(
+                "<h2>Open
+"
+            )
+            .as_slice(),
+            [Block::Heading { level: 2, .. }]
+        ));
+        assert!(matches!(
+            parse(
+                "<div>a</div>
+<hr>
+<div>b</div>
+"
+            )
+            .as_slice(),
+            [Block::Paragraph(_), Block::Rule, Block::Paragraph(_)]
+        ));
     }
 
     #[test]

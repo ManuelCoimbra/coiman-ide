@@ -364,8 +364,7 @@ enum Do {
     NewFolder(PathBuf, String),
     Clip(Vec<PathBuf>, bool),
     Paste(PathBuf),
-    /// Show it in the system's file manager, or open it with the system's program.
-    Reveal(PathBuf),
+    /// Open it with the system's program.
     OpenOutside(PathBuf),
     Note(String),
 }
@@ -1110,7 +1109,7 @@ impl View {
                 let icon =
                     egui::Rect::from_center_size(rect.left_center() + egui::vec2(14.0, 0.0), egui::vec2(15.0, 15.0));
                 if entry.is_dir {
-                    icons::paint(painter, icon, Icon::Folder, pal.text_dim);
+                    icons::paint_folder(painter, icon, &entry.name, false, pal.text_dim);
                 } else {
                     icons::paint_file(painter, icon, &entry.name);
                 }
@@ -1194,16 +1193,10 @@ impl View {
                         out.push(Do::Properties(entry.path.clone()));
                         ui.close();
                     }
-                    if !cfg!(target_os = "android") {
-                        if ui.button(crate::ui::os_files::reveal_label()).clicked() {
-                            out.push(Do::Reveal(entry.path.clone()));
-                            ui.close();
-                        }
-                        let opens = !entry.is_dir && !crate::ui::os_files::runs(&entry.path);
-                        if opens && ui.button("Open in default program").clicked() {
-                            out.push(Do::OpenOutside(entry.path.clone()));
-                            ui.close();
-                        }
+                    let opens = !entry.is_dir && !crate::ui::os_files::runs(&entry.path);
+                    if !cfg!(target_os = "android") && opens && ui.button("Open in default program").clicked() {
+                        out.push(Do::OpenOutside(entry.path.clone()));
+                        ui.close();
                     }
                 });
             }
@@ -1544,7 +1537,6 @@ impl CodeApp {
                     ));
                 }
                 Do::Paste(dir) => self.paste_into(ctx, &dir),
-                Do::Reveal(path) => self.reveal_outside(&path),
                 Do::OpenOutside(path) => {
                     if let Err(e) = crate::ui::os_files::open_default(&path) {
                         self.status = Some(e);

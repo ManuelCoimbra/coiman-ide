@@ -135,31 +135,10 @@ pub fn runs(path: &Path) -> bool {
     )
 }
 
-/// What "show it where it is" is called here.
-pub fn reveal_label() -> &'static str {
-    if cfg!(windows) {
-        "Reveal in File Explorer"
-    } else if cfg!(target_os = "macos") {
-        "Reveal in Finder"
-    } else {
-        "Open Containing Folder"
-    }
-}
-
-/// Shows a file in the system's file manager, picked in its folder where it can be.
-pub fn reveal(path: &Path) -> Result<(), String> {
-    #[cfg(windows)]
-    return win::reveal(path);
-    #[cfg(target_os = "macos")]
-    return start("open", &[std::ffi::OsStr::new("-R"), path.as_os_str()]);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return start("xdg-open", &[path.parent().unwrap_or(path).as_os_str()]);
-}
-
 /// Opens a file with the program the system has for it. One that would run is refused.
 pub fn open_default(path: &Path) -> Result<(), String> {
     if runs(path) {
-        return Err("Programs and scripts aren't started from here: use Run, or reveal the file".to_owned());
+        return Err("Programs and scripts aren't started from here: use Run, or show it in the File Manager".to_owned());
     }
     #[cfg(windows)]
     return win::open(path);
@@ -457,7 +436,6 @@ mod win {
             out: *mut Ptr,
         ) -> i32;
         fn SHDoDragDrop(window: isize, data: Ptr, source: Ptr, allowed: u32, done: *mut u32) -> i32;
-        fn SHOpenFolderAndSelectItems(folder: Ptr, count: u32, items: *const Ptr, flags: u32) -> i32;
         fn ShellExecuteW(
             window: isize,
             verb: *const u16,
@@ -739,15 +717,6 @@ mod win {
             PostMessageW(window, WM_LBUTTONUP, 0, at);
         }
         result == DRAGDROP_S_DROP && done != 0
-    }
-
-    pub fn reveal(path: &Path) -> Result<(), String> {
-        let path = path.to_path_buf();
-        let Some(item) = Items::of([&path]) else { return Err("Windows doesn't find it".to_owned()) };
-        // SAFETY: an item that lives for the call; none picked inside it means it is the one
-        // picked in its folder.
-        let result = unsafe { SHOpenFolderAndSelectItems(item.0[0], 0, std::ptr::null(), 0) };
-        if result < 0 { Err(format!("Windows couldn't show it ({result:#x})")) } else { Ok(()) }
     }
 
     pub fn open(path: &Path) -> Result<(), String> {

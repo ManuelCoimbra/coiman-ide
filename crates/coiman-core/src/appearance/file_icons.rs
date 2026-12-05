@@ -32,11 +32,22 @@ struct Icons {
     extensions: HashMap<&'static str, &'static str>,
     light_names: HashMap<&'static str, &'static str>,
     light_extensions: HashMap<&'static str, &'static str>,
+    /// Folders: the plain ones (`folder`, `folderOpen`, `rootFolder`, `rootFolderOpen`) and
+    /// those a name gives, closed and open, in dark and light themes. Empty in a pack with no
+    /// folder icons.
+    folders: HashMap<&'static str, &'static str>,
+    light_folders: HashMap<&'static str, &'static str>,
+    folder_names: HashMap<&'static str, &'static str>,
+    open_folder_names: HashMap<&'static str, &'static str>,
+    light_folder_names: HashMap<&'static str, &'static str>,
+    light_open_folder_names: HashMap<&'static str, &'static str>,
     svgs: HashMap<&'static str, &'static str>,
 }
 
 /// Reads a packed pack: one line each, tab-separated. `N`/`E` name or extension to icon,
-/// `n`/`e` the same in light themes, `D`/`d` the default icon, `I` an icon's SVG, `L` the
+/// `n`/`e` the same in light themes, `D`/`d` the default icon (key `file`) and the plain
+/// folders (keys `folder`, `folderOpen`, `rootFolder`, `rootFolderOpen`), `F`/`O` a folder's
+/// name to its icon closed and open (`f`/`o` in light themes), `I` an icon's SVG, `L` the
 /// pack's label.
 fn parse(text: &'static str) -> Icons {
     let mut all = Icons { default: DEFAULT_ICON, ..Default::default() };
@@ -49,14 +60,20 @@ fn parse(text: &'static str) -> Icons {
             "n" => &mut all.light_names,
             "e" => &mut all.light_extensions,
             "I" => &mut all.svgs,
-            "D" => {
+            "F" => &mut all.folder_names,
+            "O" => &mut all.open_folder_names,
+            "f" => &mut all.light_folder_names,
+            "o" => &mut all.light_open_folder_names,
+            "D" if key == "file" => {
                 all.default = value;
                 continue;
             }
-            "d" => {
+            "d" if key == "file" => {
                 all.light_default = Some(value);
                 continue;
             }
+            "D" => &mut all.folders,
+            "d" => &mut all.light_folders,
             _ => continue,
         };
         table.insert(key, value);
@@ -179,7 +196,38 @@ fn icon_in(all: &'static Icons, path: &str, light: bool) -> &'static str {
     all.light_default.filter(|_| light).unwrap_or(all.default)
 }
 
-/// The SVG of an icon from [`icon_for`].
+/// The icon for a folder by its name, open or closed, or the project's root folder.
+/// `None` when the pack has no folder icons: the caller draws its own.
+pub fn folder_icon_for(name: &str, open: bool, root: bool, light: bool) -> Option<&'static str> {
+    folder_in(icons(), name, open, root, light)
+}
+
+fn folder_in(all: &'static Icons, name: &str, open: bool, root: bool, light: bool) -> Option<&'static str> {
+    let pick = |plain: &HashMap<&'static str, &'static str>, lit: &HashMap<&'static str, &'static str>, key: &str| {
+        lit.get(key).filter(|_| light).or_else(|| plain.get(key)).copied()
+    };
+    if !root {
+        let lower = file_name(name).to_lowercase();
+        let named = if open {
+            pick(&all.open_folder_names, &all.light_open_folder_names, &lower)
+        } else {
+            pick(&all.folder_names, &all.light_folder_names, &lower)
+        };
+        if named.is_some() {
+            return named;
+        }
+    }
+    // A pack without the root's or the open folder's own icon uses the plainer one.
+    let order: &[&str] = match (root, open) {
+        (true, true) => &["rootFolderOpen", "folderOpen", "folder"],
+        (true, false) => &["rootFolder", "folder"],
+        (false, true) => &["folderOpen", "folder"],
+        (false, false) => &["folder"],
+    };
+    order.iter().find_map(|key| pick(&all.folders, &all.light_folders, key))
+}
+
+/// The SVG of an icon from [`icon_for`] or [`folder_icon_for`].
 pub fn svg(icon: &str) -> Option<&'static str> {
     icons().svgs.get(icon).copied()
 }
@@ -261,7 +309,19 @@ struct Side<'a> {
     file: Option<&'a str>,
     names: Vec<(String, &'a str)>,
     extensions: Vec<(String, &'a str)>,
+    /// The plain folders, by Coiman's key.
+    folders: Vec<(String, &'a str)>,
+    folder_names: Vec<(String, &'a str)>,
+    open_folder_names: Vec<(String, &'a str)>,
 }
+
+/// VS Code's keys for the plain folders, and Coiman's.
+const FOLDER_KEYS: [(&str, &str); 4] = [
+    ("folder", "folder"),
+    ("folderExpanded", "folderOpen"),
+    ("rootFolder", "rootFolder"),
+    ("rootFolderExpanded", "rootFolderOpen"),
+];
 
 fn side<'a>(json: &'a Value, languages: &HashMap<&'static str, Vec<&'static str>>) -> Side<'a> {
     let table = |key: &str| -> Vec<(String, &'a str)> {
@@ -279,7 +339,18 @@ fn side<'a>(json: &'a Value, languages: &HashMap<&'static str, Vec<&'static str>
             }
         }
     }
-    Side { file: json.get("file").and_then(Value::as_str), names: table("fileNames"), extensions }
+    let folders = FOLDER_KEYS
+        .iter()
+        .filter_map(|(theirs, ours)| Some(((*ours).to_owned(), json.get(*theirs)?.as_str()?)))
+        .collect();
+    Side {
+        file: json.get("file").and_then(Value::as_str),
+        names: table("fileNames"),
+        extensions,
+        folders,
+        folder_names: table("folderNames"),
+        open_folder_names: table("folderNamesExpanded"),
+    }
 }
 
 /// Collects the SVGs a packed pack uses, by name.
@@ -335,6 +406,9 @@ pub fn pack_from_vscode(theme: &Path, light_theme: Option<&Path>, label: &str) -
     if let Some(file) = main.file.and_then(|f| svgs.add(&dark, dir, "", f)) {
         lines.push(format!("D\tfile\t{file}"));
     }
+    lines.extend(svgs.rows('D', &main.folders, &dark, dir, ""));
+    lines.extend(svgs.rows('F', &main.folder_names, &dark, dir, ""));
+    lines.extend(svgs.rows('O', &main.open_folder_names, &dark, dir, ""));
     match light_theme {
         Some(path) => {
             let json = read(path)?;
@@ -345,6 +419,9 @@ pub fn pack_from_vscode(theme: &Path, light_theme: Option<&Path>, label: &str) -
             if let Some(file) = light.file.and_then(|f| svgs.add(&json, dir, "light-", f)) {
                 lines.push(format!("d\tfile\t{file}"));
             }
+            lines.extend(svgs.rows('d', &light.folders, &json, dir, "light-"));
+            lines.extend(svgs.rows('f', &light.folder_names, &json, dir, "light-"));
+            lines.extend(svgs.rows('o', &light.open_folder_names, &json, dir, "light-"));
         }
         None => {
             if let Some(section) = dark.get("light") {
@@ -354,6 +431,9 @@ pub fn pack_from_vscode(theme: &Path, light_theme: Option<&Path>, label: &str) -
                 if let Some(file) = light.file.and_then(|f| svgs.add(&dark, dir, "", f)) {
                     lines.push(format!("d\tfile\t{file}"));
                 }
+                lines.extend(svgs.rows('d', &light.folders, &dark, dir, ""));
+                lines.extend(svgs.rows('f', &light.folder_names, &dark, dir, ""));
+                lines.extend(svgs.rows('o', &light.open_folder_names, &dark, dir, ""));
             }
         }
     }
@@ -528,6 +608,11 @@ mod tests {
         std::fs::write(dir.join("icons/rust.svg"), svg("#d84")).unwrap();
         std::fs::write(dir.join("icons/rust-light.svg"), svg("#a52")).unwrap();
         std::fs::write(dir.join("icons/lock.png"), "not an svg").unwrap();
+        for (name, color) in
+            [("folder", "#aaa"), ("folder-open", "#bbb"), ("folder-src", "#5af"), ("folder-src-open", "#6bf")]
+        {
+            std::fs::write(dir.join(format!("icons/{name}.svg")), svg(color)).unwrap();
+        }
         std::fs::write(
             dir.join("theme.json"),
             r#"{ // comments are fine
@@ -535,9 +620,17 @@ mod tests {
                     "_file": { "iconPath": "./icons/file.svg" },
                     "_rust": { "iconPath": "./icons/rust.svg" },
                     "_rust_light": { "iconPath": "./icons/rust-light.svg" },
-                    "_lock": { "iconPath": "./icons/lock.png" }
+                    "_lock": { "iconPath": "./icons/lock.png" },
+                    "_folder": { "iconPath": "./icons/folder.svg" },
+                    "_folder_open": { "iconPath": "./icons/folder-open.svg" },
+                    "_folder_src": { "iconPath": "./icons/folder-src.svg" },
+                    "_folder_src_open": { "iconPath": "./icons/folder-src-open.svg" }
                 },
                 "file": "_file",
+                "folder": "_folder",
+                "folderExpanded": "_folder_open",
+                "folderNames": { "Src": "_folder_src" },
+                "folderNamesExpanded": { "src": "_folder_src_open" },
                 "languageIds": { "rust": "_rust" },
                 "fileNames": { "Cargo.lock": "_lock" },
                 "light": { "languageIds": { "rust": "_rust_light" } },
@@ -571,6 +664,17 @@ mod tests {
         let pack: &'static Icons = Box::leak(Box::new(parse(Box::leak(text.into_boxed_str()))));
         assert_eq!((icon_in(pack, "lib.rs", false), icon_in(pack, "lib.rs", true)), ("_rust", "_rust_light"));
         assert_eq!(icon_in(pack, "notes.txt", true), "_file");
+        // Folders: by name, open or closed; the root has no icon of its own here, so it's a plain one.
+        assert_eq!(folder_in(pack, "src", false, false, false), Some("_folder_src"));
+        assert_eq!(folder_in(pack, "C:/work/SRC", true, false, true), Some("_folder_src_open"));
+        assert_eq!(folder_in(pack, "docs", true, false, false), Some("_folder_open"));
+        assert_eq!(folder_in(pack, "src", false, true, false), Some("_folder"), "a root isn't named");
+        assert_eq!(folder_in(pack, "app", true, true, false), Some("_folder_open"));
+        let bare: &'static Icons = Box::leak(Box::new(parse(
+            "D	file	x
+",
+        )));
+        assert_eq!(folder_in(bare, "src", false, false, false), None, "no folder icons: the caller draws its own");
 
         std::fs::write(
             dir.join("font.json"),

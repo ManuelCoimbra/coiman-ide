@@ -117,6 +117,8 @@ struct Draw<'a> {
     task: Option<usize>,
     /// Where the link under the pointer leads.
     hovered: Option<String>,
+    /// The block being drawn is the last in its quote, list item or note.
+    closing: bool,
 }
 
 impl<'a> Draw<'a> {
@@ -146,6 +148,7 @@ impl<'a> Draw<'a> {
             clicked: None,
             task: None,
             hovered: None,
+            closing: false,
         }
     }
 }
@@ -1084,16 +1087,28 @@ fn footnotes(ui: &mut egui::Ui, d: &mut Draw, notes: &[Note], salt: usize) {
 
 fn blocks(ui: &mut egui::Ui, d: &mut Draw, all: &[Block], depth: usize, salt: usize) {
     for (i, block) in all.iter().enumerate() {
+        // The last block in a quote, an item or a note ends with its container: no room after it.
+        d.closing = i + 1 == all.len();
         one_block(ui, d, block, i, depth, salt);
     }
+    d.closing = false;
 }
 
 /// Block `i` of a list of blocks.
 fn one_block(ui: &mut egui::Ui, d: &mut Draw, block: &Block, i: usize, depth: usize, salt: usize) {
     let salt = salt * 131 + i;
+    // The room after a block, in proportion to the text as GitHub leaves it; less inside a list,
+    // so its items keep together.
+    let gap = if d.closing {
+        0.0
+    } else if depth > 0 {
+        d.size * 0.2
+    } else {
+        d.size * 0.8
+    };
     match block {
         Block::Heading { level, text, anchor, .. } => {
-            ui.add_space(if i == 0 { 0.0 } else { d.size * 0.6 });
+            ui.add_space(if i == 0 { 0.0 } else { d.size * 0.9 });
             let scale = [2.0, 1.6, 1.3, 1.15, 1.05, 1.0][usize::from(level.saturating_sub(1)).min(5)];
             let response = paragraph(ui, d, text, d.size * scale, true);
             if d.scroll_to.as_deref() == Some(anchor.as_str()) {
@@ -1103,14 +1118,15 @@ fn one_block(ui: &mut egui::Ui, d: &mut Draw, block: &Block, i: usize, depth: us
             if *level <= 2 {
                 ui.separator();
             }
+            ui.add_space(d.size * 0.3);
         }
         Block::Paragraph(text) => {
             inlines(ui, d, text);
-            ui.add_space(4.0);
+            ui.add_space(gap);
         }
         Block::List { start, items } => {
             list(ui, d, *start, items, depth, salt);
-            ui.add_space(4.0);
+            ui.add_space(gap);
         }
         Block::Quote(inner) => quote(ui, d, None, inner, depth, salt),
         Block::Callout { kind, blocks } => quote(ui, d, Some(*kind), blocks, depth, salt),
@@ -1122,18 +1138,18 @@ fn one_block(ui: &mut egui::Ui, d: &mut Draw, block: &Block, i: usize, depth: us
         }
         Block::Code { lang, text } if diagram_lang(lang).is_some() => {
             diagram_block(ui, d, diagram_lang(lang) == Some(true), text, salt);
-            ui.add_space(6.0);
+            ui.add_space(gap);
         }
         Block::Code { lang, text } => {
             code_block(ui, d, lang, text, salt);
-            ui.add_space(6.0);
+            ui.add_space(gap);
         }
         Block::Rule => {
             ui.separator();
         }
         Block::Table { align, header, rows } => {
             table(ui, d, align, header, rows, salt);
-            ui.add_space(6.0);
+            ui.add_space(gap);
         }
     }
 }
