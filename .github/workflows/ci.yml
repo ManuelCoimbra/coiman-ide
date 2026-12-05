@@ -65,4 +65,4 @@ jobs:
           ndk="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CC_aarch64_linux_android="$ndk/aarch64-linux-android24-clang"
           export AR_aarch64_linux_android="$ndk/llvm-ar"
-          cargo clippy --target aarch64-linux-android -p coiman-core -p coiman-ide -- -D warnings
+          cargo clippy --target aarch64-linux-android -p coiman-core -p coiman-ide -p coiman-android -- -D warnings

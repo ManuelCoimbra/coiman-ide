@@ -1,6 +1,6 @@
 # Plan: Coiman IDE as an Android app
 
-A plan. Today Coiman runs on a phone two ways, neither its own: inside Termux
+A plan, under way: step 1 is done. Before it Coiman ran on a phone two ways, neither its own: inside Termux
 (proot-distro, the ARM64 `.deb`, shown through Termux:X11), and the APK port in
 artcraft-android, which is no longer kept up. This plan makes an APK built from this
 repository.
@@ -44,6 +44,29 @@ network permission; an abstract Unix socket may be refused by Android's security
 | 4. The bridge | `coiman-bridge` in this repository, built for Termux. Programs, terminals, stopping, resizing. | git, cargo and a language server run from the app, the terminal works. |
 | 5. Extensions | Extensions run as on the desktop (wasmtime compiles them in memory, which Android allows; to be checked). | The Extensions view installs and runs one. |
 | 6. Release | APK signed with your key (kept as a CI secret), built in CI and attached to each GitHub release. F-Droid later; Google Play only if its rules on running programs and "all files" allow it. | A release has an APK that installs over the last one. |
+
+## Step 1: what was built
+
+- `crates/coiman-android`: the library Android loads, `libcoiman_android.so`. It points Coiman's
+  home, settings and temporary folders at the app's own storage, makes a `projects` folder there
+  and opens Coiman on it.
+- `android/AndroidManifest.xml`: a NativeActivity around the library, no Java code, full screen.
+- `scripts/android-apk.ps1`: builds the library with the NDK, packs and signs the APK with the
+  SDK's tools (no Gradle), and with `-Install` puts it on the plugged-in phone and starts it.
+  `-Release` builds it optimized. It signs with the debug key in `%USERPROFILE%\.android`, made
+  on first use; that key never goes into Git.
+
+Checked on the phone (2201116SG, Android 13): the app opens from its icon, the phone's keyboard
+types into the editor, and **File > Save** saves a new file through Coiman's own File Manager.
+
+Found, for step 2:
+
+- `Ctrl` shortcuts from a hardware keyboard arrive without `Ctrl` (winit's NativeActivity sends
+  no modifier keys). The menus work.
+- The app draws under the status bar unless full screen: insets are not handled yet.
+- A menu stays open after an item is tapped.
+- The File Manager and the Welcome page are wider than a phone screen; some icons show as
+  boxes (no icon font for them on Android).
 
 ## Needed from the owner
 

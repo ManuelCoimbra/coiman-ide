@@ -863,6 +863,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "coiman-android"
+version = "0.9.0"
+dependencies = [
+ "coiman-core",
+ "coiman-ide",
+ "eframe",
+ "winit",
+]
+
+[[package]]
 name = "coiman-core"
 version = "0.9.0"
 dependencies = [

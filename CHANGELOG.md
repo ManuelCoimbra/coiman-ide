@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A first Android app (APK) built from this repository: it opens Coiman from its own icon, and
+  files can be edited and saved in the app's own folder. Built by `scripts/android-apk.ps1`; no
+  programs, Git or terminal yet. See [ANDROID-APP.md](docs/ANDROID-APP.md).
 - **Olive Console** theme: olive-green panels, khaki text and a mustard accent, in the style
   of early-2000s game menus and consoles. Buttons, windows, menus, cards and panels have
   raised edges. Text fields and pressed buttons are sunken, and separators are etched.

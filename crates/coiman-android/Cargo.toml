@@ -1,0 +1,17 @@
+[package]
+name = "coiman-android"
+version = "0.9.0"
+edition = "2024"
+description = "Coiman IDE as an Android app: the shell around coiman-ide (see docs/ANDROID-APP.md)"
+license = "MIT"
+publish = false
+
+# Android loads the app as a shared library; on other systems this crate is empty.
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+coiman-ide = { path = "../coiman-ide" }
+coiman-core = { path = "../coiman-core" }
+eframe = { version = "0.37.0", default-features = false, features = ["android-native-activity", "glow"] }
+winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
