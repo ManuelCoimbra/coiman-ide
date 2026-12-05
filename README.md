@@ -51,6 +51,12 @@ Linux also has a signed APT and RPM repository ([docs/INSTALL-LINUX.md](docs/INS
 winget is waiting for its first review; the Snap Store and the AUR are ready in the release
 workflow but not set up yet ([docs/PUBLISHING.md](docs/PUBLISHING.md)).
 
+macOS 11 or later, Apple silicon and Intel: `coiman-ide-<version>-macos.dmg` (or the `.zip`).
+Open the image and drag **Coiman IDE** onto **Applications**. The app isn't signed by Apple, so
+the first time macOS refuses it: open **System Settings > Privacy & Security** and choose
+**Open Anyway** (or run `xattr -dr com.apple.quarantine "/Applications/Coiman IDE.app"`). To
+update, drag the newer one over it. Shortcuts use `Cmd` where this page says `Ctrl`.
+
 Linux: deb, rpm, AppImage (updated by AppImageUpdate), Flatpak, Snap, Arch PKGBUILDs and a
 tar.gz, for x86_64 and ARM64; see
 [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md) for installing, updating and removing each.
@@ -59,12 +65,15 @@ tar.gz, for x86_64 and ARM64; see
 
 Settings (`Ctrl+,`) and keyboard shortcuts (`Ctrl+K Ctrl+S`) each have a window; **Edit as File** opens the TOML
 behind them. They are in `%APPDATA%\coiman-ide` on Windows, and `$XDG_CONFIG_HOME/coiman-ide` or
-`~/.config/coiman-ide` elsewhere. **Coiman Dark** is the default theme.
+`~/.config/coiman-ide` elsewhere, macOS included. **Coiman Dark** is the default theme.
 
 ## Where it stands
 
 Version 0.9, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
-built and installed by the release's own checks, with fewer people trying them by hand. No macOS release.
+built and installed by the release's own checks, with fewer people trying them by hand. The macOS
+app is new: it is built, tested and started on a Mac by each push's checks, but no one has used it
+day to day yet. If something doesn't work on your Mac, please
+[open an issue](https://github.com/ManuelCoimbra/coiman-ide/issues) saying what.
 
 ## Contributing
 

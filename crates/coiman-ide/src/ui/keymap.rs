@@ -583,21 +583,26 @@ fn key_from_name(name: &str) -> Option<Key> {
     })
 }
 
-/// "Ctrl+Shift+K", or "Ctrl+K Ctrl+O" for chords.
+/// "Ctrl+Shift+K", or "Ctrl+K Ctrl+O" for chords. On a Mac, "Cmd+Shift+K" and "Option+".
 pub fn format_keys(keys: &[KeyboardShortcut]) -> String {
-    keys.iter().map(format_stroke).collect::<Vec<_>>().join(" ")
+    format_keys_on(keys, cfg!(target_os = "macos"))
 }
 
-fn format_stroke(k: &KeyboardShortcut) -> String {
+/// The keys as named on a Mac (`mac`) or elsewhere.
+pub fn format_keys_on(keys: &[KeyboardShortcut], mac: bool) -> String {
+    keys.iter().map(|k| format_stroke(k, mac)).collect::<Vec<_>>().join(" ")
+}
+
+fn format_stroke(k: &KeyboardShortcut, mac: bool) -> String {
     let mut s = String::new();
     if k.modifiers.command || k.modifiers.ctrl {
-        s.push_str("Ctrl+");
+        s.push_str(if mac { "Cmd+" } else { "Ctrl+" });
     }
     if k.modifiers.shift {
         s.push_str("Shift+");
     }
     if k.modifiers.alt {
-        s.push_str("Alt+");
+        s.push_str(if mac { "Option+" } else { "Alt+" });
     }
     let name = match k.logical_key {
         Key::Backtick => "`".to_owned(),
@@ -792,6 +797,7 @@ name = "x"
 
     #[test]
     fn parses_and_formats_keys() {
+        let format_keys = |k: &[KeyboardShortcut]| format_keys_on(k, false);
         assert_eq!(format_keys(&parse_keys("ctrl+shift+k").unwrap()), "Ctrl+Shift+K");
         assert_eq!(format_keys(&parse_keys("ctrl+k ctrl+o").unwrap()), "Ctrl+K Ctrl+O");
         assert_eq!(format_keys(&parse_keys("shift+alt+down").unwrap()), "Shift+Alt+Down");
@@ -799,6 +805,9 @@ name = "x"
         assert_eq!(format_keys(&parse_keys("ctrl+0").unwrap()), "Ctrl+0");
         assert_eq!(format_keys(&parse_keys("F5").unwrap()), "F5");
         assert_eq!(format_keys(&parse_keys("ctrl++").unwrap()), "Ctrl++");
+        // A Mac names them its own way, and reads its names back.
+        assert_eq!(format_keys_on(&parse_keys("ctrl+shift+k").unwrap(), true), "Cmd+Shift+K");
+        assert_eq!(format_keys_on(&parse_keys("cmd+option+down").unwrap(), true), "Cmd+Option+Down");
         assert!(parse_keys("ctrl+nope").is_err());
         assert!(parse_keys("a b c").is_err());
     }

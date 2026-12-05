@@ -99,6 +99,33 @@ fn launcher_entry() {
     }
 }
 
+/// Opened from the Finder or the Dock, a Mac program gets only `/usr/bin:/bin:/usr/sbin:/sbin`,
+/// so Homebrew's tools, cargo and the rest go missing. The login shell's PATH has them: it goes
+/// first, then whatever the program was given that it lacks. Three seconds at most.
+#[cfg(target_os = "macos")]
+fn login_shell_path() -> Option<std::ffi::OsString> {
+    use std::process::{Command, Stdio};
+    let shell = std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/zsh".into());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let out = Command::new(shell)
+            .args(["-l", "-c", "printf %s \"$PATH\""])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output();
+        let _ = tx.send(out);
+    });
+    let out = rx.recv_timeout(std::time::Duration::from_secs(3)).ok()?.ok()?;
+    let login = String::from_utf8(out.stdout).ok().filter(|p| out.status.success() && p.contains('/'))?;
+    let mut dirs: Vec<std::path::PathBuf> = std::env::split_paths(&login).collect();
+    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    std::env::join_paths(dirs).ok()
+}
+
 /// Runs the desktop app: reads the command line, opens the window, and returns when it closes.
 pub fn run_desktop() -> eframe::Result {
     let started = std::time::Instant::now();
@@ -111,6 +138,13 @@ pub fn run_desktop() -> eframe::Result {
         // SAFETY: first thing in main, before any thread starts.
         unsafe { std::env::set_var("PATH", path) };
     }
+    #[cfg(target_os = "macos")]
+    let login_path = login_shell_path();
+    #[cfg(target_os = "macos")]
+    if let Some(path) = &login_path {
+        // SAFETY: first thing in main, before any thread but the finished shell's starts.
+        unsafe { std::env::set_var("PATH", path) };
+    }
     let adopted = coiman_core::settings::adopt_old_config();
     let new_install = coiman_core::settings::user_settings_path().is_some_and(|p| !p.exists());
     app::extensions::plugins::packs::first_run_packs();
@@ -118,6 +152,10 @@ pub fn run_desktop() -> eframe::Result {
     coiman_core::applog::start();
     for what in adopted.into_iter().chain(theme) {
         coiman_core::applog::info(&what);
+    }
+    #[cfg(target_os = "macos")]
+    if login_path.is_some() {
+        coiman_core::applog::info("PATH taken from the login shell");
     }
     if let Some(dir) = mingw {
         coiman_core::applog::info(&format!("MinGW not on PATH: added {}", dir.display()));

@@ -340,7 +340,7 @@ pub struct WorkbenchSettings {
     /// "windows" (flat, wide), "dots" (three colored dots), "circles" (round buttons),
     /// "boxes" (raised square buttons) or "brackets" (`[_] [#] [X]`).
     pub window_buttons: String,
-    /// Which end of the top bar they sit at: "right" or "left".
+    /// Which end of the top bar they sit at: "right" or "left" (the default on a Mac).
     pub window_buttons_side: String,
     /// Close turns red under the pointer. Off, it takes the theme's hover color.
     pub close_button_red: bool,
@@ -653,7 +653,8 @@ impl Default for WorkbenchSettings {
             ui: "dock".to_owned(),
             style: "theme".to_owned(),
             window_buttons: "style".to_owned(),
-            window_buttons_side: "right".to_owned(),
+            // Where each system puts them.
+            window_buttons_side: if cfg!(target_os = "macos") { "left" } else { "right" }.to_owned(),
             close_button_red: true,
             tab_style: "layout".to_owned(),
             scrollbars: "default".to_owned(),

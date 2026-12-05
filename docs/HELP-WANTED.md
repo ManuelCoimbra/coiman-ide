@@ -63,7 +63,7 @@ repository.
 | You have | Try | Build |
 |---|---|---|
 | Linux, on X11 and on Wayland | The packages; files dropped and pasted; the terminal; screen scaling | Dragging files out, the page preview |
-| A Mac | Everything: nothing is checked there | Dragging files out, the page preview |
+| A Mac | Everything: the app is built, tested and started on one by the checks, never used there by hand | Dragging files out, the page preview |
 | Windows on ARM | Starting, language servers, debugging | Packages |
 | Linux on a processor with performance counters | | Recording and replaying a program (`rr`), reverse debugging |
 | A hard disk, a network drive or a memory card | Saving: how long it takes, and pulling the plug on a copy of a file | |

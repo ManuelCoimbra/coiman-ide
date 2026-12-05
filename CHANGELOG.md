@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **macOS** app, for Apple silicon and Intel (macOS 11 or later): a disk image and a zip with
+  "Coiman IDE.app". It isn't signed by Apple yet, so macOS asks once before opening it (see the
+  README). Shortcuts show as `Cmd` and `Option`, the window buttons are dots on the left, and
+  programs run from it find Homebrew's tools and cargo even when it's opened from the Dock.
+  Not used day to day on a Mac yet: reports of what doesn't work are welcome.
 - A first Android app (APK) built from this repository: it opens Coiman from its own icon, and
   files can be edited and saved in the app's own folder. Built by `scripts/android-apk.ps1`; no
   programs, Git or terminal yet. See [ANDROID-APP.md](docs/ANDROID-APP.md).

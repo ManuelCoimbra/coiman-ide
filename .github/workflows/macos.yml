@@ -1,0 +1,126 @@
+name: macOS
+
+# Checks Coiman IDE on a Mac (clippy and the tests), builds it for Apple silicon and Intel as
+# one program, packs it as "Coiman IDE.app" in a disk image and a zip, and starts it to see it
+# stays up. A v* tag also attaches the image and the zip to that release.
+on:
+  push:
+    tags: ["v*"]
+    branches: ["**"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A release to attach the app to (v0.10.0), when run by hand"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    name: Clippy and tests (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-check-${{ hashFiles('Cargo.lock') }}
+      - name: Clippy
+        run: cargo clippy --locked -p coiman-core -p coiman-ide --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked -p coiman-core -p coiman-ide
+
+  build:
+    name: Build the app (Apple silicon and Intel)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag != '' && inputs.tag || github.ref }}
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-release-${{ hashFiles('Cargo.lock') }}
+      - name: Build
+        run: |
+          cargo build --release --locked -p coiman-ide --target aarch64-apple-darwin
+          cargo build --release --locked -p coiman-ide --target x86_64-apple-darwin
+          lipo -create -output coiman-ide \
+            target/aarch64-apple-darwin/release/coiman-ide target/x86_64-apple-darwin/release/coiman-ide
+          lipo -info coiman-ide
+          otool -L coiman-ide
+      - name: Package
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/coiman-ide/Cargo.toml | head -1)
+          echo "version $version"
+          sh packaging/macos/build-app.sh coiman-ide "$version" dist
+      # The app from the image, as a user gets it: it answers --version, then its window opens
+      # and stays up, with nothing in its log about a crash.
+      - name: Start it
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/coiman
+          app="/tmp/coiman/Coiman IDE.app/Contents/MacOS/coiman-ide"
+          "$app" --version
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME/project"
+          printf 'fn main() {}\n' > "$HOME/project/main.rs"
+          "$app" "$HOME/project" > "$RUNNER_TEMP/out.txt" 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x "$RUNNER_TEMP/started.png" || true
+          if ! kill -0 $pid; then
+            echo "Coiman IDE stopped:"; cat "$RUNNER_TEMP/out.txt"; exit 1
+          fi
+          kill $pid
+          find "$HOME" -name '*.log' -path '*coiman*' -exec sh -c 'echo "== $1"; tail -40 "$1"' _ {} \;
+          if find "$HOME" -name 'crash*' -path '*coiman*' | grep -q .; then echo "a crash log was written"; exit 1; fi
+          hdiutil detach /tmp/coiman
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-started
+          path: ${{ runner.temp }}/started.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
+  publish:
+    name: Attach to the release
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: artifacts
+      - name: Upload (once the Windows job has made the release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 60); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$TAG" artifacts/* --clobber --repo "$GITHUB_REPOSITORY"

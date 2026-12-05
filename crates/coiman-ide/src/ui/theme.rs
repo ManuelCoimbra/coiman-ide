@@ -88,7 +88,7 @@ pub struct Chrome {
 impl Chrome {
     pub const DEFAULT: Self = Self {
         buttons: None,
-        buttons_left: false,
+        buttons_left: cfg!(target_os = "macos"),
         close_red: true,
         tabs: TabStyle::Layout,
         scrollbars: Scrollbars::Default,
@@ -133,6 +133,8 @@ impl Chrome {
         self.buttons.unwrap_or(match style() {
             Style::Bevel => ButtonLook::Boxes,
             Style::Terminal => ButtonLook::Brackets,
+            // A Mac's own: three colored dots.
+            Style::Flat if cfg!(target_os = "macos") => ButtonLook::Dots,
             Style::Flat => ButtonLook::Windows,
         })
     }
