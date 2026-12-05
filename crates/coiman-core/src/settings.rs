@@ -268,6 +268,13 @@ pub struct EditorSettings {
     pub insert_final_newline: bool,
     /// Key handling: "default", "vim" (modal, Vim keys) or "helix" (select, then act).
     pub keyboard_mode: String,
+    /// The text cursor's shape: "line", "block" or "underline" (`editor.cursorStyle`).
+    /// Vim and Helix draw a block in normal mode whatever this says.
+    pub cursor_style: String,
+    /// The text cursor blinks (`editor.cursorBlinking`). Off, it stays still.
+    pub cursor_blink: bool,
+    /// Width of the line cursor, or height of the underline, in points: 1 to 6.
+    pub cursor_width: f32,
 }
 
 /// Window scale when none is set. At 100% the interface reads small on a 1080p screen.
@@ -329,6 +336,23 @@ pub struct WorkbenchSettings {
     /// "bevel" (square, with raised and sunken edges) or "terminal" (square outlines, the code
     /// font everywhere, glowing text) whatever the theme.
     pub style: String,
+    /// Minimize, maximize and close: "style" (drawn as the Style draws, the default),
+    /// "windows" (flat, wide), "dots" (three colored dots), "circles" (round buttons),
+    /// "boxes" (raised square buttons) or "brackets" (`[_] [#] [X]`).
+    pub window_buttons: String,
+    /// Which end of the top bar they sit at: "right" or "left".
+    pub window_buttons_side: String,
+    /// Close turns red under the pointer. Off, it takes the theme's hover color.
+    pub close_button_red: bool,
+    /// Editor tabs: "layout" (as the layout draws them), "chips" (rounded), "underline" (a line
+    /// under the open tab), "square" (boxed, edge to edge) or "slanted" (folder tabs).
+    pub tab_style: String,
+    /// Scroll bars: "default" (over the content, shown while scrolling or under the pointer),
+    /// "thin" (always shown, thin), "wide" (always shown, wide, beside the content) or
+    /// "hidden" (scrolling still works).
+    pub scrollbars: String,
+    /// Space around rows, buttons and panels: "compact", "normal" or "roomy".
+    pub density: String,
     /// Explorer: show a chain of packages holding only each other as one row, `org.example`.
     pub compact_folders: bool,
     /// Explorer: show `a.test.ts`, `a.js` and `a.css` under `a.ts`.
@@ -594,6 +618,9 @@ impl Default for EditorSettings {
             trim_trailing_whitespace: false,
             insert_final_newline: false,
             keyboard_mode: "default".to_owned(),
+            cursor_style: "line".to_owned(),
+            cursor_blink: false,
+            cursor_width: 2.0,
         }
     }
 }
@@ -625,6 +652,12 @@ impl Default for WorkbenchSettings {
             max_fps: 0,
             ui: "dock".to_owned(),
             style: "theme".to_owned(),
+            window_buttons: "style".to_owned(),
+            window_buttons_side: "right".to_owned(),
+            close_button_red: true,
+            tab_style: "layout".to_owned(),
+            scrollbars: "default".to_owned(),
+            density: "normal".to_owned(),
             compact_folders: true,
             explorer_sort_order: "default".to_owned(),
             touch: "off".to_owned(),

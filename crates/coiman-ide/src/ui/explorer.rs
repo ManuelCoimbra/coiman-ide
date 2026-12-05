@@ -1111,7 +1111,7 @@ impl Explorer {
         self.drawing.push(RowInfo { path: path.clone(), opens: is_dir || !under.is_empty(), expanded, is_dir, depth });
         // Out of sight: the row keeps its place and its turn for the keyboard, but builds
         // nothing, so a folder of thousands costs what fits on screen.
-        let height = (egui::TextStyle::Body.resolve(ui.style()).size * 1.7).round();
+        let height = (egui::TextStyle::Body.resolve(ui.style()).size * crate::ui::theme::row_lines()).round();
         let (top, clip) = (ui.cursor().top(), ui.clip_rect());
         let unseen = top > clip.bottom() || top + height < clip.top();
         if unseen && self.scroll_to.as_deref() != Some(path.as_path()) {
@@ -1247,7 +1247,7 @@ enum Row<'a> {
 /// after the name a dimmer `hint`.
 fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, what: Row) -> egui::Response {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let height = (font.size * 1.7).round();
+    let height = (font.size * crate::ui::theme::row_lines()).round();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click_and_drag());
     // Rows scrolled out of sight take their place but draw nothing: a folder of thousands
     // costs little more than what fits on screen.

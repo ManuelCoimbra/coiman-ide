@@ -75,22 +75,27 @@ impl CodeApp {
         ui.set_min_height(HEIGHT);
 
         let mut cmd = None;
+        let (left_room, right_room) = window_buttons_room();
         let menus_right = ui
-            .scope_builder(egui::UiBuilder::new().max_rect(bar.with_max_x(bar.max.x - window_buttons_space())), |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.add_space(10.0);
-                    let logo = egui::Rect::from_center_size(
-                        ui.cursor().min + egui::vec2(8.0, HEIGHT / 2.0),
-                        egui::vec2(16.0, 16.0),
-                    );
-                    egui::Image::new(&logo_texture(ui.ctx())).paint_at(ui, logo);
-                    ui.add_space(24.0);
-                    let (c, end) = self.menu_bar(ui);
-                    cmd = c;
-                    end
-                })
-                .inner
-            })
+            .scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(bar.with_min_x(bar.min.x + left_room).with_max_x(bar.max.x - right_room)),
+                |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.add_space(10.0);
+                        let logo = egui::Rect::from_center_size(
+                            ui.cursor().min + egui::vec2(8.0, HEIGHT / 2.0),
+                            egui::vec2(16.0, 16.0),
+                        );
+                        egui::Image::new(&logo_texture(ui.ctx())).paint_at(ui, logo);
+                        ui.add_space(24.0);
+                        let (c, end) = self.menu_bar(ui);
+                        cmd = c;
+                        end
+                    })
+                    .inner
+                },
+            )
             .inner;
 
         // The title, centered in the window but never over the menus or buttons.
@@ -102,10 +107,7 @@ impl CodeApp {
         let target = self.run_target_label();
         let target_galley = target.map(|t| ui.painter().layout_no_wrap(t, font_for_target(ui), pal.text_dim));
         let target_width = target_galley.as_ref().map_or(0.0, |g| g.size().x.min(180.0) + 28.0);
-        let room = egui::Rangef::new(
-            menus_right + 16.0,
-            bar.max.x - window_buttons_space() - RUN_BUTTON - target_width - 16.0,
-        );
+        let room = egui::Rangef::new(menus_right + 16.0, bar.max.x - right_room - RUN_BUTTON - target_width - 16.0);
         if room.span() > 40.0 {
             let width = galley.size().x.min(room.span());
             let x = (bar.center().x - width / 2.0).clamp(room.min, room.max - width);
@@ -119,7 +121,7 @@ impl CodeApp {
 
         // Run Program, just left of the window buttons.
         let run_rect = egui::Rect::from_min_size(
-            egui::pos2(bar.max.x - window_buttons_space() - RUN_BUTTON, bar.min.y),
+            egui::pos2(bar.max.x - right_room - RUN_BUTTON, bar.min.y),
             egui::vec2(RUN_BUTTON, HEIGHT),
         );
         // What Run starts, just left of it.
@@ -200,7 +202,8 @@ impl CodeApp {
         let mut cmd = None;
         let mut open_folder = None;
         let mut remove_folder = None;
-        let inside = bar.with_max_x(bar.max.x - window_buttons_space());
+        let (left_room, right_room) = window_buttons_room();
+        let inside = bar.with_min_x(bar.min.x + left_room).with_max_x(bar.max.x - right_room);
         ui.scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -1232,7 +1235,19 @@ impl CodeApp {
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let cards = theme::dock();
+                    // The Tabs setting picks the shape; "layout" keeps each layout's own.
+                    let shape = theme::chrome().tabs;
+                    let cards = match shape {
+                        theme::TabStyle::Layout => theme::dock(),
+                        theme::TabStyle::Chips => true,
+                        _ => false,
+                    };
+                    let underline = match shape {
+                        theme::TabStyle::Layout => theme::islands(),
+                        theme::TabStyle::Underline => true,
+                        _ => false,
+                    };
+                    let slanted = shape == theme::TabStyle::Slanted;
                     ui.spacing_mut().item_spacing.x = if cards { 6.0 } else { 0.0 };
                     if cards {
                         ui.add_space(8.0);
@@ -1281,10 +1296,14 @@ impl CodeApp {
                                 .corner_radius(9.0)
                                 .inner_margin(egui::Margin::symmetric(11, 5))
                                 .outer_margin(egui::Margin::symmetric(0, 6))
+                        } else if slanted {
+                            // The folder shape is painted under it once its place is known.
+                            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 7))
                         } else {
                             let fill = if active { pal.tab_active_bg } else { pal.tab_inactive_bg };
                             egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 7))
                         };
+                        let folder = ui.painter().add(egui::Shape::Noop);
                         let resp = ui
                             .scope_builder(egui::UiBuilder::new().layer_id(layer), |ui| {
                                 frame
@@ -1369,11 +1388,20 @@ impl CodeApp {
                             ctx.request_repaint();
                         }
                         let r = natural.translate(egui::vec2(dx, 0.0));
-                        if cards {
+                        if slanted {
+                            ui.painter().set(folder, slanted_tab(r, active));
+                            if active {
+                                marks.hline(
+                                    r.shrink2(egui::vec2(8.0, 0.0)).x_range(),
+                                    r.top() + 3.0,
+                                    Stroke::new(2.0, pal.accent),
+                                );
+                            }
+                        } else if cards {
                             if active {
                                 lit = Some((r, dragged));
                             }
-                        } else if active && theme::islands() {
+                        } else if active && underline {
                             // The active tab's underline follows the tab immediately.
                             let (left, right) = (r.left(), r.right());
                             let y = r.bottom() - 2.0;
@@ -1381,7 +1409,7 @@ impl CodeApp {
                             marks.rect_filled(line, 1.0, theme::colors().accent);
                         } else if active {
                             marks.hline(r.x_range(), r.top(), Stroke::new(1.0, theme::colors().accent));
-                        } else if !theme::islands() {
+                        } else if !underline {
                             ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, theme::colors().border));
                         }
                     }
@@ -1402,10 +1430,13 @@ impl CodeApp {
                                 .corner_radius(9.0)
                                 .inner_margin(egui::Margin::symmetric(11, 5))
                                 .outer_margin(egui::Margin::symmetric(0, 6))
+                        } else if slanted {
+                            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 7))
                         } else {
                             let fill = if *shown { pal.tab_active_bg } else { pal.tab_inactive_bg };
                             egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 7))
                         };
+                        let folder = ui.painter().add(egui::Shape::Noop);
                         let settings = matches!(tab, ViewTab::Settings);
                         let resp = frame
                             .show(ui, |ui| {
@@ -1445,9 +1476,18 @@ impl CodeApp {
                             })
                             .response;
                         let r = resp.rect;
-                        if *shown && cards {
+                        if slanted {
+                            ui.painter().set(folder, slanted_tab(r, *shown));
+                            if *shown {
+                                marks.hline(
+                                    r.shrink2(egui::vec2(8.0, 0.0)).x_range(),
+                                    r.top() + 3.0,
+                                    Stroke::new(2.0, pal.accent),
+                                );
+                            }
+                        } else if *shown && cards {
                             lit = Some((r, false));
-                        } else if *shown && theme::islands() {
+                        } else if *shown && underline {
                             let y = r.bottom() - 2.0;
                             marks.rect_filled(
                                 egui::Rect::from_x_y_ranges(r.left() + 4.0..=r.right() - 4.0, y..=y + 2.0),
@@ -2117,32 +2157,31 @@ enum WindowButton {
     Close,
 }
 
-/// Minimize (a dash), maximize (a square) or restore (two squares), close (an ×).
-fn paint_window_button(
+/// Minimize (a dash), maximize (a square) or restore (two squares), close (an ×), `s` from
+/// the middle to an end.
+fn paint_window_mark(
     painter: &egui::Painter,
-    rect: egui::Rect,
+    c: egui::Pos2,
+    s: f32,
     which: WindowButton,
     maximized: bool,
-    color: Color32,
+    stroke: Stroke,
 ) {
-    let c = rect.center();
-    let s = 5.0;
-    let stroke = Stroke::new(1.0, color);
     match which {
         WindowButton::Minimize => {
             painter.hline(egui::Rangef::new(c.x - s, c.x + s), c.y, stroke);
         }
         WindowButton::Maximize if maximized => {
-            let front =
-                egui::Rect::from_min_max(egui::pos2(c.x - s, c.y - s + 2.0), egui::pos2(c.x + s - 2.0, c.y + s));
+            let d = (s * 0.4).round().max(1.0);
+            let front = egui::Rect::from_min_max(egui::pos2(c.x - s, c.y - s + d), egui::pos2(c.x + s - d, c.y + s));
             painter.rect_stroke(front, 0.0, stroke, egui::StrokeKind::Inside);
             painter.line(
                 vec![
-                    egui::pos2(c.x - s + 2.0, c.y - s + 2.0),
-                    egui::pos2(c.x - s + 2.0, c.y - s),
+                    egui::pos2(c.x - s + d, c.y - s + d),
+                    egui::pos2(c.x - s + d, c.y - s),
                     egui::pos2(c.x + s, c.y - s),
-                    egui::pos2(c.x + s, c.y + s - 2.0),
-                    egui::pos2(c.x + s - 2.0, c.y + s - 2.0),
+                    egui::pos2(c.x + s, c.y + s - d),
+                    egui::pos2(c.x + s - d, c.y + s - d),
                 ],
                 stroke,
             );
@@ -2158,38 +2197,159 @@ fn paint_window_button(
     }
 }
 
-/// The width of one caption button (minimize, maximize, close).
-const WINDOW_BUTTON: f32 = 46.0;
+/// A folder tab: slanted sides, wider at the foot so neighbors overlap a little.
+fn slanted_tab(r: egui::Rect, active: bool) -> egui::Shape {
+    let pal = theme::colors();
+    let slant = 7.0;
+    let points = vec![
+        egui::pos2(r.left() - slant * 0.5, r.bottom()),
+        egui::pos2(r.left() + slant, r.top() + 2.0),
+        egui::pos2(r.right() - slant, r.top() + 2.0),
+        egui::pos2(r.right() + slant * 0.5, r.bottom()),
+    ];
+    let fill = if active { pal.tab_active_bg } else { pal.tab_inactive_bg };
+    egui::Shape::convex_polygon(points, fill, Stroke::new(1.0, pal.border))
+}
+
+/// Close's red under the pointer.
+const CLOSE_RED: Color32 = Color32::from_rgb(0xE8, 0x11, 0x23);
 
 /// Whether the app draws caption buttons: not on Android, where the system owns the window.
 const HAS_WINDOW_BUTTONS: bool = !cfg!(target_os = "android");
 
-/// The width the caption buttons take at the right of the bar.
-fn window_buttons_space() -> f32 {
-    if HAS_WINDOW_BUTTONS { 3.0 * WINDOW_BUTTON } else { 0.0 }
+/// The width of one caption button, and the space kept at each end of the three.
+fn window_button_size(look: theme::ButtonLook) -> (f32, f32) {
+    use theme::ButtonLook::{Boxes, Brackets, Circles, Dots, Windows};
+    match look {
+        Windows => (46.0, 0.0),
+        Dots => (20.0, 8.0),
+        Circles => (30.0, 6.0),
+        Boxes => (28.0, 6.0),
+        Brackets => (34.0, 4.0),
+    }
 }
 
-/// Minimize, maximize and close, at the right of the bar.
+/// The width the caption buttons take at their end of the bar.
+fn window_buttons_space() -> f32 {
+    if !HAS_WINDOW_BUTTONS {
+        return 0.0;
+    }
+    let (width, pad) = window_button_size(theme::chrome().button_look());
+    3.0 * width + 2.0 * pad
+}
+
+/// Room kept free at the bar's left and right for the caption buttons.
+fn window_buttons_room() -> (f32, f32) {
+    let space = window_buttons_space();
+    if theme::chrome().buttons_left { (space, 0.0) } else { (0.0, space) }
+}
+
+/// A color between `a` and `b`, `t` of the way.
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
+    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+/// Minimize, maximize and close at one end of the bar, drawn as the settings ask. On the
+/// left they go close first, as on systems that put them there.
 fn window_buttons(ui: &mut egui::Ui, bar: egui::Rect, maximized: bool) {
+    use theme::ButtonLook;
     if !HAS_WINDOW_BUTTONS {
         return;
     }
     let ctx = ui.ctx().clone();
     let pal = theme::colors();
-    let buttons = [WindowButton::Minimize, WindowButton::Maximize, WindowButton::Close];
+    let chrome = theme::chrome();
+    let look = chrome.button_look();
+    let (width, pad) = window_button_size(look);
+    let buttons = if chrome.buttons_left {
+        [WindowButton::Close, WindowButton::Minimize, WindowButton::Maximize]
+    } else {
+        [WindowButton::Minimize, WindowButton::Maximize, WindowButton::Close]
+    };
+    let start = if chrome.buttons_left { bar.min.x + pad } else { bar.max.x - pad - 3.0 * width };
+    let group = egui::Rect::from_min_size(egui::pos2(start, bar.min.y), egui::vec2(3.0 * width, bar.height()));
+    let group_hovered = ui.rect_contains_pointer(group);
+    let painter = ui.painter().clone();
     for (i, which) in buttons.into_iter().enumerate() {
-        let rect = egui::Rect::from_min_size(
-            egui::pos2(bar.max.x - (3 - i) as f32 * WINDOW_BUTTON, bar.min.y),
-            egui::vec2(WINDOW_BUTTON, bar.height()),
-        );
-        let resp = ui.interact(rect, egui::Id::unique(("window_button", i)), Sense::click());
+        let rect =
+            egui::Rect::from_min_size(egui::pos2(start + i as f32 * width, bar.min.y), egui::vec2(width, bar.height()));
+        let resp = ui.interact(rect, egui::Id::unique(("window_button", which as u8)), Sense::click());
         let close = which == WindowButton::Close;
-        if resp.hovered() {
-            let fill = if close { Color32::from_rgb(0xE8, 0x11, 0x23) } else { pal.hover_bg };
-            ui.painter().rect_filled(rect, 0.0, fill);
+        let red = close && chrome.close_red;
+        let hovered = resp.hovered();
+        let c = rect.center();
+        match look {
+            ButtonLook::Windows => {
+                if hovered {
+                    painter.rect_filled(rect, 0.0, if red { CLOSE_RED } else { pal.hover_bg });
+                }
+                let color = if red && hovered { Color32::WHITE } else { pal.text };
+                paint_window_mark(&painter, c, 5.0, which, maximized, Stroke::new(1.0, color));
+            }
+            ButtonLook::Dots => {
+                let fill = if !chrome.close_red {
+                    if hovered { pal.text } else { pal.text_dim }
+                } else {
+                    match which {
+                        WindowButton::Close => Color32::from_rgb(0xFF, 0x5F, 0x57),
+                        WindowButton::Minimize => Color32::from_rgb(0xFE, 0xBC, 0x2E),
+                        WindowButton::Maximize => Color32::from_rgb(0x28, 0xC8, 0x40),
+                    }
+                };
+                painter.circle_filled(c, 6.0, fill);
+                // The marks show while the pointer is over the three.
+                if group_hovered {
+                    let mark = Color32::from_rgba_unmultiplied(0, 0, 0, 150);
+                    paint_window_mark(&painter, c, 2.5, which, maximized, Stroke::new(1.2, mark));
+                }
+            }
+            ButtonLook::Circles => {
+                let fill = if hovered && red {
+                    CLOSE_RED
+                } else if hovered {
+                    pal.text.gamma_multiply(0.25)
+                } else {
+                    pal.text.gamma_multiply(0.1)
+                };
+                painter.circle_filled(c, 10.0, fill);
+                let color = if red && hovered { Color32::WHITE } else { pal.text };
+                paint_window_mark(&painter, c, 3.5, which, maximized, Stroke::new(1.3, color));
+            }
+            ButtonLook::Boxes => {
+                let face = egui::Rect::from_center_size(c, egui::vec2(width - 6.0, 20.0_f32.min(bar.height() - 6.0)));
+                let face = egui::Rect::from_min_max(face.min.round(), face.max.round());
+                let base = if hovered && red { CLOSE_RED } else { pal.widget_bg };
+                let pressed = resp.is_pointer_button_down_on();
+                let (light, dark) = (mix(base, Color32::WHITE, 0.35), mix(base, Color32::BLACK, 0.55));
+                let (top_left, bottom_right) = if pressed { (dark, light) } else { (light, dark) };
+                painter.rect_filled(face, 0.0, if hovered && !red { mix(base, pal.text, 0.12) } else { base });
+                let edge = Stroke::new(1.0, top_left);
+                painter.hline(face.x_range(), face.top() + 0.5, edge);
+                painter.vline(face.left() + 0.5, face.y_range(), edge);
+                let edge = Stroke::new(1.0, bottom_right);
+                painter.hline(face.x_range(), face.bottom() - 0.5, edge);
+                painter.vline(face.right() - 0.5, face.y_range(), edge);
+                let color = if red && hovered { Color32::WHITE } else { pal.text };
+                let shift = if pressed { egui::vec2(1.0, 1.0) } else { egui::Vec2::ZERO };
+                paint_window_mark(&painter, c + shift, 3.5, which, maximized, Stroke::new(1.5, color));
+            }
+            ButtonLook::Brackets => {
+                let mark = match which {
+                    WindowButton::Minimize => "[_]",
+                    WindowButton::Maximize if maximized => "[=]",
+                    WindowButton::Maximize => "[#]",
+                    WindowButton::Close => "[X]",
+                };
+                let color = match (hovered, red) {
+                    (true, true) => CLOSE_RED,
+                    (true, false) => pal.accent,
+                    _ => pal.text,
+                };
+                let font = egui::FontId::monospace(13.0);
+                painter.text(c, egui::Align2::CENTER_CENTER, mark, font, color);
+            }
         }
-        let color = if close && resp.hovered() { Color32::WHITE } else { pal.text };
-        paint_window_button(ui.painter(), rect, which, maximized, color);
         if resp.clicked() {
             match which {
                 WindowButton::Minimize => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),

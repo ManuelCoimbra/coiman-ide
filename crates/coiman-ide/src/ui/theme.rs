@@ -29,6 +29,140 @@ static DOCK: AtomicBool = AtomicBool::new(true);
 
 static TOUCH: AtomicBool = AtomicBool::new(false);
 
+/// How minimize, maximize and close are drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ButtonLook {
+    /// Flat and wide, as on Windows.
+    Windows,
+    /// Three colored dots.
+    Dots,
+    /// Round buttons with a mark in each.
+    Circles,
+    /// Raised square buttons.
+    Boxes,
+    /// `[_] [□] [X]` in the code font.
+    Brackets,
+}
+
+/// How editor tabs are drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TabStyle {
+    /// As the layout draws them.
+    Layout,
+    Chips,
+    Underline,
+    Square,
+    Slanted,
+}
+
+/// How scroll bars are drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scrollbars {
+    /// Over the content, shown while scrolling or under the pointer.
+    Default,
+    Thin,
+    Wide,
+    Hidden,
+}
+
+/// Space around rows, buttons and panels.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Density {
+    Compact,
+    Normal,
+    Roomy,
+}
+
+/// The workbench's parts drawn as settings ask: window buttons, tabs, scroll bars, spacing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Chrome {
+    /// `None` draws them as the Style does.
+    pub buttons: Option<ButtonLook>,
+    pub buttons_left: bool,
+    pub close_red: bool,
+    pub tabs: TabStyle,
+    pub scrollbars: Scrollbars,
+    pub density: Density,
+}
+
+impl Chrome {
+    pub const DEFAULT: Self = Self {
+        buttons: None,
+        buttons_left: false,
+        close_red: true,
+        tabs: TabStyle::Layout,
+        scrollbars: Scrollbars::Default,
+        density: Density::Normal,
+    };
+
+    pub fn from_settings(s: &coiman_core::settings::WorkbenchSettings) -> Self {
+        Self {
+            buttons: match s.window_buttons.trim() {
+                "windows" => Some(ButtonLook::Windows),
+                "dots" => Some(ButtonLook::Dots),
+                "circles" => Some(ButtonLook::Circles),
+                "boxes" => Some(ButtonLook::Boxes),
+                "brackets" => Some(ButtonLook::Brackets),
+                _ => None,
+            },
+            buttons_left: s.window_buttons_side.trim() == "left",
+            close_red: s.close_button_red,
+            tabs: match s.tab_style.trim() {
+                "chips" => TabStyle::Chips,
+                "underline" => TabStyle::Underline,
+                "square" => TabStyle::Square,
+                "slanted" => TabStyle::Slanted,
+                _ => TabStyle::Layout,
+            },
+            scrollbars: match s.scrollbars.trim() {
+                "thin" => Scrollbars::Thin,
+                "wide" => Scrollbars::Wide,
+                "hidden" => Scrollbars::Hidden,
+                _ => Scrollbars::Default,
+            },
+            density: match s.density.trim() {
+                "compact" => Density::Compact,
+                "roomy" => Density::Roomy,
+                _ => Density::Normal,
+            },
+        }
+    }
+
+    /// The window buttons' look: the setting's, else the Style's.
+    pub fn button_look(&self) -> ButtonLook {
+        self.buttons.unwrap_or(match style() {
+            Style::Bevel => ButtonLook::Boxes,
+            Style::Terminal => ButtonLook::Brackets,
+            Style::Flat => ButtonLook::Windows,
+        })
+    }
+}
+
+/// A list row's height in lines of text, by density.
+pub fn row_lines() -> f32 {
+    density_lines(chrome().density)
+}
+
+fn density_lines(density: Density) -> f32 {
+    match density {
+        Density::Compact => 1.4,
+        Density::Normal => 1.7,
+        Density::Roomy => 2.1,
+    }
+}
+
+static CHROME: std::sync::RwLock<Chrome> = std::sync::RwLock::new(Chrome::DEFAULT);
+
+/// The workbench parts' settings (see [`Chrome`]).
+pub fn chrome() -> Chrome {
+    *CHROME.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Takes new workbench part settings; `apply_style` puts spacing and scroll bars in place.
+pub fn set_chrome(chrome: Chrome) {
+    *CHROME.write().unwrap_or_else(std::sync::PoisonError::into_inner) = chrome;
+}
+
 /// Larger targets for fingers (`workbench.touch`, on by itself on a phone).
 pub fn touch() -> bool {
     TOUCH.load(Ordering::Relaxed)
@@ -322,6 +456,44 @@ pub fn apply_style(ctx: &egui::Context, ui_font_size: f32) {
         let roomy = islands();
         style.spacing.item_spacing = if roomy { egui::vec2(8.0, 4.0) } else { egui::vec2(6.0, 3.0) };
         style.spacing.button_padding = if roomy { egui::vec2(8.0, 3.0) } else { egui::vec2(6.0, 2.0) };
+        style.spacing.interact_size.y = 20.0;
+        let chrome = chrome();
+        match chrome.density {
+            Density::Compact => {
+                style.spacing.item_spacing = egui::vec2(4.0, 1.0);
+                style.spacing.button_padding = egui::vec2(4.0, 1.0);
+                style.spacing.interact_size.y = 16.0;
+            }
+            Density::Roomy => {
+                style.spacing.item_spacing = egui::vec2(10.0, 7.0);
+                style.spacing.button_padding = egui::vec2(10.0, 5.0);
+                style.spacing.interact_size.y = 24.0;
+            }
+            Density::Normal => {}
+        }
+        style.spacing.scroll = match chrome.scrollbars {
+            Scrollbars::Default => egui::style::ScrollStyle::floating(),
+            Scrollbars::Thin => egui::style::ScrollStyle {
+                bar_width: 6.0,
+                floating_allocated_width: 4.0,
+                ..egui::style::ScrollStyle::thin()
+            },
+            Scrollbars::Wide => egui::style::ScrollStyle {
+                bar_width: 12.0,
+                dormant_handle_opacity: 0.6,
+                dormant_background_opacity: 0.3,
+                ..egui::style::ScrollStyle::solid()
+            },
+            Scrollbars::Hidden => egui::style::ScrollStyle {
+                bar_width: 0.0,
+                floating_width: 0.0,
+                active_background_opacity: 0.0,
+                interact_background_opacity: 0.0,
+                active_handle_opacity: 0.0,
+                interact_handle_opacity: 0.0,
+                ..egui::style::ScrollStyle::floating()
+            },
+        };
         if touch() {
             // A fingertip is wider than a pointer: rows, buttons and scroll bars grow.
             style.spacing.item_spacing = egui::vec2(10.0, 8.0);
@@ -340,4 +512,39 @@ pub fn apply_style(ctx: &egui::Context, ui_font_size: f32) {
     });
     // Keep egui's own Ctrl+=/- window zoom off: the app handles those keys and saves the result.
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
+}
+
+#[cfg(test)]
+mod chrome_tests {
+    use super::*;
+    use coiman_core::settings::WorkbenchSettings;
+
+    /// The defaults keep today's window; each word picks its part, and unknown words fall back.
+    #[test]
+    fn chrome_reads_the_settings() {
+        assert_eq!(Chrome::from_settings(&WorkbenchSettings::default()), Chrome::DEFAULT);
+        let s = WorkbenchSettings {
+            window_buttons: "dots".to_owned(),
+            window_buttons_side: "left".to_owned(),
+            close_button_red: false,
+            tab_style: "slanted".to_owned(),
+            scrollbars: "hidden".to_owned(),
+            density: "compact".to_owned(),
+            ..WorkbenchSettings::default()
+        };
+        let c = Chrome::from_settings(&s);
+        assert_eq!(c.buttons, Some(ButtonLook::Dots));
+        assert!(c.buttons_left && !c.close_red);
+        assert_eq!((c.tabs, c.scrollbars, c.density), (TabStyle::Slanted, Scrollbars::Hidden, Density::Compact));
+        let odd = WorkbenchSettings { window_buttons: "huge".to_owned(), density: "x".to_owned(), ..s };
+        let c = Chrome::from_settings(&odd);
+        assert_eq!((c.buttons, c.density), (None, Density::Normal));
+    }
+
+    /// Density changes list rows, compact shortest.
+    #[test]
+    fn density_sets_row_height() {
+        let normal = density_lines(Density::Normal);
+        assert!(density_lines(Density::Compact) < normal && density_lines(Density::Roomy) > normal);
+    }
 }

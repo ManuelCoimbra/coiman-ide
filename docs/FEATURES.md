@@ -2257,6 +2257,24 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
 - **Style** (`workbench.style`, Settings > Workbench): **From the theme** (the default:
   Olive Console bevelled, the Terminal themes in the Terminal style, the others flat),
   **Flat**, **Bevelled** or **Terminal** for every theme, in that theme's colors.
+- **Window buttons** (`workbench.window_buttons`, Settings > Workbench): minimize, maximize
+  and close **From the style** (flat; raised boxes when bevelled; `[_] [#] [X]` in the
+  Terminal style), or always **Flat**, **Dots** (three colored dots, marks on hover),
+  **Circles**, **Boxes** or **Brackets**. **Window buttons side** puts them at the **Right** or
+  the **Left** of the top bar (close first on the left). **Red close button** off gives close
+  and the dots the theme's colors.
+- **Tabs** (`workbench.tab_style`): the editor's tabs **From the layout**, or always **Chips**,
+  **Underline** (a line under the open one), **Square** (boxed, with a line on top) or
+  **Slanted** (folder tabs).
+- **Scroll bars** (`workbench.scrollbars`): **Default** (over the content, shown while scrolling
+  or under the pointer), **Thin** and **Wide** (always shown), or **Hidden** (scrolling still
+  works).
+- **Density** (`workbench.density`): **Compact**, **Normal** or **Roomy** space around rows,
+  buttons and lists, the Explorer's rows included.
+- **Text cursor** (Settings > Editor): **Cursor shape** **Line**, **Block** or **Underline**
+  (`editor.cursor_style`); **Cursor blinks** (`editor.cursor_blink`, off by default: it shows
+  steady while you type and blinks after a pause); **Cursor width**, 1 to 6
+  (`editor.cursor_width`). Vim and Helix keep their block in normal mode.
 - **Color themes** (`Ctrl+K Ctrl+T`): any VS Code theme. In the picker, a theme the pointer
   rests on for a second is shown without being chosen; leaving brings the chosen one back. The picker lists themes from the
   installed VS Code (bundled and `~/.vscode/extensions`) and `<config>\themes`;

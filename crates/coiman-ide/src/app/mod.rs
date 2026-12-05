@@ -983,6 +983,7 @@ impl CodeApp {
                 matching_tags: self.settings.editor.matching_tags,
                 bracket_pair_guides: self.settings.editor.bracket_pair_guides,
                 block_cursor: false,
+                caret: editor_view::Caret::from_settings(&self.settings.editor),
                 smooth_scrolling: self.settings.editor.smooth_scrolling,
                 sticky_scroll: self.settings.editor.sticky_scroll,
                 minimap: self.settings.editor.minimap,

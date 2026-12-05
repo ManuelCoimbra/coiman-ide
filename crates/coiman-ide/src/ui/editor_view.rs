@@ -67,6 +67,8 @@ pub struct Options {
     pub bracket_pair_guides: bool,
     /// Draw the cursor as a block (Vim/Helix normal mode).
     pub block_cursor: bool,
+    /// The cursor's shape, width and blinking, from settings.
+    pub caret: Caret,
     pub smooth_scrolling: bool,
     /// Keep the enclosing symbol at the top while scrolling.
     pub sticky_scroll: bool,
@@ -78,6 +80,60 @@ pub struct Options {
     pub pane: u8,
     /// Whether this is the focused pane; the other one leaves focus requests alone.
     pub active: bool,
+}
+
+/// The text cursor's shape.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CaretShape {
+    Line,
+    Block,
+    Underline,
+}
+
+/// How the text cursor is drawn (`editor.cursor_style`, `cursor_width`, `cursor_blink`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Caret {
+    pub shape: CaretShape,
+    /// Width of the line, or height of the underline.
+    pub width: f32,
+    pub blink: bool,
+}
+
+impl Default for Caret {
+    fn default() -> Self {
+        Self { shape: CaretShape::Line, width: 2.0, blink: false }
+    }
+}
+
+impl Caret {
+    pub fn from_settings(s: &coiman_core::settings::EditorSettings) -> Self {
+        let shape = match s.cursor_style.as_str() {
+            "block" => CaretShape::Block,
+            "underline" => CaretShape::Underline,
+            _ => CaretShape::Line,
+        };
+        Self { shape, width: s.cursor_width.clamp(1.0, 6.0), blink: s.cursor_blink }
+    }
+}
+
+/// Half a blink: shown this long, then hidden this long.
+const BLINK: f64 = 0.53;
+
+/// Whether a blinking cursor shows now. It shows for a full beat after each move or edit, so
+/// it never vanishes while typing, and asks for the next frame when it changes.
+fn caret_shown(ui: &egui::Ui, heads: u64) -> bool {
+    let id = ui.scope_id().with("caret_blink");
+    let now = ui.input(|i| i.time);
+    let since = ui.ctx().data_mut(|d| {
+        let (last, start) = d.get_temp::<(u64, f64)>(id).unwrap_or((heads, now));
+        let start = if last == heads { start } else { now };
+        d.insert_temp(id, (heads, start));
+        now - start
+    });
+    let beat = (since / BLINK).floor();
+    let next = (beat + 1.0) * BLINK - since;
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.01)));
+    (beat as u64).is_multiple_of(2)
 }
 
 /// Problem severity, as in LSP: 1 error, 2 warning, 3 information, 4 hint.
@@ -2034,7 +2090,20 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
     }
 
     // Cursors.
-    if has_focus {
+    let shown = has_focus && {
+        if opts.caret.blink {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            for s in doc.buffer.selections() {
+                s.head.hash(&mut h);
+            }
+            doc.buffer.version().hash(&mut h);
+            caret_shown(ui, h.finish())
+        } else {
+            true
+        }
+    };
+    if shown {
         for s in doc.buffer.selections() {
             // A block cursor sits on the last selected char of a forward selection.
             let block_at = if opts.block_cursor && s.head > s.anchor { s.head - 1 } else { s.head };
@@ -2052,11 +2121,17 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
                 let block = Rect::from_min_size(Pos2::new(x, y), Vec2::new(m.char_w, m.row_h));
                 text_painter.rect_filled(block, 0.0, pal.cursor.gamma_multiply(0.55));
             } else {
-                text_painter.rect_filled(
-                    Rect::from_min_size(Pos2::new(x, y), Vec2::new(2.0, m.row_h)),
-                    0.0,
-                    pal.cursor,
-                );
+                let caret = match opts.caret.shape {
+                    CaretShape::Line => Rect::from_min_size(Pos2::new(x, y), Vec2::new(opts.caret.width, m.row_h)),
+                    CaretShape::Block => Rect::from_min_size(Pos2::new(x, y), Vec2::new(m.char_w, m.row_h)),
+                    CaretShape::Underline => Rect::from_min_size(
+                        Pos2::new(x, y + m.row_h - opts.caret.width),
+                        Vec2::new(m.char_w, opts.caret.width),
+                    ),
+                };
+                let color =
+                    if opts.caret.shape == CaretShape::Block { pal.cursor.gamma_multiply(0.55) } else { pal.cursor };
+                text_painter.rect_filled(caret, 0.0, color);
             }
             if *s == primary && !view.preedit.is_empty() {
                 let galley = ui.fonts_mut(|f| f.layout_no_wrap(view.preedit.clone(), m.font_id.clone(), pal.editor_fg));
@@ -2473,8 +2548,16 @@ fn paint_minimap(
 }
 
 fn paint_scrollbars(ui: &mut egui::Ui, view: &ViewState, rect: Rect, text_rect: Rect, content_h: f32, max_x: f32) {
+    use crate::ui::theme::Scrollbars;
     let painter = ui.painter_at(rect);
     let thumb = Color32::from_rgba_unmultiplied(0x79, 0x79, 0x79, 0x66);
+    // How much of the track the thumb fills across, by the Scroll bars setting.
+    let inset = match theme::chrome().scrollbars {
+        Scrollbars::Hidden => return,
+        Scrollbars::Thin => 4.0,
+        Scrollbars::Wide => 1.0,
+        Scrollbars::Default => 2.0,
+    };
     let view_h = text_rect.height();
     if content_h > view_h {
         let track = Rect::from_min_max(Pos2::new(text_rect.right(), rect.top()), rect.max);
@@ -2482,7 +2565,7 @@ fn paint_scrollbars(ui: &mut egui::Ui, view: &ViewState, rect: Rect, text_rect: 
         let t = view.scroll.y / (content_h - view_h).max(1.0);
         let top = track.top() + t.clamp(0.0, 1.0) * (track.height() - h);
         painter.rect_filled(
-            Rect::from_min_size(Pos2::new(track.left() + 2.0, top), Vec2::new(SCROLLBAR - 4.0, h)),
+            Rect::from_min_size(Pos2::new(track.left() + inset, top), Vec2::new(SCROLLBAR - 2.0 * inset, h)),
             3.0,
             thumb,
         );
@@ -2493,7 +2576,10 @@ fn paint_scrollbars(ui: &mut egui::Ui, view: &ViewState, rect: Rect, text_rect: 
         let w = (view_w / content_w * view_w).max(20.0);
         let left = text_rect.left() + (view.scroll.x / max_x).clamp(0.0, 1.0) * (view_w - w);
         painter.rect_filled(
-            Rect::from_min_size(Pos2::new(left, rect.bottom() - SCROLLBAR + 3.0), Vec2::new(w, SCROLLBAR - 6.0)),
+            Rect::from_min_size(
+                Pos2::new(left, rect.bottom() - SCROLLBAR + inset + 1.0),
+                Vec2::new(w, SCROLLBAR - 2.0 * inset - 2.0),
+            ),
             3.0,
             thumb,
         );
@@ -2525,6 +2611,28 @@ fn publish_selection(
             egui::text::CCursor::new(selection.head),
         )));
         state.store(ui.ctx(), id);
+    }
+}
+
+#[cfg(test)]
+mod caret_tests {
+    use super::{Caret, CaretShape};
+    use coiman_core::settings::EditorSettings;
+
+    /// The cursor's settings: a still line by default, shapes by name, width kept in range.
+    #[test]
+    fn caret_reads_the_settings() {
+        assert_eq!(Caret::from_settings(&EditorSettings::default()), Caret::default());
+        let s = EditorSettings {
+            cursor_style: "underline".to_owned(),
+            cursor_blink: true,
+            cursor_width: 40.0,
+            ..EditorSettings::default()
+        };
+        assert_eq!(Caret::from_settings(&s), Caret { shape: CaretShape::Underline, width: 6.0, blink: true });
+        let s = EditorSettings { cursor_style: "block".to_owned(), cursor_width: 0.0, ..s };
+        let c = Caret::from_settings(&s);
+        assert_eq!((c.shape, c.width), (CaretShape::Block, 1.0));
     }
 }
 

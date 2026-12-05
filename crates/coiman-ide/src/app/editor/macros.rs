@@ -402,6 +402,7 @@ mod tests {
                 matching_tags: false,
                 bracket_pair_guides: false,
                 block_cursor: false,
+                caret: Default::default(),
                 smooth_scrolling: false,
                 sticky_scroll: false,
                 minimap: false,

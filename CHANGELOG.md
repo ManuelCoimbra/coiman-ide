@@ -16,6 +16,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Green Terminal** and **Amber Terminal** themes, in a new Terminal style: one color in
   shades on black, the code font everywhere, square outlines, a faint glow on text and faint
   scanlines.
+- More of the window to choose in Settings: **Window buttons** (flat, dots, circles, raised
+  boxes or `[_] [#] [X]`, following the Style by default), on the right or the left, with or
+  without the red close; **Tabs** (chips, underline, square or slanted folder tabs); **Scroll
+  bars** (default, thin, wide or hidden); **Density** (compact, normal or roomy); and the text
+  cursor's **shape** (line, block or underline), **blinking** and **width**.
 - **Style** setting (`workbench.style`): the theme's own look, or flat, bevelled or terminal
   for every theme, in that theme's colors.
 - Work on files that stopped half way is offered back on the next start: a copy, a move, a
