@@ -487,7 +487,7 @@ impl Explorer {
 
     /// What other programs can do with a row.
     fn outside_menu(&mut self, ui: &mut egui::Ui, path: &Path, is_dir: bool) {
-        if ui.button(format!("{}\tShift+Alt+R", super::os_files::reveal_label())).clicked() {
+        if ui.button("Reveal in File Manager\tShift+Alt+R").clicked() {
             self.action = Some(ExplorerAction::Reveal(path.to_path_buf()));
             ui.close();
         }
@@ -500,7 +500,7 @@ impl Explorer {
             self.action = Some(ExplorerAction::OpenWith(path.to_path_buf()));
             ui.close();
         }
-        if cfg!(windows) && ui.button("Properties").clicked() {
+        if ui.button("Properties").clicked() {
             self.action = Some(ExplorerAction::Properties(path.to_path_buf()));
             ui.close();
         }

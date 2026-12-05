@@ -41,9 +41,10 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   the window to copy or link them elsewhere (never a move, so nothing leaves the project by a
   drag). Files dropped on the window are copied into the folder they're dropped on, typed as quoted
   paths in a terminal, attached in Agents, or opened anywhere else; a dropped folder opens as the
-  project if none is open, else in the File Manager. Right click for **Reveal in File Explorer**
-  (`Shift+Alt+R`, or **File: Reveal in File Explorer**), **Open in Default Program**, and on
-  Windows **Open With…** and **Properties**. Programs and scripts aren't opened this way. Files
+  project if none is open, else in the File Manager. Right click for **Reveal in File Manager**
+  (`Shift+Alt+R`, or **File: Reveal in File Manager**: Coiman's File Manager opens at its folder,
+  with it picked), **Properties**, **Open in Default Program**, and on Windows **Open With…**.
+  Programs and scripts aren't opened this way. Files
   that exist only inside another program (an email's attachment, a zip's contents) can't be pasted:
   save them first. On Linux and macOS, cut files pasted in another program are copied, and paths
   aren't put as text.
@@ -56,9 +57,20 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
 - Folders are read on their own thread, so a slow or huge folder never freezes the window; a
   refresh keeps what's shown until the new listing arrives. Rows out of sight are skipped, so a
   folder of 20,000 files scrolls like a small one.
-- Each file dialog opens where it was last left (Open File, Open Folder, Save As for new files,
-  background pictures, plugin folders and the rest each remember their own), kept in
-  `dialogs.json` in the config folder.
+- Coiman asks for files and folders in its own File Manager, not in the system's dialog: Open
+  File and Open Folder, Save As, Git: Clone (the folder to clone into), Maven: New Project and New
+  Sample Project (the folder to make it in), Add Folder to Workspace, plugin and VS Code
+  extension folders, a .vsix, background pictures, breakpoint, coverage, profile, log and hex
+  files, and settings that are paths. A bar above the folders says what is asked, with the button
+  that answers it and Cancel (Escape). **New folder** makes a destination. Saving takes a name,
+  says when it would replace a file, and asks for the right kind (`.svg`, `.json`). An Android
+  build keeps Android's picker, which is what grants it access.
+- Each of those opens where it was last left (each remembers its own), kept in `dialogs.json`
+  in the config folder.
+- **Properties** (right click in the Explorer or the File Manager) shows a file's or folder's
+  kind, location, size (a folder's contents are counted on their own thread), dates, read-only
+  and hidden marks, where a link points and, on Linux and macOS, its permissions, in a window of
+  Coiman's own.
 - Split the editor with `Ctrl+\\` or by dragging a tab onto the right half of the editor; each pane
   scrolls on its own. `Ctrl+1` / `Ctrl+2` move between them, `Shift+Alt+0` flips the layout, the
   divider drags, and **View > Single Editor** goes back to one. Drag tabs to reorder them
@@ -548,7 +560,9 @@ Projects laid out as C courses give them (a `makefile`, MinGW on Windows, and VS
   the Explorer): folders in place of the editor, in one pane or two, each pane with tabs.
   Beside them are the project, the home folder and its usual folders, the drives, and
   bookmarks. A preview shows the picked file's details and first lines.
-  - **Reveal in File Explorer** and **Open in default program** on a right click.
+  - **Properties**, **Open in default program** and, to hand a folder to the system's own file
+    manager when that is wanted, **Reveal in File Explorer** (Finder, or the containing folder
+    elsewhere) on a right click. It is the one place Coiman opens the system's file manager.
   - Columns sort by name (file2 before file10), size, date or type, folders first. A filter
     takes words or patterns such as `*.rs`, and hidden files show on request.
   - Click, Ctrl+click and Shift+click (or Shift+arrows) pick several. Drag them onto a
@@ -701,7 +715,8 @@ picks the model, adds the open file or the selection as context, and shows the f
 changed. By default the agent asks before it edits a file or runs a command (**Manual**);
 where opencode has no one to ask, it is turned down and the panel says so. **Auto** lets it
 act. Newer opencode releases and older ones (1.19) both work. `workbench.agents_enabled = false`
-hides the panel.
+hides the panel. Without the Agents pack, or while its extension isn't running, nothing offers
+the panel: no icon, View menu item or command.
 
 **Agents: MCP Servers...** (or the panel's MCP button) lists the MCP servers opencode gives the
 agent as tools, for **This project** (`opencode.json`, or `opencode.jsonc`, in its folder) or **Every project**

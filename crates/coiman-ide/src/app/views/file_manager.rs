@@ -10,6 +10,8 @@ use coiman_core::project::dir_listing::{self, Entry, Saved, SortBy};
 use eframe::egui::{self, Key, Modifiers, RichText, Sense};
 
 use crate::app::CodeApp;
+use crate::app::views::choose::{self, Choice, Then};
+use crate::hooks::PickKind;
 use crate::ui::explorer::DraggedFiles;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme;
@@ -276,6 +278,71 @@ pub(crate) enum PickFor {
     Folder,
     /// Files, opened in the editor.
     Files,
+    /// What a `Choice` asks: a file, a folder or where to save, for another command.
+    Choose,
+}
+
+/// The bar's question and answer for a `Choice`: the folder showing (or the one picked), the
+/// file picked, or a name to save under in the folder showing.
+fn choice_bar(ui: &mut egui::Ui, c: &mut Choice, dir: &Path, picked: &[PathBuf]) -> Option<Do> {
+    ui.label(&c.title);
+    let strong = |s: String| egui::Button::new(RichText::new(s).strong());
+    match c.pick {
+        PickKind::Folder => {
+            let target = match picked {
+                [one] if one.is_dir() => one.clone(),
+                _ => dir.to_path_buf(),
+            };
+            ui.button(RichText::new(format!("Choose \"{}\"", name_of(&target))).strong())
+                .on_hover_text(target.display().to_string())
+                .clicked()
+                .then_some(Do::Chosen(target))
+        }
+        PickKind::File => {
+            let file = match picked {
+                [one] if !one.is_dir() => Some(one.clone()),
+                _ => None,
+            };
+            let fits = file.as_ref().is_some_and(|f| c.fits(f));
+            let label = file.as_ref().map_or_else(|| "Choose".to_owned(), |f| format!("Choose \"{}\"", name_of(f)));
+            let mut button = ui.add_enabled(fits, strong(label));
+            if file.is_some() && !fits {
+                button = button.on_disabled_hover_text(c.wants());
+            }
+            if button.clicked() { file.map(Do::Chosen) } else { None }
+        }
+        PickKind::Save => {
+            // A file clicked gives its name, to save over it.
+            if let [one] = picked
+                && !one.is_dir()
+                && c.named_from.as_ref() != Some(one)
+            {
+                c.name = name_of(one);
+                c.named_from = Some(one.clone());
+            }
+            let edit = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(220.0).hint_text("File name"));
+            let name = c.name.trim();
+            let ok = choose::valid_name(name) && c.fits(Path::new(name));
+            let target = dir.join(name);
+            let exists = ok && target.exists();
+            if exists {
+                ui.label(RichText::new("It's there already: saving replaces it.").color(theme::colors().modified));
+            } else if !name.is_empty() && !ok {
+                ui.label(
+                    RichText::new(if choose::valid_name(name) {
+                        c.wants()
+                    } else {
+                        "Not a name a file can have".to_owned()
+                    })
+                    .color(theme::colors().modified),
+                );
+            }
+            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            let label = if exists { "Replace" } else { "Save here" };
+            let clicked = ui.add_enabled(ok, strong(label.to_owned())).clicked();
+            ((clicked || enter) && ok).then_some(Do::Chosen(target))
+        }
+    }
 }
 
 /// What the view asks the app to do.
@@ -284,6 +351,9 @@ enum Do {
     OpenFiles(Vec<PathBuf>),
     /// Picking is over (chosen or cancelled).
     EndPick,
+    /// The answer to a `Choice`.
+    Chosen(PathBuf),
+    Properties(PathBuf),
     Open(PathBuf),
     Move(Vec<PathBuf>, PathBuf),
     /// Undo, or (true) redo, of a move, rename or delete.
@@ -316,13 +386,21 @@ struct View {
     pick: Option<PickFor>,
     /// It was opened for that alone, so it closes once chosen.
     pick_closes: bool,
+    /// What `PickFor::Choose` asks.
+    choice: Option<Choice>,
 }
 
 #[derive(Default)]
 pub(crate) struct FileManager {
     view: Option<View>,
     /// Asked for since the last frame: open, at this folder when there's one.
-    to_open: Option<(Option<PathBuf>, Option<PickFor>)>,
+    pub(super) to_open: Option<(Option<PathBuf>, Option<PickFor>)>,
+    /// To pick once open: what Reveal shows.
+    reveal: Option<PathBuf>,
+    /// A choice asked for since the last frame, for the view to show.
+    pub(super) choice: Option<Choice>,
+    /// Chosen, for `CodeApp::pump_chosen` to go on with.
+    pub(super) chosen: Vec<(Then, PathBuf)>,
 }
 
 impl FileManager {
@@ -397,6 +475,7 @@ impl View {
             stored: saved,
             pick: None,
             pick_closes: false,
+            choice: None,
         };
         if let Some(dir) = start {
             view.panes[0].folder_mut().go(dir);
@@ -647,8 +726,9 @@ impl View {
     fn pick_bar(&mut self, ui: &mut egui::Ui, out: &mut Vec<Do>) {
         let Some(pick) = self.pick else { return };
         let pal = theme::colors();
-        let folder = self.focused();
-        let picked = folder.picked();
+        let dir = self.focused().dir.clone();
+        let picked = self.focused().picked();
+        let choice = &mut self.choice;
         egui::Frame::new()
             .fill(pal.accent.gamma_multiply(0.15))
             .stroke(egui::Stroke::new(1.0, pal.accent))
@@ -661,7 +741,7 @@ impl View {
                             // The one folder picked, else the folder showing.
                             let target = match picked.as_slice() {
                                 [one] if one.is_dir() => one.clone(),
-                                _ => folder.dir.clone(),
+                                _ => dir.clone(),
                             };
                             ui.label("Choose a folder to open as the project.");
                             let label = format!("Open \"{}\"", name_of(&target));
@@ -678,6 +758,7 @@ impl View {
                             let button = egui::Button::new(RichText::new(label).strong());
                             ui.add_enabled(!files.is_empty(), button).clicked().then_some(Do::OpenFiles(files))
                         }
+                        PickFor::Choose => choice.as_mut().and_then(|c| choice_bar(ui, c, &dir, &picked)),
                     };
                     if let Some(open) = open {
                         out.push(open);
@@ -1109,6 +1190,10 @@ impl View {
                         ui.ctx().copy_text(entry.path.display().to_string());
                         ui.close();
                     }
+                    if ui.button("Properties").clicked() {
+                        out.push(Do::Properties(entry.path.clone()));
+                        ui.close();
+                    }
                     if !cfg!(target_os = "android") {
                         if ui.button(crate::ui::os_files::reveal_label()).clicked() {
                             out.push(Do::Reveal(entry.path.clone()));
@@ -1242,11 +1327,31 @@ impl CodeApp {
         self.file_manager.to_open = Some((dir, None));
     }
 
+    /// Reveal: the File Manager opens at the folder holding `path`, with it picked.
+    pub(crate) fn reveal_in_file_manager(&mut self, path: &Path) {
+        let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) else {
+            self.open_file_manager(Some(path.to_path_buf()));
+            return;
+        };
+        self.file_manager.reveal = Some(path.to_path_buf());
+        self.open_file_manager(Some(dir.to_path_buf()));
+    }
+
     /// Open File and Open Folder: the File Manager chooses, starting where that last chose.
     pub(crate) fn pick_with_file_manager(&mut self, pick: PickFor) {
         let kind = if pick == PickFor::Folder { "open_folder" } else { "open_file" };
         let dir = self.dialog_dirs.get(kind).map(Path::to_path_buf).or_else(|| self.explorer.root.clone());
         self.file_manager.to_open = Some((dir, Some(pick)));
+    }
+
+    /// The answer to the choice asked: remembered where, and handed on.
+    fn file_chosen(&mut self, path: PathBuf) {
+        let choice = self.file_manager.view.as_mut().and_then(|v| v.choice.take());
+        self.end_pick();
+        if let Some(c) = choice {
+            self.dialog_chose(&c.kind, &path);
+            self.file_manager.chosen.push((c.then, path));
+        }
     }
 
     /// Picking is over: the File Manager goes if it came for that alone.
@@ -1256,6 +1361,7 @@ impl CodeApp {
             self.close_file_manager_tab();
         } else if let Some(view) = &mut self.file_manager.view {
             view.pick = None;
+            view.choice = None;
         }
     }
 
@@ -1327,6 +1433,14 @@ impl CodeApp {
                 view.over = active;
                 view.pick = pick;
                 view.pick_closes = pick.is_some() && !was_showing;
+                view.choice = if pick == Some(PickFor::Choose) { self.file_manager.choice.take() } else { None };
+                if let Some(path) = self.file_manager.reveal.take() {
+                    let folder = view.focused_mut();
+                    if path.parent() == Some(folder.dir.as_path()) {
+                        folder.pick_only(&path);
+                        folder.scroll_to_cursor = true;
+                    }
+                }
             }
         }
         if let Some(view) = self.file_manager.view.as_mut().filter(|v| v.over != active) {
@@ -1361,8 +1475,23 @@ impl CodeApp {
             return;
         }
         let picking_files = self.file_manager.view.as_ref().is_some_and(|v| v.pick == Some(PickFor::Files));
+        // Choosing a file for another command: one opened (double-clicked) is the choice.
+        let choosing_file = self
+            .file_manager
+            .view
+            .as_ref()
+            .filter(|v| v.pick == Some(PickFor::Choose))
+            .and_then(|v| v.choice.as_ref())
+            .filter(|c| c.pick == PickKind::File)
+            .cloned();
         for action in out {
             match action {
+                Do::Open(path) if choosing_file.as_ref().is_some_and(|c| c.fits(&path)) => {
+                    self.file_chosen(path);
+                }
+                Do::Open(_) if choosing_file.is_some() => self.status = choosing_file.as_ref().map(Choice::wants),
+                Do::Chosen(path) => self.file_chosen(path),
+                Do::Properties(path) => self.show_properties(ctx, &path),
                 // Choosing for Open File: a file opened is the choice.
                 Do::Open(path) if picking_files => {
                     self.dialog_chose("open_file", &path);

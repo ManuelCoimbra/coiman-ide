@@ -131,15 +131,22 @@ impl CodeApp {
     }
 
     /// The URL was entered: choose where it goes, then clone on its own thread.
-    pub(crate) fn git_clone_to(&mut self, ctx: &egui::Context, url: &str) {
+    pub(crate) fn git_clone_to(&mut self, _ctx: &egui::Context, url: &str) {
         let url = url.trim().to_owned();
         if git::repo_name_from_url(&url).is_none() {
             self.status = Some("That doesn't look like a repository URL".to_owned());
             return;
         }
-        let Some(parent) = self.file_dialog("clone_parent").set_title("Clone into this folder").pick_folder() else {
+        let title = "Choose the folder to clone into (New folder makes one)";
+        self.choose_folder("clone_parent", title, crate::app::views::choose::Then::Clone(url));
+    }
+
+    /// The folder to clone into was chosen.
+    pub(crate) fn git_clone_into(&mut self, ctx: &egui::Context, url: String, parent: PathBuf) {
+        if self.git_setup.cloning.is_some() {
+            self.status = Some("A clone is already running".to_owned());
             return;
-        };
+        }
         // Remembered as the folder holding the clone, for the next one.
         self.dialog_chose("clone_parent", &parent.join("x"));
         let (tx, rx) = mpsc::channel();

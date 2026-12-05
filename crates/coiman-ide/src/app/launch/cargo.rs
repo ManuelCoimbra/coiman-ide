@@ -1437,6 +1437,7 @@ impl CodeApp {
         egui::Window::new("A tool is missing")
             .collapsible(false)
             .resizable(false)
+            .vscroll(true)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
             .show(ctx, |ui| {
                 ui.set_max_width(460.0);

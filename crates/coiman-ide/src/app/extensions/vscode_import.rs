@@ -30,22 +30,12 @@ impl CodeApp {
         match label {
             CHOOSE_VSIX => {
                 let dialog = self.file_dialog("vsix").add_filter("VS Code extension", &["vsix"]);
-                let Some(file) = dialog.pick_file() else { return };
-                self.dialog_chose("vsix", &file);
-                let temp = std::env::temp_dir().join(format!("coiman-vsix-{}", std::process::id()));
-                let _ = std::fs::remove_dir_all(&temp);
-                let result = vscode_import::unpack_vsix(&file, &temp);
-                match result {
-                    Ok(folder) => self.import_extension(ctx, &folder),
-                    Err(why) => self.status = Some(why),
-                }
-                let _ = std::fs::remove_dir_all(&temp);
+                let dialog = dialog.set_title("Choose a VS Code extension (.vsix)");
+                self.choose("vsix", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Vsix);
             }
             CHOOSE_FOLDER => {
-                if let Some(folder) = self.file_dialog("vscode_extension_folder").pick_folder() {
-                    self.dialog_chose("vscode_extension_folder", &folder);
-                    self.import_extension(ctx, &folder);
-                }
+                let title = "Choose a VS Code extension's folder";
+                self.choose_folder("vscode_extension_folder", title, crate::app::views::choose::Then::VsCodeFolder);
             }
             _ => {
                 let labels = vscode_import::installed();
@@ -53,6 +43,22 @@ impl CodeApp {
                 if let Some((dir, _)) = found {
                     self.import_extension(ctx, &dir);
                 }
+            }
+        }
+    }
+
+    /// A .vsix chosen: unpacked to a folder of its own, imported, the folder removed.
+    pub(crate) fn import_vsix(&mut self, ctx: &egui::Context, file: &Path) {
+        {
+            {
+                let temp = std::env::temp_dir().join(format!("coiman-vsix-{}", std::process::id()));
+                let _ = std::fs::remove_dir_all(&temp);
+                let result = vscode_import::unpack_vsix(file, &temp);
+                match result {
+                    Ok(folder) => self.import_extension(ctx, &folder),
+                    Err(why) => self.status = Some(why),
+                }
+                let _ = std::fs::remove_dir_all(&temp);
             }
         }
     }
@@ -100,7 +106,7 @@ impl CodeApp {
         }
     }
 
-    fn import_extension(&mut self, ctx: &egui::Context, dir: &Path) {
+    pub(crate) fn import_extension(&mut self, ctx: &egui::Context, dir: &Path) {
         let contents: Contents = match vscode_import::read(dir) {
             Ok(contents) => contents,
             Err(why) => {

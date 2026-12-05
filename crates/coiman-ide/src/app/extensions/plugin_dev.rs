@@ -42,6 +42,13 @@ fn source_of(folder: &Path) -> String {
 }
 
 impl CodeApp {
+    /// The New Plugin form's folder was chosen.
+    pub(crate) fn new_plugin_parent(&mut self, dir: &Path) {
+        if let Some(form) = &mut self.plugins.new_plugin {
+            form.parent = dir.to_string_lossy().into_owned();
+        }
+    }
+
     /// Plugins: New Plugin...: the form, its folder under the open folder's parent at first.
     pub(crate) fn show_new_plugin(&mut self) {
         let parent = self
@@ -70,6 +77,7 @@ impl CodeApp {
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
+            .vscroll(true)
             .default_width(520.0)
             .default_pos(ctx.content_rect().center() - egui::vec2(260.0, 200.0))
             .frame(
@@ -109,9 +117,9 @@ impl CodeApp {
                 let ready = !slug.is_empty() && !form.parent.trim().is_empty();
                 create = ui.add_enabled(ready, egui::Button::new("Create and open")).clicked();
             });
-        if browse && let Some(dir) = self.file_dialog("new_plugin").pick_folder() {
-            self.dialog_chose("new_plugin", &dir);
-            form.parent = dir.to_string_lossy().into_owned();
+        if browse {
+            let title = "Choose the folder to make the plugin in";
+            self.choose_folder("new_plugin", title, crate::app::views::choose::Then::NewPluginParent);
         }
         if create {
             match dev::create(&folder, &form.name, form.template) {

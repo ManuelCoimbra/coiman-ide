@@ -559,7 +559,7 @@ pub const COMMANDS: &[(Command, &str)] = &[
     (Command::ExplorerCut, "Explorer: Cut"),
     (Command::ExplorerPaste, "Explorer: Paste"),
     (Command::ExplorerCopyPath, "Explorer: Copy Path"),
-    (Command::RevealInSystem, "File: Reveal in File Explorer"),
+    (Command::RevealInSystem, "File: Reveal in File Manager"),
     (Command::ExplorerCopyRelativePath, "Explorer: Copy Relative Path"),
     (Command::ExplorerSelectAll, "Explorer: Select All"),
     (Command::UndoFileOperation, "File: Undo Move, Rename or Delete"),

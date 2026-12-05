@@ -67,6 +67,117 @@ fn hidden_attribute(_meta: &std::fs::Metadata) -> bool {
     false
 }
 
+/// What a Properties window shows about a file or folder.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Properties {
+    pub name: String,
+    /// "Folder", "RS file", "File".
+    pub kind: String,
+    /// The folder it is in.
+    pub location: Option<PathBuf>,
+    /// Bytes, for a file.
+    pub size: Option<u64>,
+    pub modified: Option<SystemTime>,
+    pub created: Option<SystemTime>,
+    pub accessed: Option<SystemTime>,
+    pub readonly: bool,
+    pub hidden: bool,
+    /// Where a link points.
+    pub link: Option<PathBuf>,
+    /// Unix permissions, as `rwxr-xr-x`.
+    pub mode: Option<String>,
+}
+
+/// What `path` is: its kind, size, dates and flags. Through a link, what it points at, with
+/// where it points.
+pub fn properties(path: &Path) -> io::Result<Properties> {
+    let link = std::fs::symlink_metadata(path)
+        .ok()
+        .filter(|m| m.file_type().is_symlink())
+        .and_then(|_| std::fs::read_link(path).ok());
+    let meta = std::fs::metadata(path).or_else(|_| std::fs::symlink_metadata(path))?;
+    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let is_dir = meta.is_dir();
+    let entry = Entry {
+        path: path.to_path_buf(),
+        name: name.clone(),
+        is_dir,
+        size: 0,
+        modified: None,
+        hidden: false,
+        readonly: false,
+    };
+    let kind = match kind(&entry) {
+        k if is_dir || k == "File" => k,
+        ext => format!("{ext} file"),
+    };
+    Ok(Properties {
+        hidden: name.starts_with('.') || hidden_attribute(&meta),
+        readonly: meta.permissions().readonly(),
+        size: (!is_dir).then_some(meta.len()),
+        modified: meta.modified().ok(),
+        created: meta.created().ok(),
+        accessed: meta.accessed().ok(),
+        location: path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf),
+        mode: mode_text(&meta),
+        link,
+        kind,
+        name,
+    })
+}
+
+#[cfg(unix)]
+fn mode_text(meta: &std::fs::Metadata) -> Option<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = meta.permissions().mode();
+    let bits = ['r', 'w', 'x'];
+    Some((0..9).map(|i| if mode & (1 << (8 - i)) != 0 { bits[i % 3] } else { '-' }).collect())
+}
+
+#[cfg(not(unix))]
+fn mode_text(_meta: &std::fs::Metadata) -> Option<String> {
+    None
+}
+
+/// What a folder holds, counted through its subfolders (links are not followed).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Contents {
+    pub files: u64,
+    pub folders: u64,
+    pub bytes: u64,
+    /// The count stopped at the limit: there is more.
+    pub stopped: bool,
+    /// Folders that couldn't be read.
+    pub unreadable: u64,
+}
+
+/// Counts what `dir` holds, up to `limit` entries.
+pub fn contents(dir: &Path, limit: u64) -> Contents {
+    let mut out = Contents::default();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(items) = std::fs::read_dir(&dir) else {
+            out.unreadable += 1;
+            continue;
+        };
+        for item in items.flatten() {
+            if out.files + out.folders >= limit {
+                out.stopped = true;
+                return out;
+            }
+            let Ok(meta) = item.metadata() else { continue };
+            if meta.is_dir() {
+                out.folders += 1;
+                stack.push(item.path());
+            } else {
+                out.files += 1;
+                out.bytes += meta.len();
+            }
+        }
+    }
+    out
+}
+
 /// What kind of file a name is, as a column shows it: "Folder", the extension ("RS"), or "File".
 pub fn kind(entry: &Entry) -> String {
     if entry.is_dir {
@@ -249,6 +360,28 @@ impl Saved {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn properties_and_what_a_folder_holds() {
+        let dir = std::env::temp_dir().join(format!("coiman-props-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub/deeper")).unwrap();
+        std::fs::write(dir.join("a.rs"), "fn main() {}").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "12345").unwrap();
+        std::fs::write(dir.join("sub/deeper/.hidden"), "").unwrap();
+        let p = super::properties(&dir.join("a.rs")).unwrap();
+        assert_eq!((p.name.as_str(), p.kind.as_str(), p.size), ("a.rs", "RS file", Some(12)));
+        assert_eq!(p.location.as_deref(), Some(dir.as_path()));
+        assert!(p.modified.is_some() && !p.readonly && !p.hidden && p.link.is_none());
+        assert!(super::properties(&dir.join("sub/deeper/.hidden")).unwrap().hidden);
+        let folder = super::properties(&dir.join("sub")).unwrap();
+        assert_eq!((folder.kind.as_str(), folder.size), ("Folder", None));
+        let all = super::contents(&dir, 100);
+        assert_eq!((all.files, all.folders, all.bytes, all.stopped), (3, 2, 17, false));
+        assert!(super::contents(&dir, 2).stopped, "stops at the limit");
+        assert!(super::properties(&dir.join("gone")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     use super::*;
 
     fn entry(name: &str, is_dir: bool, size: u64) -> Entry {

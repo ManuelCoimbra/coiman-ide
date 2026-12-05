@@ -502,6 +502,7 @@ impl CodeApp {
         let keymap = &self.keymap;
         let cargo_project = self.cargo_project;
         let markdown = self.active_is_markdown();
+        let agents = self.agents_available();
         {
             let mut item = |ui: &mut egui::Ui, label: &str, c: Command| {
                 if ui.add(egui::Button::new(label).shortcut_text(keymap.shortcut_text(c))).clicked() {
@@ -573,7 +574,9 @@ impl CodeApp {
                 ui.separator();
                 item(ui, "Explorer", Command::ShowExplorer);
                 item(ui, "Search", Command::ShowSearch);
-                item(ui, "Agents", Command::ShowAgents);
+                if agents {
+                    item(ui, "Agents", Command::ShowAgents);
+                }
                 item(ui, "Problems", Command::ShowProblems);
                 item(ui, "Terminal", Command::ToggleTerminal);
                 item(ui, "Toggle Side Bar", Command::ToggleSidebar);
@@ -738,7 +741,7 @@ impl CodeApp {
             let debugging = side == Some(SidebarView::Debug);
             icon(ui, Icon::Bug, "Run and Debug (Ctrl+Shift+D)", debugging, Command::ShowDebug);
         }
-        if self.settings.workbench.agents_enabled {
+        if self.agents_available() {
             let agents = self.agents.is_open();
             icon(ui, Icon::Agent, "Agents", agents, Command::ShowAgents);
         }
@@ -1137,12 +1140,8 @@ impl CodeApp {
                         }
                     });
                 });
-                if self.explorer.root.is_none()
-                    && ui.button("Open Folder").clicked()
-                    && let Some(path) = self.file_dialog("open_folder").pick_folder()
-                {
-                    self.dialog_chose("open_folder", &path);
-                    self.open_folder(path);
+                if self.explorer.root.is_none() && ui.button("Open Folder").clicked() {
+                    self.run_command(ui.ctx(), Command::OpenFolder);
                 }
                 self.delete_prompt(ui);
                 self.explorer.compact = self.settings.workbench.compact_folders;

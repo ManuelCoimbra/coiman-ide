@@ -116,15 +116,10 @@ impl CodeApp {
             Some(Action::Svg) => {
                 let svg = uml::to_svg(&shown.graph, &shown.placed, shown.members);
                 let name = "classes.svg";
-                if let Some(path) =
-                    self.file_dialog("plugin_graph_svg").set_file_name(name).add_filter("SVG", &["svg"]).save_file()
-                {
-                    self.dialog_chose("plugin_graph_svg", &path);
-                    self.status = Some(match std::fs::write(&path, svg) {
-                        Ok(()) => format!("Saved {}", path.display()),
-                        Err(e) => format!("Couldn't save {}: {e}", path.display()),
-                    });
-                }
+                let dialog = self.file_dialog("plugin_graph_svg").set_file_name(name).add_filter("SVG", &["svg"]);
+                let dialog = dialog.set_title("Save the diagram as SVG");
+                let then = crate::app::views::choose::Then::GraphSvg(svg);
+                self.choose("plugin_graph_svg", dialog, crate::hooks::PickKind::Save, then);
             }
             Some(Action::Mermaid) => {
                 ctx.copy_text(uml::to_mermaid(&shown.graph, shown.members));

@@ -212,6 +212,8 @@ pub struct CodeApp {
     color_preview: color_preview::ColorPreview,
     images: image_view::Viewer,
     file_manager: views::file_manager::FileManager,
+    /// The Properties window, for a file or folder.
+    properties: Option<views::properties::Properties>,
     markup: markup::Markup,
     light_colors: light_colors::LightColors,
     svg_preview: svg_preview::SvgPreview,
@@ -418,6 +420,7 @@ impl CodeApp {
             color_preview: Default::default(),
             images: Default::default(),
             file_manager: Default::default(),
+            properties: None,
             markup: Default::default(),
             light_colors: Default::default(),
             svg_preview: Default::default(),
@@ -1088,6 +1091,7 @@ impl CodeApp {
         self.new_plugin_window(&ctx);
         self.notebook_window(&ctx);
         self.mcp_window(&ctx);
+        self.properties_window(&ctx);
         self.plugin_pick_window(&ctx);
         self.plugin_graph_window(&ctx);
         self.open_vsx_window(&ctx);
@@ -1109,6 +1113,8 @@ impl CodeApp {
             self.palette.plugin_commands = self.plugin_commands();
             self.palette.packs_off =
                 coiman_core::packs::PACKS.iter().map(|p| p.id).filter(|id| !self.settings.pack_on(id)).collect();
+            self.palette.unavailable =
+                if self.agents_available() { Vec::new() } else { vec![crate::commands::Command::ShowAgents] };
             self.palette.hidden_commands = if self.cargo_project {
                 &[]
             } else if self.can_debug() {
@@ -1118,6 +1124,7 @@ impl CodeApp {
             };
         }
         self.pump_workspace_symbols();
+        self.pump_chosen(&ctx);
         if std::mem::take(&mut self.refocus_after_palette)
             && ctx.memory(|m| m.focused().is_none())
             && let Some(doc) = self.docs.get_mut(self.active)

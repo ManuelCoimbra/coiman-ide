@@ -576,16 +576,18 @@ impl CodeApp {
         self.palette.show_input(InputKind::MavenArtifactId, "demo", "artifactId (the project's folder), then Enter");
     }
 
-    pub(crate) fn maven_artifact_typed(&mut self, ctx: &egui::Context, artifact: &str) {
+    pub(crate) fn maven_artifact_typed(&mut self, _ctx: &egui::Context, artifact: &str) {
         let artifact = artifact.trim().to_owned();
         if !maven::valid_id(&artifact) {
             self.status = Some(format!("\"{artifact}\" isn't an artifactId: letters, digits, . - _"));
             return;
         }
-        let Some(dir) = self.file_dialog("maven_new").set_title("Folder to make the project in").pick_folder() else {
-            return;
-        };
-        self.dialog_chose("maven_new", &dir);
+        let title = format!("Choose the folder to make {artifact} in");
+        self.choose_folder("maven_new", &title, crate::app::views::choose::Then::MavenProject(artifact));
+    }
+
+    /// The folder for Maven: New Project was chosen.
+    pub(crate) fn maven_new_in(&mut self, ctx: &egui::Context, artifact: String, dir: PathBuf) {
         if dir.join(&artifact).exists() {
             self.status = Some(format!("{} already exists", dir.join(&artifact).display()));
             return;

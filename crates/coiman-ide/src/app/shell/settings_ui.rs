@@ -1073,21 +1073,17 @@ impl CodeApp {
             Some(Action::ChoosePath(table, key, folder)) => {
                 let kind = format!("setting_{table}_{key}");
                 let dialog = self.file_dialog(&kind);
-                let chosen = if folder {
-                    dialog.pick_folder()
+                let (dialog, pick) = if folder {
+                    (dialog.set_title("Choose a folder"), crate::hooks::PickKind::Folder)
                 } else {
-                    dialog.add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "bmp"]).pick_file()
+                    let pictures = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+                    (
+                        dialog.add_filter("Pictures", &pictures).set_title("Choose a picture"),
+                        crate::hooks::PickKind::File,
+                    )
                 };
-                if let Some(path) = &chosen {
-                    self.dialog_chose(&kind, path);
-                }
-                match chosen {
-                    Some(path) => {
-                        let value = literal(Value::String(path.to_string_lossy().into_owned()));
-                        self.change_setting(&ctx, workspace, table, key, Some(&value))
-                    }
-                    None => Ok(()),
-                }
+                self.choose(&kind, dialog, pick, crate::app::views::choose::Then::Setting { workspace, table, key });
+                Ok(())
             }
             Some(Action::Run(command)) => {
                 self.run_command(&ctx, command);
@@ -1328,21 +1324,17 @@ impl CodeApp {
             Some(Action::ChoosePath(table, key, folder)) => {
                 let kind = format!("setting_{table}_{key}");
                 let dialog = self.file_dialog(&kind);
-                let chosen = if folder {
-                    dialog.pick_folder()
+                let (dialog, pick) = if folder {
+                    (dialog.set_title("Choose a folder"), crate::hooks::PickKind::Folder)
                 } else {
-                    dialog.add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "bmp"]).pick_file()
+                    let pictures = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+                    (
+                        dialog.add_filter("Pictures", &pictures).set_title("Choose a picture"),
+                        crate::hooks::PickKind::File,
+                    )
                 };
-                if let Some(path) = &chosen {
-                    self.dialog_chose(&kind, path);
-                }
-                match chosen {
-                    Some(path) => {
-                        let value = literal(Value::String(path.to_string_lossy().into_owned()));
-                        self.change_setting(ctx, workspace, table, key, Some(&value))
-                    }
-                    None => Ok(()),
-                }
+                self.choose(&kind, dialog, pick, crate::app::views::choose::Then::Setting { workspace, table, key });
+                Ok(())
             }
             Some(Action::Run(command)) => {
                 self.run_command(ctx, command);

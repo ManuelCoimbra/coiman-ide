@@ -258,11 +258,12 @@ impl CodeApp {
 
     /// `Log: Open in Log View`: the active file, or one to choose.
     pub(crate) fn log_view_command(&mut self, ctx: &egui::Context) {
-        let current = self.docs.get(self.active).and_then(|d| d.path.clone());
-        let picked = || self.file_dialog("log_file").pick_file();
-        if let Some(path) = current.or_else(picked) {
-            self.dialog_chose("log_file", &path);
-            self.open_log_view(ctx, &path);
+        match self.docs.get(self.active).and_then(|d| d.path.clone()) {
+            Some(path) => self.open_log_view(ctx, &path),
+            None => {
+                let dialog = self.file_dialog("log_file").set_title("Choose a log file");
+                self.choose("log_file", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Log);
+            }
         }
     }
 

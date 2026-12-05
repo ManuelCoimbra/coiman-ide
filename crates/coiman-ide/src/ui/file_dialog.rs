@@ -50,12 +50,19 @@ impl FileDialog {
         self.show(PickKind::Folder)
     }
 
-    /// Where to save.
+    /// Where to save. Commands ask through `CodeApp::choose`; this is for the tests.
+    #[cfg(test)]
     pub fn save_file(self) -> Option<PathBuf> {
         self.show(PickKind::Save)
     }
 
-    fn show(mut self, kind: PickKind) -> Option<PathBuf> {
+    /// What it asks, for Coiman's File Manager to answer instead (see `CodeApp::choose`).
+    pub(crate) fn into_request(mut self, kind: PickKind) -> PickRequest {
+        self.request.kind = kind;
+        self.request
+    }
+
+    pub(crate) fn show(mut self, kind: PickKind) -> Option<PathBuf> {
         self.request.kind = kind;
         if let Some(picker) = crate::hooks::file_picker() {
             return picker(&self.request);

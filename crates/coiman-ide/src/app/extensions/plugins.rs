@@ -1030,13 +1030,13 @@ impl CodeApp {
         if !self.plugins.started {
             self.plugins_init(ctx);
         }
-        let Some(folder) =
-            self.file_dialog("plugin_folder").set_title("Plugin folder (plugin.toml and plugin.wasm)").pick_folder()
-        else {
-            return;
-        };
-        self.dialog_chose("plugin_folder", &folder);
-        match registry::read_folder(&folder) {
+        let title = "Choose the plugin's folder (with plugin.toml and plugin.wasm)";
+        self.choose_folder("plugin_folder", title, crate::app::views::choose::Then::PluginFolder);
+    }
+
+    /// The folder for Install from Folder was chosen.
+    pub(crate) fn install_plugin_from(&mut self, folder: &Path) {
+        match registry::read_folder(folder) {
             Ok(pkg) => {
                 self.plugins.consent = Some(Consent {
                     programs: BTreeSet::new(),
@@ -1198,79 +1198,88 @@ impl CodeApp {
                 let m = &c.pkg.manifest;
                 let verb = if c.diff.is_some() { "Update" } else { "Install" };
                 ui.label(RichText::new(format!("{verb} {} {}?", m.name, m.version)).strong());
-                if !m.description.is_empty() {
-                    ui.label(RichText::new(&m.description).color(pal.text_dim));
-                }
-                if c.source.starts_with(SHIPPED_SOURCE) {
-                    ui.label(RichText::new("Comes with Coiman IDE.").color(pal.text_dim));
-                } else if c.key.is_empty() {
-                    ui.label(
-                        RichText::new("Unsigned: installed from a folder, its origin isn't verified.").color(WARNING),
-                    );
-                } else if c.trusted {
-                    ui.label(format!("Signed by a trusted publisher ({})", registry::fingerprint(&c.key)));
-                } else {
-                    ui.label(
+                // A long description, changelog or list of permissions scrolls; the buttons stay
+                // below it, in reach at any window height.
+                let room = (ui.ctx().content_rect().height() * 0.5).max(120.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("plugin_consent")
+                    .max_height(room)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        if !m.description.is_empty() {
+                            ui.label(RichText::new(&m.description).color(pal.text_dim));
+                        }
+                        if c.source.starts_with(SHIPPED_SOURCE) {
+                            ui.label(RichText::new("Comes with Coiman IDE.").color(pal.text_dim));
+                        } else if c.key.is_empty() {
+                            ui.label(
+                                RichText::new("Unsigned: installed from a folder, its origin isn't verified.")
+                                    .color(WARNING),
+                            );
+                        } else if c.trusted {
+                            ui.label(format!("Signed by a trusted publisher ({})", registry::fingerprint(&c.key)));
+                        } else {
+                            ui.label(
                         RichText::new(format!(
                             "Signed by a publisher you haven't trusted yet. Key fingerprint: {}. Installing trusts it.",
                             registry::fingerprint(&c.key)
                         ))
                         .color(WARNING),
                     );
-                }
-                if let Some(d) = &c.diff {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(format!("Changes from {} to {}", d.from, d.to)).strong());
-                    if d.key_changed {
-                        ui.label(
-                            RichText::new("Warning: signed by a different key than the installed version.")
-                                .color(ERROR),
-                        );
-                    }
-                    for p in &d.manifest.removed_permissions {
-                        ui.label(format!("- no longer asks: {}", p.describe()));
-                    }
-                    for a in &d.manifest.added {
-                        ui.label(format!("+ {a}"));
-                    }
-                    for r in &d.manifest.removed {
-                        ui.label(format!("- {r}"));
-                    }
-                    let kb = |b: u64| b.div_ceil(1024);
-                    ui.label(
-                        RichText::new(format!("plugin.wasm: {} KB, was {} KB", kb(d.size.1), kb(d.size.0)))
-                            .color(pal.text_dim),
-                    );
-                    if !d.changelog.is_empty() {
-                        ui.label(RichText::new(&d.changelog).italics());
-                    }
-                }
-                ui.add_space(4.0);
-                if m.permissions.is_empty() {
-                    ui.label("It asks for no permissions.");
-                } else {
-                    ui.label("It asks to:");
-                    let new = c.diff.as_ref().map(|d| d.manifest.added_permissions.clone()).unwrap_or_default();
-                    for p in &m.permissions {
-                        let mut on = c.granted.contains(p);
-                        let mark = if new.contains(p) { " (new)" } else { "" };
-                        if ui.checkbox(&mut on, format!("{}{mark}", p.describe())).changed() {
-                            if on {
-                                c.granted.insert(*p);
-                            } else {
-                                c.granted.remove(p);
+                        }
+                        if let Some(d) = &c.diff {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(format!("Changes from {} to {}", d.from, d.to)).strong());
+                            if d.key_changed {
+                                ui.label(
+                                    RichText::new("Warning: signed by a different key than the installed version.")
+                                        .color(ERROR),
+                                );
+                            }
+                            for p in &d.manifest.removed_permissions {
+                                ui.label(format!("- no longer asks: {}", p.describe()));
+                            }
+                            for a in &d.manifest.added {
+                                ui.label(format!("+ {a}"));
+                            }
+                            for r in &d.manifest.removed {
+                                ui.label(format!("- {r}"));
+                            }
+                            let kb = |b: u64| b.div_ceil(1024);
+                            ui.label(
+                                RichText::new(format!("plugin.wasm: {} KB, was {} KB", kb(d.size.1), kb(d.size.0)))
+                                    .color(pal.text_dim),
+                            );
+                            if !d.changelog.is_empty() {
+                                ui.label(RichText::new(&d.changelog).italics());
                             }
                         }
-                    }
-                    ui.label(
-                        RichText::new("Unchecked permissions are refused when the plugin asks.")
-                            .small()
-                            .color(pal.text_dim),
-                    );
-                }
-                if !m.programs.is_empty() {
-                    ui.label(RichText::new("It also wants to start programs.").strong().color(WARNING));
-                    ui.label(
+                        ui.add_space(4.0);
+                        if m.permissions.is_empty() {
+                            ui.label("It asks for no permissions.");
+                        } else {
+                            ui.label("It asks to:");
+                            let new = c.diff.as_ref().map(|d| d.manifest.added_permissions.clone()).unwrap_or_default();
+                            for p in &m.permissions {
+                                let mut on = c.granted.contains(p);
+                                let mark = if new.contains(p) { " (new)" } else { "" };
+                                if ui.checkbox(&mut on, format!("{}{mark}", p.describe())).changed() {
+                                    if on {
+                                        c.granted.insert(*p);
+                                    } else {
+                                        c.granted.remove(p);
+                                    }
+                                }
+                            }
+                            ui.label(
+                                RichText::new("Unchecked permissions are refused when the plugin asks.")
+                                    .small()
+                                    .color(pal.text_dim),
+                            );
+                        }
+                        if !m.programs.is_empty() {
+                            ui.label(RichText::new("It also wants to start programs.").strong().color(WARNING));
+                            ui.label(
                         RichText::new(
                             "A program runs outside the sandbox with all your rights: it can read and change your \
                              files and use the network. Approve only what you trust this plugin to run, in folders \
@@ -1279,17 +1288,18 @@ impl CodeApp {
                         .small()
                         .color(WARNING),
                     );
-                    for program in &m.programs {
-                        let mut on = c.programs.contains(program);
-                        if ui.checkbox(&mut on, RichText::new(program).monospace()).changed() {
-                            if on {
-                                c.programs.insert(program.clone());
-                            } else {
-                                c.programs.remove(program);
+                            for program in &m.programs {
+                                let mut on = c.programs.contains(program);
+                                if ui.checkbox(&mut on, RichText::new(program).monospace()).changed() {
+                                    if on {
+                                        c.programs.insert(program.clone());
+                                    } else {
+                                        c.programs.remove(program);
+                                    }
+                                }
                             }
                         }
-                    }
-                }
+                    });
                 ui.horizontal(|ui| {
                     accept = ui.button(verb).clicked();
                     cancel = ui.button("Cancel").clicked();
@@ -1899,6 +1909,14 @@ impl CodeApp {
     }
 
     /// What an empty panel says, and the commands that can fill it, as (id, title).
+    /// The Agents window can be used: shown in Settings, its pack installed and the Agents
+    /// extension running. Otherwise nothing offers it: no icon, menu item or command.
+    pub(crate) fn agents_available(&self) -> bool {
+        self.settings.workbench.agents_enabled
+            && self.settings.pack_on(coiman_core::packs::AGENTS)
+            && self.plugins.infos.iter().any(|i| i.id == "coiman.agents" && i.running)
+    }
+
     fn empty_panel(&self, panel: &PluginPanel) -> (String, Vec<(String, String)>) {
         let info = self.plugins.infos.iter().find(|i| i.id == panel.plugin);
         let name = self.plugin_name(&panel.plugin);

@@ -198,14 +198,6 @@ pub fn open_with(owner: isize, path: &Path) -> Result<(), String> {
     }
 }
 
-/// Windows' properties of a file or folder.
-pub fn properties(owner: isize, path: &Path) {
-    #[cfg(windows)]
-    win::properties(owner, path);
-    #[cfg(not(windows))]
-    let _ = (owner, path);
-}
-
 /// Files on the system clipboard, and whether they were cut.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipFiles {
@@ -474,7 +466,6 @@ mod win {
             dir: *const u16,
             show: i32,
         ) -> isize;
-        fn SHObjectProperties(window: isize, kind: u32, name: *const u16, page: *const u16) -> i32;
         fn SHOpenWithDialog(window: isize, info: *const OpenAsInfo) -> i32;
     }
 
@@ -783,12 +774,6 @@ mod win {
         // SAFETY: the struct and its string live for the call.
         let result = unsafe { SHOpenWithDialog(owner, &info) };
         if result < 0 && result != CANCELLED { Err(format!("Windows couldn't ask ({result:#x})")) } else { Ok(()) }
-    }
-
-    pub fn properties(owner: isize, path: &Path) {
-        const SHOP_FILEPATH: u32 = 2;
-        // SAFETY: a string ended by a zero, alive for the call.
-        unsafe { SHObjectProperties(owner, SHOP_FILEPATH, path_wide(path).as_ptr(), std::ptr::null()) };
     }
 }
 

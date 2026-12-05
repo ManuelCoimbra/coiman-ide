@@ -395,7 +395,7 @@ impl CodeApp {
             ExplorerAction::Paste(dir) => self.paste_into(ctx, &dir),
             ExplorerAction::Move(paths, dir) => self.move_into(&paths, &dir),
             ExplorerAction::OpenInFileManager(dir) => self.open_file_manager(Some(dir)),
-            ExplorerAction::Reveal(path) => self.reveal_outside(&path),
+            ExplorerAction::Reveal(path) => self.reveal_in_file_manager(&path),
             ExplorerAction::OpenOutside(path) => {
                 if let Err(e) = crate::ui::os_files::open_default(&path) {
                     self.status = Some(e);
@@ -407,21 +407,10 @@ impl CodeApp {
                     self.status = Some(e);
                 }
             }
-            ExplorerAction::Properties(path) => {
-                crate::ui::os_files::properties(self.page_preview.window.unwrap_or(0), &path);
-            }
+            ExplorerAction::Properties(path) => self.show_properties(ctx, &path),
             ExplorerAction::AddRoot => {
-                if let Some(dir) =
-                    self.file_dialog("workspace_folder").set_title("A folder to add to the workspace").pick_folder()
-                {
-                    self.dialog_chose("workspace_folder", &dir);
-                    self.change_workspace_folders(|folders, root| {
-                        let entry = coiman_core::settings::workspace_folder_entry(root, &dir);
-                        if !folders.contains(&entry) {
-                            folders.push(entry);
-                        }
-                    });
-                }
+                let title = "Choose a folder to add to the workspace";
+                self.choose_folder("workspace_folder", title, crate::app::views::choose::Then::WorkspaceFolder);
             }
             ExplorerAction::RemoveRoot(dir) => self.change_workspace_folders(|folders, root| {
                 let entry = coiman_core::settings::workspace_folder_entry(root, &dir);
@@ -463,6 +452,16 @@ impl CodeApp {
     }
 
     /// Changes `[workspace] folders` in the project's own settings file, and reloads.
+    /// Explorer: Add Folder to Workspace, the folder chosen.
+    pub(crate) fn add_workspace_folder(&mut self, dir: &Path) {
+        self.change_workspace_folders(|folders, root| {
+            let entry = coiman_core::settings::workspace_folder_entry(root, dir);
+            if !folders.contains(&entry) {
+                folders.push(entry);
+            }
+        });
+    }
+
     pub(crate) fn change_workspace_folders(&mut self, change: impl FnOnce(&mut Vec<String>, &Path)) {
         let Some(root) = self.explorer.root.clone() else { return };
         let mut folders = self.settings.workspace.folders.clone();
@@ -802,17 +801,23 @@ impl CodeApp {
         }
     }
 
+    /// Save As: where is chosen in the File Manager, and the file is saved then
+    /// (`save_doc_to`). Not saved yet, so it says false.
     pub(crate) fn save_doc_as(&mut self, index: usize) -> bool {
-        let Some(doc) = self.docs.get_mut(index) else { return false };
+        let Some(doc) = self.docs.get(index) else { return false };
         // A saved file's own folder; an untitled one where Save As was last left.
         let own = doc.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf);
-        let title = doc.title();
-        let mut dialog = self.file_dialog("save_as").set_file_name(title);
+        let (title, uid) = (doc.title(), doc.uid);
+        let mut dialog = self.file_dialog("save_as").set_file_name(title.clone()).set_title(format!("Save {title} as"));
         if let Some(dir) = own {
             dialog = dialog.set_directory(dir);
         }
-        let Some(path) = dialog.save_file() else { return false };
-        self.dialog_chose("save_as", &path);
+        self.choose("save_as", dialog, crate::hooks::PickKind::Save, crate::app::views::choose::Then::SaveAs(uid));
+        false
+    }
+
+    /// A document saved where Save As chose. Says whether it was.
+    pub(crate) fn save_doc_to(&mut self, index: usize, path: PathBuf) -> bool {
         let Some(doc) = self.docs.get_mut(index) else { return false };
         match doc.save_as(path) {
             Ok(()) => {

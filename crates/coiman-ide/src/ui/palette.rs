@@ -256,6 +256,8 @@ pub struct Palette {
     pub hidden_commands: &'static [Command],
     /// Packs not installed: their commands aren't offered.
     pub packs_off: Vec<&'static str>,
+    /// Commands whose window can't be used now (Agents without its extension running).
+    pub unavailable: Vec<Command>,
     /// When set, the palette is Search Everywhere, on this tab.
     everywhere: Option<EverywhereTab>,
     /// The folder Search Everywhere searches.
@@ -395,6 +397,7 @@ impl Palette {
                 .iter()
                 .filter(|(cmd, name)| {
                     !self.hidden_commands.contains(cmd)
+                        && !self.unavailable.contains(cmd)
                         && cmd.pack().is_none_or(|p| !self.packs_off.contains(&p))
                         && (!strict || words_match(name, q))
                 })

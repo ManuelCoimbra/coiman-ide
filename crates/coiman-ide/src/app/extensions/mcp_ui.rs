@@ -172,6 +172,7 @@ impl CodeApp {
             .id(egui::Id::unique("mcp_window"))
             .open(&mut open)
             .collapsible(false)
+            .vscroll(true)
             .default_width(640.0)
             .default_pos(ctx.content_rect().center() - egui::vec2(320.0, 260.0))
             .frame(

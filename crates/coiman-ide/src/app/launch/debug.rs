@@ -1113,28 +1113,38 @@ impl CodeApp {
 
     /// Debug: Export Breakpoints.
     pub(crate) fn export_breakpoints(&mut self) {
+        let dialog = self.breakpoints_dialog().set_file_name(bpx::FILE_NAME).set_title("Export breakpoints to");
+        let then = crate::app::views::choose::Then::BreakpointsExport;
+        self.choose("breakpoints", dialog, crate::hooks::PickKind::Save, then);
+    }
+
+    /// Where to export breakpoints was chosen.
+    pub(crate) fn export_breakpoints_to(&mut self, path: &Path) {
         let saved = self.saved_breakpoints();
-        let Some(path) = self.breakpoints_dialog().set_file_name(bpx::FILE_NAME).save_file() else { return };
-        self.dialog_chose("breakpoints", &path);
         let count = saved.lines.len() + saved.functions.len();
-        self.status = Some(match std::fs::write(&path, saved.to_json()) {
-            Ok(()) => format!("Exported {} to {}", breakpoints_count(count), file_name(&path)),
+        self.status = Some(match std::fs::write(path, saved.to_json()) {
+            Ok(()) => format!("Exported {} to {}", breakpoints_count(count), file_name(path)),
             Err(e) => format!("Could not export breakpoints: {e} ({})", path.display()),
         });
     }
 
     /// Debug: Import Breakpoints: adds a file's breakpoints to those already set.
     pub(crate) fn import_breakpoints(&mut self) {
-        let Some(path) = self.breakpoints_dialog().pick_file() else { return };
-        self.dialog_chose("breakpoints", &path);
-        let saved = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| bpx::Saved::from_json(&t));
+        let dialog = self.breakpoints_dialog().set_title("Choose a breakpoints file to import");
+        let then = crate::app::views::choose::Then::BreakpointsImport;
+        self.choose("breakpoints", dialog, crate::hooks::PickKind::File, then);
+    }
+
+    /// The breakpoints file to import was chosen.
+    pub(crate) fn import_breakpoints_from(&mut self, path: &Path) {
+        let saved = std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| bpx::Saved::from_json(&t));
         match saved {
             Ok(saved) => {
                 let root = self.explorer.root.clone();
                 let count = self.merge_breakpoints(saved, root.as_deref());
-                self.status = Some(format!("Imported {} from {}", breakpoints_count(count), file_name(&path)));
+                self.status = Some(format!("Imported {} from {}", breakpoints_count(count), file_name(path)));
             }
-            Err(e) => self.status = Some(format!("Could not import breakpoints: {e} ({})", file_name(&path))),
+            Err(e) => self.status = Some(format!("Could not import breakpoints: {e} ({})", file_name(path))),
         }
     }
 

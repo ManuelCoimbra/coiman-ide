@@ -120,10 +120,10 @@ work because more people would use it.
 | Version | What | Expected |
 |---|---|---|
 | 0.9.1 | Safety: undo of moves, renames and deletes, what a project can run before it's trusted, interrupted operations recovered (all done) | December 2026 |
-| 0.10 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow | January 2027 |
-| 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote | February 2027 |
-| 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file | March 2027 |
-| 0.13 | Access: larger targets, spacing, less motion, colour vision, the interface in other languages | April 2027 |
+| 0.10 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow. The interface in its first other languages: Portuguese (Brazil and Portugal), Spanish, Simplified Chinese | January 2027 |
+| 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote. Interface in Japanese, Korean, Russian | February 2027 |
+| 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file. Interface in Indonesian, Turkish, German, French | March 2027 |
+| 0.13 | Access: larger targets, spacing, less motion, colour vision | April 2027 |
 | 0.14 | Code converted between languages: research first, then both sides shown and checked to behave the same. C and C++ to Assembly, then Python to C or C++ | May 2027 |
 | 0.15 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | June 2027 |
 | 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | July 2027 (April to November) |
@@ -134,6 +134,13 @@ December 2026. About 140 were built in the first 15 days, but those were the eas
 What needs hardware, other systems or programs ([HELP-WANTED.md](HELP-WANTED.md)) waits for
 someone who has them, and the 13 items marked Network may never be done. These dates are guesses,
 looked at again at each release.
+
+Interface languages, chosen 2026-12-04 by where developers are and grow (GitHub's Octoverse
+2025 and 2026), how much English they read (EF English Proficiency Index 2025), and what VS Code
+offers. A batch comes with each 0.x.0 release, never a patch release. The language is taken from
+the system on the first start and can be changed in Settings; text not yet translated shows in
+English. Chinese, Japanese and Korean use the system's fonts (already loaded for code). Arabic
+and Persian need right-to-left text: checked before they are promised.
 
 Converting code, to find out first: which converters can be trusted (compilers' own output,
 Cython, Nuitka), what they can't convert, how to compare the two versions' behaviour, and
@@ -150,7 +157,7 @@ Already in the specification, with Kodemo as a second reason:
 - **Energy saver** on battery: less background work, previews put to sleep (row "Battery mode", 0.10).
 - **Sound cues** for errors, crashes and results, optional (row "Sounds for errors, breakpoints and results").
 - **Another interface language**, chosen from the system's on the first start; Kodemo has Brazilian
-  Portuguese (row "The interface in other languages", 0.13).
+  Portuguese (row "The interface in other languages", from 0.10 in batches: see below).
 - **Heavy parts let go when idle**, and the memory used said (row "Low memory mode").
 
 New, for after 1.0 unless moved up:

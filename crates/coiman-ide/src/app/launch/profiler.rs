@@ -86,15 +86,13 @@ impl CodeApp {
 
     /// Profile: Open Profile File — collapsed stacks or `perf script` output.
     pub(crate) fn open_profile_file(&mut self) {
-        let Some(path) = self
-            .file_dialog("profile")
-            .set_title("Open a profile (collapsed stacks or perf script output)")
-            .pick_file()
-        else {
-            return;
-        };
-        self.dialog_chose("profile", &path);
-        let read = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| profiler::parse(&t));
+        let dialog = self.file_dialog("profile").set_title("Open a profile (collapsed stacks or perf script output)");
+        self.choose("profile", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Profile);
+    }
+
+    /// The profile file was chosen.
+    pub(crate) fn open_profile_from(&mut self, path: &Path) {
+        let read = std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| profiler::parse(&t));
         match read {
             Ok(profile) => {
                 self.keep_previous_profile();

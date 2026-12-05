@@ -258,12 +258,18 @@ impl CodeApp {
 
     /// `Hex: Open File`: the active file, or one to choose.
     pub(crate) fn hex_command(&mut self) {
-        let current = self.docs.get(self.active).and_then(|d| d.path.clone());
-        let picked = || self.file_dialog("hex_file").pick_file();
-        if let Some(path) = current.or_else(picked) {
-            self.dialog_chose("hex_file", &path);
-            self.bytes.to_open = Some(path);
+        match self.docs.get(self.active).and_then(|d| d.path.clone()) {
+            Some(path) => self.hex_open(path),
+            None => {
+                let dialog = self.file_dialog("hex_file").set_title("Choose a file to see as bytes");
+                self.choose("hex_file", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Hex);
+            }
         }
+    }
+
+    /// Shows `path` in the bytes view.
+    pub(crate) fn hex_open(&mut self, path: PathBuf) {
+        self.bytes.to_open = Some(path);
     }
 
     pub(crate) fn show_memory(&mut self, address: Option<String>) {

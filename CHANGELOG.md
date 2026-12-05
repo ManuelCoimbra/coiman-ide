@@ -26,6 +26,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
   what a terminal would; `Started` has a `piped` field for ports that build it themselves
   ([#2](https://github.com/manuelcoimbra/coiman-ide/issues/2)).
 - Extension commands, such as Class Diagram's, show in Search Everywhere's Commands, not only after `>`.
+- Files and folders are asked for in Coiman's File Manager, not the system's dialog: Git: Clone
+  and Maven: New Project choose their destination there (a new folder can be made first), and so
+  do Save As, Add Folder to Workspace, the plugin, background, breakpoint, coverage, profile, log
+  and hex pickers and path settings. **Reveal in File Manager** and **Properties** open Coiman's
+  own views on every system; Android keeps its picker.
+- The Agents icon, menu item and command show only while the Agents pack is installed and its
+  extension runs, rather than leading to "isn't running".
+- Installing or updating an extension with a long description, changelog or list of permissions
+  scrolls, with **Install** and **Cancel** always in reach; Language Servers, Language Doctor,
+  MCP Servers, New Plugin and "A tool is missing" scroll too in a small window.
 - Recent files follow what is done in Coiman: deleting a folder removes the files that were in
   it, and renaming or moving one takes them along, after a restart too.
 - An extension's panel no longer says only "Nothing to show yet": shown empty, it runs the

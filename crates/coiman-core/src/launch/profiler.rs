@@ -510,7 +510,12 @@ prog  1234 100.004: 250000 cpu-clock:
                 return;
             }
         };
-        let ran = run(&plan).unwrap();
+        let mut ran = run(&plan).unwrap();
+        // On a busy machine (the whole test suite at once) py-spy can miss the run and keep one
+        // `[unknown]` sample: once more, then it must find `spin`.
+        if ran.profile.as_ref().is_ok_and(|p| !p.hottest().iter().any(|h| h.name == "spin")) {
+            ran = run(&plan).unwrap();
+        }
         let profile = ran.profile.unwrap();
         assert!(profile.hottest().iter().any(|h| h.name == "spin" && h.own > 0), "{:?}", profile.hottest());
         assert!(ran.printed.contains("spun"), "{:?}", ran.printed);

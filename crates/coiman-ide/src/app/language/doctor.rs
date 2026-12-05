@@ -188,6 +188,7 @@ impl CodeApp {
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
+            .vscroll(true)
             .default_width(560.0)
             .default_pos(crate::ui::theme::window_spot(ctx, 560.0))
             .show(ctx, |ui| {

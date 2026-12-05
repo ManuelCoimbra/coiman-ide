@@ -141,9 +141,13 @@ fn java_maven_project() {
     drop(host);
 
     // Project Docs: the README.
+    // A Markdown file in a folder of its own is indexed beside the README.
+    std::fs::create_dir_all(ws.join("docs/design")).unwrap();
+    std::fs::write(ws.join("docs/design/notes.md"), "# Design notes\n\nSee [the README](../../README.md).\n").unwrap();
     let (host, id) = load(&ws, "docs", None);
     let index = run(&host, &id, "index");
     assert!(index.panel.contains("Shop MVP") && index.panel.contains("README.md"), "{}", index.panel);
+    assert!(index.panel.contains("Design notes"), "nested docs: {}", index.panel);
     drop(host);
 
     // Project Metadata: pom.xml, with what it builds with.
@@ -175,14 +179,30 @@ fn java_maven_project() {
     let (host, id) = load(&ws, "status", None);
     let status = run(&host, &id, "show");
     assert!(status.panel.contains("Java"), "{}", status.panel);
+    assert!(status.panel.contains("Not a Git repository"), "why Git checks are skipped: {}", status.panel);
     drop(host);
 
-    // Class Diagram: the whole project, and the file open.
+    // Class Diagram: the whole project, and the file open. An exercise file left half written
+    // (it doesn't compile) costs only its own types.
+    let broken = format!("{mvp}/Unfinished.java");
+    std::fs::write(ws.join(&broken), "package pt.estsetubal.shop.mvp;\npublic class Unfinished {\n  void todo( {\n")
+        .unwrap();
     let (host, id) = load(&ws, "class-diagram", None);
     let all = run(&host, &id, "project");
-    assert!(all.messages.iter().any(|m| m == "11 types, 8 relations"), "{:?}", all.messages);
-    for want in ["ShoppingCart [class]", "Observer [interface]", "Subject [abstract]", "ShoppingCartUI [class]"] {
+    assert!(all.messages.iter().any(|m| m == "12 types, 8 relations"), "{:?}", all.messages);
+    for want in [
+        "Unfinished [class]",
+        "ShoppingCart [class]",
+        "Observer [interface]",
+        "Subject [abstract]",
+        "ShoppingCartUI [class]",
+    ] {
         assert!(all.graph.contains(want), "{want:?} in:\n{}", all.graph);
+    }
+    // Inheritance (ShoppingCart extends Subject) and an interface implemented (the UI is an Observer).
+    for want in ["ShoppingCart.java#ShoppingCart -> ", "ShoppingCartUI.java#ShoppingCartUI -> "] {
+        let edge = all.graph.lines().find(|l| l.contains(want) && l.contains("observer/"));
+        assert!(edge.is_some(), "{want:?} in:\n{}", all.graph);
     }
     drop(host);
     let path = format!("{mvp}/ShoppingCartPresenter.java");

@@ -359,10 +359,12 @@ impl CodeApp {
                 self.sidebar_view = SidebarView::Explorer;
             }
             Command::ShowAgents => {
-                if self.settings.workbench.agents_enabled {
+                if self.agents_available() {
                     self.agents.toggle();
-                } else {
+                } else if !self.settings.workbench.agents_enabled {
                     self.status = Some("The Agents window is hidden in Settings".to_owned());
+                } else {
+                    self.status = Some("Agents needs the Agents pack, from the Extensions view".to_owned());
                 }
             }
             Command::ShowSearch => {
@@ -459,7 +461,7 @@ impl CodeApp {
                 let picked = self.explorer.picked_path().filter(|_| crate::ui::explorer::Explorer::has_focus(ctx));
                 let open = self.docs.get(self.active).and_then(|d| d.path.clone());
                 match picked.or(open) {
-                    Some(path) => self.reveal_outside(&path),
+                    Some(path) => self.reveal_in_file_manager(&path),
                     None => self.status = Some("Open or pick a file first".to_owned()),
                 }
             }
@@ -595,16 +597,14 @@ impl CodeApp {
             Command::NewSampleProject => self.new_sample_project(),
             Command::ChooseBackgroundImage => {
                 let filter = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
-                if let Some(file) = self.file_dialog("background_picture").add_filter("Pictures", &filter).pick_file() {
-                    self.dialog_chose("background_picture", &file);
-                    self.set_background(ctx, &file.to_string_lossy());
-                }
+                let dialog = self.file_dialog("background_picture").add_filter("Pictures", &filter);
+                let dialog = dialog.set_title("Choose a picture for the background");
+                let then = crate::app::views::choose::Then::Background;
+                self.choose("background_picture", dialog, crate::hooks::PickKind::File, then);
             }
             Command::ChooseBackgroundFolder => {
-                if let Some(folder) = self.file_dialog("background_folder").pick_folder() {
-                    self.dialog_chose("background_folder", &folder);
-                    self.set_background(ctx, &folder.to_string_lossy());
-                }
+                let title = "Choose a folder of pictures for the background";
+                self.choose_folder("background_folder", title, crate::app::views::choose::Then::Background);
             }
             Command::ClearBackground => self.set_background(ctx, ""),
             Command::ToggleDataTree => self.data_tree.open = !self.data_tree.open,

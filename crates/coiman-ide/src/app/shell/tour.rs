@@ -217,13 +217,13 @@ impl CodeApp {
     pub(crate) fn picked_sample(&mut self, label: &str) {
         let Some(index) = SAMPLES.iter().position(|s| s.0 == label) else { return };
         self.tour.sample = Some(index);
-        let Some(parent) =
-            self.file_dialog("sample_project").set_title("Folder to make the sample project in").pick_folder()
-        else {
-            return;
-        };
-        self.dialog_chose("sample_project", &parent);
-        match make_sample(index, &parent) {
+        let title = "Choose the folder to make the sample project in";
+        self.choose_folder("sample_project", title, crate::app::views::choose::Then::Sample(index));
+    }
+
+    /// The folder for the sample project was chosen.
+    pub(crate) fn sample_in(&mut self, index: usize, parent: &Path) {
+        match make_sample(index, parent) {
             Ok((dir, main)) => {
                 coiman_core::applog::info(&format!("sample project made: {}", dir.display()));
                 // It was made here, by the user's choice: trusted like a folder they opened.
