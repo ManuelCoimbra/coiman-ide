@@ -474,10 +474,12 @@ fn shortcut_files() -> Vec<std::path::PathBuf> {
     out
 }
 
-/// Points the user's shortcuts to this program (a pinned taskbar button, the Start menu) at
-/// `icon`, and gives them Coiman's app id, so a pinned button shows the accent's icon and the
-/// running window joins it instead of getting a button of its own. Shortcuts to other programs,
-/// or to another copy of Coiman, are left alone.
+/// Gives the user's shortcuts to this program (a pinned taskbar button, the Start menu)
+/// Coiman's app id, so the running window joins a pinned button instead of getting one of its
+/// own. Their icon stays the program's: Windows 11's taskbar draws a pinned button blank when
+/// its shortcut's icon is a file in the config folder (`icon`'s), though everything else shows
+/// it, so a shortcut an earlier Coiman pointed there gets the program's icon back. Shortcuts to
+/// other programs, or to another copy of Coiman, are left alone.
 #[cfg(windows)]
 fn update_shortcuts(icon: &std::path::Path) {
     #[repr(C)]
@@ -583,7 +585,8 @@ fn update_shortcuts(icon: &std::path::Path) {
         _ => false,
     };
     let Ok(exe) = std::env::current_exe() else { return };
-    let icon_wide = wide(icon.as_os_str());
+    let exe_wide = wide(exe.as_os_str());
+    let ours_dir = icon.parent().map(|d| d.display().to_string().to_lowercase()).unwrap_or_default();
     let app_id = wide(std::ffi::OsStr::new(WINDOWS_APP_ID));
     // SAFETY: COM on this thread only, each object released before CoUninitialize; buffers
     // and strings outlive the calls that use them.
@@ -620,9 +623,9 @@ fn update_shortcuts(icon: &std::path::Path) {
                     && same(std::path::Path::new(&text(&target)), &exe);
                 if ours {
                     (links.get_icon_location)(link, current.as_mut_ptr(), current.len() as i32, &mut index);
-                    let mut changed = text(&current) != icon.display().to_string();
+                    let mut changed = !ours_dir.is_empty() && text(&current).to_lowercase().starts_with(&ours_dir);
                     if changed {
-                        (links.set_icon_location)(link, icon_wide.as_ptr(), 0);
+                        (links.set_icon_location)(link, exe_wide.as_ptr(), 0);
                     }
                     let mut store: *mut Object<PropertyStore> = std::ptr::null_mut();
                     if (links.unknown.query_interface)(as_unknown, &IID_PROPERTY_STORE, &mut store as *mut _ as *mut _)
@@ -675,14 +678,10 @@ fn taskbar_ico(png: &[u8]) -> Option<std::path::PathBuf> {
     std::fs::create_dir_all(&dir).ok()?;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     png.hash(&mut hasher);
-    let path = dir.join(format!("icon-{:016x}.ico", hasher.finish()));
+    // `sizes-`: the multi-size file, not the PNG-only one an older Coiman wrote for the same picture.
+    let path = dir.join(format!("icon-sizes-{:016x}.ico", hasher.finish()));
     if !path.exists() {
-        // ICONDIR, one ICONDIRENTRY (0 for 256 pixels), then the PNG.
-        let mut ico = vec![0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0];
-        ico.extend_from_slice(&(png.len() as u32).to_le_bytes());
-        ico.extend_from_slice(&22u32.to_le_bytes());
-        ico.extend_from_slice(png);
-        std::fs::write(&path, ico).ok()?;
+        std::fs::write(&path, ico_file(png)?).ok()?;
     }
     for old in std::fs::read_dir(&dir).ok()?.filter_map(Result::ok).map(|e| e.path()) {
         if old != path && old.extension().is_some_and(|e| e == "ico") {
@@ -690,6 +689,54 @@ fn taskbar_ico(png: &[u8]) -> Option<std::path::PathBuf> {
         }
     }
     Some(path)
+}
+
+/// An `.ico` file as programs' own are: the picture at 16, 24, 32 and 48 pixels as bitmaps, and
+/// at 256 as the PNG. The taskbar draws a pinned shortcut's icon from the small bitmaps; one
+/// holding only a PNG shows as a blank page there.
+#[cfg(windows)]
+fn ico_file(png: &[u8]) -> Option<Vec<u8>> {
+    let picture = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.into_rgba8();
+    let mut images: Vec<(u32, Vec<u8>)> = Vec::new();
+    for size in [16u32, 24, 32, 48] {
+        let small = image::imageops::resize(&picture, size, size, image::imageops::FilterType::Lanczos3);
+        // BITMAPINFOHEADER (twice the height: the colors, then the mask), rows from the bottom
+        // in BGRA, then a mask of zeros (the alpha says what shows).
+        let mask_row = size.div_ceil(32) * 4;
+        let mut bmp = Vec::new();
+        for value in [40, size, size * 2] {
+            bmp.extend_from_slice(&value.to_le_bytes());
+        }
+        bmp.extend_from_slice(&1u16.to_le_bytes());
+        bmp.extend_from_slice(&32u16.to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        bmp.extend_from_slice(&(size * size * 4 + mask_row * size).to_le_bytes());
+        bmp.extend_from_slice(&[0; 16]);
+        for y in (0..size).rev() {
+            for x in 0..size {
+                let [r, g, b, a] = small.get_pixel(x, y).0;
+                bmp.extend_from_slice(&[b, g, r, a]);
+            }
+        }
+        bmp.resize(bmp.len() + (mask_row * size) as usize, 0);
+        images.push((size, bmp));
+    }
+    images.push((256, png.to_vec()));
+    let mut ico = vec![0, 0, 1, 0];
+    ico.extend_from_slice(&(images.len() as u16).to_le_bytes());
+    let mut offset = 6 + 16 * images.len() as u32;
+    for (size, data) in &images {
+        // ICONDIRENTRY: width and height (0 for 256), no palette, 1 plane, 32 bits.
+        let side = if *size >= 256 { 0 } else { *size as u8 };
+        ico.extend_from_slice(&[side, side, 0, 0, 1, 0, 32, 0]);
+        ico.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        ico.extend_from_slice(&offset.to_le_bytes());
+        offset += data.len() as u32;
+    }
+    for (_, data) in images {
+        ico.extend(data);
+    }
+    Some(ico)
 }
 
 /// Gives a window Coiman's app id, with `icon` and this program as what the taskbar shows and
@@ -741,7 +788,7 @@ fn relaunch_with(hwnd: isize, icon: &std::path::Path) {
     let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let values = [
         (2, wide(&format!("\"{}\"", exe.display()))),
-        (3, wide(&icon.display().to_string())),
+        (3, wide(&format!("{},0", icon.display()))),
         (4, wide("Coiman IDE")),
         (5, wide(WINDOWS_APP_ID)),
     ];

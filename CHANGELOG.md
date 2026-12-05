@@ -49,7 +49,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Windows 11's taskbar shows the icon in the theme's accent, not the program's blue one: each
   window gets Coiman's app id and that icon. The installer's shortcuts share the app id. A
   shortcut to the same program that was pinned or put in the Start menu by hand gets the app id
-  and the accent's icon too, so the pin and the running window are one button.
+  too, so the pin and the running window are one button; it keeps the program's icon (Windows
+  11's taskbar draws a pinned button blank when its icon is a file of Coiman's).
 - Code Health says how many files it read and parsed (**Checked 12 files (9 parsed for
   complexity)**), so a folder with nothing to read isn't taken for a clean one.
 - The Agents icon, menu item and command show only while the Agents pack is installed and its
