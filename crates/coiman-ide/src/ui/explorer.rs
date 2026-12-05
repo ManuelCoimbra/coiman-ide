@@ -1291,7 +1291,7 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
                     painter.circle_filled(at(0.5, 0.58), size * 0.09, folder_color(look.kind));
                 }
                 FolderKind::Resources | FolderKind::TestResources if !packed => {
-                    let stroke = egui::Stroke::new(1.0, Color32::from_rgb(0xE0, 0xB0, 0x40));
+                    let stroke = egui::Stroke::new(1.0, theme::colors().rainbow[0]);
                     for (y, from) in [(0.46, 0.46), (0.59, 0.34), (0.72, 0.46)] {
                         painter.line_segment([at(from, y), at(0.8, y)], stroke);
                     }
@@ -1301,7 +1301,7 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
             }
             if look.module {
                 let mark = egui::Rect::from_center_size(at(0.84, 0.8), egui::Vec2::splat(size * 0.36));
-                painter.rect_filled(mark, 1.0, SOURCE_BLUE);
+                painter.rect_filled(mark, 1.0, theme::colors().accent);
             }
         }
         Row::File(place, role, parent) => {
@@ -1325,15 +1325,17 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
 }
 
 const INDENT: f32 = 18.0;
-const SOURCE_BLUE: Color32 = Color32::from_rgb(0x54, 0x8A, 0xF7);
 
-/// Like JetBrains IDEs: blue sources, green tests, orange output, the rest in plain outline.
+/// Like JetBrains IDEs: colored sources, tests and output, the rest in plain outline, in the
+/// color theme's colors: sources in its accent, tests in its color for added lines, excluded
+/// folders (output) in its color for changed ones.
 fn folder_color(kind: FolderKind) -> Color32 {
+    let pal = theme::colors();
     match kind {
-        FolderKind::Plain | FolderKind::Package | FolderKind::Resources => theme::colors().text.gamma_multiply(0.8),
-        FolderKind::Excluded => Color32::from_rgb(0xD0, 0x7F, 0x4A),
-        FolderKind::Source => SOURCE_BLUE,
-        FolderKind::Test | FolderKind::TestResources => Color32::from_rgb(0x57, 0xB0, 0x6A),
+        FolderKind::Plain | FolderKind::Package | FolderKind::Resources => pal.text.gamma_multiply(0.8),
+        FolderKind::Excluded => pal.modified,
+        FolderKind::Source => pal.accent,
+        FolderKind::Test | FolderKind::TestResources => pal.added,
     }
 }
 

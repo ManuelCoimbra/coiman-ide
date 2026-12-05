@@ -899,7 +899,7 @@ pub struct ThemeEntry {
 }
 
 /// VS Code's bundled extensions folder (newest install) and the user's extensions.
-fn vscode_extension_dirs() -> Vec<PathBuf> {
+pub(crate) fn vscode_extension_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let install = PathBuf::from(local).join("Programs").join("Microsoft VS Code");

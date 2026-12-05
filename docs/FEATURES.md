@@ -2258,9 +2258,10 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   link colors that stands out from its background. Wayland keeps the launcher's icon: a
   window can't change it there. On Windows the window has Coiman's app id and the accent icon
   to relaunch with, so Windows 11's taskbar shows it too, and a pin made from the running
-  window keeps it. A shortcut pinned before keeps the icon it was pinned with (Windows owns
-  it): unpin it and pin the running window. The installer's shortcuts share the app id, so a
-  pinned one and the running window are one button.
+  window keeps it. The installer's shortcuts share the app id, so a pinned one and the running
+  window are one button. Shortcuts to the same program pinned to the taskbar or put in the
+  Start menu by hand get the app id and the accent's icon when Coiman starts or the theme
+  changes; shortcuts to other programs, or to another copy of Coiman, are left alone.
 - **Font ligatures** (`editor.font_ligatures`, on): with a code font that has them (Fira Code,
   JetBrains Mono, Cascadia Code, set in `editor.font_family`), `->`, `=>`, `!=`, `>=`, `===`,
   `<!--` and the rest are drawn as the font joins them. Each character keeps its cell, so the
@@ -2274,12 +2275,18 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
   GitHub (nine), Gruvbox (six), Nord, One Dark Pro (five) and Tokyo Night (Night, Storm,
   Light), taken unchanged from their MIT-licensed extensions (`data/themes/LICENSES.md`).
 - **File icon packs** (**Preferences: File Icon Theme**, `workbench.icon_theme`): Material
-  Icon Theme (the default), Catppuccin (Latte's icons in light themes) and vscode-icons, all
-  MIT. A VS Code icon theme whose icons are SVG files can be added from Open VSX. Folders take
-  the pack's icons too, in the Explorer and the File Manager: by name (`src`, `test`, `docs`),
-  open or closed, and the project's own folder. A pack with no folder icons (Catppuccin for now)
-  keeps Coiman's outline, colored by what the folder holds; a pack added from Open VSX before
-  folders came gets them when added again.
+  Icon Theme (the default), Catppuccin and vscode-icons, all MIT. Catppuccin follows the
+  Catppuccin color theme in use (Mocha, Macchiato, Frappé; Latte in light themes): its flavors
+  are the same icons in other colors, so Coiman keeps one set and swaps the colors. A VS Code
+  icon theme whose icons are SVG files or pictures (PNG and the like) can be added from Open
+  VSX or with **Import from VS Code**, and those installed in VS Code are listed as they are
+  ("(VS Code)"), read from its extensions folder. Icons in `currentColor` take the theme's text
+  color, as in VS Code; themes drawn with a font (Seti) can't be used. Folders take the pack's
+  icons too, in the Explorer and the File Manager: by name (`src`, `test`, `docs`), open or
+  closed, and the project's own folder. A pack with no folder icons keeps Coiman's outline,
+  colored by what the folder holds in the color theme's colors (sources in its accent, tests in
+  its green, output in its color for changed files); a pack added from Open VSX before folders
+  came gets them when added again.
 - **Themes from Open VSX** (**Preferences: Get Themes from Open VSX**, or Settings > More
   themes): search open-vsx.org for color and icon themes and install them; **Use** applies
   one at once. `curl` does the fetching, so the app opens no connections; only the

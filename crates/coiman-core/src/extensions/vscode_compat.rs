@@ -429,7 +429,13 @@ mod tests {
             &root,
             "d.icons-1.0.0",
             r#"{"publisher":"d","name":"icons","version":"1.0.0","contributes":{"iconThemes":[{"id":"i","path":"./i.json"}]}}"#,
-            &[],
+            &[("i.json", r#"{"fonts":[{"id":"f"}],"iconDefinitions":{"_x":{"fontCharacter":"a"}}}"#)],
+        );
+        let pictures = extension(
+            &root,
+            "e.pictures-1.0.0",
+            r#"{"publisher":"e","name":"pictures","version":"1.0.0","contributes":{"iconThemes":[{"id":"p","label":"Pictures","path":"./p.json"}]}}"#,
+            &[("p.json", r#"{"iconDefinitions":{"_f":{"iconPath":"./f.svg"}},"file":"_f"}"#), ("f.svg", "<svg/>")],
         );
         let known = extension(
             &root,
@@ -453,7 +459,9 @@ mod tests {
         assert!(matches!(r.verdict, Verdict::BuiltIn(ref w) if w.starts_with("EditorConfig")));
         assert_eq!(r.id, "editorconfig.editorconfig");
         assert_eq!(examine(&pack).unwrap().verdict, Verdict::Pack(vec!["x.one".into(), "y.two".into()]));
-        assert_eq!(examine(&icons).unwrap().verdict, Verdict::UnusedData("an icon theme".into()));
+        assert_eq!(examine(&icons).unwrap().verdict, Verdict::UnusedData("an icon theme".into()), "a font one");
+        let r = examine(&pictures).unwrap();
+        assert_eq!((r.verdict, r.data.as_deref()), (Verdict::Imports, Some("1 icon theme")));
         let r = examine(&known).unwrap();
         assert!(matches!(r.verdict, Verdict::NeedsVsCode(Some(ref s)) if s.contains("no graph")));
         assert!(examine(&root.join("missing")).is_err());

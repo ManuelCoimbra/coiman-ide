@@ -3,8 +3,9 @@
 //!
 //! Packs: Material Icon Theme (the default), Catppuccin and vscode-icons come with Coiman (all
 //! MIT; see `data/file_icons_LICENSE.txt` and `data/icon_packs/LICENSES.md`). Others come from
-//! VS Code icon-theme extensions whose icons are SVG files, converted by [`pack_from_vscode`]
-//! into `<config>/icon_packs/<id>.txt`.
+//! VS Code icon-theme extensions whose icons are SVG or PNG files: those added from Open VSX
+//! are converted by [`pack_from_vscode`] into `<config>/icon_packs/<id>.txt`, and those
+//! installed in VS Code are read from its extensions folder when chosen.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -42,12 +43,17 @@ struct Icons {
     light_folder_names: HashMap<&'static str, &'static str>,
     light_open_folder_names: HashMap<&'static str, &'static str>,
     svgs: HashMap<&'static str, &'static str>,
+    /// Colors swapped in every icon while a color theme is in use: the words of the theme's
+    /// name (as `catppuccin frappe`), then each color of the icons and the one put in its
+    /// place, in lowercase `#rrggbb`. Catppuccin's flavors are the same icons in other colors.
+    recolors: Vec<(&'static str, HashMap<String, &'static str>)>,
 }
 
 /// Reads a packed pack: one line each, tab-separated. `N`/`E` name or extension to icon,
 /// `n`/`e` the same in light themes, `D`/`d` the default icon (key `file`) and the plain
 /// folders (keys `folder`, `folderOpen`, `rootFolder`, `rootFolderOpen`), `F`/`O` a folder's
-/// name to its icon closed and open (`f`/`o` in light themes), `I` an icon's SVG, `L` the
+/// name to its icon closed and open (`f`/`o` in light themes), `I` an icon's SVG (or a picture
+/// as a `data:` URL), `C` a color theme's color swaps (`#from=#to`, space-separated), `L` the
 /// pack's label.
 fn parse(text: &'static str) -> Icons {
     let mut all = Icons { default: DEFAULT_ICON, ..Default::default() };
@@ -74,6 +80,15 @@ fn parse(text: &'static str) -> Icons {
             }
             "D" => &mut all.folders,
             "d" => &mut all.light_folders,
+            "C" => {
+                let swaps = value
+                    .split_whitespace()
+                    .filter_map(|pair| pair.split_once('='))
+                    .map(|(from, to)| (from.to_lowercase(), to))
+                    .collect();
+                all.recolors.push((key, swaps));
+                continue;
+            }
             _ => continue,
         };
         table.insert(key, value);
@@ -93,6 +108,76 @@ fn current_cell() -> &'static RwLock<(&'static str, &'static Icons)> {
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
+/// The color theme's name, in lowercase with its accents taken off, for [`Icons::recolors`].
+fn color_theme_cell() -> &'static RwLock<String> {
+    static THEME: OnceLock<RwLock<String>> = OnceLock::new();
+    THEME.get_or_init(Default::default)
+}
+
+/// Says which color theme is in use (its name, as `Catppuccin Frappé`), so a pack with icons
+/// for it can use them.
+pub fn set_color_theme(name: &str) {
+    let plain: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect();
+    let mut theme = color_theme_cell().write().unwrap_or_else(|e| e.into_inner());
+    if *theme != plain {
+        *theme = plain;
+        GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The color swaps of `all` for the color theme in use: those whose every word is in its name.
+fn recolors_now(all: &'static Icons) -> Option<(&'static str, &'static HashMap<String, &'static str>)> {
+    if all.recolors.is_empty() {
+        return None;
+    }
+    recolors_for(all, &color_theme_cell().read().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// The color swaps of `all` for a color theme, by its name as [`set_color_theme`] keeps it.
+fn recolors_for(all: &'static Icons, theme: &str) -> Option<(&'static str, &'static HashMap<String, &'static str>)> {
+    let words: Vec<&str> = theme.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    all.recolors
+        .iter()
+        .find(|(key, _)| key.split_whitespace().all(|w| words.contains(&w)))
+        .map(|(key, swaps)| (*key, swaps))
+}
+
+/// `svg` with each `#rrggbb` in `swaps` replaced, all at once (one swap's result is never
+/// swapped again).
+fn recolor(svg: &str, swaps: &HashMap<String, &str>) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find('#') {
+        out.push_str(&rest[..at]);
+        let color = rest.get(at..at + 7).filter(|c| c[1..].bytes().all(|b| b.is_ascii_hexdigit()));
+        match color.and_then(|c| swaps.get(&c.to_lowercase())) {
+            Some(to) => {
+                out.push_str(to);
+                rest = &rest[at + 7..];
+            }
+            None => {
+                out.push('#');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Where packs converted from extensions are kept.
 pub fn user_dir() -> Option<PathBuf> {
     crate::settings::config_dir().map(|d| d.join("icon_packs"))
@@ -106,6 +191,10 @@ fn load(id: &str) -> Option<&'static Icons> {
     }
     let text: &'static str = match BUNDLED.iter().find(|b| b.0 == id) {
         Some(b) => b.2,
+        None if id.starts_with(VSCODE_ID) => {
+            let (_, label, path) = vscode_icon_themes().into_iter().find(|t| t.0 == id)?;
+            Box::leak(pack_from_vscode(&path, None, &label).ok()?.into_boxed_str())
+        }
         None => {
             let path = user_dir()?.join(format!("{id}.txt"));
             Box::leak(std::fs::read_to_string(path).ok()?.into_boxed_str())
@@ -125,7 +214,96 @@ fn label_of(text: &str) -> Option<&str> {
     text.lines().find_map(|l| l.strip_prefix("L\tlabel\t"))
 }
 
-/// The packs to choose from: (id, label), the bundled ones first.
+/// How the id of a pack read from VS Code's extensions folder starts.
+const VSCODE_ID: &str = "vscode:";
+
+/// The icon themes an unpacked VS Code extension declares: (id, label, theme file), the id
+/// being the theme's own.
+pub fn icon_themes(dir: &Path) -> Vec<(String, String, PathBuf)> {
+    let read = |path: PathBuf| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&crate::appearance::theme::strip_jsonc(&t)).ok())
+    };
+    let Some(package) = read(dir.join("package.json")) else { return Vec::new() };
+    let Some(root) = dir.canonicalize().ok() else { return Vec::new() };
+    let strings = read(dir.join("package.nls.json"));
+    package
+        .pointer("/contributes/iconThemes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|t| {
+            let path = dir.join(t.get("path")?.as_str()?);
+            let id = t.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+            let mut label = t.get("label").or_else(|| t.get("id")).and_then(Value::as_str)?.to_owned();
+            // "%key%" labels are VS Code's, translated through package.nls.json.
+            if let Some(key) = label.strip_prefix('%').and_then(|l| l.strip_suffix('%')) {
+                let named = strings.as_ref().and_then(|n| n.get(key)).and_then(Value::as_str);
+                label = named.map(str::to_owned).unwrap_or_else(|| id.clone());
+            }
+            // Within the extension only.
+            path.canonicalize().ok().filter(|p| p.starts_with(&root)).map(|p| (id, label, p))
+        })
+        .collect()
+}
+
+/// A label's letters and digits in lowercase, so `vscode-icons` and `VSCode Icons` match.
+fn plain_label(label: &str) -> String {
+    label.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// The icon themes of the extensions installed in VS Code: (id, label, theme file), the
+/// newest version of each extension, leaving out those Coiman comes with.
+fn vscode_icon_themes() -> Vec<(String, String, PathBuf)> {
+    let mut newest: BTreeMap<String, (Vec<u64>, PathBuf)> = BTreeMap::new();
+    for root in crate::appearance::theme::vscode_extension_dirs() {
+        let Ok(rd) = std::fs::read_dir(&root) else { continue };
+        for dir in rd.filter_map(Result::ok).map(|e| e.path()) {
+            let Some(name) = dir.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { continue };
+            // `publisher.name-1.2.3`, sometimes with the platform after it.
+            let (base, version) = match name
+                .char_indices()
+                .find(|(i, c)| *c == '-' && name[i + 1..].starts_with(|d: char| d.is_ascii_digit()))
+            {
+                Some((at, _)) => (name[..at].to_owned(), &name[at + 1..]),
+                None => (name.clone(), ""),
+            };
+            let version: Vec<u64> = version.split(['.', '-']).map_while(|p| p.parse().ok()).collect();
+            if newest.get(&base).is_none_or(|(v, _)| *v < version) {
+                newest.insert(base, (version, dir));
+            }
+        }
+    }
+    let bundled: Vec<String> = BUNDLED.iter().flat_map(|b| [plain_label(b.0), plain_label(b.1)]).collect();
+    newest
+        .into_iter()
+        .flat_map(|(base, (_, dir))| {
+            icon_themes(&dir).into_iter().map(move |(id, label, path)| (format!("{VSCODE_ID}{base}:{id}"), label, path))
+        })
+        .filter(|(_, label, _)| !bundled.contains(&plain_label(label)))
+        .filter(|(_, _, path)| has_pictures(path))
+        .collect()
+}
+
+/// Whether an icon theme draws with SVG files or pictures, not a font (as Seti does).
+pub fn has_pictures(theme: &Path) -> bool {
+    let Some(json) = std::fs::read_to_string(theme)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&crate::appearance::theme::strip_jsonc(&t)).ok())
+    else {
+        return false;
+    };
+    json.get("iconDefinitions").and_then(Value::as_object).is_some_and(|all| {
+        all.values().filter_map(|d| d.get("iconPath")?.as_str()).any(|p| {
+            let p = p.to_lowercase();
+            [".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|e| p.ends_with(e))
+        })
+    })
+}
+
+/// The packs to choose from: (id, label), the bundled ones first, then those added, then
+/// those installed in VS Code.
 pub fn packs() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = BUNDLED.iter().map(|b| (b.0.to_owned(), b.1.to_owned())).collect();
     if let Some(Ok(rd)) = user_dir().map(std::fs::read_dir) {
@@ -144,6 +322,18 @@ pub fn packs() -> Vec<(String, String)> {
         mine.sort_by_key(|(_, label)| label.to_lowercase());
         out.extend(mine);
     }
+    let taken: Vec<String> = out.iter().map(|(_, label)| plain_label(label)).collect();
+    let mut vscode: Vec<(String, String)> = vscode_icon_themes()
+        .into_iter()
+        .filter(|(_, label, _)| !taken.contains(&plain_label(label)))
+        .map(|(id, label, _)| {
+            let named = ["vscode", "vs code", "visual studio code"].iter().any(|n| label.to_lowercase().contains(n));
+            let label = if named { label } else { format!("{label} (VS Code)") };
+            (id, label)
+        })
+        .collect();
+    vscode.sort_by_key(|(_, label)| label.to_lowercase());
+    out.extend(vscode);
     out
 }
 
@@ -227,9 +417,25 @@ fn folder_in(all: &'static Icons, name: &str, open: bool, root: bool, light: boo
     order.iter().find_map(|key| pick(&all.folders, &all.light_folders, key))
 }
 
-/// The SVG of an icon from [`icon_for`] or [`folder_icon_for`].
+/// The SVG of an icon from [`icon_for`] or [`folder_icon_for`], in the colors of the color
+/// theme in use where the pack has them, or a picture as a `data:` URL (see [`picture`]).
 pub fn svg(icon: &str) -> Option<&'static str> {
-    icons().svgs.get(icon).copied()
+    let all = icons();
+    let svg = all.svgs.get(icon).copied()?;
+    let Some((theme, swaps)) = recolors_now(all) else { return Some(svg) };
+    type Recolored = Mutex<HashMap<(usize, &'static str), &'static str>>;
+    static RECOLORED: OnceLock<Recolored> = OnceLock::new();
+    let mut done = RECOLORED.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    // An icon's text is kept for good, so where it is names it.
+    let key = (svg.as_ptr() as usize, theme);
+    Some(*done.entry(key).or_insert_with(|| Box::leak(recolor(svg, swaps).into_boxed_str())))
+}
+
+/// A picture icon's bytes (PNG, JPEG, GIF or WebP), from what [`svg`] gives for it.
+pub fn picture(icon: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    let (_, data) = icon.strip_prefix("data:image/")?.split_once(";base64,")?;
+    base64::engine::general_purpose::STANDARD.decode(data).ok()
 }
 
 /// Every icon of the pack in use, by name.
@@ -365,11 +571,18 @@ impl Svgs {
             return Some(name);
         }
         let path = json.get("iconDefinitions")?.get(icon)?.get("iconPath")?.as_str()?;
-        if !path.to_lowercase().ends_with(".svg") {
-            return None;
-        }
-        let text = std::fs::read_to_string(dir.join(path)).ok()?;
-        self.0.insert(name.clone(), text.split_whitespace().collect::<Vec<_>>().join(" "));
+        let kind = path.rsplit_once('.').map(|(_, e)| e.to_lowercase())?;
+        let packed = match kind.as_str() {
+            "svg" => std::fs::read_to_string(dir.join(path)).ok()?.split_whitespace().collect::<Vec<_>>().join(" "),
+            "png" | "jpg" | "jpeg" | "gif" | "webp" => {
+                use base64::Engine;
+                let bytes = std::fs::read(dir.join(path)).ok()?;
+                let kind = if kind == "jpg" { "jpeg" } else { &kind };
+                format!("data:image/{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+            }
+            _ => return None,
+        };
+        self.0.insert(name.clone(), packed);
         Some(name)
     }
 
@@ -387,8 +600,8 @@ impl Svgs {
 
 /// Packs a VS Code icon theme (its JSON file, with icons as SVG files beside it) into
 /// Coiman's format. `light_theme` is a second theme for light color themes, as Catppuccin's
-/// Latte; otherwise the theme's own `light` section is used. Font-based themes (such as
-/// Seti) can't be packed.
+/// Latte; otherwise the theme's own `light` section is used. Icons may be SVG files or
+/// pictures; font-based themes (such as Seti) can't be packed.
 pub fn pack_from_vscode(theme: &Path, light_theme: Option<&Path>, label: &str) -> Result<String, String> {
     let read = |path: &Path| -> Result<Value, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -441,7 +654,7 @@ pub fn pack_from_vscode(theme: &Path, light_theme: Option<&Path>, label: &str) -
         return Err(if dark.get("fonts").is_some() {
             "This icon theme draws its icons with a font, which Coiman can't use".to_owned()
         } else {
-            "No SVG icons found in this icon theme".to_owned()
+            "No SVG or picture icons found in this icon theme".to_owned()
         });
     }
     lines.extend(svgs.0.into_iter().map(|(name, svg)| format!("I\t{name}\t{svg}")));
@@ -589,8 +802,79 @@ mod tests {
         // Catppuccin's light flavour is its own set.
         let cat = load("catppuccin").unwrap();
         assert!(icon_in(cat, "main.rs", true).starts_with("light-"));
+        // Every bundled pack has folders, plain and by name, in dark and light themes.
+        for id in ["material", "catppuccin", "vscode-icons"] {
+            let pack = load(id).unwrap();
+            for light in [false, true] {
+                for (name, open, root) in [("lib", false, false), ("lib", true, false), ("app", false, true)] {
+                    let icon = folder_in(pack, name, open, root, light).unwrap_or_else(|| panic!("{id}: {name}"));
+                    assert!(pack.svgs.contains_key(icon), "{id}: {icon}");
+                }
+                let src = folder_in(pack, "src", false, false, light).unwrap();
+                assert_ne!(Some(src), folder_in(pack, "lib", false, false, light), "{id} knows src");
+            }
+        }
         let ids: Vec<String> = packs().into_iter().map(|p| p.0).collect();
         assert_eq!(ids[..3], ["material", "catppuccin", "vscode-icons"]);
+    }
+
+    #[test]
+    fn catppuccin_icons_follow_its_flavor() {
+        let cat = load("catppuccin").unwrap();
+        let rust = cat.svgs[icon_in(cat, "main.rs", false)];
+        assert!(rust.contains("#fab387"), "Mocha's peach: {rust}");
+        for (theme, peach) in [("catppuccin frappe", "#ef9f76"), ("catppuccin macchiato", "#f5a97f")] {
+            let (key, swaps) = recolors_for(cat, theme).unwrap_or_else(|| panic!("{theme}"));
+            assert_eq!(key, theme);
+            let svg = recolor(rust, swaps);
+            assert!(svg.contains(peach) && !svg.contains("#fab387"), "{svg}");
+        }
+        for theme in ["catppuccin mocha", "catppuccin latte", "github dark", "frappe"] {
+            assert!(recolors_for(cat, theme).is_none(), "{theme}");
+        }
+        // The name as written, accents and all.
+        set_color_theme("Catppuccin Frappé");
+        assert_eq!(*color_theme_cell().read().unwrap(), "catppuccin frappe");
+        assert!(recolors_now(cat).is_some());
+    }
+
+    #[test]
+    fn colors_are_swapped_at_once() {
+        let swaps: HashMap<String, &str> =
+            [("#f9e2af".to_owned(), "#df8e1d"), ("#df8e1d".to_owned(), "#000000")].into_iter().collect();
+        assert_eq!(
+            recolor("<p fill=\"#F9E2AF\" stroke=\"#df8e1d\" x=\"#12\"/>#", &swaps),
+            "<p fill=\"#df8e1d\" stroke=\"#000000\" x=\"#12\"/>#"
+        );
+    }
+
+    #[test]
+    fn labels_match_however_written() {
+        assert_eq!(plain_label("VSCode Icons"), plain_label("vscode-icons"));
+        assert_ne!(plain_label("VSCode Great Icons"), plain_label("vscode-icons"));
+    }
+
+    #[test]
+    fn vscode_extensions_name_their_icon_themes() {
+        let dir = std::env::temp_dir().join(format!("coiman-icon-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        write(
+            "package.json",
+            r#"{"contributes":{"iconThemes":[
+                {"id":"modern","label":"%themeLabel%","path":"./modern.json"},
+                {"id":"seti","label":"%missing%","path":"./seti.json"}]}}"#,
+        );
+        write("package.nls.json", r#"{"themeLabel":"Modern Icons"}"#);
+        write("modern.json", r#"{"iconDefinitions":{"_f":{"iconPath":"./f.svg"}}}"#);
+        write("seti.json", r#"{"fonts":[{"id":"seti"}],"iconDefinitions":{"_f":{"fontCharacter":"x"}}}"#);
+        let themes = icon_themes(&dir);
+        let labels: Vec<&str> = themes.iter().map(|t| t.1.as_str()).collect();
+        assert_eq!(labels, ["Modern Icons", "seti"], "translated, else the id");
+        assert!(has_pictures(&themes[0].2));
+        assert!(!has_pictures(&themes[1].2), "a font isn't drawn");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -607,7 +891,7 @@ mod tests {
         std::fs::write(dir.join("icons/file.svg"), svg("#888")).unwrap();
         std::fs::write(dir.join("icons/rust.svg"), svg("#d84")).unwrap();
         std::fs::write(dir.join("icons/rust-light.svg"), svg("#a52")).unwrap();
-        std::fs::write(dir.join("icons/lock.png"), "not an svg").unwrap();
+        std::fs::write(dir.join("icons/lock.png"), "png bytes").unwrap();
         for (name, color) in
             [("folder", "#aaa"), ("folder-open", "#bbb"), ("folder-src", "#5af"), ("folder-src-open", "#6bf")]
         {
@@ -656,7 +940,17 @@ mod tests {
             "D	file	_file
 "
         ));
-        assert!(!text.contains("cargo.lock"), "a PNG icon is left out");
+        assert!(
+            text.contains(
+                "N	cargo.lock	_lock
+"
+            ),
+            "a PNG icon is kept"
+        );
+        let png = text.lines().find_map(|l| l.strip_prefix("I	_lock	")).unwrap();
+        assert!(png.starts_with("data:image/png;base64,"), "{png}");
+        assert_eq!(picture(png).as_deref(), Some(&b"png bytes"[..]));
+        assert_eq!(picture("<svg/>"), None);
         assert!(
             text.contains("I	_rust	<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\"> <rect"),
             "one line each"

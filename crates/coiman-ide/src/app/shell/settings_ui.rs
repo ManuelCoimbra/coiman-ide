@@ -246,7 +246,7 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "workbench",
                 "import_vscode",
                 "Import from VS Code",
-                "Themes, snippets and language names from an extension. Its code doesn't come across.",
+                "Themes, icon themes, snippets and language names from an extension. Its code doesn't come across.",
                 Kind::Button("Import...", Command::ImportFromVsCode),
             ),
             row(
@@ -360,7 +360,7 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "workbench",
                 "icon_theme",
                 "File icons",
-                "Material (the default), Catppuccin, vscode-icons, or a pack from Open VSX.",
+                "Material (the default), Catppuccin, vscode-icons, or a pack from Open VSX or VS Code.",
                 Kind::Button("Choose...", Command::SelectIconTheme),
             ),
             row(

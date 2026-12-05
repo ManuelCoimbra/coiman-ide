@@ -254,6 +254,8 @@ impl CodeApp {
             }
             let (t, err) = theme::resolve(&name, &self.themes);
             theme::set(ctx, t);
+            // Catppuccin's icons follow its flavor.
+            coiman_core::appearance::file_icons::set_color_theme(&name);
             problems.extend(err);
         }
         slow_step("loading the color theme", &mut clock);

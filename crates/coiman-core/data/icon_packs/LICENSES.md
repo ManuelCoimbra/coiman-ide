@@ -1,7 +1,7 @@
 # Licences of the bundled icon packs
 Each pack's icons come unchanged from its extension on open-vsx.org, under its licence. Packed by `crates/coiman-core/examples/pack_icon_theme.rs`.
 
-## Catppuccin Icons for VSCode (Catppuccin.catppuccin-vsc-icons 1.26.0): `catppuccin.txt`, Mocha with Latte for light themes
+## Catppuccin Icons for VSCode (Catppuccin.catppuccin-vsc-icons 1.26.0): `catppuccin.txt`, Mocha with Latte for light themes, and the colors of Frappé and Macchiato
 
 ```
 MIT License

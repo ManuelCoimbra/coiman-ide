@@ -441,6 +441,223 @@ pub(crate) fn set_taskbar_icon(icon: &egui::IconData) {
             relaunch_with(hwnd, ico);
         }
     }
+    if let Some(ico) = ico {
+        // Away from the window's thread: shortcuts are files, and COM wants its own thread.
+        let _ = std::thread::Builder::new().name("shortcut icons".into()).spawn(move || update_shortcuts(&ico));
+    }
+}
+
+/// Where Windows keeps the user's shortcuts that show Coiman's icon when it isn't running:
+/// the pinned taskbar buttons and the Start menu (with one level of folders).
+#[cfg(windows)]
+fn shortcut_files() -> Vec<std::path::PathBuf> {
+    let Some(roaming) = std::env::var_os("APPDATA").map(std::path::PathBuf::from) else { return Vec::new() };
+    let pinned =
+        roaming.join("Microsoft").join("Internet Explorer").join("Quick Launch").join("User Pinned").join("TaskBar");
+    let start = roaming.join("Microsoft").join("Windows").join("Start Menu").join("Programs");
+    let links = |dir: &std::path::Path| -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")))
+            .collect()
+    };
+    let mut out = links(&pinned);
+    out.extend(links(&start));
+    for folder in std::fs::read_dir(&start).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()) {
+        if folder.is_dir() {
+            out.extend(links(&folder));
+        }
+    }
+    out
+}
+
+/// Points the user's shortcuts to this program (a pinned taskbar button, the Start menu) at
+/// `icon`, and gives them Coiman's app id, so a pinned button shows the accent's icon and the
+/// running window joins it instead of getting a button of its own. Shortcuts to other programs,
+/// or to another copy of Coiman, are left alone.
+#[cfg(windows)]
+fn update_shortcuts(icon: &std::path::Path) {
+    #[repr(C)]
+    struct Guid(u32, u16, u16, [u8; 8]);
+    #[repr(C)]
+    struct PropertyKey {
+        fmtid: Guid,
+        pid: u32,
+    }
+    #[repr(C)]
+    struct PropVariant {
+        vt: u16,
+        reserved: [u16; 3],
+        text: *const u16,
+        rest: usize,
+    }
+    /// A COM object: its first field is its table of functions.
+    #[repr(C)]
+    struct Object<V> {
+        vtbl: *const V,
+    }
+    #[repr(C)]
+    struct Unknown {
+        query_interface:
+            unsafe extern "system" fn(*mut Object<Unknown>, *const Guid, *mut *mut core::ffi::c_void) -> i32,
+        add_ref: usize,
+        release: unsafe extern "system" fn(*mut Object<Unknown>) -> u32,
+    }
+    /// IShellLinkW, up to SetIconLocation.
+    #[repr(C)]
+    struct ShellLink {
+        unknown: Unknown,
+        get_path: unsafe extern "system" fn(*mut Object<ShellLink>, *mut u16, i32, *mut u8, u32) -> i32,
+        get_id_list: usize,
+        set_id_list: usize,
+        get_description: usize,
+        set_description: usize,
+        get_working_directory: usize,
+        set_working_directory: usize,
+        get_arguments: usize,
+        set_arguments: usize,
+        get_hotkey: usize,
+        set_hotkey: usize,
+        get_show_cmd: usize,
+        set_show_cmd: usize,
+        get_icon_location: unsafe extern "system" fn(*mut Object<ShellLink>, *mut u16, i32, *mut i32) -> i32,
+        set_icon_location: unsafe extern "system" fn(*mut Object<ShellLink>, *const u16, i32) -> i32,
+    }
+    /// IPersistFile, up to Save.
+    #[repr(C)]
+    struct PersistFile {
+        unknown: Unknown,
+        get_class_id: usize,
+        is_dirty: usize,
+        load: unsafe extern "system" fn(*mut Object<PersistFile>, *const u16, u32) -> i32,
+        save: unsafe extern "system" fn(*mut Object<PersistFile>, *const u16, i32) -> i32,
+    }
+    /// IPropertyStore, up to Commit.
+    #[repr(C)]
+    struct PropertyStore {
+        unknown: Unknown,
+        get_count: usize,
+        get_at: usize,
+        get_value: unsafe extern "system" fn(*mut Object<PropertyStore>, *const PropertyKey, *mut PropVariant) -> i32,
+        set_value: unsafe extern "system" fn(*mut Object<PropertyStore>, *const PropertyKey, *const PropVariant) -> i32,
+        commit: unsafe extern "system" fn(*mut Object<PropertyStore>) -> i32,
+    }
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(reserved: *const core::ffi::c_void, flags: u32) -> i32;
+        fn CoUninitialize();
+        fn CoCreateInstance(
+            clsid: *const Guid,
+            outer: *mut core::ffi::c_void,
+            context: u32,
+            iid: *const Guid,
+            out: *mut *mut core::ffi::c_void,
+        ) -> i32;
+        fn PropVariantClear(value: *mut PropVariant) -> i32;
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHChangeNotify(event: i32, flags: u32, item1: *const u16, item2: *const core::ffi::c_void);
+    }
+    const C: [u8; 8] = [0xC0, 0, 0, 0, 0, 0, 0, 0x46];
+    const CLSID_SHELL_LINK: Guid = Guid(0x0002_1401, 0, 0, C);
+    const IID_SHELL_LINK: Guid = Guid(0x0002_14F9, 0, 0, C);
+    const IID_PERSIST_FILE: Guid = Guid(0x0000_010B, 0, 0, C);
+    const IID_PROPERTY_STORE: Guid =
+        Guid(0x886D_8EEB, 0x8CF2, 0x4446, [0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99]);
+    // PKEY_AppUserModel_ID.
+    let app_id_key = PropertyKey {
+        fmtid: Guid(0x9F4C_2855, 0x9F79, 0x4B39, [0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3]),
+        pid: 5,
+    };
+    let wide = |s: &std::ffi::OsStr| {
+        use std::os::windows::ffi::OsStrExt;
+        s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>()
+    };
+    let text = |buf: &[u16]| String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]);
+    let same = |a: &std::path::Path, b: &std::path::Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    let Ok(exe) = std::env::current_exe() else { return };
+    let icon_wide = wide(icon.as_os_str());
+    let app_id = wide(std::ffi::OsStr::new(WINDOWS_APP_ID));
+    // SAFETY: COM on this thread only, each object released before CoUninitialize; buffers
+    // and strings outlive the calls that use them.
+    unsafe {
+        if CoInitializeEx(std::ptr::null(), 0x2) < 0 {
+            return;
+        }
+        for file in shortcut_files() {
+            let mut link: *mut Object<ShellLink> = std::ptr::null_mut();
+            let made = CoCreateInstance(
+                &CLSID_SHELL_LINK,
+                std::ptr::null_mut(),
+                1,
+                &IID_SHELL_LINK,
+                &mut link as *mut _ as *mut *mut core::ffi::c_void,
+            );
+            if made < 0 || link.is_null() {
+                continue;
+            }
+            let links = &*(*link).vtbl;
+            let mut persist: *mut Object<PersistFile> = std::ptr::null_mut();
+            let as_unknown = link as *mut Object<Unknown>;
+            let path = wide(file.as_os_str());
+            if (links.unknown.query_interface)(as_unknown, &IID_PERSIST_FILE, &mut persist as *mut _ as *mut _) >= 0
+                && !persist.is_null()
+            {
+                let files = &*(*persist).vtbl;
+                let mut target = [0u16; 1024];
+                let mut current = [0u16; 1024];
+                let mut index = 0;
+                // STGM_READWRITE: a shortcut opened only to read keeps its properties as they are.
+                let ours = (files.load)(persist, path.as_ptr(), 0x2) >= 0
+                    && (links.get_path)(link, target.as_mut_ptr(), target.len() as i32, std::ptr::null_mut(), 0) >= 0
+                    && same(std::path::Path::new(&text(&target)), &exe);
+                if ours {
+                    (links.get_icon_location)(link, current.as_mut_ptr(), current.len() as i32, &mut index);
+                    let mut changed = text(&current) != icon.display().to_string();
+                    if changed {
+                        (links.set_icon_location)(link, icon_wide.as_ptr(), 0);
+                    }
+                    let mut store: *mut Object<PropertyStore> = std::ptr::null_mut();
+                    if (links.unknown.query_interface)(as_unknown, &IID_PROPERTY_STORE, &mut store as *mut _ as *mut _)
+                        >= 0
+                        && !store.is_null()
+                    {
+                        let stores = &*(*store).vtbl;
+                        let mut value = PropVariant { vt: 0, reserved: [0; 3], text: std::ptr::null(), rest: 0 };
+                        let has_id = (stores.get_value)(store, &app_id_key, &mut value) >= 0
+                            && value.vt == 31
+                            && !value.text.is_null()
+                            && {
+                                let len = (0..).take_while(|&i| *value.text.add(i) != 0).count();
+                                std::slice::from_raw_parts(value.text, len) == &app_id[..app_id.len() - 1]
+                            };
+                        PropVariantClear(&mut value);
+                        if !has_id {
+                            let id = PropVariant { vt: 31, reserved: [0; 3], text: app_id.as_ptr(), rest: 0 };
+                            (stores.set_value)(store, &app_id_key, &id);
+                            (stores.commit)(store);
+                            changed = true;
+                        }
+                        (stores.unknown.release)(store as *mut Object<Unknown>);
+                    }
+                    if changed && (files.save)(persist, std::ptr::null(), 1) >= 0 {
+                        // SHCNE_UPDATEITEM with a path: the taskbar draws the button again.
+                        SHChangeNotify(0x0000_2000, 0x0005, path.as_ptr(), std::ptr::null());
+                    }
+                }
+                (files.unknown.release)(persist as *mut Object<Unknown>);
+            }
+            (links.unknown.release)(as_unknown);
+        }
+        CoUninitialize();
+    }
 }
 
 /// The app id Coiman's windows and its installer's shortcuts share, so a pinned shortcut and
@@ -558,19 +775,45 @@ pub(crate) fn draw_svg(svg: &str, pixels: u32) -> Option<egui::ColorImage> {
     Some(egui::ColorImage::from_rgba_premultiplied([pixels as usize; 2], pixmap.data()))
 }
 
+/// A picture icon (PNG and the like) scaled to `pixels` square, its sides kept in proportion.
+fn draw_picture(bytes: &[u8], pixels: u32) -> Option<egui::ColorImage> {
+    let picture = image::load_from_memory(bytes).ok()?.into_rgba8();
+    let (w, h) = picture.dimensions();
+    let scale = pixels as f32 / w.max(h).max(1) as f32;
+    let (sw, sh) = (((w as f32 * scale).round() as u32).max(1), ((h as f32 * scale).round() as u32).max(1));
+    let small = image::imageops::resize(&picture, sw, sh, image::imageops::FilterType::Triangle);
+    let mut square = image::RgbaImage::new(pixels, pixels);
+    image::imageops::overlay(&mut square, &small, ((pixels - sw) / 2).into(), ((pixels - sh) / 2).into());
+    Some(egui::ColorImage::from_rgba_unmultiplied([pixels as usize; 2], square.as_raw()))
+}
+
 fn file_icon_texture(ctx: &egui::Context, icon: &'static str, pixels: u32) -> Option<egui::TextureHandle> {
     static DRAWN_FOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static TEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     // Another pack: its icons share names with the last one's.
     let generation = file_icons::generation();
-    if DRAWN_FOR.swap(generation, std::sync::atomic::Ordering::Relaxed) != generation {
+    // Another text color: icons in `currentColor` take it.
+    let text = u32::from_le_bytes(crate::ui::theme::colors().text.to_array());
+    let pack_changed = DRAWN_FOR.swap(generation, std::sync::atomic::Ordering::Relaxed) != generation;
+    if TEXT.swap(text, std::sync::atomic::Ordering::Relaxed) != text || pack_changed {
         FILE_ICONS.with_borrow_mut(HashMap::clear);
     }
     FILE_ICONS.with_borrow_mut(|cache| {
         cache
             .entry((icon, pixels))
             .or_insert_with(|| {
-                let image = draw_svg(file_icons::svg(icon)?, pixels)?;
-                let name = format!("file_icon_{generation}_{icon}_{pixels}");
+                let svg = file_icons::svg(icon)?;
+                let image = match file_icons::picture(svg) {
+                    Some(bytes) => draw_picture(&bytes, pixels)?,
+                    // As in VS Code, an icon in `currentColor` takes the theme's text color.
+                    None if svg.contains("currentColor") => {
+                        let text = crate::ui::theme::colors().text;
+                        let hex = format!("#{:02x}{:02x}{:02x}", text.r(), text.g(), text.b());
+                        draw_svg(&svg.replace("currentColor", &hex), pixels)?
+                    }
+                    None => draw_svg(svg, pixels)?,
+                };
+                let name = format!("file_icon_{generation}_{text:08x}_{icon}_{pixels}");
                 Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
             })
             .clone()

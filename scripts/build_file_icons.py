@@ -2,9 +2,9 @@
 
     python scripts/build_file_icons.py path/to/package
 
-The result is one file: which icon each file name and extension gets, in dark and
-light themes, and the SVG of each icon used. Folder icons are left out: nothing draws
-them. Run it again to take a newer version of the theme.
+The result is one file: which icon each file name, extension and folder gets, in dark
+and light themes, and the SVG of each icon used. Run it again to take a newer version of
+the theme.
 """
 import json
 import pathlib
@@ -29,12 +29,19 @@ NAMES = {
     "cargo.toml": "rust", "cargo.lock": "lock", "build.gradle": "gradle", "build.gradle.kts": "gradle",
     "settings.gradle": "gradle", "settings.gradle.kts": "gradle",
 }
+# VS Code's keys for the plain folders, and Coiman's.
+FOLDER_KEYS = {"folder": "folder", "folderExpanded": "folderOpen", "rootFolder": "rootFolder",
+               "rootFolderExpanded": "rootFolderOpen"}
 # Languages the theme has nothing for. These two are this project's own, and plain.
 OWN = {
     "rc-agda": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#7e57c2" d="M16 3 29 27H23L16 14 9 27H3z"/></svg>',
     "rc-apl": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="none" stroke="#66bb6a" stroke-width="4"/><path fill="#66bb6a" d="M14 2h4v28h-4z"/></svg>',
 }
 OWN_EXTENSIONS = {"agda": "rc-agda", "apl": "rc-apl", "aplf": "rc-apl", "apln": "rc-apl", "dyalog": "rc-apl"}
+
+
+def lower(table):
+    return {k.lower(): v for k, v in (table or {}).items()}
 
 
 def main():
@@ -52,9 +59,18 @@ def main():
     extensions.update(OWN_EXTENSIONS)
     light_names = {k.lower(): v for k, v in theme["light"]["fileNames"].items()}
     light_extensions = {k.lower(): v for k, v in theme["light"]["fileExtensions"].items()}
-    used = {theme["file"], *names.values(), *extensions.values(), *light_names.values(), *light_extensions.values()}
+    light = theme["light"]
+    folders = {ours: theme[theirs] for theirs, ours in FOLDER_KEYS.items() if theirs in theme}
+    light_folders = {ours: light[theirs] for theirs, ours in FOLDER_KEYS.items() if theirs in light}
+    folder_tables = (
+        ("D", folders), ("F", lower(theme.get("folderNames"))), ("O", lower(theme.get("folderNamesExpanded"))),
+        ("d", light_folders), ("f", lower(light.get("folderNames"))), ("o", lower(light.get("folderNamesExpanded"))),
+    )
+    tables = (("N", names), ("E", extensions), ("n", light_names), ("e", light_extensions), *folder_tables)
+    used = {theme["file"]}
     lines = []
-    for tag, table in (("N", names), ("E", extensions), ("n", light_names), ("e", light_extensions)):
+    for tag, table in tables:
+        used.update(table.values())
         lines += [f"{tag}\t{key}\t{icon}" for key, icon in sorted(table.items()) if "\t" not in key]
     for icon in sorted(used):
         if icon in OWN:
@@ -62,7 +78,7 @@ def main():
         else:
             svg = (package / "dist" / known[icon]["iconPath"]).resolve().read_text("utf-8")
         lines.append("I\t{}\t{}".format(icon, " ".join(svg.split())))
-    out = pathlib.Path(__file__).resolve().parent.parent / "core" / "data" / "file_icons.txt"
+    out = pathlib.Path(__file__).resolve().parent.parent / "crates" / "coiman-core" / "data" / "file_icons.txt"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(names)} names, {len(extensions)} extensions, {len(used)} icons, {out.stat().st_size / 1e6:.2f} MB")
 

@@ -24,6 +24,8 @@ pub struct Contents {
     pub themes: Vec<(String, Value)>,
     pub snippets: Vec<Snippet>,
     pub languages: Vec<ImportedLanguage>,
+    /// File icon themes: (label, theme file), packed into icon packs when imported.
+    pub icon_themes: Vec<(String, PathBuf)>,
     /// Text colors for languages, which need an engine that isn't here.
     pub grammars: usize,
     /// It has a program of its own, which can't run here.
@@ -32,10 +34,13 @@ pub struct Contents {
 
 impl Contents {
     pub fn is_useful(&self) -> bool {
-        !self.themes.is_empty() || !self.snippets.is_empty() || !self.languages.is_empty()
+        !self.themes.is_empty()
+            || !self.snippets.is_empty()
+            || !self.languages.is_empty()
+            || !self.icon_themes.is_empty()
     }
 
-    /// `2 themes, 40 snippets, 1 language`.
+    /// `2 themes, 1 icon theme, 40 snippets, 1 language`.
     pub fn describe(&self) -> String {
         let count = |n: usize, what: &str| match n {
             0 => None,
@@ -44,6 +49,7 @@ impl Contents {
         };
         let parts = [
             count(self.themes.len(), "theme"),
+            count(self.icon_themes.len(), "icon theme"),
             count(self.snippets.len(), "snippet"),
             count(self.languages.len(), "language"),
         ];
@@ -199,6 +205,12 @@ pub fn read(dir: &Path) -> Result<Contents, String> {
         themes: themes_of(dir, &package, strings.as_ref()),
         snippets: snippets_of(dir, &package),
         languages: languages_of(dir, &package),
+        // Those drawn with a font (as Seti) can't come across.
+        icon_themes: crate::appearance::file_icons::icon_themes(dir)
+            .into_iter()
+            .filter(|(_, _, path)| crate::appearance::file_icons::has_pictures(path))
+            .map(|(_, label, path)| (label, path))
+            .collect(),
         grammars: package.pointer("/contributes/grammars").and_then(Value::as_array).map_or(0, Vec::len),
         has_code: package.get("main").is_some() || package.get("browser").is_some(),
     })
@@ -318,6 +330,10 @@ pub struct Imported {
     pub themes: usize,
     pub snippets: usize,
     pub languages: usize,
+    /// The icon packs made: (id, label).
+    pub icon_packs: Vec<(String, String)>,
+    /// Icon themes that couldn't be packed, and why.
+    pub skipped: Vec<String>,
 }
 
 /// Puts an extension's data in the config folder, leaving what's already there alone.
@@ -355,6 +371,14 @@ pub fn install(contents: Contents) -> Result<Imported, String> {
             done.languages += 1;
         }
         std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    }
+    for (label, theme) in &contents.icon_themes {
+        match crate::appearance::file_icons::pack_from_vscode(theme, None, label)
+            .and_then(|text| crate::appearance::file_icons::install_pack(label, &text))
+        {
+            Ok(id) => done.icon_packs.push((id, label.clone())),
+            Err(e) => done.skipped.push(format!("{label}: {e}")),
+        }
     }
     Ok(done)
 }

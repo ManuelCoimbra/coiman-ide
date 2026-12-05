@@ -32,15 +32,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
   and hex pickers and path settings. **Reveal in File Manager** and **Properties** open Coiman's
   own views on every system; Android keeps its picker. The File Manager's **Reveal in File
   Explorer** is gone, so Coiman opens no system file manager.
-- Folders take the icon pack's icons in the Explorer and the File Manager (Material Icon Theme
-  and vscode-icons): by name, open or closed, and the project's folder. A pack without them keeps
-  Coiman's own folder.
+- Folders take the icon pack's icons in the Explorer and the File Manager (Material Icon Theme,
+  Catppuccin and vscode-icons): by name, open or closed, and the project's folder. A pack without
+  them keeps Coiman's own folder, now in the color theme's colors (sources in its accent, tests
+  in its green, output in its color for changed files).
+- Catppuccin's icons follow the Catppuccin color theme in use: Mocha, Macchiato, Frappé or Latte.
+- Icon themes installed in VS Code are in **Preferences: File Icon Theme** as they are, read from
+  VS Code's extensions folder (VSCode Great Icons, VS Code Modern Icons). Icons drawn as PNG
+  pictures or in `currentColor` (the theme's text color) are drawn too; font ones (Seti) are left
+  out. **Import from VS Code** takes an extension's icon themes as well.
+- Material Icon Theme is 5.41.0.
 - Markdown from GitHub reads as it does there: HTML headings (`<h1 align="center">`) are
   headings, not plain lines; `<p>` and `<div>` are paragraphs of their own; the room between
   paragraphs, headings, code, tables and lists follows the text size, and nested lists and
   quotes no longer leave extra gaps.
 - Windows 11's taskbar shows the icon in the theme's accent, not the program's blue one: each
-  window gets Coiman's app id and that icon. The installer's shortcuts share the app id.
+  window gets Coiman's app id and that icon. The installer's shortcuts share the app id. A
+  shortcut to the same program that was pinned or put in the Start menu by hand gets the app id
+  and the accent's icon too, so the pin and the running window are one button.
 - Code Health says how many files it read and parsed (**Checked 12 files (9 parsed for
   complexity)**), so a folder with nothing to read isn't taken for a clean one.
 - The Agents icon, menu item and command show only while the Agents pack is installed and its

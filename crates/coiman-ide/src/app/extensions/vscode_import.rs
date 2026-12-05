@@ -141,14 +141,22 @@ impl CodeApp {
                 {
                     left.push_str(&format!(" (here: {instead})"));
                 }
+                if let Some(why) = done.skipped.first() {
+                    left.push_str(&format!("; skipped {why}"));
+                }
                 self.status = Some(format!(
-                    "Imported from {name}: {} themes, {} snippets, {} languages{left}",
-                    done.themes, done.snippets, done.languages
+                    "Imported from {name}: {} themes, {} icon themes, {} snippets, {} languages{left}",
+                    done.themes,
+                    done.icon_packs.len(),
+                    done.snippets,
+                    done.languages
                 ));
                 self.themes.clear();
                 self.settings_reload = true;
                 if done.themes > 0 {
                     self.run_command(ctx, Command::SelectTheme);
+                } else if !done.icon_packs.is_empty() {
+                    self.run_command(ctx, Command::SelectIconTheme);
                 }
             }
             Err(why) => self.status = Some(format!("Couldn't import {name}: {why}")),

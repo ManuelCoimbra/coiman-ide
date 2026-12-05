@@ -141,40 +141,19 @@ pub fn search(query: &str) -> Result<Vec<Found>, String> {
     parse_search(&fetch(&search_url(query), None)?)
 }
 
-/// The icon themes an unpacked extension declares: (label, theme file).
-fn icon_themes(dir: &Path) -> Vec<(String, PathBuf)> {
-    let Some(package) = std::fs::read_to_string(dir.join("package.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&crate::appearance::theme::strip_jsonc(&t)).ok())
-    else {
-        return Vec::new();
-    };
-    package
-        .pointer("/contributes/iconThemes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|t| {
-            let path = dir.join(t.get("path")?.as_str()?);
-            let label = t.get("label").or_else(|| t.get("id")).and_then(Value::as_str)?.to_owned();
-            // Within the extension only.
-            let root = dir.canonicalize().ok()?;
-            path.canonicalize().ok().filter(|p| p.starts_with(&root)).map(|p| (label, p))
-        })
-        .collect()
-}
-
 /// Takes the color and icon themes out of an unpacked extension; nothing else in it.
 pub fn take_themes(dir: &Path) -> Result<Installed, String> {
     let mut done = Installed::default();
     let mut contents = crate::extensions::vscode_import::read(dir)?;
     contents.snippets.clear();
     contents.languages.clear();
+    // Packed below, where each one's failure is told.
+    contents.icon_themes.clear();
     done.themes = contents.themes.iter().map(|t| t.0.clone()).collect();
     if !contents.themes.is_empty() {
         crate::extensions::vscode_import::install(contents)?;
     }
-    for (label, theme) in icon_themes(dir) {
+    for (_, label, theme) in crate::appearance::file_icons::icon_themes(dir) {
         match crate::appearance::file_icons::pack_from_vscode(&theme, None, &label)
             .and_then(|text| crate::appearance::file_icons::install_pack(&label, &text))
         {
@@ -257,9 +236,9 @@ mod tests {
             r#"{"iconDefinitions":{"_f":{"iconPath":"./icons/f.svg"}},"file":"_f"}"#,
         )
         .unwrap();
-        let themes = icon_themes(&dir);
+        let themes = crate::appearance::file_icons::icon_themes(&dir);
         assert_eq!(themes.len(), 1, "a theme file outside the extension is ignored");
-        assert_eq!(themes[0].0, "Test Pack");
+        assert_eq!(themes[0].1, "Test Pack");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
