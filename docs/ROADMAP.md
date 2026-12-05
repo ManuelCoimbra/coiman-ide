@@ -128,6 +128,8 @@ work because more people would use it.
 | 0.15 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | June 2027 |
 | 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | July 2027 (April to November) |
 
+The Android app ([ANDROID-APP.md](ANDROID-APP.md)) has no release of its own: its steps go on beside the work above, a step when there's room, and never take a release's place.
+
 **Every item**: around **November 2028**, between spring 2028 and the end of 2030. The 600 left are
 taken as 240 small ones at 25 a week, 240 middling at 8, and 120 large at 2: 100 weeks from
 December 2026. About 140 were built in the first 15 days, but those were the easier ones.
