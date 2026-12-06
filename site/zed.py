@@ -14,20 +14,33 @@ import sys
 import urllib.request
 
 URL = "https://api.zed.dev/extensions?max_schema_version=1"
+# Zed answers with its 1,000 most downloaded at most, so each kind is asked for as well, and the lists joined.
+KINDS = ("themes", "icon-themes", "languages", "grammars", "language-servers", "context-servers", "agent-servers",
+         "slash-commands", "indexed-docs-providers", "snippets", "debug-adapters")
 OUT = pathlib.Path(__file__).resolve().parent / "zed-extensions.json"
 KEEP = ("id", "name", "description", "version", "authors", "repository", "download_count")
 
 
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "coiman-ide-website"})
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        data = json.load(answer)
+    return list(data["data"] if isinstance(data, dict) else data)
+
+
 def main():
     try:
-        request = urllib.request.Request(URL, headers={"User-Agent": "coiman-ide-website"})
-        with urllib.request.urlopen(request, timeout=60) as answer:
-            data = json.load(answer)
-        items = data["data"] if isinstance(data, dict) else data
-        extensions = []
+        items = fetch(URL)
+        for kind in KINDS:
+            try:
+                items += fetch(f"{URL}&provides={kind}")
+            except Exception as error:  # noqa: BLE001 - the first list is enough to go on
+                print(f"Zed's {kind} not fetched ({error})", file=sys.stderr)
+        extensions, seen = [], set()
         for item in items:
-            if not isinstance(item, dict) or not item.get("id"):
+            if not isinstance(item, dict) or not item.get("id") or item["id"] in seen:
                 continue
+            seen.add(item["id"])
             entry = {key: item.get(key) for key in KEEP}
             entry["authors"] = [re.sub(r"\s*<[^>]*>", "", str(a)).strip() for a in entry["authors"] or []]  # names, not e-mail addresses
             entry["download_count"] = int(entry["download_count"] or 0)
