@@ -769,7 +769,7 @@ pub fn show(
             });
         });
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Editor"));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t!("Editor")));
 
     // The char under the pointer, only over actual text (not the space after a line).
     let pointer = ui.input(|i| i.pointer.hover_pos()).filter(|p| text_rect.contains(*p));

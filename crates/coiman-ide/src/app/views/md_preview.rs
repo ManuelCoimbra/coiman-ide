@@ -581,7 +581,7 @@ fn picture(ui: &mut egui::Ui, d: &mut Draw, alt: &str, url: &str, link: Option<&
     }
     if let Some(Picture::Outside) = d.pictures.get(&path) {
         let why = ["This file is outside the open folder.".to_owned()];
-        if placeholder(ui, d, name, &path.display().to_string(), &why, "Show picture", link) {
+        if placeholder(ui, d, name, &path.display().to_string(), &why, t!("Show picture"), link) {
             let picture = load_picture(ui.ctx(), path.clone(), d.max_side);
             d.pictures.insert(path, picture);
         }
@@ -718,7 +718,7 @@ fn code_block(ui: &mut egui::Ui, d: &mut Draw, lang: &str, text: &str, salt: usi
                 let now = ui.input(|i| i.time);
                 let copied = ui.data(|data| data.get_temp::<f64>(id)).is_some_and(|at| now - at < 1.5);
                 let label = egui::RichText::new(if copied { "Copied" } else { "Copy" }).font(small);
-                if ui.add(egui::Button::new(label).small()).on_hover_text("Copy the code").clicked() {
+                if ui.add(egui::Button::new(label).small()).on_hover_text(t!("Copy the code")).clicked() {
                     ui.ctx().copy_text(text.to_owned());
                     ui.data_mut(|data| data.insert_temp(id, now));
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(1600));
@@ -816,14 +816,14 @@ fn diagram_block(ui: &mut egui::Ui, d: &mut Draw, plantuml: bool, text: &str, sa
             let (lang, name) = if plantuml { ("plantuml", "PlantUML") } else { ("mermaid", "Mermaid") };
             code_block(ui, d, lang, text, salt);
             ui.label(
-                egui::RichText::new(format!("{name}: {why}"))
+                egui::RichText::new(t!("{name}: {why}", name = name, why = why))
                     .font(FontId::proportional(d.size * 0.9))
                     .color(pal.bracket_unexpected),
             );
         }
         _ => {
             ui.label(
-                egui::RichText::new("[drawing the diagram…]")
+                egui::RichText::new(t!("[drawing the diagram…]"))
                     .font(FontId::proportional(d.size * 0.9))
                     .color(pal.text_dim),
             );
@@ -955,7 +955,7 @@ fn list(ui: &mut egui::Ui, d: &mut Draw, start: Option<u64>, items: &[Item], dep
                     if d.editable {
                         let id = ui.scope_id().with(("md_task", salt, n));
                         let response = ui.interact(square.expand(3.0), id, Sense::click());
-                        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, done, "Task"));
+                        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, done, t!("Task")));
                         if response.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
@@ -1282,7 +1282,7 @@ impl CodeApp {
                 let page = ui.max_rect();
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show_viewport(ui, |ui, viewport| {
                     if large {
-                        ui.label("This file is too large to preview.");
+                        ui.label(t!("This file is too large to preview."));
                     }
                     let shown = parsed.as_ref().map_or(&[][..], |p| p.2.as_slice());
                     // Heights are known for this text at this width: blocks out of view only take their room.

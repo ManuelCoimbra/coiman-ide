@@ -130,7 +130,7 @@ impl CodeApp {
 
     /// The button on the panel's header that moves it.
     pub(crate) fn panel_layout_button(&mut self, ui: &mut egui::Ui) -> Option<Command> {
-        let button = icons::button(ui, Icon::Menu, "Move panel");
+        let button = icons::button(ui, Icon::Menu, t!("Move panel"));
         let mut cmd = None;
         egui::Popup::menu(&button).show(|ui| {
             let floating = self.layout.saved.panel_floating;
@@ -141,15 +141,15 @@ impl CodeApp {
                     cmd = Some(command);
                 }
             };
-            item(ui, bottom, "Bottom", Command::PanelBottom);
-            item(ui, right, "Right", Command::PanelRight);
-            item(ui, floating, "In a window", Command::PanelFloat);
+            item(ui, bottom, t!("Bottom"), Command::PanelBottom);
+            item(ui, right, t!("Right"), Command::PanelRight);
+            item(ui, floating, t!("In a window"), Command::PanelFloat);
             ui.separator();
             if !rails_layout() {
-                let side = if self.layout.saved.side_right { "Side bar to the left" } else { "Side bar to the right" };
+                let side = if self.layout.saved.side_right { t!("Side bar to the left") } else { t!("Side bar to the right") };
                 item(ui, false, side, Command::ToggleSidebarPosition);
             }
-            item(ui, false, "Reset layout", Command::ResetLayout);
+            item(ui, false, t!("Reset layout"), Command::ResetLayout);
         });
         cmd
     }
@@ -169,7 +169,7 @@ impl CodeApp {
             .stroke(egui::Stroke::new(1.0, pal.border))
             .shadow(egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(110) })
             .inner_margin(egui::Margin::symmetric(12, 6));
-        let shown = egui::Window::new("Panel")
+        let shown = egui::Window::new(t!("Panel"))
             .id(egui::Id::unique("panel_window"))
             .title_bar(false)
             .frame(frame)

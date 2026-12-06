@@ -162,6 +162,21 @@ const FALLBACKS: &[(&str, &[&str])] = &[
             "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
         ],
     ),
+    // Simplified Chinese: the characters a Japanese font above lacks (项, 读, 语). First when the
+    // interface is in Chinese, so shared characters take Chinese shapes.
+    (
+        "hanzi",
+        &[
+            "%WINDIR%/Fonts/msyh.ttc",
+            "%WINDIR%/Fonts/Deng.ttf",
+            "%WINDIR%/Fonts/simsun.ttc",
+            "/System/Library/Fonts/PingFang.ttc",
+            "/System/Library/Fonts/Hiragino Sans GB.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+        ],
+    ),
     // Korean, which the Japanese fonts above don't have.
     ("hangul", &["%WINDIR%/Fonts/malgun.ttf", "/System/Library/Fonts/AppleSDGothicNeo.ttc"]),
 ];

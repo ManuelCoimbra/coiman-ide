@@ -127,7 +127,7 @@ impl CodeApp {
             self.status = Some("A clone is already running".to_owned());
             return;
         }
-        self.palette.show_input(InputKind::CloneUrl, "", "Repository URL to clone, then Enter");
+        self.palette.show_input(InputKind::CloneUrl, "", t!("Repository URL to clone, then Enter"));
     }
 
     /// The URL was entered: choose where it goes, then clone on its own thread.
@@ -137,7 +137,7 @@ impl CodeApp {
             self.status = Some("That doesn't look like a repository URL".to_owned());
             return;
         }
-        let title = "Choose the folder to clone into (New folder makes one)";
+        let title = t!("Choose the folder to clone into (New folder makes one)");
         self.choose_folder("clone_parent", title, crate::app::views::choose::Then::Clone(url));
     }
 
@@ -214,7 +214,7 @@ impl CodeApp {
             .git_repo()
             .and_then(|r| r.root.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_default();
-        self.palette.show_input(InputKind::GitHubName, &name, "Name of the new GitHub repository, then Enter");
+        self.palette.show_input(InputKind::GitHubName, &name, t!("Name of the new GitHub repository, then Enter"));
     }
 
     pub(crate) fn git_publish_named(&mut self, name: &str) {
@@ -228,7 +228,7 @@ impl CodeApp {
             format!("Private: only you, and who you invite, see {name}"),
             format!("Public: anyone can see {name}"),
         ];
-        self.palette.show_picker(PickerKind::GitHubVisibility, items, "", "Who can see it on GitHub?");
+        self.palette.show_picker(PickerKind::GitHubVisibility, items, "", t!("Who can see it on GitHub?"));
     }
 
     pub(crate) fn git_publish_visibility(&mut self, ctx: &egui::Context, label: &str) {
@@ -250,17 +250,17 @@ impl CodeApp {
         let pal = theme::colors();
         let ctx = ui.ctx().clone();
         let Some(info) = self.git_setup.info.clone() else {
-            ui.label(RichText::new("Looking for Git...").color(pal.text_dim));
+            ui.label(RichText::new(t!("Looking for Git...")).color(pal.text_dim));
             return true;
         };
         if info.installed.is_none() {
-            ui.label("Git isn't installed, or isn't on the PATH.");
+            ui.label(t!("Git isn't installed, or isn't on the PATH."));
             ui.label(
-                RichText::new("Install it from git-scm.com, then restart the editor. Coiman IDE uses the git command for everything here.")
+                RichText::new(t!("Install it from git-scm.com, then restart the editor. Coiman IDE uses the git command for everything here."))
                     .small()
                     .color(pal.text_dim),
             );
-            if ui.link("Download Git (git-scm.com)").clicked() {
+            if ui.link(t!("Download Git (git-scm.com)")).clicked() {
                 ctx.open_url(egui::OpenUrl::new_tab("https://git-scm.com/downloads"));
             }
             return true;
@@ -274,10 +274,10 @@ impl CodeApp {
             ui.add_space(6.0);
             let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             ui.label(
-                RichText::new(format!("{name} is in Restricted Mode: Git runs there once you trust it."))
+                RichText::new(t!("{name} is in Restricted Mode: Git runs there once you trust it.", name = name))
                     .color(pal.text_dim),
             );
-            if ui.button(format!("Trust {name}")).clicked() {
+            if ui.button(t!("Trust {name}", name = name)).clicked() {
                 self.set_workspace_trust(&ctx, &folder, true);
             }
             return true;
@@ -290,13 +290,13 @@ impl CodeApp {
             ui.add_space(4.0);
             if open
                 && ui
-                    .button("Initialize Repository")
-                    .on_hover_text("Run git init here, with a first branch named main")
+                    .button(t!("Initialize Repository"))
+                    .on_hover_text(t!("Run git init here, with a first branch named main"))
                     .clicked()
             {
                 self.git_init(&ctx);
             }
-            if ui.button("Clone Repository...").on_hover_text("Copy a repository from a URL into a folder").clicked() {
+            if ui.button(t!("Clone Repository...")).on_hover_text(t!("Copy a repository from a URL into a folder")).clicked() {
                 self.git_clone_start();
             }
             return true;
@@ -317,19 +317,19 @@ impl CodeApp {
                         current.email.as_deref().unwrap_or("")
                     );
                     ui.label(RichText::new(who).small().color(pal.text_dim));
-                    if ui.small_button("Change").clicked() {
+                    if ui.small_button(t!("Change")).clicked() {
                         self.git_author_form();
                     }
                 });
                 return;
             }
             egui::Frame::new().fill(pal.hover_bg).inner_margin(6.0).corner_radius(4.0).show(ui, |ui| {
-                ui.label(RichText::new("Git doesn't know who you are yet").strong());
+                ui.label(RichText::new(t!("Git doesn't know who you are yet")).strong());
                 ui.label(
-                    RichText::new("Each commit records a name and an email, and Git refuses to commit without them.")
+                    RichText::new(t!("Each commit records a name and an email, and Git refuses to commit without them."))
                         .small(),
                 );
-                if ui.button("Set Name and Email...").clicked() {
+                if ui.button(t!("Set Name and Email...")).clicked() {
                     self.git_author_form();
                 }
             });
@@ -340,7 +340,7 @@ impl CodeApp {
         let mut cancel = false;
         egui::Frame::new().fill(pal.hover_bg).inner_margin(6.0).corner_radius(4.0).show(ui, |ui| {
             let Some(form) = &mut self.git_setup.form else { return };
-            ui.label(RichText::new("Commit author").strong());
+            ui.label(RichText::new(t!("Commit author")).strong());
             ui.label(
                 RichText::new(
                     "The name and email Git writes into each commit. Signing in to GitHub doesn't set them: \
@@ -350,18 +350,18 @@ impl CodeApp {
                 .small()
                 .color(pal.text_dim),
             );
-            ui.add(egui::TextEdit::singleline(&mut form.name).hint_text("Name").desired_width(f32::INFINITY));
-            ui.add(egui::TextEdit::singleline(&mut form.email).hint_text("Email").desired_width(f32::INFINITY));
-            ui.radio_value(&mut form.global, true, "For all repositories (git config --global)");
+            ui.add(egui::TextEdit::singleline(&mut form.name).hint_text(t!("Name")).desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut form.email).hint_text(t!("Email")).desired_width(f32::INFINITY));
+            ui.radio_value(&mut form.global, true, t!("For all repositories (git config --global)"));
             if in_repo {
-                ui.radio_value(&mut form.global, false, "For this repository only");
+                ui.radio_value(&mut form.global, false, t!("For this repository only"));
             }
             if let Some(error) = &form.error {
                 ui.label(RichText::new(error).small().color(pal.modified));
             }
             ui.horizontal(|ui| {
-                save = ui.button("Save").clicked();
-                cancel = ui.button("Cancel").clicked();
+                save = ui.button(t!("Save")).clicked();
+                cancel = ui.button(t!("Cancel")).clicked();
             });
         });
         if cancel {
@@ -422,7 +422,7 @@ impl CodeApp {
         let open = self.git_setup.remotes_open;
         let chevron = if open { "▾" } else { "▸" };
         let resp = ui
-            .add(egui::Label::new(RichText::new(format!("{chevron} {header}")).small().strong()).sense(Sense::click()));
+            .add(egui::Label::new(RichText::new(t!("{chevron} {header}", chevron = chevron, header = header)).small().strong()).sense(Sense::click()));
         if resp.clicked() {
             self.git_setup.remotes_open = !open;
         }
@@ -436,7 +436,7 @@ impl CodeApp {
         for (name, url) in &info.remotes {
             let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
             ui.allocate_ui_with_layout(egui::vec2(width, row_h), right_to_left, |ui| {
-                if ui.small_button("×").on_hover_text(format!("Remove the remote {name}")).clicked() {
+                if ui.small_button("×").on_hover_text(t!("Remove the remote {name}", name = name)).clicked() {
                     remove = Some(name.clone());
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -462,13 +462,13 @@ impl CodeApp {
             let rest = ui.available_width();
             ui.add(
                 egui::TextEdit::singleline(&mut self.git_setup.remote_url)
-                    .hint_text("https://github.com/you/repo.git")
+                    .hint_text(t!("https://github.com/you/repo.git"))
                     .desired_width(rest),
             );
         });
         ui.horizontal(|ui| {
             let ready = !self.git_setup.remote_url.trim().is_empty();
-            if ui.add_enabled(ready, egui::Button::new("Add Remote")).clicked()
+            if ui.add_enabled(ready, egui::Button::new(t!("Add Remote"))).clicked()
                 && let Some(repo) = self.git_repo().cloned()
             {
                 let typed = self.git_setup.remote_name.trim();
@@ -485,12 +485,12 @@ impl CodeApp {
                 }
             }
             let tip = if info.github_cli {
-                "Create this repository on GitHub, add it as origin and push (GitHub CLI)"
+                t!("Create this repository on GitHub, add it as origin and push (GitHub CLI)")
             } else {
-                "Needs the GitHub CLI (gh), signed in with gh auth login"
+                t!("Needs the GitHub CLI (gh), signed in with gh auth login")
             };
             if ui
-                .add_enabled(self.git_setup.publishing.is_none(), egui::Button::new("Publish to GitHub..."))
+                .add_enabled(self.git_setup.publishing.is_none(), egui::Button::new(t!("Publish to GitHub...")))
                 .on_hover_text(tip)
                 .clicked()
             {

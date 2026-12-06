@@ -1,0 +1,418 @@
+//! The interface in other languages.
+//!
+//! Text in the code stays in English, and is the key: `t!("Open Folder")` looks it up in the
+//! chosen language's catalog (`crates/coiman-core/locales/<code>.toml`) and gives the English
+//! back when it isn't translated yet. Values go in by name, `t!("Saved {name}", name = path)`,
+//! so a translation can put them in its own order. Counts choose a form by the language's own
+//! rules: `tn!("{n} file", "{n} files", count)`.
+//!
+//! A catalog is a TOML table from English to the translation:
+//!
+//! ```toml
+//! "Open Folder" = "Abrir pasta"
+//! "{n} files" = { one = "{n} ficheiro", other = "{n} ficheiros" }
+//! ```
+//!
+//! The key of a count is its English plural (`other`) form. A catalog may name another to start
+//! from (`_base = "pt-PT"`), and only holds what differs from it.
+
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::sync::{OnceLock, RwLock};
+
+/// A language the interface can be shown in.
+pub struct Language {
+    /// BCP 47 code, as in settings: `pt-PT`.
+    pub code: &'static str,
+    /// Its name in itself, as the Settings list shows it.
+    pub name: &'static str,
+    catalog: &'static str,
+}
+
+/// Every language besides English, in the order Settings lists them.
+pub const LANGUAGES: &[Language] = &[
+    Language { code: "pt-PT", name: "Português (Portugal)", catalog: include_str!("../locales/pt-PT.toml") },
+    Language { code: "pt-BR", name: "Português (Brasil)", catalog: include_str!("../locales/pt-BR.toml") },
+    Language { code: "es", name: "Español", catalog: include_str!("../locales/es.toml") },
+    Language { code: "zh-Hans", name: "简体中文", catalog: include_str!("../locales/zh-Hans.toml") },
+];
+
+/// One translated text: a single form, or one per plural category.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entry {
+    One(&'static str),
+    Forms(Vec<(Plural, &'static str)>),
+}
+
+/// CLDR plural categories, the ones the languages here use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plural {
+    Zero,
+    One,
+    Two,
+    Few,
+    Many,
+    Other,
+}
+
+impl Plural {
+    fn from_name(name: &str) -> Option<Plural> {
+        Some(match name {
+            "zero" => Plural::Zero,
+            "one" => Plural::One,
+            "two" => Plural::Two,
+            "few" => Plural::Few,
+            "many" => Plural::Many,
+            "other" => Plural::Other,
+            _ => return None,
+        })
+    }
+}
+
+/// The category a count falls in, by the language's rules (CLDR, for whole numbers).
+pub fn plural(code: &str, n: u64) -> Plural {
+    match code.split('-').next().unwrap_or(code) {
+        // Chinese, Japanese, Korean, Indonesian: one form.
+        "zh" | "ja" | "ko" | "id" => Plural::Other,
+        // Brazil counts 0 as one; Portugal doesn't. Large round numbers take "many" in both.
+        "pt" if code == "pt-BR" && n <= 1 => Plural::One,
+        "pt" | "es" | "fr" if n == 1 => Plural::One,
+        "pt" | "es" | "fr" if n != 0 && n.is_multiple_of(1_000_000) => Plural::Many,
+        "fr" if n == 0 => Plural::One,
+        "ru" => match (n % 10, n % 100) {
+            (1, r) if r != 11 => Plural::One,
+            (2..=4, r) if !(12..=14).contains(&r) => Plural::Few,
+            _ => Plural::Many,
+        },
+        _ if n == 1 => Plural::One,
+        _ => Plural::Other,
+    }
+}
+
+type Catalog = HashMap<&'static str, Entry>;
+
+/// Reads a catalog. Its strings live as long as the program: each language is read once.
+pub fn parse(text: &'static str) -> Result<(Option<String>, Catalog), String> {
+    let table: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+    let leak = |s: &str| -> &'static str { Box::leak(s.to_owned().into_boxed_str()) };
+    let mut base = None;
+    let mut out = Catalog::new();
+    for (key, value) in table {
+        if key == "_base" {
+            base = value.as_str().map(str::to_owned);
+            continue;
+        }
+        let entry = match value {
+            toml::Value::String(s) => Entry::One(leak(&s)),
+            toml::Value::Table(forms) => {
+                let mut list = Vec::new();
+                for (name, form) in forms {
+                    let category = Plural::from_name(&name).ok_or_else(|| format!("{key:?}: no plural form {name:?}"))?;
+                    let form = form.as_str().ok_or_else(|| format!("{key:?}: {name} isn't text"))?;
+                    list.push((category, leak(form)));
+                }
+                if !list.iter().any(|(c, _)| *c == Plural::Other) {
+                    return Err(format!("{key:?}: no `other` form"));
+                }
+                Entry::Forms(list)
+            }
+            _ => return Err(format!("{key:?}: neither text nor forms")),
+        };
+        out.insert(leak(&key), entry);
+    }
+    Ok((base, out))
+}
+
+fn catalogs() -> &'static HashMap<&'static str, Catalog> {
+    static ALL: OnceLock<HashMap<&'static str, Catalog>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut read: HashMap<&'static str, (Option<String>, Catalog)> = HashMap::new();
+        for lang in LANGUAGES {
+            match parse(lang.catalog) {
+                Ok(c) => {
+                    read.insert(lang.code, c);
+                }
+                Err(e) => crate::applog::warn(&format!("the {} translation can't be read: {e}", lang.code)),
+            }
+        }
+        // A catalog holds what differs from its base: the base's entries fill the rest.
+        let mut whole = HashMap::new();
+        for lang in LANGUAGES {
+            let Some((base, own)) = read.get(lang.code) else { continue };
+            let mut all = base.as_deref().and_then(|b| read.get(b)).map(|(_, c)| c.clone()).unwrap_or_default();
+            all.extend(own.iter().map(|(k, v)| (*k, v.clone())));
+            whole.insert(lang.code, all);
+        }
+        whole
+    })
+}
+
+static CURRENT: RwLock<&'static str> = RwLock::new("en");
+
+/// Shows the interface in `code` (`en`, `pt-PT`…); `system` or an empty one follows the
+/// computer's language. A language without a catalog shows English.
+pub fn set_language(code: &str) {
+    let wanted = if code.is_empty() || code == "system" { system_language() } else { code.to_owned() };
+    let chosen = closest(&wanted).unwrap_or("en");
+    *CURRENT.write().unwrap_or_else(|e| e.into_inner()) = chosen;
+}
+
+/// The language the interface is in now.
+pub fn language() -> &'static str {
+    *CURRENT.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The catalog that serves a language tag: `pt-PT` itself, `pt_BR.UTF-8` as `pt-BR`, `zh-CN`
+/// and `zh-SG` as `zh-Hans`, a bare `pt` as Portugal's, `es-MX` as `es`.
+pub fn closest(tag: &str) -> Option<&'static str> {
+    let tag = tag.split(['.', '@']).next().unwrap_or("").replace('_', "-");
+    let lower = tag.to_ascii_lowercase();
+    if lower.is_empty() || lower == "c" || lower == "posix" || lower.starts_with("en") {
+        return None;
+    }
+    if let Some(l) = LANGUAGES.iter().find(|l| l.code.eq_ignore_ascii_case(&tag)) {
+        return Some(l.code);
+    }
+    let mut parts = lower.split('-');
+    let first = parts.next().unwrap_or("");
+    let rest: Vec<&str> = parts.collect();
+    match first {
+        "pt" if rest.first() == Some(&"br") => Some("pt-BR"),
+        "pt" => Some("pt-PT"),
+        // Traditional Chinese isn't here yet: Taiwan, Hong Kong and Macau stay in English.
+        "zh" if rest.iter().any(|r| *r == "hant" || *r == "tw" || *r == "hk" || *r == "mo") => None,
+        "zh" => Some("zh-Hans"),
+        _ => LANGUAGES.iter().find(|l| l.code == first).map(|l| l.code),
+    }
+}
+
+/// The computer's language for its interface, as a tag such as `pt-PT` (or `en`).
+pub fn system_language() -> String {
+    for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(v) = std::env::var(var)
+            && !v.is_empty()
+            && v != "C"
+            && v != "POSIX"
+        {
+            return v;
+        }
+    }
+    platform_language().unwrap_or_else(|| "en".to_owned())
+}
+
+#[cfg(windows)]
+fn platform_language() -> Option<String> {
+    use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
+    let mut name = [0u16; 85];
+    // SAFETY: the buffer is as long as the length given, and Windows writes at most that.
+    let len = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
+    (len > 1).then(|| String::from_utf16_lossy(&name[..len as usize - 1]))
+}
+
+#[cfg(target_os = "macos")]
+fn platform_language() -> Option<String> {
+    // The first of the languages chosen in System Settings, such as "pt-PT".
+    let out = std::process::Command::new("defaults").args(["read", "-g", "AppleLanguages"]).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.split('"').nth(1).map(str::to_owned)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn platform_language() -> Option<String> {
+    None
+}
+
+fn lookup(key: &str) -> Option<&'static Entry> {
+    let code = language();
+    if code == "en" {
+        return None;
+    }
+    catalogs().get(code)?.get(key)
+}
+
+/// `text` in the interface's language, or as it is when not translated.
+pub fn tr(text: &str) -> &str {
+    match lookup(text) {
+        Some(Entry::One(s)) => s,
+        Some(Entry::Forms(forms)) => forms.iter().find(|(c, _)| *c == Plural::Other).map_or(text, |(_, s)| s),
+        None => text,
+    }
+}
+
+/// `text` translated, with each `{name}` filled in.
+pub fn trf(text: &str, args: &[(&str, &dyn Display)]) -> String {
+    fill(tr(text), args)
+}
+
+/// The form of `one`/`other` (English) for `n`, translated, with `{n}` and each `{name}` filled in.
+pub fn trn(one: &str, other: &str, n: u64, args: &[(&str, &dyn Display)]) -> String {
+    let form = match lookup(other) {
+        Some(Entry::Forms(forms)) => {
+            let want = plural(language(), n);
+            forms
+                .iter()
+                .find(|(c, _)| *c == want)
+                .or_else(|| forms.iter().find(|(c, _)| *c == Plural::Other))
+                .map_or(other, |(_, s)| s)
+        }
+        Some(Entry::One(s)) => s,
+        None if n == 1 => one,
+        None => other,
+    };
+    let mut all: Vec<(&str, &dyn Display)> = vec![("n", &n)];
+    all.extend_from_slice(args);
+    fill(form, &all)
+}
+
+/// Puts each value in place of its `{name}`. `{{` and `}}` are braces.
+pub fn fill(text: &str, args: &[(&str, &dyn Display)]) -> String {
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut rest = text;
+    while let Some(i) = rest.find(['{', '}']) {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        if tail.starts_with("{{") || tail.starts_with("}}") {
+            out.push(tail.as_bytes()[0] as char);
+            rest = &tail[2..];
+            continue;
+        }
+        if let Some(end) = tail.find('}').filter(|_| tail.starts_with('{'))
+            && let Some((_, value)) = args.iter().find(|(name, _)| *name == &tail[1..end])
+        {
+            out.push_str(&value.to_string());
+            rest = &tail[end + 1..];
+            continue;
+        }
+        out.push(tail.as_bytes()[0] as char);
+        rest = &tail[1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The `{name}`s in a text, sorted, for checking that a translation keeps them all.
+pub fn names(text: &str) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    let mut rest = text.replace("{{", "").replace("}}", "");
+    while let Some(i) = rest.find('{') {
+        let Some(end) = rest[i..].find('}') else { break };
+        let name = rest[i + 1..i + end].to_owned();
+        if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            out.push(Box::leak(name.into_boxed_str()));
+        }
+        rest = rest[i + end + 1..].to_owned();
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Interface text in the chosen language: `t!("Open Folder")`, or with values by name,
+/// `t!("Saved {name}", name = path)`.
+#[macro_export]
+macro_rules! t {
+    ($text:expr) => {
+        $crate::i18n::tr($text)
+    };
+    ($text:expr, $($name:ident = $value:expr),+ $(,)?) => {
+        $crate::i18n::trf($text, &[$((stringify!($name), &$value as &dyn ::std::fmt::Display)),+])
+    };
+}
+
+/// Marks text in a constant table for translation, leaving it as it is: show it with `t!(value)`,
+/// which looks the text up when drawn. `scripts/i18n.py` lists it like any `t!` text.
+#[macro_export]
+macro_rules! tx {
+    ($text:literal) => {
+        $text
+    };
+}
+
+/// A count in the chosen language: `tn!("{n} file", "{n} files", count)`, with more values by
+/// name after it.
+#[macro_export]
+macro_rules! tn {
+    ($one:expr, $other:expr, $n:expr) => {
+        $crate::i18n::trn($one, $other, ($n) as u64, &[])
+    };
+    ($one:expr, $other:expr, $n:expr, $($name:ident = $value:expr),+ $(,)?) => {
+        $crate::i18n::trn($one, $other, ($n) as u64, &[$((stringify!($name), &$value as &dyn ::std::fmt::Display)),+])
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_catalog_reads_and_keeps_the_values() {
+        for lang in LANGUAGES {
+            let (base, catalog) = parse(lang.catalog).unwrap_or_else(|e| panic!("{}: {e}", lang.code));
+            if let Some(base) = base {
+                assert!(LANGUAGES.iter().any(|l| l.code == base), "{}: no base {base}", lang.code);
+            }
+            for (key, entry) in &catalog {
+                let want = names(key);
+                let forms: Vec<&str> = match entry {
+                    Entry::One(s) => vec![s],
+                    Entry::Forms(f) => f.iter().map(|(_, s)| *s).collect(),
+                };
+                for form in forms {
+                    let mut got = names(form);
+                    // A form for one thing may say "one" in words instead of {n}.
+                    if !want.contains(&"n") || got.contains(&"n") || !matches!(entry, Entry::Forms(_)) {
+                        assert_eq!(got, want, "{}: {key:?} -> {form:?}", lang.code);
+                    } else {
+                        got.push("n");
+                        got.sort_unstable();
+                        assert_eq!(got, want, "{}: {key:?} -> {form:?}", lang.code);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tags_find_their_catalog() {
+        assert_eq!(closest("pt_PT.UTF-8"), Some("pt-PT"));
+        assert_eq!(closest("pt-BR"), Some("pt-BR"));
+        assert_eq!(closest("pt"), Some("pt-PT"));
+        assert_eq!(closest("es-MX"), Some("es"));
+        assert_eq!(closest("es_ES.UTF-8"), Some("es"));
+        assert_eq!(closest("zh-CN"), Some("zh-Hans"));
+        assert_eq!(closest("zh-Hans-SG"), Some("zh-Hans"));
+        assert_eq!(closest("zh-TW"), None);
+        assert_eq!(closest("en-GB"), None);
+        assert_eq!(closest("C"), None);
+        assert_eq!(closest("de-DE"), None);
+    }
+
+    #[test]
+    fn plurals_follow_each_language() {
+        assert_eq!(plural("pt-PT", 0), Plural::Other);
+        assert_eq!(plural("pt-BR", 0), Plural::One);
+        assert_eq!(plural("pt-PT", 1), Plural::One);
+        assert_eq!(plural("es", 2), Plural::Other);
+        assert_eq!(plural("es", 1_000_000), Plural::Many);
+        assert_eq!(plural("zh-Hans", 1), Plural::Other);
+        assert_eq!(plural("ru", 21), Plural::One);
+        assert_eq!(plural("ru", 22), Plural::Few);
+        assert_eq!(plural("ru", 12), Plural::Many);
+        assert_eq!(plural("en", 1), Plural::One);
+    }
+
+    #[test]
+    fn values_go_in_by_name() {
+        assert_eq!(fill("Saved {name} in {ms} ms", &[("name", &"a.rs"), ("ms", &12)]), "Saved a.rs in 12 ms");
+        assert_eq!(fill("{{literal}} {missing}", &[]), "{literal} {missing}");
+        assert_eq!(names("{b} and {a}, {a}"), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn english_is_the_text_itself() {
+        // The interface is English unless set: what isn't translated shows as written.
+        assert_eq!(tr("Nothing like this is in any catalog"), "Nothing like this is in any catalog");
+        assert_eq!(trn("{n} file", "{n} files", 1, &[]), "1 file");
+        assert_eq!(trn("{n} file", "{n} files", 3, &[]), "3 files");
+    }
+}

@@ -271,16 +271,16 @@ impl CodeApp {
                         .on_hover_text(&self.page_preview.url);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(6.0);
-                        close = ui.small_button("Close").clicked();
+                        close = ui.small_button(t!("Close")).clicked();
                         browser = ui
-                            .small_button("Open in Browser")
-                            .on_hover_text("The same page in your own browser")
+                            .small_button(t!("Open in Browser"))
+                            .on_hover_text(t!("The same page in your own browser"))
                             .clicked();
                         tools = ui
-                            .small_button("Inspect")
-                            .on_hover_text("The page's elements, styles, console, network and more (F12)")
+                            .small_button(t!("Inspect"))
+                            .on_hover_text(t!("The page's elements, styles, console, network and more (F12)"))
                             .clicked();
-                        reload = ui.small_button("Reload").clicked();
+                        reload = ui.small_button(t!("Reload")).clicked();
                     });
                 });
                 if let Some(note) = self.page_preview.note.clone() {
@@ -288,7 +288,7 @@ impl CodeApp {
                         ui.add_space(8.0);
                         ui.label(RichText::new(note).small().color(pal.modified));
                         #[cfg(windows)]
-                        if self.page_preview.helper.is_none() && ui.small_button("Try again").clicked() {
+                        if self.page_preview.helper.is_none() && ui.small_button(t!("Try again")).clicked() {
                             start = true;
                         }
                     });

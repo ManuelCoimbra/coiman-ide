@@ -263,9 +263,9 @@ impl CodeApp {
     /// The sign in the status bar, and what it says when pointed at.
     pub(crate) fn macro_label(&self) -> Option<(String, &'static str)> {
         if self.macros.replay.is_some() {
-            return Some(("Replaying macro".to_owned(), "Click or press Escape to stop"));
+            return Some(("Replaying macro".to_owned(), t!("Click or press Escape to stop")));
         }
-        self.macros.recorder.as_ref().map(|_| ("● Recording macro".to_owned(), "Click to stop recording"))
+        self.macros.recorder.as_ref().map(|_| ("● Recording macro".to_owned(), t!("Click to stop recording")))
     }
 
     // ----- counts and names ----------------------------------------------------------
@@ -278,7 +278,7 @@ impl CodeApp {
         self.palette.show_input(
             InputKind::MacroTimes,
             "",
-            "How many times, or end to go on to the end of the file, then Enter",
+            t!("How many times, or end to go on to the end of the file, then Enter"),
         );
     }
 
@@ -297,7 +297,7 @@ impl CodeApp {
         self.palette.show_input(
             InputKind::MacroName,
             "",
-            "The macro's name, then Enter (one of that name is replaced)",
+            t!("The macro's name, then Enter (one of that name is replaced)"),
         );
     }
 
@@ -332,7 +332,7 @@ impl CodeApp {
             return;
         }
         let labels = list.iter().map(Saved::label).collect();
-        self.palette.show_picker(PickerKind::Macro, labels, "", "Run a saved macro");
+        self.palette.show_picker(PickerKind::Macro, labels, "", t!("Run a saved macro"));
     }
 
     /// Whether reading the saved macros found nothing wrong.

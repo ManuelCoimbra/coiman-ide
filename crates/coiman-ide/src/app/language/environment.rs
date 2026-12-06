@@ -128,7 +128,7 @@ impl CodeApp {
             })
             .unwrap_or_else(|| AUTOMATIC.to_owned());
         self.environment.offered = offered;
-        self.palette.show_picker(PickerKind::Python, labels, &current, "Select a Python for this project");
+        self.palette.show_picker(PickerKind::Python, labels, &current, t!("Select a Python for this project"));
     }
 
     /// Saves the choice with the folder's settings when one is open.

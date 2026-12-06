@@ -19,19 +19,19 @@ pub(crate) enum RailTool {
 }
 
 const SIDE_TOOLS: [(SidebarView, &str, Icon, &str, Command); 7] = [
-    (SidebarView::Explorer, "explorer", Icon::Files, "Project (Ctrl+Shift+E)", Command::ShowExplorer),
-    (SidebarView::Search, "search", Icon::Search, "Search (Ctrl+Shift+F)", Command::ShowSearch),
-    (SidebarView::Git, "git", Icon::SourceControl, "Source Control (Ctrl+Shift+G)", Command::ShowSourceControl),
-    (SidebarView::Testing, "testing", Icon::Beaker, "Testing", Command::ShowTesting),
-    (SidebarView::Debug, "debug", Icon::Bug, "Run and Debug (Ctrl+Shift+D)", Command::ShowDebug),
-    (SidebarView::Extensions, "extensions", Icon::Extensions, "Extensions (Ctrl+Shift+X)", Command::ShowExtensions),
-    (SidebarView::Agents, "agents", Icon::Agent, "Agents", Command::ShowAgents),
+    (SidebarView::Explorer, "explorer", Icon::Files, tx!("Project (Ctrl+Shift+E)"), Command::ShowExplorer),
+    (SidebarView::Search, "search", Icon::Search, tx!("Search (Ctrl+Shift+F)"), Command::ShowSearch),
+    (SidebarView::Git, "git", Icon::SourceControl, tx!("Source Control (Ctrl+Shift+G)"), Command::ShowSourceControl),
+    (SidebarView::Testing, "testing", Icon::Beaker, tx!("Testing"), Command::ShowTesting),
+    (SidebarView::Debug, "debug", Icon::Bug, tx!("Run and Debug (Ctrl+Shift+D)"), Command::ShowDebug),
+    (SidebarView::Extensions, "extensions", Icon::Extensions, tx!("Extensions (Ctrl+Shift+X)"), Command::ShowExtensions),
+    (SidebarView::Agents, "agents", Icon::Agent, tx!("Agents"), Command::ShowAgents),
 ];
 
 const PANEL_TOOLS: [(PanelTab, Icon, &str, Command); 3] = [
-    (PanelTab::Output, Icon::Lines, "Output", Command::ShowOutput),
-    (PanelTab::Problems, Icon::Alert, "Problems", Command::ShowProblems),
-    (PanelTab::Terminal, Icon::Terminal, "Terminal (Ctrl+`)", Command::ToggleTerminal),
+    (PanelTab::Output, Icon::Lines, tx!("Output"), Command::ShowOutput),
+    (PanelTab::Problems, Icon::Alert, tx!("Problems"), Command::ShowProblems),
+    (PanelTab::Terminal, Icon::Terminal, tx!("Terminal (Ctrl+`)"), Command::ToggleTerminal),
 ];
 
 const RAIL_WIDTH: f32 = 44.0;
@@ -175,7 +175,7 @@ impl CodeApp {
             } else {
                 self.sidebar_shown() && self.sidebar_view == view
             };
-            if self.rail_icon(ui, RailTool::Side(view), icon, tip, open) {
+            if self.rail_icon(ui, RailTool::Side(view), icon, t!(tip), open) {
                 if agents {
                     self.agents.toggle();
                 } else if !open {
@@ -193,7 +193,7 @@ impl CodeApp {
                 ui.add_space(4.0);
                 for (tab, icon, tip, command) in PANEL_TOOLS.into_iter().rev() {
                     let open = self.panel_visible && self.panel_tab == tab;
-                    if self.rail_icon(ui, RailTool::Panel(tab), icon, tip, open) {
+                    if self.rail_icon(ui, RailTool::Panel(tab), icon, t!(tip), open) {
                         cmd = Some(command);
                     }
                 }

@@ -1164,18 +1164,18 @@ impl CodeApp {
         let ctx = ui.ctx().clone();
         let pal = theme::colors();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("EXTENSIONS").small().strong());
+            ui.label(RichText::new(t!("EXTENSIONS")).small().strong());
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if icons::button(ui, Icon::Refresh, "Check the registry for plugins and updates").clicked() {
                     self.check_registry(&ctx);
                 }
-                if icons::button(ui, Icon::FolderOpen, "Install from Folder…").clicked() {
+                if icons::button(ui, Icon::FolderOpen, t!("Install from Folder…")).clicked() {
                     self.install_plugin_from_folder(&ctx);
                 }
-                if icons::button(ui, Icon::ArrowDown, "Import from VS Code: themes, snippets, languages").clicked() {
+                if icons::button(ui, Icon::ArrowDown, t!("Import from VS Code: themes, snippets, languages")).clicked() {
                     self.import_from_vscode();
                 }
-                if icons::button(ui, Icon::Check, "VS Code Compatibility Report: which extensions work here, and why")
+                if icons::button(ui, Icon::Check, t!("VS Code Compatibility Report: which extensions work here, and why"))
                     .clicked()
                 {
                     self.vscode_compatibility(&ctx);
@@ -1183,7 +1183,7 @@ impl CodeApp {
             });
         });
         if !self.settings.plugins.enabled {
-            ui.label(RichText::new("Plugins are turned off (plugins.enabled = false).").color(pal.text_dim));
+            ui.label(RichText::new(t!("Plugins are turned off (plugins.enabled = false).")).color(pal.text_dim));
             return;
         }
         if let Some(busy) = &self.plugins.busy {
@@ -1210,10 +1210,10 @@ impl CodeApp {
                             ui.label(RichText::new(&m.description).color(pal.text_dim));
                         }
                         if c.source.starts_with(SHIPPED_SOURCE) {
-                            ui.label(RichText::new("Comes with Coiman IDE.").color(pal.text_dim));
+                            ui.label(RichText::new(t!("Comes with Coiman IDE.")).color(pal.text_dim));
                         } else if c.key.is_empty() {
                             ui.label(
-                                RichText::new("Unsigned: installed from a folder, its origin isn't verified.")
+                                RichText::new(t!("Unsigned: installed from a folder, its origin isn't verified."))
                                     .color(WARNING),
                             );
                         } else if c.trusted {
@@ -1232,7 +1232,7 @@ impl CodeApp {
                             ui.label(RichText::new(format!("Changes from {} to {}", d.from, d.to)).strong());
                             if d.key_changed {
                                 ui.label(
-                                    RichText::new("Warning: signed by a different key than the installed version.")
+                                    RichText::new(t!("Warning: signed by a different key than the installed version."))
                                         .color(ERROR),
                                 );
                             }
@@ -1256,9 +1256,9 @@ impl CodeApp {
                         }
                         ui.add_space(4.0);
                         if m.permissions.is_empty() {
-                            ui.label("It asks for no permissions.");
+                            ui.label(t!("It asks for no permissions."));
                         } else {
-                            ui.label("It asks to:");
+                            ui.label(t!("It asks to:"));
                             let new = c.diff.as_ref().map(|d| d.manifest.added_permissions.clone()).unwrap_or_default();
                             for p in &m.permissions {
                                 let mut on = c.granted.contains(p);
@@ -1272,13 +1272,13 @@ impl CodeApp {
                                 }
                             }
                             ui.label(
-                                RichText::new("Unchecked permissions are refused when the plugin asks.")
+                                RichText::new(t!("Unchecked permissions are refused when the plugin asks."))
                                     .small()
                                     .color(pal.text_dim),
                             );
                         }
                         if !m.programs.is_empty() {
-                            ui.label(RichText::new("It also wants to start programs.").strong().color(WARNING));
+                            ui.label(RichText::new(t!("It also wants to start programs.")).strong().color(WARNING));
                             ui.label(
                         RichText::new(
                             "A program runs outside the sandbox with all your rights: it can read and change your \
@@ -1302,7 +1302,7 @@ impl CodeApp {
                     });
                 ui.horizontal(|ui| {
                     accept = ui.button(verb).clicked();
-                    cancel = ui.button("Cancel").clicked();
+                    cancel = ui.button(t!("Cancel")).clicked();
                 });
             });
             ui.add_space(6.0);
@@ -1322,19 +1322,19 @@ impl CodeApp {
             self.shipped_section(ui);
             if !self.plugins.updates.is_empty() {
                 ui.add_space(8.0);
-                ui.label(RichText::new("UPDATES").small().strong());
+                ui.label(RichText::new(t!("UPDATES")).small().strong());
                 let mut update = None;
                 for d in &self.plugins.updates {
                     ui.horizontal(|ui| {
                         ui.label(format!("{} {} to {}", d.name, d.from, d.to));
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("Update…").clicked() {
+                            if ui.small_button(t!("Update…")).clicked() {
                                 update = Some(d.clone());
                             }
                         });
                     });
                     if !d.manifest.added_permissions.is_empty() || !d.manifest.added_programs.is_empty() || d.key_changed {
-                        ui.label(RichText::new("Asks for more, review before updating").small().color(WARNING));
+                        ui.label(RichText::new(t!("Asks for more, review before updating")).small().color(WARNING));
                     }
                 }
                 if let Some(d) = update {
@@ -1342,17 +1342,17 @@ impl CodeApp {
                 }
             }
             ui.add_space(8.0);
-            ui.label(RichText::new("REGISTRY").small().strong());
+            ui.label(RichText::new(t!("REGISTRY")).small().strong());
             let registry = self.settings.plugins.registry.trim();
             if registry.is_empty() {
                 ui.label(
-                    RichText::new("No registry set. Set plugins.registry to a folder or URL, then check it with the refresh button.")
+                    RichText::new(t!("No registry set. Set plugins.registry to a folder or URL, then check it with the refresh button."))
                         .color(pal.text_dim),
                 );
             } else {
                 ui.label(RichText::new(registry).small().color(pal.text_dim));
                 if !self.plugins.registry_checked && self.plugins.busy.is_none() {
-                    ui.label(RichText::new("Not checked yet (nothing is fetched until you click refresh).").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Not checked yet (nothing is fetched until you click refresh).")).color(pal.text_dim));
                 }
             }
             if let Some(e) = &self.plugins.registry_error {
@@ -1367,16 +1367,16 @@ impl CodeApp {
                     ui.label(RichText::new(&e.version).small().color(pal.text_dim));
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| match &installed {
                         Some(v) if *v == e.version && broken => {
-                            if ui.small_button("Reinstall…").clicked() {
+                            if ui.small_button(t!("Reinstall…")).clicked() {
                                 install = Some(e.clone());
                             }
                         }
                         Some(v) if *v == e.version => {
-                            ui.label(RichText::new("installed").small().color(pal.text_dim));
+                            ui.label(RichText::new(t!("installed")).small().color(pal.text_dim));
                         }
                         Some(_) => {}
                         None => {
-                            if ui.small_button("Install…").clicked() {
+                            if ui.small_button(t!("Install…")).clicked() {
                                 install = Some(e.clone());
                             }
                         }
@@ -1412,8 +1412,8 @@ impl CodeApp {
             return;
         }
         ui.add_space(8.0);
-        ui.label(RichText::new("COMES WITH COIMAN").small().strong());
-        ui.label(RichText::new("Not installed until you want them.").small().color(pal.text_dim));
+        ui.label(RichText::new(t!("COMES WITH COIMAN")).small().strong());
+        ui.label(RichText::new(t!("Not installed until you want them.")).small().color(pal.text_dim));
         let mut install = None;
         for (folder, m) in offered {
             ui.separator();
@@ -1454,9 +1454,9 @@ impl CodeApp {
 
     pub(crate) fn installed_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let pal = theme::colors();
-        ui.label(RichText::new("INSTALLED").small().strong());
+        ui.label(RichText::new(t!("INSTALLED")).small().strong());
         if self.plugins.infos.is_empty() {
-            ui.label(RichText::new("No plugins installed.").color(pal.text_dim));
+            ui.label(RichText::new(t!("No plugins installed.")).color(pal.text_dim));
         }
         enum Action {
             Enable(String, bool),
@@ -1479,28 +1479,28 @@ impl CodeApp {
                 ui.label(RichText::new(&locked.version).small().color(pal.text_dim));
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     let removable = locked.source != BUILT_IN_SOURCE || !BUILT_IN_IDS.contains(&info.id.as_str());
-                    if removable && icons::button(ui, Icon::Trash, "Uninstall").clicked() {
+                    if removable && icons::button(ui, Icon::Trash, t!("Uninstall")).clicked() {
                         actions.push(Action::Uninstall(info.id.clone()));
                     }
                     if changed.contains(&info.id)
                         && ui
-                            .small_button("Update…")
-                            .on_hover_text("The copy that comes with Coiman has changed since it was installed")
+                            .small_button(t!("Update…"))
+                            .on_hover_text(t!("The copy that comes with Coiman has changed since it was installed"))
                             .clicked()
                     {
                         actions.push(Action::Update(info.id.clone()));
                     }
                     let mut enabled = locked.enabled;
-                    if ui.checkbox(&mut enabled, "").on_hover_text("Enabled").changed() {
+                    if ui.checkbox(&mut enabled, "").on_hover_text(t!("Enabled")).changed() {
                         actions.push(Action::Enable(info.id.clone(), enabled));
                     }
                 });
             });
             let state = match (&info.problem, info.running, locked.enabled) {
                 (Some(p), _, _) => RichText::new(p).color(ERROR),
-                (None, true, _) => RichText::new("running").color(pal.text_dim),
-                (None, false, false) => RichText::new("disabled").color(pal.text_dim),
-                (None, false, true) => RichText::new("starting…").color(pal.text_dim),
+                (None, true, _) => RichText::new(t!("running")).color(pal.text_dim),
+                (None, false, false) => RichText::new(t!("disabled")).color(pal.text_dim),
+                (None, false, true) => RichText::new(t!("starting…")).color(pal.text_dim),
             };
             ui.label(state.small());
             // How long its calls take: a slow one makes typing and scrolling wait.
@@ -1515,7 +1515,7 @@ impl CodeApp {
                 );
                 let color = if t.slowest.as_millis() >= 200 { WARNING } else { pal.text_dim };
                 ui.label(RichText::new(text).small().color(color))
-                    .on_hover_text("Time spent in the plugin's own code since it was loaded");
+                    .on_hover_text(t!("Time spent in the plugin's own code since it was loaded"));
             }
             let origin = if locked.source == BUILT_IN_SOURCE {
                 "built in".to_owned()
@@ -1536,7 +1536,7 @@ impl CodeApp {
                     } else {
                         format!("Roll back to {}", prev.version)
                     })
-                    .on_hover_text("Put back the version this update replaced, with what was granted to it")
+                    .on_hover_text(t!("Put back the version this update replaced, with what was granted to it"))
                     .clicked()
             {
                 actions.push(Action::Rollback(info.id.clone()));
@@ -1550,7 +1550,7 @@ impl CodeApp {
                 }
                 for program in &m.programs {
                     let mut on = locked.granted_programs.contains(program);
-                    let label = RichText::new(format!("May start {program} (outside the sandbox)")).small();
+                    let label = RichText::new(t!("May start {program} (outside the sandbox)", program = program)).small();
                     if ui.checkbox(&mut on, label).changed() {
                         actions.push(Action::GrantProgram(info.id.clone(), program.clone(), on));
                     }
@@ -1731,7 +1731,7 @@ impl CodeApp {
                     }
                     Block::Bullets(items) => {
                         for item in items {
-                            ui.label(format!("•  {item}"));
+                            ui.label(t!("•  {item}", item = item));
                         }
                     }
                     Block::Separator => {

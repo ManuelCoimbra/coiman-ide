@@ -134,7 +134,7 @@ impl CodeApp {
                 format!("Could not paste {}", failed.join("; "))
             });
         } else {
-            self.copy_here(ctx, files, dir.to_path_buf(), "Pasted");
+            self.copy_here(ctx, files, dir.to_path_buf(), t!("Pasted"));
         }
     }
 
@@ -214,7 +214,7 @@ impl CodeApp {
                 } else if inside {
                     self.move_into(&files, &dir);
                 } else {
-                    self.copy_here(ctx, files, dir, "Copied in");
+                    self.copy_here(ctx, files, dir, t!("Copied in"));
                 }
             }
             Some(Spot::Terminal(tab)) => self.type_paths(tab, &dropped),

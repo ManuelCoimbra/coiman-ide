@@ -81,7 +81,7 @@ impl CodeApp {
         let room = ctx.content_rect().size();
         let size = egui::vec2((room.x - 52.0).clamp(200.0, 760.0), (room.y * 0.8).clamp(200.0, room.y - 80.0));
         let mut open = true;
-        egui::Window::new(RichText::new("Themes from Open VSX").size(16.0).strong())
+        egui::Window::new(RichText::new(t!("Themes from Open VSX")).size(16.0).strong())
             .id(egui::Id::unique(("open_vsx_window", size.x.round() as i32)))
             .open(&mut open)
             .collapsible(false)
@@ -108,11 +108,11 @@ impl CodeApp {
                 ui.horizontal(|ui| {
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut state.query)
-                            .hint_text("Search themes: nord, catppuccin, icons...")
+                            .hint_text(t!("Search themes: nord, catppuccin, icons..."))
                             .desired_width((ui.available_width() - 90.0).max(100.0)),
                     );
                     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if ui.add_enabled(state.searching.is_none(), egui::Button::new("Search")).clicked() || enter {
+                    if ui.add_enabled(state.searching.is_none(), egui::Button::new(t!("Search"))).clicked() || enter {
                         ask = Some(Ask::Search);
                     }
                     if state.searching.is_some() {
@@ -123,15 +123,15 @@ impl CodeApp {
                     ui.add_space(6.0);
                     match result {
                         Ok(added) => {
-                            ui.label(RichText::new(format!("Installed from {id}:")).strong());
+                            ui.label(RichText::new(t!("Installed from {id}:", id = id)).strong());
                             ui.horizontal_wrapped(|ui| {
                                 for label in &added.themes {
-                                    if ui.button(format!("Use {label}")).clicked() {
+                                    if ui.button(t!("Use {label}", label = label)).clicked() {
                                         ask = Some(Ask::UseTheme(label.clone()));
                                     }
                                 }
                                 for (pack, label) in &added.icon_packs {
-                                    if ui.button(format!("Use {label} icons")).clicked() {
+                                    if ui.button(t!("Use {label} icons", label = label)).clicked() {
                                         ask = Some(Ask::UseIcons(pack.clone()));
                                     }
                                 }
@@ -149,12 +149,12 @@ impl CodeApp {
                 let installing = state.installing.as_ref().map(|(id, _)| id.clone());
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match &state.results {
                     None if state.searching.is_some() => {
-                        ui.label(RichText::new("Searching...").color(pal.text_dim));
+                        ui.label(RichText::new(t!("Searching...")).color(pal.text_dim));
                     }
                     None => {
                         ui.label(
                             RichText::new(
-                                "Nothing is fetched until you search. An empty search lists the most downloaded.",
+                                t!("Nothing is fetched until you search. An empty search lists the most downloaded."),
                             )
                             .color(pal.text_dim),
                         );
@@ -163,7 +163,7 @@ impl CodeApp {
                         ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), e);
                     }
                     Some(Ok(found)) if found.is_empty() => {
-                        ui.label(RichText::new("No themes found.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("No themes found.")).color(pal.text_dim));
                     }
                     Some(Ok(found)) => {
                         for item in found {
@@ -192,7 +192,7 @@ impl CodeApp {
                                     if installing.as_deref() == Some(item.id().as_str()) {
                                         ui.spinner();
                                     } else if ui
-                                        .add_enabled(installing.is_none(), egui::Button::new("Install"))
+                                        .add_enabled(installing.is_none(), egui::Button::new(t!("Install")))
                                         .clicked()
                                     {
                                         ask = Some(Ask::Install(Box::new(item.clone())));

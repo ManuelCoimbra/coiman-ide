@@ -72,7 +72,7 @@ impl CodeApp {
         let (mut open, mut create, mut browse) = (true, false, false);
         let slug = dev::slug(&form.name);
         let folder = Path::new(form.parent.trim()).join(&slug);
-        egui::Window::new(RichText::new("New Plugin").size(16.0).strong())
+        egui::Window::new(RichText::new(t!("New Plugin")).size(16.0).strong())
             .id(egui::Id::unique("new_plugin_window"))
             .open(&mut open)
             .collapsible(false)
@@ -90,18 +90,18 @@ impl CodeApp {
             .show(ctx, |ui| {
                 let dim = |s: String| RichText::new(s).small().color(pal.text_dim);
                 egui::Grid::new("new_plugin_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(&mut form.name).hint_text("Line Counter").desired_width(340.0));
+                    ui.label(t!("Name"));
+                    ui.add(egui::TextEdit::singleline(&mut form.name).hint_text(t!("Line Counter")).desired_width(340.0));
                     ui.end_row();
-                    ui.label("Folder in");
+                    ui.label(t!("Folder in"));
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut form.parent).desired_width(270.0));
-                        browse = ui.button("Choose…").clicked();
+                        browse = ui.button(t!("Choose…")).clicked();
                     });
                     ui.end_row();
                 });
                 ui.add_space(6.0);
-                ui.label("Start from");
+                ui.label(t!("Start from"));
                 for t in Template::ALL {
                     ui.radio_value(&mut form.template, t, t.title());
                     ui.label(dim(format!("      {}", t.describe())));
@@ -115,10 +115,10 @@ impl CodeApp {
                 ));
                 ui.add_space(4.0);
                 let ready = !slug.is_empty() && !form.parent.trim().is_empty();
-                create = ui.add_enabled(ready, egui::Button::new("Create and open")).clicked();
+                create = ui.add_enabled(ready, egui::Button::new(t!("Create and open"))).clicked();
             });
         if browse {
-            let title = "Choose the folder to make the plugin in";
+            let title = t!("Choose the folder to make the plugin in");
             self.choose_folder("new_plugin", title, crate::app::views::choose::Then::NewPluginParent);
         }
         if create {
@@ -172,9 +172,9 @@ impl CodeApp {
         let state = if d.building { "building…" } else { "reloads on save" };
         let mut stop = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Dev mode: {name}")).strong());
+            ui.label(RichText::new(t!("Dev mode: {name}", name = name)).strong());
             ui.label(RichText::new(state).small().color(pal.text_dim));
-            stop = ui.small_button("Stop").clicked();
+            stop = ui.small_button(t!("Stop")).clicked();
         });
         if stop {
             self.stop_plugin_dev();

@@ -948,15 +948,15 @@ impl CodeApp {
         let mut open: Option<(PathBuf, usize)> = None;
         let mut action = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("TESTING").small().strong());
+            ui.label(RichText::new(t!("TESTING")).small().strong());
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if icons::button(ui, Icon::Refresh, "Refresh Tests").clicked() {
+                if icons::button(ui, Icon::Refresh, t!("Refresh Tests")).clicked() {
                     action = Some(0);
                 }
-                if running && icons::button(ui, Icon::Stop, "Cancel Test Run").clicked() {
+                if running && icons::button(ui, Icon::Stop, t!("Cancel Test Run")).clicked() {
                     action = Some(1);
                 }
-                if icons::button(ui, Icon::Play, "Run All Tests (Ctrl+; A)").clicked() {
+                if icons::button(ui, Icon::Play, t!("Run All Tests (Ctrl+; A)")).clicked() {
                     action = Some(2);
                 }
             });
@@ -966,7 +966,7 @@ impl CodeApp {
             "auto" if self.cargo.nextest == Some(true) => "cargo nextest",
             _ => "cargo test",
         };
-        ui.label(RichText::new(format!("Runner: {runner}")).small().color(pal.text_dim));
+        ui.label(RichText::new(t!("Runner: {runner}", runner = runner)).small().color(pal.text_dim));
         self.tests_at_once_ui(ui, true);
         let root = self.cargo_root();
         let mut files: Vec<&FileTests> = self.cargo.tests.values().collect();
@@ -1013,10 +1013,10 @@ impl CodeApp {
                             open = Some((f.path.clone(), item.line));
                         }
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if icons::button(ui, Icon::Bug, "Debug").clicked() {
+                            if icons::button(ui, Icon::Bug, t!("Debug")).clicked() {
                                 debug = Some((f.target.clone(), item.clone()));
                             }
-                            if icons::button(ui, Icon::Play, "Run").clicked() {
+                            if icons::button(ui, Icon::Play, t!("Run")).clicked() {
                                 run = Some((f.target.clone(), item.clone()));
                             }
                         });
@@ -1061,8 +1061,8 @@ impl CodeApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new(&self.cargo.output_title).small().color(pal.text_dim));
             if self.cargo.job.is_some() {
-                ui.label(RichText::new("running…").small().color(pal.accent));
-                if icons::button(ui, Icon::Stop, "Stop").clicked() {
+                ui.label(RichText::new(t!("running…")).small().color(pal.accent));
+                if icons::button(ui, Icon::Stop, t!("Stop")).clicked() {
                     cancel = true;
                 }
             }
@@ -1166,7 +1166,7 @@ impl CodeApp {
         let mut names = vec![CURRENT_FILE.to_owned()];
         names.extend(self.cargo.configs.iter().map(|c| c.name.clone()));
         let current = self.run_target_label().unwrap_or_default();
-        self.palette.show_picker(PickerKind::RunMode, names, &current, "Choose what Run starts");
+        self.palette.show_picker(PickerKind::RunMode, names, &current, t!("Choose what Run starts"));
     }
 
     pub(crate) fn picked_run_mode(&mut self, name: &str) {
@@ -1187,7 +1187,7 @@ impl CodeApp {
         }
         let names = self.cargo.configs.iter().map(|c| c.name.clone()).collect();
         let current = self.pinned_config().map(|c| c.name.clone()).unwrap_or_default();
-        self.palette.show_picker(PickerKind::RunConfig, names, &current, "Select a configuration to run");
+        self.palette.show_picker(PickerKind::RunConfig, names, &current, t!("Select a configuration to run"));
     }
 
     /// Whether the title bar offers Run: for a file that could run, or with
@@ -1420,21 +1420,21 @@ impl CodeApp {
         }
         if let Some((tool, _)) = &self.cargo.tool_install {
             let name = tool.name();
-            egui::Window::new("Getting a tool")
+            egui::Window::new(t!("Getting a tool"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(format!("Downloading and unpacking {name}…"));
+                        ui.label(t!("Downloading and unpacking {name}…", name = name));
                     });
                 });
             return;
         }
         let Some(tool) = self.cargo.tool_offer else { return };
         let (mut download, mut later) = (false, false);
-        egui::Window::new("A tool is missing")
+        egui::Window::new(t!("A tool is missing"))
             .collapsible(false)
             .resizable(false)
             .vscroll(true)
@@ -1442,10 +1442,10 @@ impl CodeApp {
             .show(ctx, |ui| {
                 ui.set_max_width(460.0);
                 ui.label(tool.offer());
-                ui.label(RichText::new("It uses the system's curl and tar, and checks the file's hash.").small());
+                ui.label(RichText::new(t!("It uses the system's curl and tar, and checks the file's hash.")).small());
                 ui.horizontal(|ui| {
-                    download = ui.button("Download").clicked();
-                    later = ui.button("Not Now").clicked();
+                    download = ui.button(t!("Download")).clicked();
+                    later = ui.button(t!("Not Now")).clicked();
                 });
             });
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
@@ -1556,7 +1556,7 @@ impl CodeApp {
             Ok(run::Outcome::Choose(plans)) => {
                 let names = plans.iter().map(|p| p.title.clone()).collect();
                 self.cargo.run_targets = plans;
-                self.palette.show_picker(PickerKind::RunTarget, names, "", "Select the program to run");
+                self.palette.show_picker(PickerKind::RunTarget, names, "", t!("Select the program to run"));
             }
             Err(e) if e == run::MAVEN_MISSING => {
                 self.refuse_run(ctx, e);

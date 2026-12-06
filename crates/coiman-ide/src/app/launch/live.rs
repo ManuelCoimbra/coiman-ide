@@ -213,7 +213,7 @@ impl CodeApp {
                     }
                 }
                 LiveEvent::NeedInput { .. } => {
-                    add_text(&mut state.transcript, Kind::Note, "The code is waiting for input: type it below.");
+                    add_text(&mut state.transcript, Kind::Note, t!("The code is waiting for input: type it below."));
                     state.awaiting_input = true;
                 }
                 LiveEvent::Done { id, namespace } => {
@@ -380,7 +380,7 @@ impl CodeApp {
             return;
         };
         if rows.is_empty() && depth == 0 {
-            ui.label(RichText::new("No values defined here yet.").color(pal.text_dim));
+            ui.label(RichText::new(t!("No values defined here yet.")).color(pal.text_dim));
         }
         for row in rows {
             let open = row.children.as_ref().is_some_and(|c| state.open.contains(c));
@@ -420,7 +420,7 @@ impl CodeApp {
                     ui.label(RichText::new(format!("Attached to {}", identity.system)).strong());
                 }
                 None if connected || self.live.connecting.is_some() => {
-                    ui.label(RichText::new("Connecting…").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Connecting…")).color(pal.text_dim));
                 }
                 None => {
                     egui::ComboBox::from_id_salt("live_kind").selected_text(self.live.kind.name()).show_ui(ui, |ui| {
@@ -432,20 +432,20 @@ impl CodeApp {
                         .hint_text(self.live.kind.hint())
                         .desired_width(300.0);
                     ui.add(edit);
-                    connect = ui.button("Connect").clicked();
+                    connect = ui.button(t!("Connect")).clicked();
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if connected {
-                    disconnect = ui.button("Disconnect").clicked();
+                    disconnect = ui.button(t!("Disconnect")).clicked();
                 }
                 if running && can_interrupt {
-                    interrupt = ui.button("Interrupt").clicked();
+                    interrupt = ui.button(t!("Interrupt")).clicked();
                 }
             });
         });
         if self.live.identity.is_some() {
-            ui.label(RichText::new("This is a running system: what you send changes it.").color(warn));
+            ui.label(RichText::new(t!("This is a running system: what you send changes it.")).color(warn));
         }
         if let Some(problem) = &self.live.problem {
             ui.label(RichText::new(problem).color(warn));
@@ -494,14 +494,14 @@ impl CodeApp {
             ui.separator();
             ui.vertical(|ui| {
                 let mono = egui::TextStyle::Monospace.resolve(ui.style());
-                ui.label(RichText::new("INSPECTOR").small().strong());
+                ui.label(RichText::new(t!("INSPECTOR")).small().strong());
                 if let Some(problem) = &self.live.inspect_problem {
                     ui.add(egui::Label::new(RichText::new(problem).small().color(warn)).truncate());
                 }
                 let mut toggle = None;
                 egui::ScrollArea::both().id_salt("live_inspect").auto_shrink([false, false]).show(ui, |ui| {
                     if self.live.identity.is_some() && !self.live.session.as_ref().is_some_and(|s| s.inspects()) {
-                        ui.label(RichText::new("This system's values can't be listed yet.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("This system's values can't be listed yet.")).color(pal.text_dim));
                     } else if connected {
                         Self::inspector_rows(ui, &self.live, None, 0, &mono, &mut toggle);
                     }

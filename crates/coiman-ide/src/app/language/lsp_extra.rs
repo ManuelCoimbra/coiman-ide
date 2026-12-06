@@ -68,10 +68,10 @@ impl Hierarchy {
 
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::IncomingCalls => "Incoming Calls",
-            Self::OutgoingCalls => "Outgoing Calls",
-            Self::Supertypes => "Supertypes",
-            Self::Subtypes => "Subtypes",
+            Self::IncomingCalls => t!("Incoming Calls"),
+            Self::OutgoingCalls => t!("Outgoing Calls"),
+            Self::Supertypes => t!("Supertypes"),
+            Self::Subtypes => t!("Subtypes"),
         }
     }
 
@@ -484,7 +484,7 @@ impl CodeApp {
         }
         let titles = commands.iter().map(|c| c.title.clone()).collect();
         self.lsp.extra.picked_lenses = commands;
-        self.palette.show_picker(PickerKind::CodeLens, titles, "", "Select a code lens");
+        self.palette.show_picker(PickerKind::CodeLens, titles, "", t!("Select a code lens"));
     }
 
     /// A title beside the code was clicked. They're drawn joined, so `into` says which.
@@ -521,11 +521,11 @@ impl CodeApp {
                 return;
             }
             "rust-analyzer.showReferences" | "editor.action.showReferences" | "java.show.references" => {
-                self.on_locations("References", &title, arg(2));
+                self.on_locations(t!("References"), &title, arg(2));
                 return;
             }
             "java.show.implementations" => {
-                self.on_locations("Implementations", &title, arg(2));
+                self.on_locations(t!("Implementations"), &title, arg(2));
                 return;
             }
             "rust-analyzer.gotoLocation" => {
@@ -654,7 +654,7 @@ impl CodeApp {
                     } else {
                         crate::ui::icons::Icon::ChevronRight
                     };
-                    if crate::ui::icons::button(ui, chevron, "Expand").clicked() {
+                    if crate::ui::icons::button(ui, chevron, t!("Expand")).clicked() {
                         *toggle = Some(at);
                     }
                 }

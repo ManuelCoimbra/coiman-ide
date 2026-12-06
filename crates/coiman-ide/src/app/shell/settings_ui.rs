@@ -45,6 +45,16 @@ const LINE_ENDINGS: &[(&str, &str)] = &[("auto", "Automatic (CRLF on Windows)"),
 const ENCODINGS: &[(&str, &str)] =
     &[("utf8", "UTF-8"), ("utf8bom", "UTF-8 with BOM"), ("utf16le", "UTF-16 LE"), ("windows1252", "Windows 1252")];
 
+/// "system", English, and each translation by its own name.
+const LANGUAGE_CHOICES: &[(&str, &str)] = &[
+    ("system", "Same as the computer"),
+    ("en", "English"),
+    ("pt-PT", "Português (Portugal)"),
+    ("pt-BR", "Português (Brasil)"),
+    ("es", "Español"),
+    ("zh-Hans", "简体中文"),
+];
+
 const SECTIONS: &[(&str, &[Row])] = &[
     (
         "Editor",
@@ -248,6 +258,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
     (
         "Look",
         &[
+            row(
+                "workbench",
+                "language",
+                "Language",
+                "The language of menus, buttons and messages. Text not translated yet shows in English.",
+                Kind::Choice(LANGUAGE_CHOICES),
+            ),
             row("workbench", "color_theme", "Color theme", "The colors of the whole window and the code.", Kind::Theme),
             row(
                 "workbench",
@@ -812,7 +829,7 @@ fn card() -> egui::Frame {
 /// A section's title: small, in the accent color, above its card.
 fn section_title(ui: &mut egui::Ui, title: &str) -> egui::Response {
     ui.add_space(6.0);
-    let text = RichText::new(title).size(14.0).strong().color(theme::colors().accent);
+    let text = RichText::new(t!(title)).size(14.0).strong().color(theme::colors().accent);
     let resp = ui.label(text);
     ui.add_space(2.0);
     resp
@@ -843,7 +860,7 @@ fn literal(value: Value) -> String {
 /// options in a menu below. (A drop-down box of fixed width left the value off the edge
 /// the other settings line up on.)
 fn choice_menu(ui: &mut egui::Ui, shown: &str, options: impl FnOnce(&mut egui::Ui)) {
-    let button = ui.button(format!("{shown}  ▾"));
+    let button = ui.button(t!("{shown}  ▾", shown = shown));
     egui::Popup::menu(&button).show(|ui| {
         ui.set_min_width(220.0);
         egui::ScrollArea::vertical().max_height(320.0).show(ui, options);
@@ -862,33 +879,33 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
         }
         Kind::Choice(options) => {
             let current = value.and_then(Value::as_str).unwrap_or("");
-            let shown = options.iter().find(|o| o.0 == current).map_or(current, |o| o.1);
+            let shown = options.iter().find(|o| o.0 == current).map_or(current, |o| t!(o.1));
             choice_menu(ui, shown, |ui| {
                 for (v, name) in options {
-                    if ui.selectable_label(*v == current, *name).clicked() {
+                    if ui.selectable_label(*v == current, t!(name)).clicked() {
                         *out = Some(Action::Set(table, key, literal(Value::String((*v).to_owned()))));
                     }
                 }
             });
         }
         Kind::Button(label, command) => {
-            if ui.button(label).clicked() {
+            if ui.button(t!(label)).clicked() {
                 *out = Some(Action::Run(command));
             }
         }
         Kind::Text(hint) | Kind::Picture(hint) => {
             // Laid out from the right: these end up after the path.
             if matches!(row.kind, Kind::Picture(_)) {
-                if ui.button("Folder...").clicked() {
+                if ui.button(t!("Folder...")).clicked() {
                     *out = Some(Action::ChoosePath(table, key, true));
                 }
-                if ui.button("File...").clicked() {
+                if ui.button(t!("File...")).clicked() {
                     *out = Some(Action::ChoosePath(table, key, false));
                 }
             }
             let saved = value.and_then(Value::as_str).unwrap_or("");
             let text = state.texts.entry(key).or_insert_with(|| saved.to_owned());
-            let edit = ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(260.0));
+            let edit = ui.add(egui::TextEdit::singleline(text).hint_text(t!(hint)).desired_width(260.0));
             if edit.lost_focus() {
                 if text != saved {
                     *out = Some(Action::Set(table, key, literal(Value::String(text.clone()))));
@@ -918,7 +935,7 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
                         } else if !edit.has_focus() {
                             saved.clone_into(text);
                         }
-                        if ui.small_button("×").on_hover_text(format!("Take {name} away")).clicked() {
+                        if ui.small_button("×").on_hover_text(t!("Take {name} away", name = name)).clicked() {
                             *out = Some(Action::Env(name.clone(), None));
                         }
                     });
@@ -928,9 +945,9 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
                     let valid = !name.is_empty()
                         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                         && !name.starts_with(|c: char| c.is_ascii_digit());
-                    ui.add(egui::TextEdit::singleline(name).hint_text("NAME").desired_width(140.0));
-                    ui.add(egui::TextEdit::singleline(val).hint_text("value").desired_width(320.0));
-                    if ui.add_enabled(valid, egui::Button::new("Add")).clicked() {
+                    ui.add(egui::TextEdit::singleline(name).hint_text(t!("NAME")).desired_width(140.0));
+                    ui.add(egui::TextEdit::singleline(val).hint_text(t!("value")).desired_width(320.0));
+                    if ui.add_enabled(valid, egui::Button::new(t!("Add"))).clicked() {
                         *out = Some(Action::Env(name.clone(), Some(val.clone())));
                         name.clear();
                         val.clear();
@@ -940,9 +957,9 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
         }
         Kind::Font => {
             let current = value.and_then(Value::as_str).unwrap_or("");
-            let shown = if current.is_empty() { "Built-in" } else { current };
+            let shown = if current.is_empty() { t!("Built-in") } else { current };
             choice_menu(ui, shown, |ui| {
-                if ui.selectable_label(current.is_empty(), "Built-in").clicked() {
+                if ui.selectable_label(current.is_empty(), t!("Built-in")).clicked() {
                     *out = Some(Action::Set(table, key, literal(Value::String(String::new()))));
                 }
                 for name in &state.fonts {
@@ -951,7 +968,7 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
                     }
                 }
                 if state.fonts_loading.is_some() {
-                    ui.label("Looking for fonts…");
+                    ui.label(t!("Looking for fonts…"));
                 }
             });
         }
@@ -1002,7 +1019,7 @@ fn number(
 /// Every setting, as (label, section), for Search Everywhere.
 pub(crate) fn searchable() -> Vec<(String, String)> {
     let rows = SECTIONS.iter().flat_map(|(title, rows)| rows.iter().map(move |r| (r.label, *title)));
-    rows.map(|(label, title)| (label.to_owned(), title.to_owned())).collect()
+    rows.map(|(label, title)| (t!(label).to_owned(), t!(title).to_owned())).collect()
 }
 
 impl CodeApp {
@@ -1075,17 +1092,17 @@ impl CodeApp {
             ui.horizontal_wrapped(|ui| {
                 let search_w = (ui.available_width() - 280.0).clamp(140.0, 300.0);
                 ui.add(
-                    egui::TextEdit::singleline(&mut state.filter).hint_text("Search settings").desired_width(search_w),
+                    egui::TextEdit::singleline(&mut state.filter).hint_text(t!("Search settings")).desired_width(search_w),
                 );
-                ui.selectable_value(&mut state.workspace, false, "User");
+                ui.selectable_value(&mut state.workspace, false, t!("User"));
                 ui.add_enabled_ui(workspace_allowed, |ui| {
-                    ui.selectable_value(&mut state.workspace, true, "This folder")
-                        .on_disabled_hover_text("Open a trusted folder to change its settings");
+                    ui.selectable_value(&mut state.workspace, true, t!("This folder"))
+                        .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
                 });
-                if ui.button("Keyboard Shortcuts").clicked() {
+                if ui.button(t!("Keyboard Shortcuts")).clicked() {
                     action = Some(Action::KeyboardShortcuts);
                 }
-                if ui.button("Edit as File").clicked() {
+                if ui.button(t!("Edit as File")).clicked() {
                     action = Some(Action::OpenFile);
                 }
             });
@@ -1095,13 +1112,15 @@ impl CodeApp {
                 filter.is_empty()
                     || r.label.to_lowercase().contains(&filter)
                     || r.help.to_lowercase().contains(&filter)
+                    || t!(r.label).to_lowercase().contains(&filter)
+                    || t!(r.help).to_lowercase().contains(&filter)
                     || r.key.contains(&filter)
             };
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                 for (title, _) in SECTIONS {
                     let selected = state.jump == Some(title);
-                    if ui.selectable_label(selected, *title).clicked() {
+                    if ui.selectable_label(selected, t!(title)).clicked() {
                         state.jump = Some(title);
                     }
                 }
@@ -1125,13 +1144,13 @@ impl CodeApp {
                             let changed = value != lookup(&defaults, row.table, row.key);
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(RichText::new(row.label).strong());
-                                    ui.label(RichText::new(row.help).small().color(pal.text_dim));
+                                    ui.label(RichText::new(t!(row.label)).strong());
+                                    ui.label(RichText::new(t!(row.help)).small().color(pal.text_dim));
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                                     ui.add_space(12.0);
                                     control(ui, state, row, value, &mut action);
-                                    if changed && ui.small_button("Reset").clicked() {
+                                    if changed && ui.small_button(t!("Reset")).clicked() {
                                         action = Some(Action::Reset(row.table, row.key));
                                     }
                                 });
@@ -1156,11 +1175,11 @@ impl CodeApp {
                 let kind = format!("setting_{table}_{key}");
                 let dialog = self.file_dialog(&kind);
                 let (dialog, pick) = if folder {
-                    (dialog.set_title("Choose a folder"), crate::hooks::PickKind::Folder)
+                    (dialog.set_title(t!("Choose a folder")), crate::hooks::PickKind::Folder)
                 } else {
                     let pictures = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
                     (
-                        dialog.add_filter("Pictures", &pictures).set_title("Choose a picture"),
+                        dialog.add_filter(t!("Pictures"), &pictures).set_title(t!("Choose a picture")),
                         crate::hooks::PickKind::File,
                     )
                 };
@@ -1233,7 +1252,7 @@ impl CodeApp {
         let size = egui::vec2(width.max(200.0), (room.y * 0.86).clamp(200.0, room.y - 80.0));
         let narrow = size.x < 600.0;
         let pal = theme::colors();
-        egui::Window::new(RichText::new("Settings").size(17.0).strong())
+        egui::Window::new(RichText::new(t!("Settings")).size(17.0).strong())
             // egui keeps a window as wide as its content was, so a new width is a new window.
             .id(egui::Id::unique(("settings_window_fitted", size.x.round() as i32)))
             .open(&mut open)
@@ -1256,18 +1275,18 @@ impl CodeApp {
                     let search_w = (ui.available_width() - 16.0).clamp(120.0, 240.0);
                     ui.add(
                         egui::TextEdit::singleline(&mut state.filter)
-                            .hint_text("Search settings")
+                            .hint_text(t!("Search settings"))
                             .desired_width(search_w),
                     );
-                    ui.selectable_value(&mut state.workspace, false, "User");
+                    ui.selectable_value(&mut state.workspace, false, t!("User"));
                     ui.add_enabled_ui(workspace_allowed, |ui| {
-                        ui.selectable_value(&mut state.workspace, true, "This folder")
-                            .on_disabled_hover_text("Open a trusted folder to change its settings");
+                        ui.selectable_value(&mut state.workspace, true, t!("This folder"))
+                            .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
                     });
-                    if ui.button("Keyboard Shortcuts").clicked() {
+                    if ui.button(t!("Keyboard Shortcuts")).clicked() {
                         action = Some(Action::KeyboardShortcuts);
                     }
-                    if ui.button("Edit as File").clicked() {
+                    if ui.button(t!("Edit as File")).clicked() {
                         action = Some(Action::OpenFile);
                     }
                 });
@@ -1276,6 +1295,8 @@ impl CodeApp {
                     filter.is_empty()
                         || r.label.to_lowercase().contains(&filter)
                         || r.help.to_lowercase().contains(&filter)
+                        || t!(r.label).to_lowercase().contains(&filter)
+                        || t!(r.help).to_lowercase().contains(&filter)
                         || r.key.contains(&filter)
                 };
                 ui.add_space(6.0);
@@ -1290,7 +1311,7 @@ impl CodeApp {
                         // Sized before it's placed, so the row wraps whole chips (a frame
                         // laid out in place would squeeze its word onto many lines).
                         let font = egui::TextStyle::Body.resolve(ui.style());
-                        let galley = ui.painter().layout_no_wrap((*title).to_owned(), font, pal.text);
+                        let galley = ui.painter().layout_no_wrap(t!(title).to_owned(), font, pal.text);
                         let (rect, resp) =
                             ui.allocate_exact_size(galley.size() + egui::vec2(20.0, 6.0), egui::Sense::click());
                         let fill = if resp.hovered() && !picked { pal.hover_bg } else { fill };
@@ -1354,10 +1375,10 @@ impl CodeApp {
                                         _ => false,
                                     };
                                 let words = |ui: &mut egui::Ui| {
-                                    ui.label(row.label);
+                                    ui.label(t!(row.label));
                                     if !row.help.is_empty() {
                                         let help =
-                                            RichText::new(row.help).size(help_size).color(theme::colors().text_dim);
+                                            RichText::new(t!(row.help)).size(help_size).color(theme::colors().text_dim);
                                         ui.add(egui::Label::new(help).wrap());
                                     }
                                 };
@@ -1367,7 +1388,7 @@ impl CodeApp {
                                     words(ui);
                                     ui.horizontal(|ui| {
                                         control(ui, state, row, value, &mut action);
-                                        if changed && ui.small_button("Reset").clicked() {
+                                        if changed && ui.small_button(t!("Reset")).clicked() {
                                             action = Some(Action::Reset(row.table, row.key));
                                         }
                                     });
@@ -1381,7 +1402,7 @@ impl CodeApp {
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             ui.add_space(12.0);
                                             control(ui, state, row, value, &mut action);
-                                            if changed && ui.small_button("Reset").clicked() {
+                                            if changed && ui.small_button(t!("Reset")).clicked() {
                                                 action = Some(Action::Reset(row.table, row.key));
                                             }
                                         });
@@ -1407,11 +1428,11 @@ impl CodeApp {
                 let kind = format!("setting_{table}_{key}");
                 let dialog = self.file_dialog(&kind);
                 let (dialog, pick) = if folder {
-                    (dialog.set_title("Choose a folder"), crate::hooks::PickKind::Folder)
+                    (dialog.set_title(t!("Choose a folder")), crate::hooks::PickKind::Folder)
                 } else {
                     let pictures = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
                     (
-                        dialog.add_filter("Pictures", &pictures).set_title("Choose a picture"),
+                        dialog.add_filter(t!("Pictures"), &pictures).set_title(t!("Choose a picture")),
                         crate::hooks::PickKind::File,
                     )
                 };

@@ -7,6 +7,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The interface in other languages**: Portuguese (Portugal and Brazil), Spanish and Simplified
+  Chinese, besides English. On the first start the language is the computer's; **Settings > Look >
+  Language** changes it at once, without a restart. Menus, buttons, the Command Palette (which
+  still finds commands by their English names), Settings and most panels are translated; messages
+  in the status bar come later. Text not translated yet shows in English. How to fix or add a
+  translation: [TRANSLATING.md](docs/TRANSLATING.md).
 - **macOS** app, for Apple silicon and Intel (macOS 11 or later): a disk image and a zip with
   "Coiman IDE.app". It isn't signed by Apple yet, so macOS asks once before opening it (see the
   README). Shortcuts show as `Cmd` and `Option`, the window buttons are dots on the left, and

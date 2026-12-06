@@ -131,9 +131,9 @@ impl CodeApp {
             .show(ui, |ui| {
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                     if large {
-                        ui.label("This file is too large to show as a tree.");
+                        ui.label(t!("This file is too large to show as a tree."));
                     } else if nodes.is_empty() {
-                        ui.label(RichText::new("Nothing to show.").color(theme::colors().text_dim));
+                        ui.label(RichText::new(t!("Nothing to show.")).color(theme::colors().text_dim));
                     }
                     node_rows(ui, nodes, 0, &mut jump);
                 });

@@ -117,7 +117,7 @@ impl CodeApp {
         let pal = theme::colors();
         let room = ctx.content_rect().size();
         let size = egui::vec2((room.x * 0.8).min(1100.0), (room.y * 0.78).max(400.0));
-        egui::Window::new(RichText::new("Run History").size(16.0).strong())
+        egui::Window::new(RichText::new(t!("Run History")).size(16.0).strong())
             .id(egui::Id::unique("run_history_window"))
             .open(&mut open)
             .collapsible(false)
@@ -166,7 +166,7 @@ impl CodeApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match state.tab {
             Tab::Tests => {
                 if history.tests.is_empty() {
-                    ui.label("No test runs yet: run the tests from the Testing view or the gutter.");
+                    ui.label(t!("No test runs yet: run the tests from the Testing view or the gutter."));
                     return;
                 }
                 let picked = state.picked.unwrap_or(history.tests.len() - 1).min(history.tests.len() - 1);
@@ -207,33 +207,33 @@ impl CodeApp {
                             said = true;
                             ui.label(RichText::new(format!("{title} ({})", ids.len())).color(color).strong());
                             for id in ids.iter().take(30) {
-                                ui.label(RichText::new(format!("    {id}")).monospace().size(12.0));
+                                ui.label(RichText::new(t!("    {id}", id = id)).monospace().size(12.0));
                             }
                         };
                         ui.label(dim("Since the run before".to_owned()));
-                        list(ui, "Broke", &c.broke, red());
-                        list(ui, "Fixed", &c.fixed, green());
+                        list(ui, t!("Broke"), &c.broke, red());
+                        list(ui, t!("Fixed"), &c.fixed, green());
                         let slower: Vec<String> =
                             c.slower.iter().map(|(id, a, b)| format!("{id}  {a} → {b} ms")).collect();
-                        list(ui, "Slower", &slower, pal.modified);
-                        list(ui, "New", &c.added, pal.text);
-                        list(ui, "Gone", &c.removed, pal.text_dim);
+                        list(ui, t!("Slower"), &slower, pal.modified);
+                        list(ui, t!("New"), &c.added, pal.text);
+                        list(ui, t!("Gone"), &c.removed, pal.text_dim);
                         if !said {
-                            ui.label("Nothing changed.");
+                            ui.label(t!("Nothing changed."));
                         }
                         ui.add_space(8.0);
                     }
                     let failed = run.failed();
                     if failed.is_empty() {
-                        ui.label(RichText::new("Every test passed.").color(green()));
+                        ui.label(RichText::new(t!("Every test passed.")).color(green()));
                         return;
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("Failed ({})", failed.len())).color(red()).strong());
                         let cargo = run.runner.starts_with("cargo");
                         let rerun = ui
-                            .add_enabled(cargo, egui::Button::new("Run the failed ones again"))
-                            .on_disabled_hover_text("For Cargo's tests; run other runners' tests again from Testing");
+                            .add_enabled(cargo, egui::Button::new(t!("Run the failed ones again")))
+                            .on_disabled_hover_text(t!("For Cargo's tests; run other runners' tests again from Testing"));
                         if rerun.clicked() {
                             action = Some(Action::RerunFailed(failed.iter().map(|t| t.id.clone()).collect()));
                         }
@@ -280,7 +280,7 @@ impl CodeApp {
             }
             Tab::Builds => {
                 if history.builds.is_empty() {
-                    ui.label("No builds yet: Cargo checks, and builds and programs started with Run, are kept here.");
+                    ui.label(t!("No builds yet: Cargo checks, and builds and programs started with Run, are kept here."));
                     return;
                 }
                 let failed = history.builds.iter().filter(|b| !b.success).count();

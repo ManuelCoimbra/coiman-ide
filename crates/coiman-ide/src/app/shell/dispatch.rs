@@ -173,7 +173,7 @@ impl CodeApp {
             Command::SplitTerminal => self.split_terminal(ctx),
             Command::NewTerminalWithProfile => {
                 let names = self.terminal.profiles.iter().map(|p| p.name.clone()).collect();
-                self.palette.show_picker(PickerKind::TerminalProfile, names, "", "Select a terminal profile");
+                self.palette.show_picker(PickerKind::TerminalProfile, names, "", t!("Select a terminal profile"));
             }
             Command::ShowMcpServers => self.show_mcp(),
             Command::KillTerminal => self.terminal.kill_active(),
@@ -191,16 +191,16 @@ impl CodeApp {
             Command::ShowProblems => self.toggle_panel(PanelTab::Problems),
             Command::TriggerSuggest => self.request_completion(None),
             Command::ShowHover => self.show_hover_at_cursor(),
-            Command::GoToDefinition => self.request_locations("textDocument/definition", "Definitions", None),
+            Command::GoToDefinition => self.request_locations("textDocument/definition", t!("Definitions"), None),
             Command::GoToTypeDefinition => {
-                self.request_locations("textDocument/typeDefinition", "Type Definitions", None)
+                self.request_locations("textDocument/typeDefinition", t!("Type Definitions"), None)
             }
             Command::GoToWorkspaceSymbol => self.open_palette("#"),
             Command::TriggerSignatureHelp => self.request_signature(),
             Command::GoToImplementation => {
-                self.request_locations("textDocument/implementation", "Implementations", None);
+                self.request_locations("textDocument/implementation", t!("Implementations"), None);
             }
-            Command::FindReferences => self.request_locations("textDocument/references", "References", None),
+            Command::FindReferences => self.request_locations("textDocument/references", t!("References"), None),
             Command::ShowIncomingCalls => self.request_hierarchy(Hierarchy::IncomingCalls),
             Command::ShowOutgoingCalls => self.request_hierarchy(Hierarchy::OutgoingCalls),
             Command::ShowSupertypes => self.request_hierarchy(Hierarchy::Supertypes),
@@ -327,7 +327,7 @@ impl CodeApp {
             Command::GitRefresh => self.git_refresh_soon(ctx, 0.0),
             Command::GitCheckout => self.git_checkout(ctx),
             Command::GitCreateBranch => {
-                self.palette.show_input(crate::ui::palette::InputKind::NewBranch, "", "New branch name, then Enter");
+                self.palette.show_input(crate::ui::palette::InputKind::NewBranch, "", t!("New branch name, then Enter"));
             }
             Command::GitStageHunk => self.hunk_at_cursor(ctx, true),
             Command::GitRevertHunk => self.hunk_at_cursor(ctx, false),
@@ -561,7 +561,7 @@ impl CodeApp {
                 if theme::follows_system(&current) {
                     current = theme::FOLLOW_SYSTEM.to_owned();
                 }
-                self.palette.show_picker(PickerKind::Theme, labels, &current, "Select Color Theme");
+                self.palette.show_picker(PickerKind::Theme, labels, &current, t!("Select Color Theme"));
             }
             Command::BrowseOpenVsxThemes => self.show_open_vsx(),
             Command::SelectIconTheme => {
@@ -572,7 +572,7 @@ impl CodeApp {
                     .map(|p| p.1.clone())
                     .unwrap_or_default();
                 let labels = packs.into_iter().map(|p| p.1).collect();
-                self.palette.show_picker(PickerKind::IconTheme, labels, &current, "Select File Icon Theme");
+                self.palette.show_picker(PickerKind::IconTheme, labels, &current, t!("Select File Icon Theme"));
             }
             Command::NextHiddenCharacter => self.next_hidden_char(),
             Command::ShowLanguageServers => self.show_lsp_room(),
@@ -597,13 +597,13 @@ impl CodeApp {
             Command::NewSampleProject => self.new_sample_project(),
             Command::ChooseBackgroundImage => {
                 let filter = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
-                let dialog = self.file_dialog("background_picture").add_filter("Pictures", &filter);
-                let dialog = dialog.set_title("Choose a picture for the background");
+                let dialog = self.file_dialog("background_picture").add_filter(t!("Pictures"), &filter);
+                let dialog = dialog.set_title(t!("Choose a picture for the background"));
                 let then = crate::app::views::choose::Then::Background;
                 self.choose("background_picture", dialog, crate::hooks::PickKind::File, then);
             }
             Command::ChooseBackgroundFolder => {
-                let title = "Choose a folder of pictures for the background";
+                let title = t!("Choose a folder of pictures for the background");
                 self.choose_folder("background_folder", title, crate::app::views::choose::Then::Background);
             }
             Command::ClearBackground => self.set_background(ctx, ""),
@@ -684,7 +684,7 @@ impl CodeApp {
                     let current = if indent.use_tabs { "Tabs".to_owned() } else { format!("Spaces: {}", indent.size) };
                     let items = ["Spaces: 2", "Spaces: 4", "Spaces: 8", "Tabs", "Detect from Content"];
                     let items = items.map(str::to_owned).to_vec();
-                    self.palette.show_picker(PickerKind::Indentation, items, &current, "Select Indentation");
+                    self.palette.show_picker(PickerKind::Indentation, items, &current, t!("Select Indentation"));
                 }
             }
             Command::OpenRecent => self.show_recent(),
@@ -694,14 +694,14 @@ impl CodeApp {
                 if let Some(doc) = self.docs.get(self.active) {
                     let current = doc.line_ending();
                     let items = vec!["LF".to_owned(), "CRLF".to_owned()];
-                    self.palette.show_picker(PickerKind::LineEnding, items, current, "Select End of Line Sequence");
+                    self.palette.show_picker(PickerKind::LineEnding, items, current, t!("Select End of Line Sequence"));
                 }
             }
             Command::ChangeEncoding => {
                 if let Some(doc) = self.docs.get(self.active) {
                     if doc.path.is_some() {
                         let items = vec!["Reopen with Encoding".to_owned(), "Save with Encoding".to_owned()];
-                        self.palette.show_picker(PickerKind::EncodingAction, items, "", "Select Action");
+                        self.palette.show_picker(PickerKind::EncodingAction, items, "", t!("Select Action"));
                     } else {
                         self.pick_encoding(PickerKind::SaveWithEncoding);
                     }
@@ -813,9 +813,9 @@ impl CodeApp {
         let current = doc.encoding_name();
         let items = encoding::CHOICES.iter().map(|(name, ..)| (*name).to_owned()).collect();
         let placeholder = if kind == PickerKind::ReopenWithEncoding {
-            "Select File Encoding to Reopen File"
+            t!("Select File Encoding to Reopen File")
         } else {
-            "Select File Encoding to Save with"
+            t!("Select File Encoding to Save with")
         };
         self.palette.show_picker(kind, items, &current, placeholder);
     }

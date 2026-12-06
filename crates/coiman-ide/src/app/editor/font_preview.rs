@@ -389,7 +389,7 @@ impl CodeApp {
                 egui::Frame::popup(ui.style()).fill(pal.sidebar_bg).inner_margin(10.0).show(ui, |ui| {
                     ui.set_max_width(SAMPLE_WIDTH + 20.0);
                     if card.waiting.is_some() {
-                        ui.label(RichText::new("Reading this computer's fonts…").color(pal.text_dim));
+                        ui.label(RichText::new(t!("Reading this computer's fonts…")).color(pal.text_dim));
                         return;
                     }
                     for (i, (row, texture)) in card.rows.iter().enumerate() {
@@ -407,7 +407,7 @@ impl CodeApp {
                             let color = if row.installed { pal.text_dim } else { pal.modified };
                             ui.label(RichText::new(state).small().color(color));
                             if used == Some(i) {
-                                ui.label(RichText::new("used").small().color(pal.accent)).on_hover_text(
+                                ui.label(RichText::new(t!("used")).small().color(pal.accent)).on_hover_text(
                                     "A browser on this computer would use this one: the first that's there",
                                 );
                             }
@@ -425,7 +425,7 @@ impl CodeApp {
                                 ui.add(egui::Image::new((texture.id(), size)).tint(tint));
                             }
                             None => {
-                                ui.label(RichText::new("(no font to draw it with)").color(pal.text_dim));
+                                ui.label(RichText::new(t!("(no font to draw it with)")).color(pal.text_dim));
                             }
                         }
                     }

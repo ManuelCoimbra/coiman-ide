@@ -88,16 +88,16 @@ impl CodeApp {
         let pal = theme::colors();
         let now = ui.input(|i| i.time);
         let Some(path) = self.docs.get(self.active).and_then(|d| d.path.clone()) else {
-            ui.label(RichText::new("Open a saved file to see its history.").color(pal.text_dim));
+            ui.label(RichText::new(t!("Open a saved file to see its history.")).color(pal.text_dim));
             return;
         };
         if !self.settings.history.enabled {
-            ui.label(RichText::new("Local history is off (history.enabled).").color(pal.text_dim));
+            ui.label(RichText::new(t!("Local history is off (history.enabled).")).color(pal.text_dim));
             return;
         }
         let entries = self.history_entries(&path, now);
         if entries.is_empty() {
-            ui.label(RichText::new("No saved versions yet.").color(pal.text_dim));
+            ui.label(RichText::new(t!("No saved versions yet.")).color(pal.text_dim));
             return;
         }
         let mut compare = None;
@@ -112,7 +112,7 @@ impl CodeApp {
                         compare = Some(e.clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if icons::button(ui, Icon::Discard, "Restore this version").clicked() {
+                        if icons::button(ui, Icon::Discard, t!("Restore this version")).clicked() {
                             restore = Some(e.clone());
                         }
                     });
@@ -146,7 +146,7 @@ impl CodeApp {
             .map(|(n, e)| (format!("{}  ·  #{}", describe(&e), n + 1), path.clone(), e))
             .collect();
         let labels = self.history.pick.iter().map(|p| p.0.clone()).collect();
-        self.palette.show_picker(PickerKind::History, labels, "", "Select a version to compare with");
+        self.palette.show_picker(PickerKind::History, labels, "", t!("Select a version to compare with"));
     }
 
     pub(crate) fn picked_history(&mut self, label: &str) {

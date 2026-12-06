@@ -52,7 +52,7 @@ impl CodeApp {
             .path
             .file_name()
             .map_or_else(|| shown.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        egui::Window::new(format!("Properties: {title}"))
+        egui::Window::new(t!("Properties: {title}", title = title))
             .id(egui::Id::unique("properties_window"))
             .open(&mut open)
             .collapsible(false)
@@ -88,18 +88,18 @@ impl CodeApp {
                                 ui.add(egui::Label::new(value).wrap().selectable(true));
                                 ui.end_row();
                             };
-                            row(ui, "Name", p.name.clone());
-                            row(ui, "Kind", p.kind.clone());
+                            row(ui, t!("Name"), p.name.clone());
+                            row(ui, t!("Kind"), p.kind.clone());
                             if let Some(dir) = &p.location {
-                                row(ui, "Location", dir.display().to_string());
+                                row(ui, t!("Location"), dir.display().to_string());
                             }
                             if let Some(to) = &p.link {
-                                row(ui, "Link to", to.display().to_string());
+                                row(ui, t!("Link to"), to.display().to_string());
                             }
-                            row(ui, "Size", size);
-                            row(ui, "Modified", date(p.modified));
-                            row(ui, "Created", date(p.created));
-                            row(ui, "Opened", date(p.accessed));
+                            row(ui, t!("Size"), size);
+                            row(ui, t!("Modified"), date(p.modified));
+                            row(ui, t!("Created"), date(p.created));
+                            row(ui, t!("Opened"), date(p.accessed));
                             let mut flags = Vec::new();
                             if p.readonly {
                                 flags.push("read-only");
@@ -109,7 +109,7 @@ impl CodeApp {
                             }
                             row(ui, "Marked", if flags.is_empty() { "-".to_owned() } else { flags.join(", ") });
                             if let Some(mode) = &p.mode {
-                                row(ui, "Permissions", mode.clone());
+                                row(ui, t!("Permissions"), mode.clone());
                             }
                         });
                         if let Some(c) = shown.counted.filter(|c| c.unreadable > 0) {
@@ -123,13 +123,13 @@ impl CodeApp {
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Copy path").clicked() {
+                    if ui.button(t!("Copy path")).clicked() {
                         ui.ctx().copy_text(shown.path.display().to_string());
                     }
-                    if ui.button("Show in File Manager").clicked() {
+                    if ui.button(t!("Show in File Manager")).clicked() {
                         show_in = Some(shown.path.clone());
                     }
-                    close = ui.button("Close").clicked();
+                    close = ui.button(t!("Close")).clicked();
                 });
             });
         if let Some(path) = show_in {

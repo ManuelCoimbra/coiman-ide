@@ -560,7 +560,7 @@ impl CodeApp {
                             .pointer("/tsserver/fallbackPath")
                             .or_else(|| options.pointer("/tsserver/path"))
                             .and_then(|v| v.as_str())
-                            .unwrap_or("(none)");
+                            .unwrap_or(t!("(none)"));
                         coiman_core::applog::info(&format!(
                             "lsp: started {} for {} (root {}, tsserver={tsserver})",
                             kind.name(),
@@ -2040,7 +2040,7 @@ impl CodeApp {
         self.update_hover(ctx, uid, out.hover, head);
         self.font_preview_hover(ctx, out.hover);
         if let Some(pos) = out.ctrl_click {
-            self.request_locations("textDocument/definition", "Definitions", Some(pos));
+            self.request_locations("textDocument/definition", t!("Definitions"), Some(pos));
         }
     }
 
@@ -2052,7 +2052,7 @@ impl CodeApp {
         let Some(doc) = self.docs.get(i) else { return };
         let pos = pos.unwrap_or(doc.buffer.primary().head);
         let word = doc.buffer.word_at(pos).map(|(a, b)| doc.buffer.slice_string(a, b)).unwrap_or_default();
-        let references = title == "References";
+        let references = title == t!("References");
         self.request_for(i, method, Pending::Locations { title, word }, |doc, td| {
             let mut p = Self::position_params(doc, td, pos);
             if references {
@@ -2136,7 +2136,7 @@ impl CodeApp {
         }
         let word = doc.buffer.slice_string(a, b);
         self.lsp.rename_at = Some((doc.uid, a));
-        self.palette.show_input(InputKind::Rename, &word, "Rename symbol: type the new name and press Enter");
+        self.palette.show_input(InputKind::Rename, &word, t!("Rename symbol: type the new name and press Enter"));
     }
 
     pub(crate) fn finish_rename(&mut self, name: &str) {
@@ -2357,7 +2357,7 @@ impl CodeApp {
             })
             .collect();
         self.lsp.code_actions = actions;
-        self.palette.show_picker(PickerKind::CodeAction, titles, "", "Select a code action");
+        self.palette.show_picker(PickerKind::CodeAction, titles, "", t!("Select a code action"));
     }
 
     pub(crate) fn pick_code_action(&mut self, title: &str) {
@@ -2455,13 +2455,13 @@ impl CodeApp {
                          for {langs}. Install it? This will {}.",
                         installer.describe()
                     ));
-                    if ui.button("Install").clicked() {
+                    if ui.button(t!("Install")).clicked() {
                         choice = Some(0);
                     }
-                    if ui.button("Not Now").clicked() {
+                    if ui.button(t!("Not Now")).clicked() {
                         choice = Some(1);
                     }
-                    if ui.button("Don't Ask Again").clicked() {
+                    if ui.button(t!("Don't Ask Again")).clicked() {
                         choice = Some(2);
                     }
                 }
@@ -2471,7 +2471,7 @@ impl CodeApp {
                          Or set lsp.paths.{} in settings.",
                         kind.id()
                     ));
-                    if ui.button("OK").clicked() {
+                    if ui.button(t!("OK")).clicked() {
                         choice = Some(1);
                     }
                 }
@@ -2822,7 +2822,7 @@ impl CodeApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if problems.is_empty() {
                 ui.label(
-                    RichText::new("No problems have been detected in the workspace.").color(theme::colors().text_dim),
+                    RichText::new(t!("No problems have been detected in the workspace.")).color(theme::colors().text_dim),
                 );
             }
             let mut last_file: Option<&Path> = None;
@@ -2881,7 +2881,7 @@ impl CodeApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if self.lsp.locations.is_empty() {
                 ui.label(
-                    RichText::new("Use Go to References (Shift+F12) to list where a symbol is used.")
+                    RichText::new(t!("Use Go to References (Shift+F12) to list where a symbol is used."))
                         .color(theme::colors().text_dim),
                 );
             }

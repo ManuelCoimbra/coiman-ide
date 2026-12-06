@@ -1,0 +1,43 @@
+# Interface texts that stay as written in every language: names, examples, keys and codes.
+# scripts/i18n.py counts them as done. One a line, as in the code.
+(call_expression function: (identifier) @name (#eq? @name "print")) @match
+OKLCH
+https://mcp.example.com/mcp
+Authorization=Bearer …
+npx -y @modelcontextprotocol/server-filesystem .
+SVG
+clangd
+OK
+mem
+mvn help:describe
+Cargo
+https://github.com/you/repo.git
+Escape
+Ctrl+C
+Ctrl+X
+Ctrl+V
+Aa
+Ctrl+S
++ Markdown
+LF
+CRLF
+UTF-8
+UTF-16 LE
+Windows 1252
+English
+Português (Portugal)
+Português (Brasil)
+Español
+Vim
+Helix
+Emmet
+IntelliSense
+Rust
+Git
+pwsh -NoLogo
+cargo check
+cargo clippy
+cargo test
+Manuel
+C:\Pictures\backdrop.png
+07:00 Coiman Light; sunset Coiman Dark

@@ -262,22 +262,22 @@ impl CodeApp {
                     ui.label(RichText::new(name).strong());
                 }
                 None => {
-                    ui.label(RichText::new("Off").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Off")).color(pal.text_dim));
                 }
             }
             let color = if self.constant.failed { red } else { pal.text_dim };
             ui.label(RichText::new(&self.constant.state).color(color));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.constant.target.is_some() {
-                    stop = ui.button("Stop").clicked();
-                    again = ui.button("Run Again").clicked();
+                    stop = ui.button(t!("Stop")).clicked();
+                    again = ui.button(t!("Run Again")).clicked();
                     let shown = LIMITS[self.constant.limit].0;
                     egui::ComboBox::from_id_salt("constant_limit").selected_text(shown).show_ui(ui, |ui| {
                         for (i, (name, _)) in LIMITS.iter().enumerate() {
                             restart |= ui.selectable_value(&mut self.constant.limit, i, *name).changed();
                         }
                     });
-                    ui.label(RichText::new("Stop after").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Stop after")).color(pal.text_dim));
                     if self.constant.plans.len() > 1 {
                         let shown =
                             self.constant.chosen.clone().or(self.constant.plans.first().map(|p| p.title.clone()));
@@ -304,7 +304,7 @@ impl CodeApp {
         let highlight = pal.accent.gamma_multiply(0.25);
         egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             if self.constant.lines.is_empty() && self.constant.job.is_none() && self.constant.planning.is_none() {
-                ui.label(RichText::new("Nothing was printed.").color(pal.text_dim));
+                ui.label(RichText::new(t!("Nothing was printed.")).color(pal.text_dim));
             }
             for (i, (line, error)) in self.constant.lines.iter().enumerate() {
                 let mut text = RichText::new(line).font(font.clone()).color(match *error {

@@ -26,8 +26,8 @@ impl Part {
     fn title(self) -> &'static str {
         match self {
             Self::Goals => "GOALS",
-            Self::ExpectedType => "EXPECTED TYPE",
-            Self::Hover => "AT POINT",
+            Self::ExpectedType => t!("EXPECTED TYPE"),
+            Self::Hover => t!("AT POINT"),
         }
     }
 }
@@ -437,17 +437,17 @@ impl CodeApp {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if state.beside {
-                    close = ui.button("Close").clicked();
+                    close = ui.button(t!("Close")).clicked();
                 }
                 move_it = ui.button(if state.beside { "To Panel" } else { "Beside Code" }).clicked();
                 pause = ui.button(if state.paused { "Resume" } else { "Pause" }).clicked();
-                pin = ui.add_enabled(state.current.is_some(), egui::Button::new("Pin")).clicked();
+                pin = ui.add_enabled(state.current.is_some(), egui::Button::new(t!("Pin"))).clicked();
                 // Last, so in a narrow panel it's what gives way to the buttons.
                 if state.current.as_ref().is_some_and(|v| v.waiting > 0) {
                     ui.label(RichText::new("…").color(pal.text_dim));
                 }
                 if state.paused {
-                    ui.label(RichText::new("Paused").color(Color32::from_rgb(0xCC, 0xA7, 0x00)));
+                    ui.label(RichText::new(t!("Paused")).color(Color32::from_rgb(0xCC, 0xA7, 0x00)));
                 }
                 let label = state.current.as_ref().map_or("", |v| v.label.as_str());
                 ui.add(egui::Label::new(RichText::new(label).strong()).truncate());
@@ -458,7 +458,7 @@ impl CodeApp {
             match &state.current {
                 Some(view) => Self::at_cursor_view_ui(ui, view, &current, size),
                 None => {
-                    ui.label(RichText::new("Open a file: this follows its cursor.").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Open a file: this follows its cursor.")).color(pal.text_dim));
                 }
             }
             for (at, (id, view)) in state.pins.iter().enumerate() {
@@ -466,15 +466,15 @@ impl CodeApp {
                 ui.horizontal(|ui| {
                     let title = RichText::new(format!("Pinned: {}", view.label)).strong();
                     let link = egui::Label::new(title).sense(egui::Sense::click()).selectable(false);
-                    if ui.add(link).on_hover_text("Go there").clicked() {
+                    if ui.add(link).on_hover_text(t!("Go there")).clicked() {
                         go = Some((view.uid, view.pos));
                     }
                     if !open[at] {
-                        ui.label(RichText::new("(file closed)").color(pal.text_dim));
+                        ui.label(RichText::new(t!("(file closed)")).color(pal.text_dim));
                     } else if view.waiting > 0 {
                         ui.label(RichText::new("…").color(pal.text_dim));
                     }
-                    if ui.small_button("×").on_hover_text("Unpin").clicked() {
+                    if ui.small_button("×").on_hover_text(t!("Unpin")).clicked() {
                         unpin = Some(*id);
                     }
                 });

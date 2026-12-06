@@ -410,7 +410,7 @@ impl CodeApp {
                     let current = self.git.status.as_ref().map(|s| s.branch.clone()).unwrap_or_default();
                     let mut items = vec![CREATE_BRANCH.to_owned()];
                     items.extend(branches);
-                    self.palette.show_picker(PickerKind::Branch, items, &current, "Select a branch to switch to");
+                    self.palette.show_picker(PickerKind::Branch, items, &current, t!("Select a branch to switch to"));
                 }
                 Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
             },
@@ -581,7 +581,7 @@ impl CodeApp {
 
     fn stage_hunks(&mut self, ctx: &egui::Context, path: &Path, base: &str, new: &str, hunks: &[Hunk]) {
         let content = git::apply_hunks(base, new, hunks, line_ending_of(base));
-        self.write_index(ctx, path, content, "Staged change");
+        self.write_index(ctx, path, content, t!("Staged change"));
     }
 
     /// Puts the index's lines back in place of hunk `h` in document `i` (undoable).
@@ -777,7 +777,7 @@ impl CodeApp {
             // Unstage: put HEAD's lines back into the index.
             let (head, index) = (git::lines(&left), git::lines(&right));
             let content = git::replace_lines(&index, h.new.clone(), &head[h.old.clone()], line_ending_of(&right));
-            self.write_index(ctx, &path, content, "Unstaged change");
+            self.write_index(ctx, &path, content, t!("Unstaged change"));
         } else if revert {
             let i = match live.and_then(|(uid, _)| self.docs.iter().position(|d| d.uid == uid)) {
                 Some(i) => i,
@@ -816,30 +816,30 @@ impl CodeApp {
                 None => "Index vs Working Tree",
             };
             ui.label(RichText::new(&view.rel).strong());
-            ui.label(RichText::new(format!("({sides})")).small().color(pal.text_dim));
+            ui.label(RichText::new(t!("({sides})", sides = sides)).small().color(pal.text_dim));
             ui.label(RichText::new(format!("{} change(s)", view.hunks.len())).small().color(pal.text_dim));
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if ui.small_button("Close").clicked() {
+                if ui.small_button(t!("Close")).clicked() {
                     close = true;
                 }
                 if view.history.is_some()
                     && ui
-                        .small_button("Restore File")
-                        .on_hover_text("Replace the whole file with this version")
+                        .small_button(t!("Restore File"))
+                        .on_hover_text(t!("Replace the whole file with this version"))
                         .clicked()
                 {
                     restore = true;
                 }
                 let n = view.hunks.len();
-                if ui.small_button("Next").on_hover_text("Next change").clicked() && n > 0 {
+                if ui.small_button(t!("Next")).on_hover_text(t!("Next change")).clicked() && n > 0 {
                     view.current = (view.current + 1) % n;
                     view.scroll_to = view.row_of_hunk(view.current);
                 }
-                if ui.small_button("Previous").on_hover_text("Previous change").clicked() && n > 0 {
+                if ui.small_button(t!("Previous")).on_hover_text(t!("Previous change")).clicked() && n > 0 {
                     view.current = (view.current + n - 1) % n;
                     view.scroll_to = view.row_of_hunk(view.current);
                 }
-                if ui.checkbox(&mut view.ignore_whitespace, "Ignore whitespace").changed() {
+                if ui.checkbox(&mut view.ignore_whitespace, t!("Ignore whitespace")).changed() {
                     view.rebuild();
                 }
             });
@@ -905,18 +905,18 @@ impl CodeApp {
                         egui::UiBuilder::new().max_rect(mid).layout(egui::Layout::left_to_right(Align::Center)),
                     );
                     if history {
-                        if child.small_button("Revert").on_hover_text("Bring back these lines").clicked() {
+                        if child.small_button(t!("Revert")).on_hover_text(t!("Bring back these lines")).clicked() {
                             action = Some((k, true));
                         }
                     } else if staged {
-                        if child.small_button("Unstage").clicked() {
+                        if child.small_button(t!("Unstage")).clicked() {
                             action = Some((k, false));
                         }
                     } else {
-                        if child.small_button("Stage").clicked() {
+                        if child.small_button(t!("Stage")).clicked() {
                             action = Some((k, false));
                         }
-                        if child.small_button("Revert").clicked() {
+                        if child.small_button(t!("Revert")).clicked() {
                             action = Some((k, true));
                         }
                     }
@@ -958,21 +958,21 @@ impl CodeApp {
                         egui::Frame::popup(ui.style()).fill(pal.sidebar_bg).inner_margin(8.0).show(ui, |ui| {
                             ui.set_max_width(600.0);
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("Changed lines").strong());
-                                if ui.small_button("Stage").clicked() {
+                                ui.label(RichText::new(t!("Changed lines")).strong());
+                                if ui.small_button(t!("Stage")).clicked() {
                                     act = Some(true);
                                 }
-                                if ui.small_button("Revert").clicked() {
+                                if ui.small_button(t!("Revert")).clicked() {
                                     act = Some(false);
                                 }
-                                if icons::button(ui, Icon::Close, "Close").clicked() {
+                                if icons::button(ui, Icon::Close, t!("Close")).clicked() {
                                     close = true;
                                 }
                             });
                             if p.old_lines.is_empty() {
-                                ui.label(RichText::new("(new lines)").color(pal.text_dim));
+                                ui.label(RichText::new(t!("(new lines)")).color(pal.text_dim));
                             } else {
-                                ui.label(RichText::new("Before:").small().color(pal.text_dim));
+                                ui.label(RichText::new(t!("Before:")).small().color(pal.text_dim));
                                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                                     for l in &p.old_lines {
                                         let bg = Color32::from_rgba_unmultiplied(0xF8, 0x51, 0x49, 40);
@@ -1022,12 +1022,12 @@ impl CodeApp {
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
                     ui.label(&c.text);
-                    ui.label(RichText::new("This can't be undone.").color(theme::colors().text_dim));
+                    ui.label(RichText::new(t!("This can't be undone.")).color(theme::colors().text_dim));
                     ui.horizontal(|ui| {
                         if ui.button(if c.stash.is_some() { "Drop" } else { "Discard" }).clicked() {
                             confirmed = Some(true);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(t!("Cancel")).clicked() {
                             confirmed = Some(false);
                         }
                     });
@@ -1072,7 +1072,7 @@ impl CodeApp {
     fn leftovers_prompt(&mut self, ctx: &egui::Context) {
         let Some(found) = &self.git.leftovers else { return };
         let (mut choice, mut open) = (None, None);
-        egui::Window::new("Commit these too?")
+        egui::Window::new(t!("Commit these too?"))
             .id(egui::Id::unique("git_leftovers"))
             .collapsible(false)
             .resizable(false)
@@ -1096,13 +1096,13 @@ impl CodeApp {
                     }
                 });
                 ui.label(
-                    RichText::new("A line with leftover:ok in it isn't asked about.").color(theme::colors().text_dim),
+                    RichText::new(t!("A line with leftover:ok in it isn't asked about.")).color(theme::colors().text_dim),
                 );
                 ui.horizontal(|ui| {
-                    if ui.button("Commit Anyway").clicked() {
+                    if ui.button(t!("Commit Anyway")).clicked() {
                         choice = Some(true);
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         choice = Some(false);
                     }
                 });
@@ -1198,9 +1198,9 @@ impl CodeApp {
             return;
         }
         let (busy, done): (&str, &str) = match command {
-            Command::GitPush => ("Pushing…", "Pushed"),
-            Command::GitPull => ("Pulling…", "Pulled"),
-            _ => ("Fetching…", "Fetched"),
+            Command::GitPush => (t!("Pushing…"), t!("Pushed")),
+            Command::GitPull => (t!("Pulling…"), t!("Pulled")),
+            _ => (t!("Fetching…"), t!("Fetched")),
         };
         self.git_job(ctx, Some(busy.to_owned()), move |repo| {
             let result = match command {
@@ -1222,7 +1222,7 @@ impl CodeApp {
 
     pub(crate) fn pick_branch(&mut self, ctx: &egui::Context, label: &str) {
         if label == CREATE_BRANCH {
-            self.palette.show_input(InputKind::NewBranch, "", "New branch name, then Enter");
+            self.palette.show_input(InputKind::NewBranch, "", t!("New branch name, then Enter"));
             return;
         }
         self.switch_branch(ctx, label.to_owned(), false);
@@ -1258,9 +1258,9 @@ impl CodeApp {
         let ctx = ui.ctx().clone();
         let pal = theme::colors();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("SOURCE CONTROL").small().strong());
+            ui.label(RichText::new(t!("SOURCE CONTROL")).small().strong());
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if self.git.repo.is_some() && icons::button(ui, Icon::Refresh, "Refresh").clicked() {
+                if self.git.repo.is_some() && icons::button(ui, Icon::Refresh, t!("Refresh")).clicked() {
                     self.git_refresh_soon(&ctx, 0.0);
                 }
             });
@@ -1275,7 +1275,7 @@ impl CodeApp {
             let name =
                 |p: &Path| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Repository").small().color(pal.text_dim));
+                ui.label(RichText::new(t!("Repository")).small().color(pal.text_dim));
                 let mut picked = None;
                 egui::ComboBox::from_id_salt("git_folder").selected_text(name(&current)).show_ui(ui, |ui| {
                     for f in &folders {
@@ -1295,18 +1295,18 @@ impl CodeApp {
         }
         let Some(status) = self.git.status.clone() else {
             let text = if !self.settings.git.enabled {
-                "Git is turned off (git.enabled)."
+                t!("Git is turned off (git.enabled).")
             } else if self.git.repo.is_none() {
-                "The open folder isn't in a Git repository."
+                t!("The open folder isn't in a Git repository.")
             } else {
-                "Loading…"
+                t!("Loading…")
             };
             ui.label(RichText::new(text).color(pal.text_dim));
             return;
         };
         if ui
             .button(format!("Branch: {}", status.branch))
-            .on_hover_text("Switch branch (Git: Checkout to...)")
+            .on_hover_text(t!("Switch branch (Git: Checkout to...)"))
             .clicked()
         {
             self.git_checkout(&ctx);
@@ -1325,22 +1325,22 @@ impl CodeApp {
             for (label, tip, command) in [
                 (
                     if status.behind > 0 { pull.as_str() } else { "Pull" },
-                    "Get new commits from the remote",
+                    t!("Get new commits from the remote"),
                     Command::GitPull,
                 ),
                 (
                     if status.ahead > 0 { push.as_str() } else { "Push" },
-                    "Send your commits to the remote",
+                    t!("Send your commits to the remote"),
                     Command::GitPush,
                 ),
-                ("Fetch", "See what's new on the remote without changing anything here", Command::GitFetch),
+                (t!("Fetch"), t!("See what's new on the remote without changing anything here"), Command::GitFetch),
             ] {
                 if ui.add_enabled(!busy, egui::Button::new(label)).on_hover_text(tip).clicked() {
                     self.git_remote(&ctx, command);
                 }
             }
-            let tip = "Put all changes away, untracked files too";
-            if ui.add_enabled(!busy, egui::Button::new("Stash")).on_hover_text(tip).clicked() {
+            let tip = t!("Put all changes away, untracked files too");
+            if ui.add_enabled(!busy, egui::Button::new(t!("Stash"))).on_hover_text(tip).clicked() {
                 self.git_stash(&ctx);
             }
         });
@@ -1354,9 +1354,9 @@ impl CodeApp {
         );
         let commit_key =
             edit.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
-        let tip = "Replace the last commit with this message and what's staged. If it was already pushed, your next push will be refused.";
+        let tip = t!("Replace the last commit with this message and what's staged. If it was already pushed, your next push will be refused.");
         let was_amending = self.git.amend;
-        if ui.checkbox(&mut self.git.amend, "Amend last commit").on_hover_text(tip).changed() {
+        if ui.checkbox(&mut self.git.amend, t!("Amend last commit")).on_hover_text(tip).changed() {
             if !was_amending && self.git.message.is_empty() {
                 self.git_job(&ctx, None, |repo| Msg::LastMessage(repo.last_commit_message()));
             } else if was_amending {
@@ -1364,11 +1364,11 @@ impl CodeApp {
             }
         }
         let label = if self.git.amend {
-            "Amend"
+            t!("Amend")
         } else if status.staged.is_empty() && !status.unstaged.is_empty() {
-            "Stage All and Commit"
+            t!("Stage All and Commit")
         } else {
-            "Commit"
+            t!("Commit")
         };
         let busy = self.git.busy.is_some();
         let commit = ui.add_enabled(!busy, egui::Button::new(label).min_size(Vec2::new(ui.available_width(), 24.0)));
@@ -1386,16 +1386,16 @@ impl CodeApp {
         if !status.conflicts.is_empty()
             && ui
                 .button(format!("Resolve {} Merge Conflicts…", status.conflicts.len()))
-                .on_hover_text("Settle each conflict by taking a side, or both")
+                .on_hover_text(t!("Settle each conflict by taking a side, or both"))
                 .clicked()
         {
             resolve_conflicts = true;
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let sections: [(&str, &Vec<FileChange>, u8); 3] = [
-                ("Merge Changes", &status.conflicts, 0),
-                ("Staged Changes", &status.staged, 1),
-                ("Changes", &status.unstaged, 2),
+                (t!("Merge Changes"), &status.conflicts, 0),
+                (t!("Staged Changes"), &status.staged, 1),
+                (t!("Changes"), &status.unstaged, 2),
             ];
             for (title, files, kind) in sections {
                 if files.is_empty() {
@@ -1405,15 +1405,15 @@ impl CodeApp {
                     ui.label(RichText::new(format!("{title}  {}", files.len())).small().strong());
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| match kind {
                         1 => {
-                            if icons::button(ui, Icon::Minus, "Unstage All").clicked() {
+                            if icons::button(ui, Icon::Minus, t!("Unstage All")).clicked() {
                                 unstage.extend(files.iter().map(|f| f.rel.clone()));
                             }
                         }
                         _ => {
-                            if icons::button(ui, Icon::Plus, "Stage All").clicked() {
+                            if icons::button(ui, Icon::Plus, t!("Stage All")).clicked() {
                                 stage.extend(files.iter().map(|f| f.rel.clone()));
                             }
-                            if kind == 2 && icons::button(ui, Icon::Discard, "Discard All Changes").clicked() {
+                            if kind == 2 && icons::button(ui, Icon::Discard, t!("Discard All Changes")).clicked() {
                                 discard.extend(files.iter().cloned());
                             }
                         }
@@ -1435,14 +1435,14 @@ impl CodeApp {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             ui.label(RichText::new(f.kind.to_string()).color(kind_color(f.kind)).strong());
                             if kind == 1 {
-                                if icons::button(ui, Icon::Minus, "Unstage Changes").clicked() {
+                                if icons::button(ui, Icon::Minus, t!("Unstage Changes")).clicked() {
                                     unstage.push(f.rel.clone());
                                 }
                             } else {
-                                if icons::button(ui, Icon::Plus, "Stage Changes").clicked() {
+                                if icons::button(ui, Icon::Plus, t!("Stage Changes")).clicked() {
                                     stage.push(f.rel.clone());
                                 }
-                                if kind == 2 && icons::button(ui, Icon::Discard, "Discard Changes").clicked() {
+                                if kind == 2 && icons::button(ui, Icon::Discard, t!("Discard Changes")).clicked() {
                                     discard.push(f.clone());
                                 }
                             }
@@ -1452,7 +1452,7 @@ impl CodeApp {
                 ui.add_space(4.0);
             }
             if status.staged.is_empty() && status.unstaged.is_empty() && status.conflicts.is_empty() {
-                ui.label(RichText::new("No changes.").color(pal.text_dim));
+                ui.label(RichText::new(t!("No changes.")).color(pal.text_dim));
             }
             ui.add_space(8.0);
             if !self.git.stashes.is_empty() {
@@ -1460,13 +1460,13 @@ impl CodeApp {
                 for stash in &self.git.stashes {
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("Drop").on_hover_text("Delete this stash").clicked() {
+                            if ui.small_button(t!("Drop")).on_hover_text(t!("Delete this stash")).clicked() {
                                 list_action = Some(ListAction::Drop(stash.clone()));
                             }
-                            if ui.small_button("Pop").on_hover_text("Bring it back and remove it").clicked() {
+                            if ui.small_button(t!("Pop")).on_hover_text(t!("Bring it back and remove it")).clicked() {
                                 list_action = Some(ListAction::Restore(stash.name.clone(), true));
                             }
-                            if ui.small_button("Apply").on_hover_text("Bring it back and keep it").clicked() {
+                            if ui.small_button(t!("Apply")).on_hover_text(t!("Bring it back and keep it")).clicked() {
                                 list_action = Some(ListAction::Restore(stash.name.clone(), false));
                             }
                             ui.add(egui::Label::new(&stash.message).truncate()).on_hover_text(&stash.message);
@@ -1475,7 +1475,7 @@ impl CodeApp {
                 }
                 ui.add_space(8.0);
             }
-            let history = egui::CollapsingHeader::new(RichText::new("History").small().strong())
+            let history = egui::CollapsingHeader::new(RichText::new(t!("History")).small().strong())
                 .id_salt("git_history")
                 .open(self.git.history_open.then_some(true))
                 .show(ui, |ui| {
@@ -1483,7 +1483,7 @@ impl CodeApp {
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_secs() as i64);
                     if self.git.log.is_empty() {
-                        ui.label(RichText::new("No commits yet.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("No commits yet.")).color(pal.text_dim));
                     }
                     for commit in &self.git.log {
                         let expanded = self.git.expanded.as_ref().filter(|e| e.0 == commit.hash);

@@ -124,10 +124,10 @@ impl CodeApp {
     pub(super) fn packs_section(&mut self, ui: &mut egui::Ui) {
         let pal = theme::colors();
         ui.add_space(8.0);
-        ui.label(RichText::new("PACKS").small().strong());
+        ui.label(RichText::new(t!("PACKS")).small().strong());
         ui.label(
             RichText::new(
-                "Extras by kind of work. One that isn't installed adds nothing: no commands, windows or work.",
+                t!("Extras by kind of work. One that isn't installed adds nothing: no commands, windows or work."),
             )
             .small()
             .color(pal.text_dim),
@@ -141,14 +141,14 @@ impl CodeApp {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(pack.name).strong());
                 if on {
-                    ui.label(RichText::new("installed").small().color(pal.text_dim));
+                    ui.label(RichText::new(t!("installed")).small().color(pal.text_dim));
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if on {
-                        if ui.small_button("Remove").clicked() {
+                        if ui.small_button(t!("Remove")).clicked() {
                             remove = Some(pack);
                         }
-                    } else if ui.small_button("Install").clicked() {
+                    } else if ui.small_button(t!("Install")).clicked() {
                         install = Some(pack);
                     }
                 });
@@ -163,8 +163,8 @@ impl CodeApp {
                         let name = self.shipped_name(ext);
                         // Wraps, so a long name can't push the buttons past the panel's edge.
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(format!("Its extension {name} isn't installed")).small());
-                            if ui.small_button("Install…").clicked() {
+                            ui.label(RichText::new(t!("Its extension {name} isn't installed", name = name)).small());
+                            if ui.small_button(t!("Install…")).clicked() {
                                 offer = Some(*ext);
                             }
                         });

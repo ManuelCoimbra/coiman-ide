@@ -228,11 +228,11 @@ impl CodeApp {
         let mut open = None;
         let (mut here, mut everywhere) = (false, false);
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.prints.filter).hint_text("Filter").desired_width(180.0));
-            if ui.small_button("Remove from This File").clicked() {
+            ui.add(egui::TextEdit::singleline(&mut self.prints.filter).hint_text(t!("Filter")).desired_width(180.0));
+            if ui.small_button(t!("Remove from This File")).clicked() {
                 here = true;
             }
-            if ui.small_button("Remove from Workspace").clicked() {
+            if ui.small_button(t!("Remove from Workspace")).clicked() {
                 everywhere = true;
             }
         });
@@ -247,16 +247,16 @@ impl CodeApp {
         let font = egui::FontId::monospace(self.font_size * 0.9);
         if shown.is_empty() {
             let text = if self.prints.hits.is_empty() {
-                "Values printed by dbg! in the terminal or test output show up here."
+                t!("Values printed by dbg! in the terminal or test output show up here.")
             } else {
-                "Nothing matches the filter."
+                t!("Nothing matches the filter.")
             };
             ui.label(RichText::new(text).color(pal.text_dim));
         }
         egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             let skip = shown.len().saturating_sub(SHOWN);
             if skip > 0 {
-                ui.label(RichText::new(format!("{skip} older values not shown")).small().color(pal.text_dim));
+                ui.label(RichText::new(t!("{skip} older values not shown", skip = skip)).small().color(pal.text_dim));
             }
             for (n, hit) in shown.iter().enumerate().skip(skip) {
                 let entry = &hit.entry;
@@ -264,12 +264,12 @@ impl CodeApp {
                     let place = RichText::new(format!("{}:{}", entry.file, entry.line)).font(font.clone());
                     match &hit.path {
                         Some(path) => {
-                            if ui.link(place).on_hover_text("Go to this dbg! call").clicked() {
+                            if ui.link(place).on_hover_text(t!("Go to this dbg! call")).clicked() {
                                 open = Some((path.clone(), entry.line, entry.column));
                             }
                         }
                         None => {
-                            ui.label(place.color(pal.text_dim)).on_hover_text("This file isn't in the open folder");
+                            ui.label(place.color(pal.text_dim)).on_hover_text(t!("This file isn't in the open folder"));
                         }
                     }
                     if !entry.expr.is_empty() {
@@ -301,14 +301,14 @@ impl CodeApp {
     pub(crate) fn prints_window(&mut self, ctx: &egui::Context) {
         let Some(planned) = &self.prints.planned else { return };
         let mut answer = None;
-        egui::Window::new("Remove dbg!")
+        egui::Window::new(t!("Remove dbg!"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.label(format!("Remove {} dbg! call(s) from {} file(s)?", planned.calls, planned.files.len()));
                 ui.label(
-                    RichText::new("They open in tabs, unsaved, so you can review and undo.")
+                    RichText::new(t!("They open in tabs, unsaved, so you can review and undo."))
                         .color(theme::colors().text_dim),
                 );
                 if planned.skipped > 0 {
@@ -321,10 +321,10 @@ impl CodeApp {
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Remove").clicked() {
+                    if ui.button(t!("Remove")).clicked() {
                         answer = Some(true);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(t!("Cancel")).clicked() {
                         answer = Some(false);
                     }
                 });

@@ -120,7 +120,7 @@ impl CodeApp {
             .into_iter()
             .map(|(symbol, names)| format!("{symbol}  \\{}", names.join("  \\")))
             .collect();
-        self.palette.show_picker(PickerKind::Glyph, items, "", "Find a symbol by name");
+        self.palette.show_picker(PickerKind::Glyph, items, "", t!("Find a symbol by name"));
     }
 
     pub(crate) fn picked_glyph(&mut self, label: &str) {

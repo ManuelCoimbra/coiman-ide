@@ -380,16 +380,16 @@ impl CodeApp {
                     self.finish_new_path(name, false);
                     return;
                 }
-                self.palette.show_input(InputKind::NewFile, "", "New file's name, then Enter (its extension is added)");
+                self.palette.show_input(InputKind::NewFile, "", t!("New file's name, then Enter (its extension is added)"));
             }
             ExplorerAction::NewFolder(dir) => {
                 self.path_target = dir.or(root);
-                self.palette.show_input(InputKind::NewFolder, "", "New folder name, then Enter");
+                self.palette.show_input(InputKind::NewFolder, "", t!("New folder name, then Enter"));
             }
             ExplorerAction::Rename(path) => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 self.path_target = Some(path);
-                self.palette.show_input(InputKind::RenamePath, &name, "New name, then Enter");
+                self.palette.show_input(InputKind::RenamePath, &name, t!("New name, then Enter"));
             }
             ExplorerAction::Delete(paths, permanent) => self.delete_pending = Some((paths, permanent)),
             ExplorerAction::Paste(dir) => self.paste_into(ctx, &dir),
@@ -409,7 +409,7 @@ impl CodeApp {
             }
             ExplorerAction::Properties(path) => self.show_properties(ctx, &path),
             ExplorerAction::AddRoot => {
-                let title = "Choose a folder to add to the workspace";
+                let title = t!("Choose a folder to add to the workspace");
                 self.choose_folder("workspace_folder", title, crate::app::views::choose::Then::WorkspaceFolder);
             }
             ExplorerAction::RemoveRoot(dir) => self.change_workspace_folders(|folders, root| {
@@ -579,16 +579,16 @@ impl CodeApp {
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             let note = if unsaved { " Their unsaved changes are saved first." } else { "" };
             if permanent {
-                ui.label(format!("Delete {what} for good? This can't be undone.{note}"));
+                ui.label(t!("Delete {what} for good? This can't be undone.{note}", what = what, note = note));
             } else {
-                ui.label(format!("Move {what} to the Recycle Bin?{note}"));
+                ui.label(t!("Move {what} to the Recycle Bin?{note}", what = what, note = note));
             }
             ui.horizontal(|ui| {
                 let yes = if permanent { "Delete" } else { "Move to Recycle Bin" };
                 if ui.button(yes).clicked() {
                     choice = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("Cancel")).clicked() {
                     choice = Some(false);
                 }
             });
@@ -801,7 +801,7 @@ impl CodeApp {
         // A saved file's own folder; an untitled one where Save As was last left.
         let own = doc.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf);
         let (title, uid) = (doc.title(), doc.uid);
-        let mut dialog = self.file_dialog("save_as").set_file_name(title.clone()).set_title(format!("Save {title} as"));
+        let mut dialog = self.file_dialog("save_as").set_file_name(title.clone()).set_title(t!("Save {title} as", title = title));
         if let Some(dir) = own {
             dialog = dialog.set_directory(dir);
         }

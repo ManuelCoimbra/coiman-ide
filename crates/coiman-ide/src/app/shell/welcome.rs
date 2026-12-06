@@ -18,9 +18,9 @@ const WIDTH: f32 = 860.0;
 fn greeting() -> &'static str {
     let hour = coiman_core::appearance::theme_schedule::minute_now() / 60;
     match hour {
-        5..=11 => "Good morning",
-        12..=17 => "Good afternoon",
-        _ => "Good evening",
+        5..=11 => t!("Good morning"),
+        12..=17 => t!("Good afternoon"),
+        _ => t!("Good evening"),
     }
 }
 
@@ -115,12 +115,12 @@ impl CodeApp {
                         ui.vertical(|ui| {
                             ui.add_space(6.0);
                             let hello = match greeted(&self.settings.workbench.greeting_name) {
-                                Some(name) => format!("{}, {name}.", greeting()),
+                                Some(name) => t!("{greeting}, {name}.", greeting = greeting(), name = name),
                                 None => format!("{}.", greeting()),
                             };
                             ui.label(RichText::new(hello).size(30.0).strong().color(pal.text));
                             ui.label(
-                                RichText::new("Coiman IDE. Open a project, or start one.")
+                                RichText::new(t!("Coiman IDE. Open a project, or start one."))
                                     .size(15.0)
                                     .color(pal.text_dim),
                             );
@@ -138,14 +138,14 @@ impl CodeApp {
                         p.text(
                             rect.left_center() + egui::vec2(18.0, 0.0),
                             Align2::LEFT_CENTER,
-                            "New here? A two-minute tour shows where everything is.",
+                            t!("New here? A two-minute tour shows where everything is."),
                             font.clone(),
                             pal.text,
                         );
                         p.text(
                             rect.right_center() - egui::vec2(18.0, 0.0),
                             Align2::RIGHT_CENTER,
-                            "Take the tour  →",
+                            t!("Take the tour  →"),
                             font,
                             pal.accent,
                         );
@@ -155,7 +155,7 @@ impl CodeApp {
                     }
                     // Where to start.
                     ui.add_space(26.0);
-                    ui.label(RichText::new("START").small().strong().color(pal.text_dim));
+                    ui.label(RichText::new(t!("START")).small().strong().color(pal.text_dim));
                     ui.add_space(8.0);
                     let gap = 12.0;
                     let tile_w = (width - 3.0 * gap) / 4.0;
@@ -163,26 +163,26 @@ impl CodeApp {
                     let tiles = [
                         (
                             Icon::FolderOpen,
-                            "Open Folder",
-                            "A project on this computer",
+                            t!("Open Folder"),
+                            t!("A project on this computer"),
                             keys(Command::OpenFolder),
                             Command::OpenFolder,
                         ),
                         (
                             Icon::SourceControl,
-                            "Clone",
-                            "A repository, from its URL",
+                            t!("Clone"),
+                            t!("A repository, from its URL"),
                             keys(Command::GitClone),
                             Command::GitClone,
                         ),
                         (
                             Icon::Play,
-                            "Sample Project",
-                            "Python, C, Java, JS or Rust",
+                            t!("Sample Project"),
+                            t!("Python, C, Java, JS or Rust"),
                             String::new(),
                             Command::NewSampleProject,
                         ),
-                        (Icon::Plus, "New File", "Write now, save it later", keys(Command::NewFile), Command::NewFile),
+                        (Icon::Plus, t!("New File"), t!("Write now, save it later"), keys(Command::NewFile), Command::NewFile),
                     ];
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = gap;
@@ -196,12 +196,12 @@ impl CodeApp {
                     if !self.recent.projects.is_empty() {
                         ui.add_space(26.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("RECENT PROJECTS").small().strong().color(pal.text_dim));
+                            ui.label(RichText::new(t!("RECENT PROJECTS")).small().strong().color(pal.text_dim));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.link(RichText::new("Clear...").small()).clicked() {
+                                if ui.link(RichText::new(t!("Clear...")).small()).clicked() {
                                     recent_click = Some(RecentClick::Clear);
                                 }
-                                if ui.link(RichText::new("All...").small()).clicked() {
+                                if ui.link(RichText::new(t!("All...")).small()).clicked() {
                                     recent_click = Some(RecentClick::More);
                                 }
                             });
@@ -224,7 +224,7 @@ impl CodeApp {
                     // Recent files, in a line each.
                     if !self.recent.files.is_empty() {
                         ui.add_space(14.0);
-                        ui.label(RichText::new("RECENT FILES").small().strong().color(pal.text_dim));
+                        ui.label(RichText::new(t!("RECENT FILES")).small().strong().color(pal.text_dim));
                         ui.add_space(4.0);
                         for entry in self.recent.files.iter().take(5) {
                             ui.horizontal(|ui| {
@@ -245,23 +245,23 @@ impl CodeApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 18.0;
                         for (what, c, fallback) in [
-                            ("Search anything", Command::SearchEverywhere, "Double Shift"),
-                            ("Every command", Command::CommandPalette, ""),
-                            ("Go to file", Command::QuickOpen, ""),
-                            ("Terminal", Command::ToggleTerminal, ""),
-                            ("Run this file", Command::RunCurrentFile, ""),
+                            (t!("Search anything"), Command::SearchEverywhere, t!("Double Shift")),
+                            (t!("Every command"), Command::CommandPalette, ""),
+                            (t!("Go to file"), Command::QuickOpen, ""),
+                            (t!("Terminal"), Command::ToggleTerminal, ""),
+                            (t!("Run this file"), Command::RunCurrentFile, ""),
                         ] {
                             let k = self.keymap.shortcut_text(c);
                             let k = if k.is_empty() { fallback.to_owned() } else { k };
                             let r = ui.add(
-                                egui::Label::new(RichText::new(format!("{what}  {k}")).small().color(pal.text_dim))
+                                egui::Label::new(RichText::new(t!("{what}  {k}", what = what, k = k)).small().color(pal.text_dim))
                                     .sense(Sense::click()),
                             );
-                            if r.on_hover_text("Click to do it").clicked() {
+                            if r.on_hover_text(t!("Click to do it")).clicked() {
                                 cmd = Some(c);
                             }
                         }
-                        if ui.link(RichText::new("Take the tour").small()).clicked() {
+                        if ui.link(RichText::new(t!("Take the tour")).small()).clicked() {
                             cmd = Some(Command::TakeTour);
                         }
                     });

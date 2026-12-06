@@ -24,15 +24,15 @@ impl CodeApp {
         let Some(doc) = self.docs.get(self.active) else { return };
         let message = match doc.disk {
             DiskState::InSync => return,
-            DiskState::Changed => "This file was changed on disk, and you have unsaved changes.",
-            DiskState::Deleted => "This file was deleted on disk. Save to recreate it.",
+            DiskState::Changed => t!("This file was changed on disk, and you have unsaved changes."),
+            DiskState::Deleted => t!("This file was deleted on disk. Save to recreate it."),
         };
         let deleted = doc.disk == DiskState::Deleted;
         let mut action = None;
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(message).color(theme::colors().modified));
-                if !deleted && ui.button("Reload (discard my changes)").clicked() {
+                if !deleted && ui.button(t!("Reload (discard my changes)")).clicked() {
                     action = Some(true);
                 }
                 if ui.button(if deleted { "Close" } else { "Keep mine" }).clicked() {
@@ -143,7 +143,7 @@ impl CodeApp {
                 pal.text_dim,
                 Stroke::NONE,
             ));
-            if choose.on_hover_text("Choose what Run starts").clicked() {
+            if choose.on_hover_text(t!("Choose what Run starts")).clicked() {
                 cmd = Some(Command::ChooseRunTarget);
             }
         }
@@ -211,12 +211,12 @@ impl CodeApp {
                 let menu = if dockbar {
                     crate::app::dock::logo_button(ui)
                 } else {
-                    tool_button(ui, Icon::Menu, pal.text, "Main Menu")
+                    tool_button(ui, Icon::Menu, pal.text, t!("Main Menu"))
                 };
                 egui::Popup::menu(&menu).show(|ui| cmd = self.menus(ui).0);
 
                 let lead = if dockbar { 16.0 } else { 30.0 };
-                let project = text_chip(ui, name.as_deref().unwrap_or("No Folder"), lead, |painter, rect| {
+                let project = text_chip(ui, name.as_deref().unwrap_or(t!("No Folder")), lead, |painter, rect| {
                     let (letters, [r, g, b]) = badge.clone().unwrap_or(("?".to_owned(), [0x80, 0x80, 0x80]));
                     if dockbar {
                         painter.circle_filled(rect.center(), 4.0, Color32::from_rgb(r, g, b));
@@ -230,7 +230,7 @@ impl CodeApp {
                     project.on_hover_text(root.as_ref().map_or_else(String::new, |r| r.display().to_string()));
                 // Open while entries are removed; a click outside, or opening one, closes it.
                 egui::Popup::menu(&project).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    if ui.button("Open Folder...").clicked() {
+                    if ui.button(t!("Open Folder...")).clicked() {
                         cmd = Some(Command::OpenFolder);
                         ui.close();
                     }
@@ -326,7 +326,7 @@ impl CodeApp {
                         }
                     }
                     ui.separator();
-                    if ui.button("Manage Recent...").on_hover_text("Open Recent: remove or clear entries").clicked() {
+                    if ui.button(t!("Manage Recent...")).on_hover_text(t!("Open Recent: remove or clear entries")).clicked() {
                         cmd = Some(Command::OpenRecent);
                         ui.close();
                     }
@@ -337,20 +337,20 @@ impl CodeApp {
                     let chip = text_chip(ui, &branch, 26.0, |painter, rect| {
                         icons::paint(painter, rect.shrink(1.0), Icon::SourceControl, pal.text_dim);
                     });
-                    if chip.on_hover_text("Switch branch").clicked() {
+                    if chip.on_hover_text(t!("Switch branch")).clicked() {
                         cmd = Some(Command::GitCheckout);
                     }
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(6.0);
-                    let gear = tool_button(ui, Icon::Gear, pal.text, "Settings");
+                    let gear = tool_button(ui, Icon::Gear, pal.text, t!("Settings"));
                     self.tour_spot("settings", gear.rect);
                     if gear.clicked() {
                         cmd = Some(Command::OpenUserSettings);
                     }
                     let boxed = self.settings.workbench.search_in_top_bar;
-                    if !boxed && tool_button(ui, Icon::Search, pal.text, "Search Everywhere (Double Shift)").clicked() {
+                    if !boxed && tool_button(ui, Icon::Search, pal.text, t!("Search Everywhere (Double Shift)")).clicked() {
                         cmd = Some(Command::SearchEverywhere);
                     }
                     ui.add_space(8.0);
@@ -364,7 +364,7 @@ impl CodeApp {
                     // Run stays put whether or not this file can be debugged.
                     if runnable && !self.can_debug() {
                         ui.add_space(36.0);
-                    } else if runnable && tool_button(ui, Icon::Bug, green, "Debug (F5)").clicked() {
+                    } else if runnable && tool_button(ui, Icon::Bug, green, t!("Debug (F5)")).clicked() {
                         cmd = Some(Command::StartDebugging);
                     }
                     let mut run_spot = None;
@@ -376,11 +376,11 @@ impl CodeApp {
                         }
                     }
                     if runnable {
-                        let target = self.run_target_label().unwrap_or_else(|| "Current File".to_owned());
+                        let target = self.run_target_label().unwrap_or_else(|| t!("Current File").to_owned());
                         let chip = text_chip(ui, &target, 0.0, |_, _| {});
                         // What runs, and the arrow when a file can run.
                         self.tour_spot("run", run_spot.map_or(chip.rect, |r| r.union(chip.rect)));
-                        if chip.on_hover_text("Choose what Run starts").clicked() {
+                        if chip.on_hover_text(t!("Choose what Run starts")).clicked() {
                             cmd = Some(Command::ChooseRunTarget);
                         }
                     }
@@ -409,7 +409,7 @@ impl CodeApp {
                             icons::paint(p, icon, Icon::Search, pal.text_dim);
                             let font = egui::TextStyle::Body.resolve(ui.style());
                             let keys = self.keymap.shortcut_text(Command::SearchEverywhere);
-                            let keys = if keys.is_empty() { "Double Shift".to_owned() } else { keys };
+                            let keys = if keys.is_empty() { t!("Double Shift").to_owned() } else { keys };
                             let text_rect = rect.with_min_x(rect.left() + 30.0).with_max_x(rect.right() - 8.0);
                             // The long hint and the keys when both fit (a wide font, as the
                             // Terminal style's, may not), else the short hint, then no keys.
@@ -419,13 +419,13 @@ impl CodeApp {
                             };
                             let keys_width = measure(&keys, &small) + 12.0;
                             let room = text_rect.width() - 2.0;
-                            let long = "Search files, symbols, commands";
+                            let long = t!("Search files, symbols, commands");
                             let (hint, show_keys) = if measure(long, &font) + keys_width <= room {
                                 (long, true)
-                            } else if measure("Search", &font) + keys_width <= room {
-                                ("Search", true)
+                            } else if measure(t!("Search"), &font) + keys_width <= room {
+                                (t!("Search"), true)
                             } else {
-                                ("Search", false)
+                                (t!("Search"), false)
                             };
                             p.with_clip_rect(text_rect).text(
                                 egui::pos2(text_rect.left(), rect.center().y),
@@ -444,12 +444,12 @@ impl CodeApp {
                                 );
                             }
                             if resp
-                                .on_hover_text("Search Everywhere: files, symbols, commands, settings, text")
+                                .on_hover_text(t!("Search Everywhere: files, symbols, commands, settings, text"))
                                 .clicked()
                             {
                                 cmd = Some(Command::SearchEverywhere);
                             }
-                        } else if tool_button(ui, Icon::Search, pal.text, "Search Everywhere (Double Shift)").clicked()
+                        } else if tool_button(ui, Icon::Search, pal.text, t!("Search Everywhere (Double Shift)")).clicked()
                         {
                             cmd = Some(Command::SearchEverywhere);
                         }
@@ -526,181 +526,181 @@ impl CodeApp {
                     cmd = Some(c);
                 }
             };
-            ui.menu_button("File", |ui| {
-                item(ui, "New Text File", Command::NewFile);
+            ui.menu_button(t!("File"), |ui| {
+                item(ui, t!("New Text File"), Command::NewFile);
                 ui.separator();
-                item(ui, "Open File...", Command::OpenFile);
-                item(ui, "Open Folder...", Command::OpenFolder);
-                ui.menu_button("Open Recent", |ui| {
+                item(ui, t!("Open File..."), Command::OpenFile);
+                item(ui, t!("Open Folder..."), Command::OpenFolder);
+                ui.menu_button(t!("Open Recent"), |ui| {
                     if let Some(click) = self.recent_menu(ui) {
                         recent_click = Some(click);
                     }
                 });
                 ui.separator();
-                item(ui, "Save", Command::Save);
-                item(ui, "Save As...", Command::SaveAs);
-                item(ui, "Save All", Command::SaveAll);
+                item(ui, t!("Save"), Command::Save);
+                item(ui, t!("Save As..."), Command::SaveAs);
+                item(ui, t!("Save All"), Command::SaveAll);
                 ui.separator();
-                ui.menu_button("Preferences", |ui| {
-                    item(ui, "Settings", Command::OpenUserSettings);
-                    item(ui, "Workspace Settings", Command::OpenWorkspaceSettings);
-                    item(ui, "Keyboard Shortcuts", Command::OpenKeybindings);
-                    item(ui, "Snippets", Command::ManageSnippets);
-                    item(ui, "Color Theme", Command::SelectTheme);
+                ui.menu_button(t!("Preferences"), |ui| {
+                    item(ui, t!("Settings"), Command::OpenUserSettings);
+                    item(ui, t!("Workspace Settings"), Command::OpenWorkspaceSettings);
+                    item(ui, t!("Keyboard Shortcuts"), Command::OpenKeybindings);
+                    item(ui, t!("Snippets"), Command::ManageSnippets);
+                    item(ui, t!("Color Theme"), Command::SelectTheme);
                 });
                 ui.separator();
-                item(ui, "Close Editor", Command::CloseTab);
-                item(ui, "Reopen Closed Editor", Command::ReopenClosedEditor);
-                item(ui, "Exit", Command::Quit);
+                item(ui, t!("Close Editor"), Command::CloseTab);
+                item(ui, t!("Reopen Closed Editor"), Command::ReopenClosedEditor);
+                item(ui, t!("Exit"), Command::Quit);
             });
-            ui.menu_button("Edit", |ui| {
-                item(ui, "Find", Command::Find);
-                item(ui, "Find in Files", Command::ShowSearch);
+            ui.menu_button(t!("Edit"), |ui| {
+                item(ui, t!("Find"), Command::Find);
+                item(ui, t!("Find in Files"), Command::ShowSearch);
                 ui.separator();
-                item(ui, "Toggle Line Comment", Command::ToggleLineComment);
-                item(ui, "Insert Snippet...", Command::InsertSnippet);
+                item(ui, t!("Toggle Line Comment"), Command::ToggleLineComment);
+                item(ui, t!("Insert Snippet..."), Command::InsertSnippet);
                 ui.separator();
-                item(ui, "Rename Symbol", Command::RenameSymbol);
-                item(ui, "Quick Fix...", Command::QuickFix);
-                item(ui, "Format Document", Command::FormatDocument);
+                item(ui, t!("Rename Symbol"), Command::RenameSymbol);
+                item(ui, t!("Quick Fix..."), Command::QuickFix);
+                item(ui, t!("Format Document"), Command::FormatDocument);
             });
-            ui.menu_button("Selection", |ui| {
-                item(ui, "Copy Line Up", Command::CopyLinesUp);
-                item(ui, "Copy Line Down", Command::CopyLinesDown);
-                item(ui, "Move Line Up", Command::MoveLinesUp);
-                item(ui, "Move Line Down", Command::MoveLinesDown);
-                item(ui, "Duplicate Selection", Command::DuplicateSelection);
+            ui.menu_button(t!("Selection"), |ui| {
+                item(ui, t!("Copy Line Up"), Command::CopyLinesUp);
+                item(ui, t!("Copy Line Down"), Command::CopyLinesDown);
+                item(ui, t!("Move Line Up"), Command::MoveLinesUp);
+                item(ui, t!("Move Line Down"), Command::MoveLinesDown);
+                item(ui, t!("Duplicate Selection"), Command::DuplicateSelection);
                 ui.separator();
-                item(ui, "Add Next Occurrence", Command::SelectNextOccurrence);
-                item(ui, "Select All Occurrences", Command::SelectAllOccurrences);
+                item(ui, t!("Add Next Occurrence"), Command::SelectNextOccurrence);
+                item(ui, t!("Select All Occurrences"), Command::SelectAllOccurrences);
                 ui.separator();
-                item(ui, "Sort Lines Ascending", Command::SortLinesAscending);
-                item(ui, "Sort Lines Descending", Command::SortLinesDescending);
-                item(ui, "Join Lines", Command::JoinLines);
+                item(ui, t!("Sort Lines Ascending"), Command::SortLinesAscending);
+                item(ui, t!("Sort Lines Descending"), Command::SortLinesDescending);
+                item(ui, t!("Join Lines"), Command::JoinLines);
                 ui.separator();
-                item(ui, "Expand Selection", Command::ExpandSelection);
-                item(ui, "Shrink Selection", Command::ShrinkSelection);
-                item(ui, "Select Function", Command::SelectFunction);
-                item(ui, "Select Function Body", Command::SelectFunctionBody);
-                item(ui, "Select Type", Command::SelectType);
-                item(ui, "Select Argument", Command::SelectArgument);
-                item(ui, "Select Comment", Command::SelectComment);
+                item(ui, t!("Expand Selection"), Command::ExpandSelection);
+                item(ui, t!("Shrink Selection"), Command::ShrinkSelection);
+                item(ui, t!("Select Function"), Command::SelectFunction);
+                item(ui, t!("Select Function Body"), Command::SelectFunctionBody);
+                item(ui, t!("Select Type"), Command::SelectType);
+                item(ui, t!("Select Argument"), Command::SelectArgument);
+                item(ui, t!("Select Comment"), Command::SelectComment);
             });
-            ui.menu_button("View", |ui| {
-                item(ui, "Command Palette...", Command::CommandPalette);
+            ui.menu_button(t!("View"), |ui| {
+                item(ui, t!("Command Palette..."), Command::CommandPalette);
                 ui.separator();
-                item(ui, "Explorer", Command::ShowExplorer);
-                item(ui, "Search", Command::ShowSearch);
+                item(ui, t!("Explorer"), Command::ShowExplorer);
+                item(ui, t!("Search"), Command::ShowSearch);
                 if agents {
-                    item(ui, "Agents", Command::ShowAgents);
+                    item(ui, t!("Agents"), Command::ShowAgents);
                 }
-                item(ui, "Problems", Command::ShowProblems);
-                item(ui, "Terminal", Command::ToggleTerminal);
-                item(ui, "Toggle Side Bar", Command::ToggleSidebar);
-                item(ui, "Zen Mode", Command::ToggleZenMode);
+                item(ui, t!("Problems"), Command::ShowProblems);
+                item(ui, t!("Terminal"), Command::ToggleTerminal);
+                item(ui, t!("Toggle Side Bar"), Command::ToggleSidebar);
+                item(ui, t!("Zen Mode"), Command::ToggleZenMode);
                 ui.separator();
-                item(ui, "Split Editor", Command::SplitEditor);
-                item(ui, "Single Editor", Command::CloseSplit);
-                item(ui, "Flip Split Layout", Command::ToggleSplitLayout);
-                item(ui, "Word Wrap", Command::ToggleWordWrap);
+                item(ui, t!("Split Editor"), Command::SplitEditor);
+                item(ui, t!("Single Editor"), Command::CloseSplit);
+                item(ui, t!("Flip Split Layout"), Command::ToggleSplitLayout);
+                item(ui, t!("Word Wrap"), Command::ToggleWordWrap);
                 if markdown {
-                    item(ui, "Markdown Preview", Command::MarkdownPreview);
+                    item(ui, t!("Markdown Preview"), Command::MarkdownPreview);
                 }
                 ui.separator();
-                item(ui, "Fold", Command::Fold);
-                item(ui, "Unfold", Command::Unfold);
-                item(ui, "Fold All", Command::FoldAll);
-                item(ui, "Unfold All", Command::UnfoldAll);
+                item(ui, t!("Fold"), Command::Fold);
+                item(ui, t!("Unfold"), Command::Unfold);
+                item(ui, t!("Fold All"), Command::FoldAll);
+                item(ui, t!("Unfold All"), Command::UnfoldAll);
                 ui.separator();
-                item(ui, "Zoom In", Command::ZoomIn);
-                item(ui, "Zoom Out", Command::ZoomOut);
-                item(ui, "Reset Zoom", Command::ResetZoom);
-                item(ui, "Zoom Code In", Command::CodeZoomIn);
-                item(ui, "Zoom Code Out", Command::CodeZoomOut);
-                item(ui, "Reset Code Zoom", Command::ResetCodeZoom);
+                item(ui, t!("Zoom In"), Command::ZoomIn);
+                item(ui, t!("Zoom Out"), Command::ZoomOut);
+                item(ui, t!("Reset Zoom"), Command::ResetZoom);
+                item(ui, t!("Zoom Code In"), Command::CodeZoomIn);
+                item(ui, t!("Zoom Code Out"), Command::CodeZoomOut);
+                item(ui, t!("Reset Code Zoom"), Command::ResetCodeZoom);
             });
-            ui.menu_button("Go", |ui| {
-                item(ui, "Search Everywhere", Command::SearchEverywhere);
-                item(ui, "Go to File...", Command::QuickOpen);
-                item(ui, "Go to Bracket", Command::JumpToBracket);
-                item(ui, "Go to Line...", Command::GoToLine);
-                item(ui, "Go to Symbol in Editor...", Command::GoToSymbol);
-                item(ui, "Next Function", Command::NextFunction);
-                item(ui, "Previous Function", Command::PreviousFunction);
+            ui.menu_button(t!("Go"), |ui| {
+                item(ui, t!("Search Everywhere"), Command::SearchEverywhere);
+                item(ui, t!("Go to File..."), Command::QuickOpen);
+                item(ui, t!("Go to Bracket"), Command::JumpToBracket);
+                item(ui, t!("Go to Line..."), Command::GoToLine);
+                item(ui, t!("Go to Symbol in Editor..."), Command::GoToSymbol);
+                item(ui, t!("Next Function"), Command::NextFunction);
+                item(ui, t!("Previous Function"), Command::PreviousFunction);
                 ui.separator();
-                item(ui, "Go to Definition", Command::GoToDefinition);
-                item(ui, "Go to Implementations", Command::GoToImplementation);
-                item(ui, "Go to Type Definition", Command::GoToTypeDefinition);
-                item(ui, "Go to Symbol in Workspace...", Command::GoToWorkspaceSymbol);
-                item(ui, "Go to References", Command::FindReferences);
-                item(ui, "Show Incoming Calls", Command::ShowIncomingCalls);
-                item(ui, "Show Outgoing Calls", Command::ShowOutgoingCalls);
-                item(ui, "Show Supertypes", Command::ShowSupertypes);
-                item(ui, "Show Subtypes", Command::ShowSubtypes);
+                item(ui, t!("Go to Definition"), Command::GoToDefinition);
+                item(ui, t!("Go to Implementations"), Command::GoToImplementation);
+                item(ui, t!("Go to Type Definition"), Command::GoToTypeDefinition);
+                item(ui, t!("Go to Symbol in Workspace..."), Command::GoToWorkspaceSymbol);
+                item(ui, t!("Go to References"), Command::FindReferences);
+                item(ui, t!("Show Incoming Calls"), Command::ShowIncomingCalls);
+                item(ui, t!("Show Outgoing Calls"), Command::ShowOutgoingCalls);
+                item(ui, t!("Show Supertypes"), Command::ShowSupertypes);
+                item(ui, t!("Show Subtypes"), Command::ShowSubtypes);
                 ui.separator();
-                item(ui, "Toggle Bookmark", Command::ToggleBookmark);
-                item(ui, "Next Bookmark", Command::NextBookmark);
-                item(ui, "Previous Bookmark", Command::PreviousBookmark);
-                item(ui, "All Bookmarks...", Command::ListBookmarks);
+                item(ui, t!("Toggle Bookmark"), Command::ToggleBookmark);
+                item(ui, t!("Next Bookmark"), Command::NextBookmark);
+                item(ui, t!("Previous Bookmark"), Command::PreviousBookmark);
+                item(ui, t!("All Bookmarks..."), Command::ListBookmarks);
                 ui.separator();
-                item(ui, "Next Problem", Command::NextProblem);
-                item(ui, "Previous Problem", Command::PreviousProblem);
+                item(ui, t!("Next Problem"), Command::NextProblem);
+                item(ui, t!("Previous Problem"), Command::PreviousProblem);
             });
-            ui.menu_button("Terminal", |ui| {
-                item(ui, "New Terminal", Command::NewTerminal);
-                item(ui, "Toggle Terminal", Command::ToggleTerminal);
+            ui.menu_button(t!("Terminal"), |ui| {
+                item(ui, t!("New Terminal"), Command::NewTerminal);
+                item(ui, t!("Toggle Terminal"), Command::ToggleTerminal);
                 ui.separator();
-                item(ui, "Find in Terminal", Command::TerminalFind);
-                item(ui, "Clear Terminal", Command::ClearTerminal);
-                item(ui, "Kill Terminal", Command::KillTerminal);
-                item(ui, "Move Terminal into New Window", Command::DetachTerminal);
+                item(ui, t!("Find in Terminal"), Command::TerminalFind);
+                item(ui, t!("Clear Terminal"), Command::ClearTerminal);
+                item(ui, t!("Kill Terminal"), Command::KillTerminal);
+                item(ui, t!("Move Terminal into New Window"), Command::DetachTerminal);
             });
-            let run = ui.menu_button("Run", |ui| {
+            let run = ui.menu_button(t!("Run"), |ui| {
                 if cargo_project {
-                    item(ui, "Start Debugging", Command::StartDebugging);
-                    item(ui, "Stop Debugging", Command::StopDebugging);
-                    item(ui, "Restart Debugging", Command::RestartDebugging);
-                    item(ui, "Step Over", Command::StepOver);
-                    item(ui, "Step Into", Command::StepInto);
-                    item(ui, "Step Out", Command::StepOut);
+                    item(ui, t!("Start Debugging"), Command::StartDebugging);
+                    item(ui, t!("Stop Debugging"), Command::StopDebugging);
+                    item(ui, t!("Restart Debugging"), Command::RestartDebugging);
+                    item(ui, t!("Step Over"), Command::StepOver);
+                    item(ui, t!("Step Into"), Command::StepInto);
+                    item(ui, t!("Step Out"), Command::StepOut);
                     ui.separator();
-                    item(ui, "Toggle Breakpoint", Command::ToggleBreakpoint);
-                    item(ui, "Conditional Breakpoint...", Command::ConditionalBreakpoint);
-                    item(ui, "Logpoint...", Command::AddLogpoint);
+                    item(ui, t!("Toggle Breakpoint"), Command::ToggleBreakpoint);
+                    item(ui, t!("Conditional Breakpoint..."), Command::ConditionalBreakpoint);
+                    item(ui, t!("Logpoint..."), Command::AddLogpoint);
                     ui.separator();
-                    item(ui, "dbg! Output", Command::ShowDbgOutput);
-                    item(ui, "Remove dbg! from This File", Command::RemoveDbgFromFile);
-                    item(ui, "Remove dbg! from Workspace...", Command::RemoveDbgFromWorkspace);
+                    item(ui, t!("dbg! Output"), Command::ShowDbgOutput);
+                    item(ui, t!("Remove dbg! from This File"), Command::RemoveDbgFromFile);
+                    item(ui, t!("Remove dbg! from Workspace..."), Command::RemoveDbgFromWorkspace);
                     ui.separator();
                 }
-                item(ui, "Attach to Process...", Command::AttachToProcess);
-                item(ui, "Export Breakpoints...", Command::ExportBreakpoints);
-                item(ui, "Import Breakpoints...", Command::ImportBreakpoints);
+                item(ui, t!("Attach to Process..."), Command::AttachToProcess);
+                item(ui, t!("Export Breakpoints..."), Command::ExportBreakpoints);
+                item(ui, t!("Import Breakpoints..."), Command::ImportBreakpoints);
                 ui.separator();
-                item(ui, "Run Program", Command::RunProgram);
-                item(ui, "Run Current File", Command::RunCurrentFile);
-                item(ui, "Run Without Debugging", Command::RunWithoutDebugging);
-                item(ui, "Choose What Run Starts...", Command::ChooseRunTarget);
-                item(ui, "Send Line, Selection or Cell to REPL", Command::SendToRepl);
-                item(ui, "Constant Preview", Command::ConstantPreview);
-                item(ui, "Open Live Preview", Command::OpenLivePreview);
+                item(ui, t!("Run Program"), Command::RunProgram);
+                item(ui, t!("Run Current File"), Command::RunCurrentFile);
+                item(ui, t!("Run Without Debugging"), Command::RunWithoutDebugging);
+                item(ui, t!("Choose What Run Starts..."), Command::ChooseRunTarget);
+                item(ui, t!("Send Line, Selection or Cell to REPL"), Command::SendToRepl);
+                item(ui, t!("Constant Preview"), Command::ConstantPreview);
+                item(ui, t!("Open Live Preview"), Command::OpenLivePreview);
                 if cfg!(windows) {
-                    item(ui, "Open Page in the Editor", Command::OpenPagePreview);
+                    item(ui, t!("Open Page in the Editor"), Command::OpenPagePreview);
                 }
                 if self.preview_running() {
-                    item(ui, "Stop Live Preview", Command::StopLivePreview);
+                    item(ui, t!("Stop Live Preview"), Command::StopLivePreview);
                 }
-                item(ui, "Select and Run Configuration...", Command::SelectRunConfig);
-                item(ui, "Open Configurations", Command::OpenRunConfigs);
+                item(ui, t!("Select and Run Configuration..."), Command::SelectRunConfig);
+                item(ui, t!("Open Configurations"), Command::OpenRunConfigs);
                 if cargo_project {
                     ui.separator();
-                    item(ui, "Run Test at Cursor", Command::TestAtCursor);
-                    item(ui, "Run Tests in Current File", Command::TestCurrentFile);
-                    item(ui, "Run All Tests", Command::TestAll);
-                    item(ui, "Cancel Test Run", Command::CancelTests);
+                    item(ui, t!("Run Test at Cursor"), Command::TestAtCursor);
+                    item(ui, t!("Run Tests in Current File"), Command::TestCurrentFile);
+                    item(ui, t!("Run All Tests"), Command::TestAll);
+                    item(ui, t!("Cancel Test Run"), Command::CancelTests);
                     ui.separator();
-                    item(ui, "Cargo Check", Command::CargoCheck);
-                    item(ui, "Cargo Clippy", Command::CargoClippy);
+                    item(ui, t!("Cargo Check"), Command::CargoCheck);
+                    item(ui, t!("Cargo Clippy"), Command::CargoClippy);
                 }
             });
             end = run.response.rect.max.x;
@@ -746,24 +746,24 @@ impl CodeApp {
             }
         };
         let side = self.sidebar_visible.then_some(self.sidebar_view);
-        icon(ui, Icon::Files, "Explorer (Ctrl+Shift+E)", side == Some(SidebarView::Explorer), Command::ShowExplorer);
-        icon(ui, Icon::Search, "Search (Ctrl+Shift+F)", side == Some(SidebarView::Search), Command::ShowSearch);
+        icon(ui, Icon::Files, t!("Explorer (Ctrl+Shift+E)"), side == Some(SidebarView::Explorer), Command::ShowExplorer);
+        icon(ui, Icon::Search, t!("Search (Ctrl+Shift+F)"), side == Some(SidebarView::Search), Command::ShowSearch);
         let git = side == Some(SidebarView::Git);
-        icon(ui, Icon::SourceControl, "Source Control (Ctrl+Shift+G)", git, Command::ShowSourceControl);
+        icon(ui, Icon::SourceControl, t!("Source Control (Ctrl+Shift+G)"), git, Command::ShowSourceControl);
         if self.testing_available() {
             let testing = side == Some(SidebarView::Testing);
-            icon(ui, Icon::Beaker, "Testing", testing, Command::ShowTesting);
+            icon(ui, Icon::Beaker, t!("Testing"), testing, Command::ShowTesting);
         }
         if self.can_debug() {
             let debugging = side == Some(SidebarView::Debug);
-            icon(ui, Icon::Bug, "Run and Debug (Ctrl+Shift+D)", debugging, Command::ShowDebug);
+            icon(ui, Icon::Bug, t!("Run and Debug (Ctrl+Shift+D)"), debugging, Command::ShowDebug);
         }
         if self.agents_available() {
             let agents = self.agents.is_open();
-            icon(ui, Icon::Agent, "Agents", agents, Command::ShowAgents);
+            icon(ui, Icon::Agent, t!("Agents"), agents, Command::ShowAgents);
         }
         let terminal = self.panel_visible && self.panel_tab == PanelTab::Terminal;
-        icon(ui, Icon::Terminal, "Terminal (Ctrl+`)", terminal, Command::ToggleTerminal);
+        icon(ui, Icon::Terminal, t!("Terminal (Ctrl+`)"), terminal, Command::ToggleTerminal);
         cmd
     }
 
@@ -877,8 +877,8 @@ impl CodeApp {
             PanelTab::Prints => self.prints_panel(ui),
             PanelTab::Plugin(i) => self.plugin_panel(ui, i),
             PanelTab::Terminal if self.terminal.detached => {
-                ui.label(RichText::new("The terminal is in its own window.").color(theme::colors().text_dim));
-                if ui.button("Move It Back to the Panel").clicked() {
+                ui.label(RichText::new(t!("The terminal is in its own window.")).color(theme::colors().text_dim));
+                if ui.button(t!("Move It Back to the Panel")).clicked() {
                     action = Some(TerminalAction::Attach);
                 }
             }
@@ -907,7 +907,7 @@ impl CodeApp {
         let mut action = None;
         let width = ui
             .with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if icons::button(ui, Icon::Close, "Close Panel").clicked() {
+                if icons::button(ui, Icon::Close, t!("Close Panel")).clicked() {
                     self.panel_visible = false;
                 }
                 if let Some(cmd) = self.panel_layout_button(ui) {
@@ -915,9 +915,9 @@ impl CodeApp {
                 }
                 if !self.layout.saved.panel_floating {
                     let (icon, tip) = if self.panel_maximized {
-                        (Icon::Restore, "Restore Panel Size")
+                        (Icon::Restore, t!("Restore Panel Size"))
                     } else {
-                        (Icon::Maximize, "Maximize Panel")
+                        (Icon::Maximize, t!("Maximize Panel"))
                     };
                     if icons::button(ui, icon, tip).clicked() {
                         self.toggle_panel_maximized();
@@ -982,7 +982,7 @@ impl CodeApp {
         self.terminal.highlight = self.settings.terminal.highlight_commands;
         self.terminal.ask_paste = self.settings.terminal.ask_before_paste;
         let terminal = &mut self.terminal;
-        egui::Window::new(RichText::new("Terminal - Coiman IDE").size(15.0).strong())
+        egui::Window::new(RichText::new(t!("Terminal - Coiman IDE")).size(15.0).strong())
             .id(egui::Id::unique("terminal_window"))
             .open(&mut open)
             .collapsible(false)
@@ -999,7 +999,7 @@ impl CodeApp {
             .show(ctx, |ui| {
                 ui.set_min_size(egui::vec2(420.0, 240.0));
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("TERMINAL").small().color(theme::colors().tab_active_fg));
+                    ui.label(RichText::new(t!("TERMINAL")).small().color(theme::colors().tab_active_fg));
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| action = terminal.header(ui));
                 });
                 ui.add_space(4.0);
@@ -1047,7 +1047,7 @@ impl CodeApp {
                                     .clicked();
                                 let b = ui
                                     .add(
-                                        egui::Label::new(RichText::new("MAVEN").small().strong()).sense(Sense::click()),
+                                        egui::Label::new(RichText::new(t!("MAVEN")).small().strong()).sense(Sense::click()),
                                     )
                                     .clicked();
                                 let ctx = ui.ctx().clone();
@@ -1082,7 +1082,7 @@ impl CodeApp {
                                 .interact(Sense::click())
                                 .clicked();
                             let b = ui
-                                .add(egui::Label::new(RichText::new("TIMELINE").small().strong()).sense(Sense::click()))
+                                .add(egui::Label::new(RichText::new(t!("TIMELINE")).small().strong()).sense(Sense::click()))
                                 .clicked();
                             a || b
                         })
@@ -1111,7 +1111,7 @@ impl CodeApp {
                                 .interact(Sense::click())
                                 .clicked();
                             let b = ui
-                                .add(egui::Label::new(RichText::new("OUTLINE").small().strong()).sense(Sense::click()))
+                                .add(egui::Label::new(RichText::new(t!("OUTLINE")).small().strong()).sense(Sense::click()))
                                 .clicked();
                             a || b
                         })
@@ -1124,18 +1124,18 @@ impl CodeApp {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("PROJECT").small().strong());
+                    ui.label(RichText::new(t!("PROJECT")).small().strong());
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         if self.explorer.root.is_some() {
-                            if icons::button(ui, Icon::CollapseAll, "Collapse All").clicked() {
+                            if icons::button(ui, Icon::CollapseAll, t!("Collapse All")).clicked() {
                                 self.explorer.collapse_all();
                             }
                             if let Some(path) = active_path.as_deref()
-                                && icons::button(ui, Icon::Locate, "Select Opened File").clicked()
+                                && icons::button(ui, Icon::Locate, t!("Select Opened File")).clicked()
                             {
                                 self.explorer.reveal(path);
                             }
-                            let find = icons::button(ui, Icon::Search, "Filter Files (Ctrl+Alt+F)");
+                            let find = icons::button(ui, Icon::Search, t!("Filter Files (Ctrl+Alt+F)"));
                             if find.clicked() {
                                 if self.explorer.filter_open {
                                     self.explorer.filter_open = false;
@@ -1143,21 +1143,21 @@ impl CodeApp {
                                     self.explorer.open_filter();
                                 }
                             }
-                            if icons::button(ui, Icon::Refresh, "Refresh Explorer").clicked() {
+                            if icons::button(ui, Icon::Refresh, t!("Refresh Explorer")).clicked() {
                                 self.explorer.refresh();
                                 self.finder.mark_stale();
                             }
-                            if icons::button(ui, Icon::Folder, "New Folder...").clicked() {
+                            if icons::button(ui, Icon::Folder, t!("New Folder...")).clicked() {
                                 let dir = self.explorer.target_folder();
                                 self.start_explorer_action(ui.ctx(), ExplorerAction::NewFolder(dir));
                             }
-                            let new = icons::button(ui, Icon::Plus, "New...");
+                            let new = icons::button(ui, Icon::Plus, t!("New..."));
                             let dir = self.explorer.target_folder();
                             egui::Popup::menu(&new).show(|ui| self.explorer.new_menu(ui, dir));
                         }
                     });
                 });
-                if self.explorer.root.is_none() && ui.button("Open Folder").clicked() {
+                if self.explorer.root.is_none() && ui.button(t!("Open Folder")).clicked() {
                     self.run_command(ui.ctx(), Command::OpenFolder);
                 }
                 self.delete_prompt(ui);
@@ -1191,7 +1191,7 @@ impl CodeApp {
             SidebarView::Extensions => self.extensions_view(ui),
             SidebarView::Agents => {}
             SidebarView::Search => {
-                ui.label(RichText::new("SEARCH").small().strong());
+                ui.label(RichText::new(t!("SEARCH")).small().strong());
                 let jump = self.search.ui(ui, self.explorer.root.as_deref());
                 if std::mem::take(&mut self.search.replace_requested) {
                     self.replace_in_project(ui.input(|i| i.time));
@@ -1353,7 +1353,7 @@ impl CodeApp {
                                                 _ => (Icon::Close, theme::colors().text_dim),
                                             };
                                             icons::paint(ui.painter(), rect.shrink(size * 0.12), glyph, color);
-                                            if resp.on_hover_text("Close (Ctrl+W)").clicked() {
+                                            if resp.on_hover_text(t!("Close (Ctrl+W)")).clicked() {
                                                 close = Some(i);
                                             }
                                         });
@@ -1469,7 +1469,7 @@ impl CodeApp {
                                     }
                                     let glyph = if hovered { pal.tab_active_fg } else { pal.text_dim };
                                     icons::paint(ui.painter(), rect.shrink(size * 0.12), Icon::Close, glyph);
-                                    if resp.on_hover_text("Close (Ctrl+W)").clicked() {
+                                    if resp.on_hover_text(t!("Close (Ctrl+W)")).clicked() {
                                         view_close = Some(tab.clone());
                                     }
                                 });
@@ -1565,7 +1565,7 @@ impl CodeApp {
                 let dim = theme::colors().text_dim;
                 let size = small_size(ui);
                 let file = ui.add(egui::Label::new(RichText::new(text).size(size).color(dim)).sense(Sense::click()));
-                if file.on_hover_text("Go to Symbol in Editor (Ctrl+Shift+O)").clicked() {
+                if file.on_hover_text(t!("Go to Symbol in Editor (Ctrl+Shift+O)")).clicked() {
                     pick = true;
                 }
                 for (label, line) in symbols {
@@ -1649,13 +1649,13 @@ impl CodeApp {
                         ui.set_width(width);
                         let first_row = ui.horizontal(|ui| {
                             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                if icons::button(ui, Icon::Close, "Close (Escape)").clicked() {
+                                if icons::button(ui, Icon::Close, t!("Close (Escape)")).clicked() {
                                     self.find.open = false;
                                 }
-                                if icons::button(ui, Icon::ArrowDown, "Next Match (Enter)").clicked() {
+                                if icons::button(ui, Icon::ArrowDown, t!("Next Match (Enter)")).clicked() {
                                     go_next = true;
                                 }
-                                if icons::button(ui, Icon::ArrowUp, "Previous Match (Shift+Enter)").clicked() {
+                                if icons::button(ui, Icon::ArrowUp, t!("Previous Match (Shift+Enter)")).clicked() {
                                     go_prev = true;
                                 }
                                 let count = if self.find.options.query.is_empty() {
@@ -1685,12 +1685,12 @@ impl CodeApp {
                                         *on = !*on;
                                     }
                                 };
-                                toggle(ui, &mut self.find.options.regex, ".*", "Use Regular Expression");
-                                toggle(ui, &mut self.find.options.whole_word, "ab", "Match Whole Word");
-                                toggle(ui, &mut self.find.options.match_case, "Aa", "Match Case");
+                                toggle(ui, &mut self.find.options.regex, ".*", t!("Use Regular Expression"));
+                                toggle(ui, &mut self.find.options.whole_word, "ab", t!("Match Whole Word"));
+                                toggle(ui, &mut self.find.options.match_case, "Aa", t!("Match Case"));
                                 let edit = ui.add(
                                     egui::TextEdit::singleline(&mut self.find.options.query)
-                                        .hint_text("Find")
+                                        .hint_text(t!("Find"))
                                         .desired_width(180.0),
                                 );
                                 if self.find.focus_requested {
@@ -1709,7 +1709,7 @@ impl CodeApp {
                                     self.find.open = false;
                                 }
                                 let arrow = if self.find.show_replace { Icon::ChevronDown } else { Icon::ChevronRight };
-                                if icons::button(ui, arrow, "Toggle Replace (Ctrl+H)").clicked() {
+                                if icons::button(ui, arrow, t!("Toggle Replace (Ctrl+H)")).clicked() {
                                     self.find.show_replace = !self.find.show_replace;
                                 }
                             })
@@ -1722,8 +1722,8 @@ impl CodeApp {
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                    replace_all = ui.button("Replace All").clicked();
-                                    replace_one = ui.button("Replace").clicked();
+                                    replace_all = ui.button(t!("Replace All")).clicked();
+                                    replace_one = ui.button(t!("Replace")).clicked();
                                     let hint =
                                         if self.find.options.regex { "Replace ($1 for groups)" } else { "Replace" };
                                     let edit = ui.add(
@@ -1805,7 +1805,7 @@ impl CodeApp {
             if let Some(branch) = self.git_branch_label().filter(|_| classic) {
                 let resp = ui
                     .add(egui::Label::new(white(branch)).sense(Sense::click()).selectable(false))
-                    .on_hover_text("Switch branch (Git: Checkout to...)");
+                    .on_hover_text(t!("Switch branch (Git: Checkout to...)"));
                 if resp.clicked() {
                     status_cmd = Some(Command::GitCheckout);
                 }
@@ -1830,7 +1830,7 @@ impl CodeApp {
                 })
                 .response
                 .interact(Sense::click())
-                .on_hover_text("Problems (Ctrl+Shift+M)");
+                .on_hover_text(t!("Problems (Ctrl+Shift+M)"));
             if problems.clicked() {
                 status_cmd = Some(Command::ShowProblems);
             }
@@ -1839,8 +1839,8 @@ impl CodeApp {
             }
             if self.restricted_folder().is_some() {
                 let resp = ui
-                    .add(egui::Label::new(white("Restricted Mode".to_owned())).sense(Sense::click()).selectable(false))
-                    .on_hover_text("This folder isn't trusted. Click to decide.");
+                    .add(egui::Label::new(white(t!("Restricted Mode").to_owned())).sense(Sense::click()).selectable(false))
+                    .on_hover_text(t!("This folder isn't trusted. Click to decide."));
                 if resp.clicked() {
                     self.trust_prompt_hidden = false;
                 }
@@ -1885,7 +1885,7 @@ impl CodeApp {
             if let Some(text) = self.lsp_status_text().filter(|_| !theme::dock()) {
                 let resp = ui
                     .add(egui::Label::new(white(text)).sense(Sense::click()).selectable(false))
-                    .on_hover_text("Language Servers: state, memory and controls");
+                    .on_hover_text(t!("Language Servers: state, memory and controls"));
                 if resp.clicked() {
                     status_cmd = Some(Command::ShowLanguageServers);
                 }
@@ -1914,11 +1914,11 @@ impl CodeApp {
                     ui.label(white(doc.language_name().to_owned()));
                     if doc.buffer.read_only {
                         ui.label(white("Read-only".to_owned()))
-                            .on_hover_text("Supplied by the language server; changes aren't possible");
+                            .on_hover_text(t!("Supplied by the language server; changes aren't possible"));
                     }
                     if doc.large {
                         ui.label(white("Large file mode".to_owned()))
-                            .on_hover_text("Syntax highlighting and word wrap are off for very large files");
+                            .on_hover_text(t!("Syntax highlighting and word wrap are off for very large files"));
                     }
                     let clickable = |ui: &mut egui::Ui, text: String, tip: &str| {
                         ui.add(egui::Label::new(white(text)).sense(Sense::click()).selectable(false))
@@ -1926,7 +1926,7 @@ impl CodeApp {
                             .clicked()
                     };
                     if fit.contains(&Fit::LineEnding)
-                        && clickable(ui, doc.line_ending().to_owned(), "Select End of Line Sequence")
+                        && clickable(ui, doc.line_ending().to_owned(), t!("Select End of Line Sequence"))
                     {
                         status_cmd = Some(Command::ChangeLineEnding);
                     }
@@ -1966,7 +1966,7 @@ impl CodeApp {
                         })
                         .response
                         .interact(Sense::click())
-                        .on_hover_text("Zoom");
+                        .on_hover_text(t!("Zoom"));
                     egui::Popup::menu(&zoom)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| self.zoom_menu(ui));
@@ -1982,7 +1982,7 @@ impl CodeApp {
                 if let Some(url) = self.dev_url().filter(|_| fit.contains(&Fit::DevUrl))
                     && ui
                         .add(egui::Label::new(white(format!("Open {url}"))).sense(Sense::click()).selectable(false))
-                        .on_hover_text("Open the dev server in your browser")
+                        .on_hover_text(t!("Open the dev server in your browser"))
                         .clicked()
                 {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url));
@@ -1991,7 +1991,7 @@ impl CodeApp {
                     && fit.contains(&Fit::Preview)
                     && ui
                         .add(egui::Label::new(white("Live Preview".to_owned())).sense(Sense::click()).selectable(false))
-                        .on_hover_text("Open the page's console")
+                        .on_hover_text(t!("Open the page's console"))
                         .clicked()
                 {
                     self.panel_visible = true;
@@ -2068,24 +2068,24 @@ impl CodeApp {
         };
 
         let mut choice = None;
-        egui::Window::new("Unsaved Changes")
+        egui::Window::new(t!("Unsaved Changes"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.label(&message);
                 ui.label(
-                    RichText::new("Your changes will be lost if you don't save them.").color(theme::colors().text_dim),
+                    RichText::new(t!("Your changes will be lost if you don't save them.")).color(theme::colors().text_dim),
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Save").clicked() {
+                    if ui.button(t!("Save")).clicked() {
                         choice = Some(0);
                     }
-                    if ui.button("Don't Save").clicked() {
+                    if ui.button(t!("Don't Save")).clicked() {
                         choice = Some(1);
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         choice = Some(2);
                     }
                 });

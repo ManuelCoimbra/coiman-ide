@@ -59,8 +59,8 @@ fn from_color32(c: egui::Color32, format: Format) -> Color {
 fn gamut_note(gamut: Gamut) -> Option<&'static str> {
     match gamut {
         Gamut::Srgb => None,
-        Gamut::DisplayP3 => Some("Outside sRGB, inside Display P3: most other screens show a nearby color."),
-        Gamut::Wider => Some("Outside Display P3: nearly every screen shows a nearby color instead."),
+        Gamut::DisplayP3 => Some(t!("Outside sRGB, inside Display P3: most other screens show a nearby color.")),
+        Gamut::Wider => Some(t!("Outside Display P3: nearly every screen shows a nearby color instead.")),
     }
 }
 
@@ -156,7 +156,7 @@ impl CodeApp {
         let (mut open, mut apply) = (true, false);
         // Beside the color, not over it.
         let place = picker.place + egui::vec2(0.0, 24.0);
-        let window = egui::Window::new("Color").open(&mut open).resizable(false).collapsible(false);
+        let window = egui::Window::new(t!("Color")).open(&mut open).resizable(false).collapsible(false);
         window.default_pos(place).show(ctx, |ui| {
             let format = picker.color.format;
             let mut shown = to_color32(&picker.color);
@@ -165,7 +165,7 @@ impl CodeApp {
             }
             let [mut l, mut c, mut h] = picker.color.oklch();
             ui.horizontal(|ui| {
-                ui.label("OKLCH");
+                ui.label(t!("OKLCH"));
                 let mut changed = ui.add(egui::DragValue::new(&mut l).range(0.0..=1.0).speed(0.002)).changed();
                 changed |= ui.add(egui::DragValue::new(&mut c).range(0.0..=0.5).speed(0.001)).changed();
                 changed |= ui.add(egui::DragValue::new(&mut h).range(0.0..=360.0).speed(0.5)).changed();
@@ -179,7 +179,7 @@ impl CodeApp {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label("Against");
+                ui.label(t!("Against"));
                 let mut against = to_color32(&picker.against);
                 if egui::color_picker::color_edit_button_srgba(ui, &mut against, egui::color_picker::Alpha::Opaque)
                     .changed()
@@ -187,7 +187,7 @@ impl CodeApp {
                     picker.against = from_color32(against, Format::Hex);
                 }
                 egui::Frame::new().fill(to_color32(&picker.against)).inner_margin(6.0).show(ui, |ui| {
-                    ui.label(RichText::new("Sample text").color(to_color32(&picker.color)));
+                    ui.label(RichText::new(t!("Sample text")).color(to_color32(&picker.color)));
                 });
             });
             let ratio = picker.color.contrast(&picker.against);

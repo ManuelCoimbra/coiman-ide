@@ -56,7 +56,7 @@ impl CodeApp {
         let allowed = trust::is_trusted(dir);
         if !allowed {
             self.trust_prompt_hidden = false;
-            self.status = Some("Restricted Mode: trust this folder to run things in it".to_owned());
+            self.status = Some(t!("Restricted Mode: trust this folder to run things in it").to_owned());
         }
         allowed
     }
@@ -72,17 +72,18 @@ impl CodeApp {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 let name = folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned());
-                ui.label(format!(
-                    "Restricted Mode: do you trust the authors of \"{name}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files."
+                ui.label(t!(
+                    "Restricted Mode: do you trust the authors of \"{name}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files.",
+                    name = name
                 ))
                 .on_hover_text(folder.display().to_string());
-                if ui.button("See What It Can Run").clicked() {
+                if ui.button(t!("See What It Can Run")).clicked() {
                     look = true;
                 }
-                if ui.button("Trust Folder").clicked() {
+                if ui.button(t!("Trust Folder")).clicked() {
                     choice = Some(true);
                 }
-                if ui.button("Stay Restricted").clicked() {
+                if ui.button(t!("Stay Restricted")).clicked() {
                     choice = Some(false);
                 }
             });
@@ -169,8 +170,13 @@ impl CodeApp {
             // The built-in fonts stay behind it for characters it lacks.
             fonts.families.entry(egui::FontFamily::Monospace).or_default().insert(0, EDITOR.to_owned());
         }
-        // Last, for what neither the code font nor the built-in ones have.
-        for (name, font) in &self.fallback_fonts {
+        // Last, for what neither the code font nor the built-in ones have. In Chinese, the Chinese
+        // font comes before the Japanese one.
+        let mut fallbacks: Vec<_> = self.fallback_fonts.iter().collect();
+        if coiman_core::i18n::language().starts_with("zh") {
+            fallbacks.sort_by_key(|(name, _)| name != "hanzi fallback");
+        }
+        for (name, font) in fallbacks {
             fonts.font_data.insert(name.clone(), font.clone());
             for family in [egui::FontFamily::Monospace, egui::FontFamily::Proportional] {
                 fonts.families.entry(family).or_default().push(name.clone());
@@ -286,6 +292,14 @@ impl CodeApp {
             _ => self.phone.android,
         });
         theme::set_chrome(theme::Chrome::from_settings(&new.workbench));
+        let language = coiman_core::i18n::language();
+        // Unit tests expect English, whatever the computer's language.
+        if !cfg!(test) {
+            coiman_core::i18n::set_language(&new.workbench.language);
+        }
+        if coiman_core::i18n::language() != language && !self.fallback_fonts.is_empty() {
+            self.install_fonts(ctx);
+        }
         theme::apply_style(ctx, new.workbench.ui_font_size);
         theme::set_motion(ctx, new.workbench.reduced_motion);
         if first || new.workbench.zoom != old.workbench.zoom {

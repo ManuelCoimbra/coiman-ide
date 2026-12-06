@@ -24,64 +24,64 @@ struct Step {
 
 const STEPS: &[Step] = &[
     Step {
-        title: "Welcome to Coiman IDE",
-        body: "A minute's tour of where things are. Next and Back move through it, Escape stops it, and Help: Take the Tour brings it back.",
+        title: tx!("Welcome to Coiman IDE"),
+        body: tx!("A minute's tour of where things are. Next and Back move through it, Escape stops it, and Help: Take the Tour brings it back."),
         spot: None,
         action: None,
     },
     Step {
-        title: "Projects and files",
-        body: "The Project view shows the open folder. Open a folder, or make a small sample project to try things on. The project's name at the top switches between recent ones.",
+        title: tx!("Projects and files"),
+        body: tx!("The Project view shows the open folder. Open a folder, or make a small sample project to try things on. The project's name at the top switches between recent ones."),
         spot: Some("explorer"),
-        action: Some(("New Sample Project...", Command::NewSampleProject)),
+        action: Some((tx!("New Sample Project..."), Command::NewSampleProject)),
     },
     Step {
-        title: "The editor",
-        body: "Files open here in tabs. Ctrl+P goes to a file by name, Ctrl+G to a line, and Ctrl+\\ splits the editor.",
+        title: tx!("The editor"),
+        body: tx!("Files open here in tabs. Ctrl+P goes to a file by name, Ctrl+G to a line, and Ctrl+\\ splits the editor."),
         spot: Some("editor"),
-        action: Some(("Go to File...", Command::QuickOpen)),
+        action: Some((tx!("Go to File..."), Command::QuickOpen)),
     },
     Step {
-        title: "Search and commands",
-        body: "This box (or Shift twice) searches files, symbols, commands, settings and text. Ctrl+Shift+P lists every command.",
+        title: tx!("Search and commands"),
+        body: tx!("This box (or Shift twice) searches files, symbols, commands, settings and text. Ctrl+Shift+P lists every command."),
         spot: Some("search"),
-        action: Some(("Show All Commands", Command::CommandPalette)),
+        action: Some((tx!("Show All Commands"), Command::CommandPalette)),
     },
     Step {
-        title: "Run and debug",
-        body: "The green arrow runs what's chosen beside it. Ctrl+Shift+F10 runs the file in front, F5 debugs it.",
+        title: tx!("Run and debug"),
+        body: tx!("The green arrow runs what's chosen beside it. Ctrl+Shift+F10 runs the file in front, F5 debugs it."),
         spot: Some("run"),
         action: None,
     },
     Step {
-        title: "The terminal",
-        body: "Ctrl+` opens a terminal in the project's folder. Programs started with Run show their output here, and take input.",
+        title: tx!("The terminal"),
+        body: tx!("Ctrl+` opens a terminal in the project's folder. Programs started with Run show their output here, and take input."),
         spot: Some("terminal"),
-        action: Some(("Open the Terminal", Command::ToggleTerminal)),
+        action: Some((tx!("Open the Terminal"), Command::ToggleTerminal)),
     },
     Step {
-        title: "Language tooling",
-        body: "Completion, errors and go to definition come from a language server for each language. When one is missing, a bar over the file says what to install, and nothing is downloaded until you say so. Language: Doctor checks a file's tools.",
+        title: tx!("Language tooling"),
+        body: tx!("Completion, errors and go to definition come from a language server for each language. When one is missing, a bar over the file says what to install, and nothing is downloaded until you say so. Language: Doctor checks a file's tools."),
         spot: Some("status"),
-        action: Some(("Language: Doctor", Command::ShowLanguageDoctor)),
+        action: Some((tx!("Language: Doctor"), Command::ShowLanguageDoctor)),
     },
     Step {
-        title: "Git",
-        body: "Source Control shows changes, commits and branches. Set the name and email your commits are made with, clone a repository, or start one here.",
+        title: tx!("Git"),
+        body: tx!("Source Control shows changes, commits and branches. Set the name and email your commits are made with, clone a repository, or start one here."),
         spot: Some("git"),
-        action: Some(("Set Commit Author...", Command::GitSetAuthor)),
+        action: Some((tx!("Set Commit Author..."), Command::GitSetAuthor)),
     },
     Step {
-        title: "Settings and extensions",
-        body: "The gear opens Settings, searchable. Extensions holds plugins, imports themes and snippets from VS Code, and says which VS Code extensions work here.",
+        title: tx!("Settings and extensions"),
+        body: tx!("The gear opens Settings, searchable. Extensions holds plugins, imports themes and snippets from VS Code, and says which VS Code extensions work here."),
         spot: Some("settings"),
-        action: Some(("Extensions", Command::ShowExtensions)),
+        action: Some((tx!("Extensions"), Command::ShowExtensions)),
     },
     Step {
-        title: "Try it",
-        body: "Make a sample project, open its main file and press Ctrl+Shift+F10 to run it. That's the tour: Help: Take the Tour shows it again.",
+        title: tx!("Try it"),
+        body: tx!("Make a sample project, open its main file and press Ctrl+Shift+F10 to run it. That's the tour: Help: Take the Tour shows it again."),
         spot: None,
-        action: Some(("New Sample Project...", Command::NewSampleProject)),
+        action: Some((tx!("New Sample Project..."), Command::NewSampleProject)),
     },
 ];
 
@@ -211,13 +211,13 @@ impl CodeApp {
     /// Help: New Sample Project... — a language, then a folder to make it in.
     pub(crate) fn new_sample_project(&mut self) {
         let items = SAMPLES.iter().map(|s| s.0.to_owned()).collect();
-        self.palette.show_picker(PickerKind::SampleProject, items, "", "Select a language for the sample project");
+        self.palette.show_picker(PickerKind::SampleProject, items, "", t!("Select a language for the sample project"));
     }
 
     pub(crate) fn picked_sample(&mut self, label: &str) {
         let Some(index) = SAMPLES.iter().position(|s| s.0 == label) else { return };
         self.tour.sample = Some(index);
-        let title = "Choose the folder to make the sample project in";
+        let title = t!("Choose the folder to make the sample project in");
         self.choose_folder("sample_project", title, crate::app::views::choose::Then::Sample(index));
     }
 
@@ -321,14 +321,14 @@ impl CodeApp {
                     ui,
                     |ui| {
                         ui.set_width(W);
-                        ui.label(RichText::new(format!("{} of {}", at + 1, STEPS.len())).small().color(pal.text_dim));
-                        ui.label(RichText::new(step.title).size(18.0).strong().color(pal.text));
+                        ui.label(RichText::new(t!("{at} of {all}", at = at + 1, all = STEPS.len())).small().color(pal.text_dim));
+                        ui.label(RichText::new(t!(step.title)).size(18.0).strong().color(pal.text));
                         ui.add_space(4.0);
-                        ui.label(RichText::new(step.body).color(pal.text));
+                        ui.label(RichText::new(t!(step.body)).color(pal.text));
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             if let Some((label, cmd)) = step.action
-                                && ui.button(label).clicked()
+                                && ui.button(t!(label)).clicked()
                             {
                                 action = Some(cmd);
                             }
@@ -336,9 +336,9 @@ impl CodeApp {
                                 let last = at + 1 == STEPS.len();
                                 next |= ui.button(if last { "Done" } else { "Next" }).clicked();
                                 if at > 0 {
-                                    back |= ui.button("Back").clicked();
+                                    back |= ui.button(t!("Back")).clicked();
                                 }
-                                if !last && ui.link("Skip the tour").clicked() {
+                                if !last && ui.link(t!("Skip the tour")).clicked() {
                                     stop = true;
                                 }
                             });

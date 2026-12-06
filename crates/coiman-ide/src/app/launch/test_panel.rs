@@ -524,12 +524,12 @@ impl CodeApp {
         options.retain(|&n| n == 0 || n == 1 || n <= cpus * 2 || n == now);
         let mut picked = now;
         let tip = if cargo {
-            "How many tests run at once (RUST_TEST_THREADS, or NEXTEST_TEST_THREADS for nextest)"
+            t!("How many tests run at once (RUST_TEST_THREADS, or NEXTEST_TEST_THREADS for nextest)")
         } else {
-            "How many tests, or test files, each runner runs at once: Go's -parallel, pytest-xdist's -n, node --test's --test-concurrency, Jest's and Vitest's --maxWorkers, dotnet's MaxCpuCount, Maven's forkCount, Gradle's --max-workers"
+            t!("How many tests, or test files, each runner runs at once: Go's -parallel, pytest-xdist's -n, node --test's --test-concurrency, Jest's and Vitest's --maxWorkers, dotnet's MaxCpuCount, Maven's forkCount, Gradle's --max-workers")
         };
         ui.horizontal(|ui| {
-            ui.label(RichText::new("At once").small()).on_hover_text(tip);
+            ui.label(RichText::new(t!("At once")).small()).on_hover_text(tip);
             egui::ComboBox::from_id_salt(if cargo { "cargo_at_once" } else { "tests_at_once" })
                 .selected_text(RichText::new(name(now)).small())
                 .show_ui(ui, |ui| {
@@ -590,7 +590,7 @@ impl CodeApp {
             return false;
         }
         ui.horizontal(|ui| {
-            if ui.selectable_label(!self.tests.show_others, "Cargo").clicked() {
+            if ui.selectable_label(!self.tests.show_others, t!("Cargo")).clicked() {
                 self.tests.show_others = false;
             }
             let others: Vec<&str> = self.tests.adapters.iter().map(|a| a.name.as_str()).collect();
@@ -612,11 +612,11 @@ impl CodeApp {
         let mut cover = None;
         let mut cancel = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("TESTING").small().strong());
+            ui.label(RichText::new(t!("TESTING")).small().strong());
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                rescan = icons::button(ui, Icon::Refresh, "Find Tests Again").clicked();
+                rescan = icons::button(ui, Icon::Refresh, t!("Find Tests Again")).clicked();
                 if running.is_some() {
-                    cancel = icons::button(ui, Icon::Stop, "Cancel Test Run").clicked();
+                    cancel = icons::button(ui, Icon::Stop, t!("Cancel Test Run")).clicked();
                 }
             });
         });
@@ -640,11 +640,11 @@ impl CodeApp {
         }
         let (passed, failed, skipped) = self.tests.counts();
         if passed + failed + skipped > 0 {
-            ui.label(format!("{passed} passed, {failed} failed, {skipped} skipped"));
+            ui.label(t!("{passed} passed, {failed} failed, {skipped} skipped", passed = passed, failed = failed, skipped = skipped));
             ui.horizontal(|ui| {
-                ui.checkbox(&mut self.tests.only_failed, "Only failures");
-                ui.checkbox(&mut self.tests.timeline, "Timeline")
-                    .on_hover_text("Each test as a bar as long as it took, in the order they ran");
+                ui.checkbox(&mut self.tests.only_failed, t!("Only failures"));
+                ui.checkbox(&mut self.tests.timeline, t!("Timeline"))
+                    .on_hover_text(t!("Each test as a bar as long as it took, in the order they ran"));
             });
         }
         let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
@@ -680,10 +680,10 @@ impl CodeApp {
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new(name).strong());
                                     if running == Some(*adapter) {
-                                        ui.label(RichText::new("running…").small().color(pal.text_dim));
+                                        ui.label(RichText::new(t!("running…")).small().color(pal.text_dim));
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                        if icons::button(ui, Icon::Play, "Run All").clicked() {
+                                        if icons::button(ui, Icon::Play, t!("Run All")).clicked() {
                                             start = Some((*adapter, None));
                                         }
                                         let can = self.tests.adapters.get(*adapter).is_some_and(|a| {
@@ -691,8 +691,8 @@ impl CodeApp {
                                         });
                                         if can
                                             && ui
-                                                .small_button("Coverage")
-                                                .on_hover_text("Run all, with coverage")
+                                                .small_button(t!("Coverage"))
+                                                .on_hover_text(t!("Run all, with coverage"))
                                                 .clicked()
                                         {
                                             cover = Some(*adapter);
@@ -726,7 +726,7 @@ impl CodeApp {
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                                         if let Some(file) = file
-                                            && icons::button(ui, Icon::Play, "Run").clicked()
+                                            && icons::button(ui, Icon::Play, t!("Run")).clicked()
                                         {
                                             start = Some((*adapter, Some((file.clone(), id.clone(), *line))));
                                         }
@@ -816,7 +816,7 @@ fn timeline_ui(
     let (spans, total) = testing::timeline(results);
     if spans.is_empty() {
         ui.label(
-            RichText::new("No times yet: run the tests (not every runner gives each test's time).").color(pal.text_dim),
+            RichText::new(t!("No times yet: run the tests (not every runner gives each test's time).")).color(pal.text_dim),
         );
         return None;
     }

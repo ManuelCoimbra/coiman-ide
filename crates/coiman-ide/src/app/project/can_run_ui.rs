@@ -51,7 +51,7 @@ impl CodeApp {
         let name = view.folder.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let trusted = trust::is_trusted(&view.folder);
         let mut choice = None;
-        egui::Window::new(format!("What {name} can run"))
+        egui::Window::new(t!("What {name} can run", name = name))
             .id(egui::Id::unique("can_run"))
             .open(&mut open)
             .collapsible(false)
@@ -63,7 +63,7 @@ impl CodeApp {
                 let Some(report) = &view.report else {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Reading the folder. Nothing in it is run.");
+                        ui.label(t!("Reading the folder. Nothing in it is run."));
                     });
                     return;
                 };
@@ -74,17 +74,17 @@ impl CodeApp {
                 if report.cut {
                     ui.colored_label(
                         theme::colors().modified,
-                        "The folder is large or deep: part of it wasn't looked at.",
+                        t!("The folder is large or deep: part of it wasn't looked at."),
                     );
                 }
                 if report.found.is_empty() {
-                    ui.label("Nothing known to run programs was found.");
+                    ui.label(t!("Nothing known to run programs was found."));
                 }
                 let room = (ui.available_height() - 44.0).max(120.0);
                 egui::ScrollArea::both().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
                     for (when, title) in [
-                        (When::Along, "Can run along with opening, building, installing, committing or an agent"),
-                        (When::Asked, "Runs when asked for"),
+                        (When::Along, t!("Can run along with opening, building, installing, committing or an agent")),
+                        (When::Asked, t!("Runs when asked for")),
                     ] {
                         let of: Vec<_> = report.found.iter().filter(|f| f.when == when).collect();
                         if of.is_empty() {
@@ -113,14 +113,14 @@ impl CodeApp {
                 });
                 ui.horizontal(|ui| {
                     if !trusted {
-                        if ui.button("Trust Folder").clicked() {
+                        if ui.button(t!("Trust Folder")).clicked() {
                             choice = Some(true);
                         }
-                        if ui.button("Stay Restricted").clicked() {
+                        if ui.button(t!("Stay Restricted")).clicked() {
                             choice = Some(false);
                         }
                     }
-                    again = ui.button("Look Again").clicked();
+                    again = ui.button(t!("Look Again")).clicked();
                 });
             });
         let folder = view.folder.clone();

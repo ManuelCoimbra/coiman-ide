@@ -191,14 +191,14 @@ impl CodeApp {
         let report = self.cpp_report().cloned();
         let mut open = true;
         let mut action = None;
-        let window = egui::Window::new(format!("C/C++: {name}"))
+        let window = egui::Window::new(t!("C/C++: {name}", name = name))
             .open(&mut open)
             .collapsible(false)
             .default_pos(crate::ui::theme::window_spot(ctx, 520.0));
         // Paths are long: they wrap, rather than the window growing past the screen.
         window.default_width(620.0).max_width(620.0).show(ctx, |ui| {
             let Some(report) = &report else {
-                ui.label("Looking…");
+                ui.label(t!("Looking…"));
                 return;
             };
             let pal = theme::colors();
@@ -210,7 +210,7 @@ impl CodeApp {
                 }
                 ui.add_space(4.0);
                 egui::Grid::new("cpp_state").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
-                    ui.label("clangd");
+                    ui.label(t!("clangd"));
                     let doing = match (running, &state) {
                         (false, _) => "Not running".to_owned(),
                         (true, Some(s)) => s.clone(),
@@ -219,18 +219,18 @@ impl CodeApp {
                     ui.label(doing);
                     ui.end_row();
                     if !indexing.is_empty() {
-                        ui.label("Index");
+                        ui.label(t!("Index"));
                         ui.label(indexing.join(", "));
                         ui.end_row();
                     }
-                    ui.label("Database");
+                    ui.label(t!("Database"));
                     let shown = report.database.as_ref().map_or("None".to_owned(), |d| d.display().to_string());
                     ui.add(egui::Label::new(shown).wrap());
                     ui.end_row();
                     if !report.candidates.is_empty() || !chosen.is_empty() {
-                        ui.label("Use");
+                        ui.label(t!("Use"));
                         ui.horizontal_wrapped(|ui| {
-                            if ui.selectable_label(chosen.is_empty(), "Where clangd looks").clicked() {
+                            if ui.selectable_label(chosen.is_empty(), t!("Where clangd looks")).clicked() {
                                 action = Some(Action::Database(String::new()));
                             }
                             for candidate in &report.candidates {
@@ -242,7 +242,7 @@ impl CodeApp {
                         ui.end_row();
                     }
                     if !report.configs.is_empty() {
-                        ui.label("Configuration");
+                        ui.label(t!("Configuration"));
                         ui.horizontal_wrapped(|ui| {
                             for config in &report.configs {
                                 let on = report.config.as_deref() == Some(*config);
@@ -264,9 +264,9 @@ impl CodeApp {
                                 ui.end_row();
                             }
                         };
-                        row(ui, "Compiler", flags.compiler.clone().unwrap_or_default());
-                        row(ui, "Standard", flags.standard.clone().unwrap_or_default());
-                        row(ui, "Target", flags.target.clone().unwrap_or_default());
+                        row(ui, t!("Compiler"), flags.compiler.clone().unwrap_or_default());
+                        row(ui, t!("Standard"), flags.standard.clone().unwrap_or_default());
+                        row(ui, t!("Target"), flags.target.clone().unwrap_or_default());
                         row(ui, "Defines", flags.defines.join("\n"));
                         row(ui, "Includes", flags.includes.join("\n"));
                         row(ui, "Other", flags.other.join(" "));
@@ -277,7 +277,7 @@ impl CodeApp {
                     ui.label(&fix.why);
                     if let Some(command) = &fix.command {
                         ui.label(RichText::new(command).monospace().color(pal.editor_fg));
-                        if ui.button("Run in Terminal").clicked() {
+                        if ui.button(t!("Run in Terminal")).clicked() {
                             action = Some(Action::Run(command.clone()));
                         }
                     }

@@ -127,7 +127,7 @@ impl GridSource for Source<'_> {
     }
 
     fn header(&self, column: usize) -> String {
-        ["File", "Covered", "Lines", "%"][column.min(3)].to_owned()
+        [t!("File"), t!("Covered"), t!("Lines"), "%"][column.min(3)].to_owned()
     }
 
     fn row(&self, row: usize) -> Vec<String> {
@@ -338,11 +338,11 @@ impl CodeApp {
         match self.coverage_now(doc) {
             None => {
                 let tip =
-                    "This file changed after the report was written, so its marks are hidden. Run the tests again.";
+                    t!("This file changed after the report was written, so its marks are hidden. Run the tests again.");
                 return Some((format!("Coverage {percent:.0}% (old)"), tip.to_owned()));
             }
             Some((_, true)) => {
-                let tip = "The marks follow your edits. Changed lines have none until the tests run again.";
+                let tip = t!("The marks follow your edits. Changed lines have none until the tests run again.");
                 return Some((format!("Coverage {percent:.0}% (edited)"), tip.to_owned()));
             }
             Some(_) => {}
@@ -370,7 +370,7 @@ impl CodeApp {
 
     /// `Coverage: Load Report`.
     pub(crate) fn pick_coverage_report(&mut self, _ctx: &egui::Context) {
-        let dialog = self.file_dialog("coverage_report").set_title("Choose a coverage report");
+        let dialog = self.file_dialog("coverage_report").set_title(t!("Choose a coverage report"));
         let then = crate::app::views::choose::Then::CoverageReport;
         self.choose("coverage_report", dialog, crate::hooks::PickKind::File, then);
     }
@@ -397,10 +397,10 @@ impl CodeApp {
             }
             for (name, (ran, all)) in [("branches", self.coverage.branches), ("functions", self.coverage.functions)] {
                 if all > 0 {
-                    ui.label(format!("{ran} of {all} {name}"));
+                    ui.label(t!("{ran} of {all} {name}", ran = ran, all = all, name = name));
                 }
             }
-            ui.checkbox(&mut hide, "Show beside the code");
+            ui.checkbox(&mut hide, t!("Show beside the code"));
         });
         self.coverage.showing = hide;
         let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);

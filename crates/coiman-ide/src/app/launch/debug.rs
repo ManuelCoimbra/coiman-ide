@@ -63,17 +63,17 @@ fn group_menu(
     // Clicking into the name field must leave the menu open.
     egui::Popup::context_menu(label).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         for name in names.iter().filter(|n| Some(n.as_str()) != current) {
-            if ui.button(format!("Move to {name}")).clicked() {
+            if ui.button(t!("Move to {name}", name = name)).clicked() {
                 chosen = Some(Some(name.clone()));
                 ui.close();
             }
         }
-        let edit = ui.add(egui::TextEdit::singleline(input).hint_text("New group (Enter)").desired_width(160.0));
+        let edit = ui.add(egui::TextEdit::singleline(input).hint_text(t!("New group (Enter)")).desired_width(160.0));
         if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !input.trim().is_empty() {
             chosen = Some(Some(std::mem::take(input).trim().to_owned()));
             ui.close();
         }
-        if current.is_some() && ui.button("Out of the group").clicked() {
+        if current.is_some() && ui.button(t!("Out of the group")).clicked() {
             chosen = Some(None);
             ui.close();
         }
@@ -387,7 +387,7 @@ impl CodeApp {
                     Ok(targets) => {
                         let names = targets.iter().map(|t| t.title.clone()).collect();
                         self.debug.targets = targets;
-                        self.palette.show_picker(PickerKind::DebugTarget, names, "", "Select a program to debug");
+                        self.palette.show_picker(PickerKind::DebugTarget, names, "", t!("Select a program to debug"));
                     }
                 },
                 Msg::PythonChecked(launch, true) => self.start_session(ctx, launch),
@@ -408,7 +408,7 @@ impl CodeApp {
                     self.status = None;
                     let names = list.iter().map(|p| format!("{} ({})", p.name, p.pid)).collect();
                     self.debug.processes = list;
-                    self.palette.show_picker(PickerKind::AttachProcess, names, "", "Select a process to attach to");
+                    self.palette.show_picker(PickerKind::AttachProcess, names, "", t!("Select a process to attach to"));
                 }
                 Msg::Built(result) => {
                     self.debug.building = None;
@@ -1002,7 +1002,7 @@ impl CodeApp {
         };
         let names = bpx::suggested_kinds(&p.name).into_iter().map(str::to_owned).collect();
         self.debug.attach_to = Some(p);
-        self.palette.show_picker(PickerKind::AttachDebugger, names, "", "Attach with which debugger?");
+        self.palette.show_picker(PickerKind::AttachDebugger, names, "", t!("Attach with which debugger?"));
     }
 
     pub(crate) fn picked_attach_debugger(&mut self, ctx: &egui::Context, label: &str) {
@@ -1103,7 +1103,7 @@ impl CodeApp {
 
     /// Where breakpoint files are saved and read: the project's `.coiman` folder at first.
     fn breakpoints_dialog(&self) -> crate::ui::file_dialog::FileDialog {
-        let dialog = self.file_dialog("breakpoints").add_filter("Breakpoints", &["json"]);
+        let dialog = self.file_dialog("breakpoints").add_filter(t!("Breakpoints"), &["json"]);
         let coiman = self.explorer.root.as_ref().map(|r| r.join(".coiman")).filter(|d| d.is_dir());
         match coiman {
             Some(dir) if self.dialog_dirs.get("breakpoints").is_none() => dialog.set_directory(dir),
@@ -1113,7 +1113,7 @@ impl CodeApp {
 
     /// Debug: Export Breakpoints.
     pub(crate) fn export_breakpoints(&mut self) {
-        let dialog = self.breakpoints_dialog().set_file_name(bpx::FILE_NAME).set_title("Export breakpoints to");
+        let dialog = self.breakpoints_dialog().set_file_name(bpx::FILE_NAME).set_title(t!("Export breakpoints to"));
         let then = crate::app::views::choose::Then::BreakpointsExport;
         self.choose("breakpoints", dialog, crate::hooks::PickKind::Save, then);
     }
@@ -1130,7 +1130,7 @@ impl CodeApp {
 
     /// Debug: Import Breakpoints: adds a file's breakpoints to those already set.
     pub(crate) fn import_breakpoints(&mut self) {
-        let dialog = self.breakpoints_dialog().set_title("Choose a breakpoints file to import");
+        let dialog = self.breakpoints_dialog().set_title(t!("Choose a breakpoints file to import"));
         let then = crate::app::views::choose::Then::BreakpointsImport;
         self.choose("breakpoints", dialog, crate::hooks::PickKind::File, then);
     }
@@ -1193,7 +1193,7 @@ impl CodeApp {
         let connected = s.client.address().map(|at| DapClient::connect(at, repaint(ctx)));
         let Some(Ok(child)) = connected else {
             s.client.respond(seq, "startDebugging", false, Value::Null);
-            self.push_console("Could not open the program's debugging session");
+            self.push_console(t!("Could not open the program's debugging session"));
             return;
         };
         s.client.respond(seq, "startDebugging", true, json!({}));
@@ -1677,7 +1677,7 @@ impl CodeApp {
         let (kind, hint) = if log {
             (InputKind::Logpoint, "Log message, e.g. x is {x} (Enter; empty removes it)")
         } else {
-            (InputKind::BreakpointCondition, "Break when this expression is true, e.g. i == 3 (Enter)")
+            (InputKind::BreakpointCondition, t!("Break when this expression is true, e.g. i == 3 (Enter)"))
         };
         self.palette.show_input(kind, &current, hint);
     }
@@ -1754,11 +1754,11 @@ impl CodeApp {
         let ctx = ui.ctx().clone();
         let pal = theme::colors();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("RUN AND DEBUG").small().strong());
+            ui.label(RichText::new(t!("RUN AND DEBUG")).small().strong());
         });
 
         if self.debug.installing_debugpy {
-            ui.label(RichText::new("Installing debugpy…").color(pal.text_dim));
+            ui.label(RichText::new(t!("Installing debugpy…")).color(pal.text_dim));
         }
         let offer = self.debug.debugpy_offer.as_ref().map(|launch| match &launch.kind {
             DebugKind::Python { python, .. } => python.display().to_string(),
@@ -1771,10 +1771,10 @@ impl CodeApp {
                      into {python}?"
                 ));
                 ui.horizontal(|ui| {
-                    if ui.button("Install").clicked() {
+                    if ui.button(t!("Install")).clicked() {
                         self.install_debugpy(&ctx);
                     }
-                    if ui.button("Not Now").clicked() {
+                    if ui.button(t!("Not Now")).clicked() {
                         self.debug.debugpy_offer = None;
                     }
                 });
@@ -1786,7 +1786,7 @@ impl CodeApp {
             && (matches!(self.debug.adapter, AdapterState::Missing)
                 || (matches!(self.debug.adapter, AdapterState::Unknown) && self.adapter().is_none()));
         if matches!(self.debug.adapter, AdapterState::Installing(_)) {
-            ui.label(RichText::new("Downloading and unpacking CodeLLDB…").color(pal.text_dim));
+            ui.label(RichText::new(t!("Downloading and unpacking CodeLLDB…")).color(pal.text_dim));
         } else if missing && !self.debug.offer_dismissed {
             egui::Frame::new().fill(pal.hover_bg).inner_margin(6.0).show(ui, |ui| {
                 ui.label(
@@ -1795,10 +1795,10 @@ impl CodeApp {
                      config folder)? It uses the system's curl and tar.",
                 );
                 ui.horizontal(|ui| {
-                    if ui.button("Download").clicked() {
+                    if ui.button(t!("Download")).clicked() {
                         self.install_adapter(&ctx);
                     }
-                    if ui.button("Not Now").clicked() {
+                    if ui.button(t!("Not Now")).clicked() {
                         self.debug.offer_dismissed = true;
                     }
                 });
@@ -1809,7 +1809,7 @@ impl CodeApp {
         let state = self.debug.session.as_ref().map(|s| s.state.clone());
         ui.horizontal(|ui| match &state {
             None | Some(RunState::Ended) => {
-                if icons::button(ui, Icon::Play, "Start Debugging (F5)").clicked() {
+                if icons::button(ui, Icon::Play, t!("Start Debugging (F5)")).clicked() {
                     self.start_debugging(&ctx);
                 }
                 if let Some(b) = &self.debug.building {
@@ -1819,25 +1819,25 @@ impl CodeApp {
             Some(st) => {
                 let paused = matches!(st, RunState::Stopped { .. });
                 if paused {
-                    if icons::button(ui, Icon::Play, "Continue (F5)").clicked() {
+                    if icons::button(ui, Icon::Play, t!("Continue (F5)")).clicked() {
                         self.start_debugging(&ctx);
                     }
-                } else if icons::button(ui, Icon::Pause, "Pause (F6)").clicked() {
+                } else if icons::button(ui, Icon::Pause, t!("Pause (F6)")).clicked() {
                     self.debug_pause();
                 }
-                if icons::button(ui, Icon::StepOver, "Step Over (F10)").clicked() {
+                if icons::button(ui, Icon::StepOver, t!("Step Over (F10)")).clicked() {
                     self.debug_step("next");
                 }
-                if icons::button(ui, Icon::StepInto, "Step Into (F11)").clicked() {
+                if icons::button(ui, Icon::StepInto, t!("Step Into (F11)")).clicked() {
                     self.debug_step("stepIn");
                 }
-                if icons::button(ui, Icon::StepOut, "Step Out (Shift+F11)").clicked() {
+                if icons::button(ui, Icon::StepOut, t!("Step Out (Shift+F11)")).clicked() {
                     self.debug_step("stepOut");
                 }
-                if icons::button(ui, Icon::Refresh, "Restart (Ctrl+Shift+F5)").clicked() {
+                if icons::button(ui, Icon::Refresh, t!("Restart (Ctrl+Shift+F5)")).clicked() {
                     self.debug_restart(&ctx);
                 }
-                if icons::button(ui, Icon::Stop, "Stop (Shift+F5)").clicked() {
+                if icons::button(ui, Icon::Stop, t!("Stop (Shift+F5)")).clicked() {
                     self.debug_stop();
                 }
                 let text = match st {
@@ -1874,10 +1874,10 @@ impl CodeApp {
         let mut low_level = None;
         if let Some(s) = self.debug.session.as_ref().filter(|s| matches!(s.state, RunState::Stopped { .. })) {
             ui.horizontal(|ui| {
-                if s.capabilities.read_memory && ui.button("Memory").clicked() {
+                if s.capabilities.read_memory && ui.button(t!("Memory")).clicked() {
                     low_level = Some(true);
                 }
-                if s.capabilities.disassemble && ui.button("Disassembly").clicked() {
+                if s.capabilities.disassemble && ui.button(t!("Disassembly")).clicked() {
                     low_level = Some(false);
                 }
             });
@@ -1888,13 +1888,13 @@ impl CodeApp {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
             let mono = egui::TextStyle::Monospace.resolve(ui.style());
 
-            egui::CollapsingHeader::new(RichText::new("VARIABLES").small().strong()).default_open(true).show(
+            egui::CollapsingHeader::new(RichText::new(t!("VARIABLES")).small().strong()).default_open(true).show(
                 ui,
                 |ui| match &self.debug.session {
                     Some(s) if !s.scopes.is_empty() => {
                         for (name, reference) in &s.scopes {
                             if s.lazy_scopes.contains(reference) && !s.vars.contains_key(reference) {
-                                if ui.link(RichText::new(format!("{name}: show")).small()).clicked() {
+                                if ui.link(RichText::new(t!("{name}: show", name = name)).small()).clicked() {
                                     expand.push(*reference);
                                 }
                                 continue;
@@ -1910,12 +1910,12 @@ impl CodeApp {
                         }
                     }
                     _ => {
-                        ui.label(RichText::new("Not paused.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("Not paused.")).color(pal.text_dim));
                     }
                 },
             );
 
-            egui::CollapsingHeader::new(RichText::new("WATCH").small().strong()).default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(t!("WATCH")).small().strong()).default_open(true).show(ui, |ui| {
                 for (i, expr) in self.debug.watches.iter().enumerate() {
                     let value = self.debug.session.as_ref().and_then(|s| s.watch_values.get(i).cloned().flatten());
                     ui.horizontal(|ui| {
@@ -1926,14 +1926,14 @@ impl CodeApp {
                                 .color(pal.accent),
                         );
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if icons::button(ui, Icon::Close, "Remove").clicked() {
+                            if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                 remove_watch = Some(i);
                             }
                         });
                     });
                 }
                 let edit =
-                    ui.add(egui::TextEdit::singleline(&mut self.debug.watch_input).hint_text("Add expression (Enter)"));
+                    ui.add(egui::TextEdit::singleline(&mut self.debug.watch_input).hint_text(t!("Add expression (Enter)")));
                 if edit.lost_focus()
                     && ui.input(|i| i.key_pressed(egui::Key::Enter))
                     && !self.debug.watch_input.trim().is_empty()
@@ -1943,7 +1943,7 @@ impl CodeApp {
                 }
             });
 
-            egui::CollapsingHeader::new(RichText::new("CALL STACK").small().strong()).default_open(true).show(
+            egui::CollapsingHeader::new(RichText::new(t!("CALL STACK")).small().strong()).default_open(true).show(
                 ui,
                 |ui| match &self.debug.session {
                     Some(s) if !s.frames.is_empty() => {
@@ -1962,19 +1962,19 @@ impl CodeApp {
                         }
                     }
                     Some(s) if s.state == RunState::Running => {
-                        ui.label(RichText::new("Running.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("Running.")).color(pal.text_dim));
                     }
                     _ => {
-                        ui.label(RichText::new("Not paused.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("Not paused.")).color(pal.text_dim));
                     }
                 },
             );
 
-            egui::CollapsingHeader::new(RichText::new("BREAKPOINTS").small().strong()).default_open(true).show(
+            egui::CollapsingHeader::new(RichText::new(t!("BREAKPOINTS")).small().strong()).default_open(true).show(
                 ui,
                 |ui| {
                     if self.debug.breakpoints.is_empty() && self.debug.functions.is_empty() {
-                        ui.label(RichText::new("F9 or click left of a line number to add one.").color(pal.text_dim));
+                        ui.label(RichText::new(t!("F9 or click left of a line number to add one.")).color(pal.text_dim));
                     }
                     let names = bpx::group_names(
                         self.debug
@@ -2006,14 +2006,14 @@ impl CodeApp {
                                 let some = !on && members.iter().any(|e| *e);
                                 let check = ui
                                     .add(egui::Checkbox::without_text(&mut on).indeterminate(some))
-                                    .on_hover_text("Turn every breakpoint in the group on or off");
+                                    .on_hover_text(t!("Turn every breakpoint in the group on or off"));
                                 if check.changed() {
                                     group_on = Some((name.clone(), on));
                                 }
                                 ui.label(RichText::new(name).strong());
                                 ui.label(RichText::new(members.len().to_string()).small().color(pal.text_dim));
                                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                    if icons::button(ui, Icon::Close, "Ungroup (the breakpoints stay)").clicked() {
+                                    if icons::button(ui, Icon::Close, t!("Ungroup (the breakpoints stay)")).clicked() {
                                         ungroup = Some(name.clone());
                                     }
                                 });
@@ -2035,7 +2035,7 @@ impl CodeApp {
                                     }
                                     let label = ui
                                         .add(egui::Label::new(text).sense(Sense::click()))
-                                        .on_hover_text("Click to go there; right-click to group");
+                                        .on_hover_text(t!("Click to go there; right-click to group"));
                                     if label.clicked() {
                                         goto_bp = Some((path.clone(), b.line));
                                     }
@@ -2043,7 +2043,7 @@ impl CodeApp {
                                         regroup = Some((BreakpointRef::Line(path.clone(), b.line), to));
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                        if icons::button(ui, Icon::Close, "Remove").clicked() {
+                                        if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                             remove_bp = Some((path.clone(), b.line));
                                         }
                                     });
@@ -2069,10 +2069,10 @@ impl CodeApp {
                                     regroup = Some((BreakpointRef::Function(i), to));
                                 }
                                 if *verified == Some(false) {
-                                    label.on_hover_text("The debugger found no function by this name");
+                                    label.on_hover_text(t!("The debugger found no function by this name"));
                                 }
                                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                    if icons::button(ui, Icon::Close, "Remove").clicked() {
+                                    if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                         remove_function = Some(i);
                                     }
                                 });
@@ -2088,7 +2088,7 @@ impl CodeApp {
                             let color = if d.verified == Some(false) { pal.text_dim } else { pal.text };
                             ui.label(RichText::new(format!("when {} changes", d.description)).color(color));
                             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                if icons::button(ui, Icon::Close, "Remove").clicked() {
+                                if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                     change_data = Some((i, None));
                                 }
                             });
@@ -2096,7 +2096,7 @@ impl CodeApp {
                     }
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut self.debug.function_input)
-                            .hint_text("Break on a function, e.g. main (Enter)"),
+                            .hint_text(t!("Break on a function, e.g. main (Enter)")),
                     );
                     if edit.lost_focus()
                         && ui.input(|i| i.key_pressed(egui::Key::Enter))
@@ -2110,10 +2110,10 @@ impl CodeApp {
                         functions_changed = true;
                     }
                     ui.horizontal(|ui| {
-                        if ui.small_button("Export…").on_hover_text("Save every breakpoint to a file").clicked() {
+                        if ui.small_button(t!("Export…")).on_hover_text(t!("Save every breakpoint to a file")).clicked() {
                             export = true;
                         }
-                        if ui.small_button("Import…").on_hover_text("Add the breakpoints in a file").clicked() {
+                        if ui.small_button(t!("Import…")).on_hover_text(t!("Add the breakpoints in a file")).clicked() {
                             import = true;
                         }
                     });
@@ -2121,7 +2121,7 @@ impl CodeApp {
             );
 
             if !self.debug.filters.is_empty() {
-                egui::CollapsingHeader::new(RichText::new("EXCEPTIONS").small().strong()).default_open(true).show(
+                egui::CollapsingHeader::new(RichText::new(t!("EXCEPTIONS")).small().strong()).default_open(true).show(
                     ui,
                     |ui| {
                         for f in &self.debug.filters {
@@ -2362,12 +2362,12 @@ fn var_rows(
         };
         let resp = crate::ui::inspector::row(ui, &row, mono, |ui| {
             if let Some(address) = v.memory.as_ref().filter(|_| s.capabilities.read_memory)
-                && ui.small_button("mem").on_hover_text(format!("Memory at {address}")).clicked()
+                && ui.small_button(t!("mem")).on_hover_text(t!("Memory at {address}", address = address)).clicked()
             {
                 *memory_at = Some(address.clone());
             }
             if watchable
-                && ui.small_button("on change").on_hover_text(format!("Break when {} changes", v.name)).clicked()
+                && ui.small_button(t!("on change")).on_hover_text(format!("Break when {} changes", v.name)).clicked()
             {
                 *data_at = Some((reference, v.name.clone()));
             }

@@ -173,7 +173,7 @@ impl CodeApp {
                         PickerKind::MavenFound,
                         items,
                         details,
-                        "Select the dependency to add (latest version shown)",
+                        t!("Select the dependency to add (latest version shown)"),
                     );
                 }
                 Err(e) => self.status = Some(e),
@@ -306,7 +306,7 @@ impl CodeApp {
         items.retain(|i| seen.insert(i.clone()));
         items.push(CUSTOM.to_owned());
         self.maven.target = Some(project.pom_path.clone());
-        self.palette.show_picker(PickerKind::MavenGoal, items, "", "Select a goal to run");
+        self.palette.show_picker(PickerKind::MavenGoal, items, "", t!("Select a goal to run"));
     }
 
     fn goals_of(&self, pom: &Path, plugin: &Plugin) -> Vec<String> {
@@ -323,7 +323,7 @@ impl CodeApp {
             self.palette.show_input(
                 InputKind::MavenGoal,
                 "",
-                "Goals and options for mvn (e.g. clean install -DskipTests), then Enter",
+                t!("Goals and options for mvn (e.g. clean install -DskipTests), then Enter"),
             );
         } else {
             self.run_maven_goal(ctx, &pom, label);
@@ -338,7 +338,7 @@ impl CodeApp {
         self.palette.show_input(
             InputKind::MavenGoal,
             &last,
-            "Goals and options for mvn (e.g. clean install -DskipTests), then Enter",
+            t!("Goals and options for mvn (e.g. clean install -DskipTests), then Enter"),
         );
     }
 
@@ -490,7 +490,7 @@ impl CodeApp {
         self.palette.show_input(
             InputKind::MavenSearch,
             "",
-            "Search Maven Central (e.g. guava, or org.junit.jupiter:junit-jupiter), then Enter",
+            t!("Search Maven Central (e.g. guava, or org.junit.jupiter:junit-jupiter), then Enter"),
         );
     }
 
@@ -524,7 +524,7 @@ impl CodeApp {
             PickerKind::MavenScope,
             items,
             if likely_test { "test" } else { "compile" },
-            "Select the scope",
+            t!("Select the scope"),
         );
     }
 
@@ -558,7 +558,7 @@ impl CodeApp {
     /// Maven: New Project... — an archetype, a groupId, an artifactId, then a folder.
     pub(crate) fn maven_new_project(&mut self) {
         let items = maven::ARCHETYPES.iter().map(|a| a.0.to_owned()).collect();
-        self.palette.show_picker(PickerKind::MavenArchetype, items, "", "Select an archetype for the new project");
+        self.palette.show_picker(PickerKind::MavenArchetype, items, "", t!("Select an archetype for the new project"));
     }
 
     pub(crate) fn picked_maven_archetype(&mut self, label: &str) {
@@ -613,14 +613,14 @@ impl CodeApp {
         if self.maven.job.is_some() || self.maven.resolving.is_some() {
             ui.spinner();
         }
-        if icons::button(ui, Icon::Refresh, "Refresh (reads the poms again)").clicked() {
+        if icons::button(ui, Icon::Refresh, t!("Refresh (reads the poms again)")).clicked() {
             self.read_maven(ctx);
             self.pom_changed();
         }
-        if icons::button(ui, Icon::Plus, "Add Dependency...").clicked() {
+        if icons::button(ui, Icon::Plus, t!("Add Dependency...")).clicked() {
             self.maven_add_dependency(None);
         }
-        if icons::button(ui, Icon::Play, "Run Goal...").clicked() {
+        if icons::button(ui, Icon::Play, t!("Run Goal...")).clicked() {
             self.maven_goal_picker(None);
         }
     }
@@ -671,23 +671,23 @@ impl CodeApp {
             actions.push(Action::Open(pom.clone()));
         }
         resp.context_menu(|ui| {
-            if ui.button("Run Goal...").clicked() {
+            if ui.button(t!("Run Goal...")).clicked() {
                 actions.push(Action::Picker(pom.clone()));
             }
-            if ui.button("Custom Goal...").clicked() {
+            if ui.button(t!("Custom Goal...")).clicked() {
                 actions.push(Action::Custom(pom.clone()));
             }
             ui.separator();
-            if ui.button("Open POM").clicked() {
+            if ui.button(t!("Open POM")).clicked() {
                 actions.push(Action::Open(pom.clone()));
             }
-            if ui.button("Show Effective POM").clicked() {
+            if ui.button(t!("Show Effective POM")).clicked() {
                 actions.push(Action::Effective(pom.clone()));
             }
-            if ui.button("Add Dependency...").clicked() {
+            if ui.button(t!("Add Dependency...")).clicked() {
                 actions.push(Action::Add(pom.clone()));
             }
-            if ui.button("Resolve Dependencies").clicked() {
+            if ui.button(t!("Resolve Dependencies")).clicked() {
                 actions.push(Action::Resolve(pom.clone()));
             }
         });
@@ -697,7 +697,7 @@ impl CodeApp {
         // Lifecycle.
         let lk = format!("{key}#lifecycle");
         let lopen = self.maven.expanded.contains(&lk);
-        let (r, t) = row(ui, depth + 1, Some(lopen), RichText::new("Lifecycle").color(pal.text), None);
+        let (r, t) = row(ui, depth + 1, Some(lopen), RichText::new(t!("Lifecycle")).color(pal.text), None);
         if t || r.clicked() {
             actions.push(Action::Toggle(lk.clone()));
         }
@@ -709,7 +709,7 @@ impl CodeApp {
         // Plugins.
         let pk = format!("{key}#plugins");
         let popen = self.maven.expanded.contains(&pk);
-        let (r, t) = row(ui, depth + 1, Some(popen), RichText::new("Plugins").color(pal.text), None);
+        let (r, t) = row(ui, depth + 1, Some(popen), RichText::new(t!("Plugins")).color(pal.text), None);
         if t || r.clicked() {
             actions.push(Action::Toggle(pk.clone()));
         }
@@ -728,8 +728,8 @@ impl CodeApp {
                     let goals = self.goals_of(&pom, &plugin);
                     if goals.is_empty() {
                         let (r, _) =
-                            row(ui, depth + 3, None, RichText::new("Ask Maven for its goals").color(pal.accent), None);
-                        if r.on_hover_text("mvn help:describe").clicked() {
+                            row(ui, depth + 3, None, RichText::new(t!("Ask Maven for its goals")).color(pal.accent), None);
+                        if r.on_hover_text(t!("mvn help:describe")).clicked() {
                             actions.push(Action::Describe(pom.clone(), plugin.clone()));
                         }
                     }
@@ -756,24 +756,24 @@ impl CodeApp {
         };
         let (r, t) = row(ui, depth + 1, Some(dopen), RichText::new(label).color(pal.text), None);
         let r = r.on_hover_text(match tree {
-            Some(t) if t.from_maven => "As Maven resolved them (dependency:tree)",
-            Some(_) => "Read from the poms in the local repository. Right-click: Resolve Dependencies, for Maven's own",
-            None => "Reading...",
+            Some(t) if t.from_maven => t!("As Maven resolved them (dependency:tree)"),
+            Some(_) => t!("Read from the poms in the local repository. Right-click: Resolve Dependencies, for Maven's own"),
+            None => t!("Reading..."),
         });
         if t || r.clicked() {
             actions.push(Action::Toggle(dk.clone()));
         }
         r.context_menu(|ui| {
-            if ui.button("Resolve Dependencies").clicked() {
+            if ui.button(t!("Resolve Dependencies")).clicked() {
                 actions.push(Action::Resolve(pom.clone()));
             }
-            if ui.button("Add Dependency...").clicked() {
+            if ui.button(t!("Add Dependency...")).clicked() {
                 actions.push(Action::Add(pom.clone()));
             }
         });
         if dopen && let Some(tree) = tree {
             if tree.nodes.is_empty() {
-                row(ui, depth + 2, None, RichText::new("None").color(pal.text_dim), None);
+                row(ui, depth + 2, None, RichText::new(t!("None")).color(pal.text_dim), None);
             }
             let repo = maven::local_repository();
             for (i, node) in tree.nodes.iter().enumerate() {
@@ -906,13 +906,13 @@ fn goal_row(ui: &mut egui::Ui, depth: usize, goal: &str, pom: &Path, actions: &m
     ui.horizontal(|ui| {
         // The button first, from the right: a long goal is cut short before it.
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            let run = icons::button(ui, Icon::Play, "Run");
+            let run = icons::button(ui, Icon::Play, t!("Run"));
             let r = ui
                 .with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
                     row(ui, depth, None, RichText::new(goal).color(pal.text), None).0
                 })
                 .inner;
-            if r.on_hover_text(format!("Click to run mvn {goal}")).clicked() || run.clicked() {
+            if r.on_hover_text(t!("Click to run mvn {goal}", goal = goal)).clicked() || run.clicked() {
                 actions.push(Action::Goal(pom.to_path_buf(), goal.to_owned()));
             }
         });

@@ -86,7 +86,7 @@ impl CodeApp {
 
     /// Profile: Open Profile File — collapsed stacks or `perf script` output.
     pub(crate) fn open_profile_file(&mut self) {
-        let dialog = self.file_dialog("profile").set_title("Open a profile (collapsed stacks or perf script output)");
+        let dialog = self.file_dialog("profile").set_title(t!("Open a profile (collapsed stacks or perf script output)"));
         self.choose("profile", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Profile);
     }
 
@@ -172,29 +172,29 @@ impl CodeApp {
         ui.horizontal(|ui| {
             if self.profiler.running.is_some() {
                 ui.spinner();
-                ui.label("Profiling: the program runs to its end");
+                ui.label(t!("Profiling: the program runs to its end"));
             } else if let Some(p) = &self.profiler.profile {
                 ui.label(RichText::new(format!("{} samples", p.samples())).strong());
                 ui.label(RichText::new(format!("from {}", self.profiler.label)).color(pal.text_dim));
             } else {
-                ui.label(RichText::new("Profile a file to see where its time goes").color(pal.text_dim));
+                ui.label(RichText::new(t!("Profile a file to see where its time goes")).color(pal.text_dim));
             }
             if ui
-                .button("Profile Current File")
-                .on_hover_text("Python with py-spy; on Linux anything, with perf")
+                .button(t!("Profile Current File"))
+                .on_hover_text(t!("Python with py-spy; on Linux anything, with perf"))
                 .clicked()
             {
                 self.profiler.ask_profile = true;
             }
-            if ui.button("Open Profile…").on_hover_text("Collapsed stacks (a;b;c 12) or perf script output").clicked()
+            if ui.button(t!("Open Profile…")).on_hover_text(t!("Collapsed stacks (a;b;c 12) or perf script output")).clicked()
             {
                 self.profiler.ask_open = true;
             }
             if let Some((_, before)) = &self.profiler.previous {
-                ui.checkbox(&mut self.profiler.comparing, "Compare")
-                    .on_hover_text(format!("Each function's share of the time before ({before}) and now"));
+                ui.checkbox(&mut self.profiler.comparing, t!("Compare"))
+                    .on_hover_text(t!("Each function's share of the time before ({before}) and now", before = before));
             }
-            if !self.profiler.zoom.is_empty() && ui.button("Reset Zoom").clicked() {
+            if !self.profiler.zoom.is_empty() && ui.button(t!("Reset Zoom")).clicked() {
                 self.profiler.zoom.clear();
             }
         });
@@ -215,7 +215,7 @@ impl CodeApp {
                 ui.set_width(list_w);
                 let previous = self.profiler.previous.as_ref().filter(|_| self.profiler.comparing);
                 if let Some((before, label)) = previous {
-                    ui.label(RichText::new(format!("Before ({label}), now, change")).small().strong());
+                    ui.label(RichText::new(t!("Before ({label}), now, change", label = label)).small().strong());
                     egui::ScrollArea::vertical().id_salt("profile_cmp").show(ui, |ui| {
                         for c in profiler::compare(profile, before).into_iter().take(60) {
                             let delta = (c.now - c.before) * 100.0;
@@ -240,7 +240,7 @@ impl CodeApp {
                                     .truncate(),
                             );
                             if let Some((file, line)) = &c.place {
-                                resp = resp.on_hover_text(format!("{file}:{line}"));
+                                resp = resp.on_hover_text(t!("{file}:{line}", file = file, line = line));
                                 if resp.clicked() {
                                     open = Some((file.clone(), *line));
                                 }
@@ -249,7 +249,7 @@ impl CodeApp {
                     });
                     return;
                 }
-                ui.label(RichText::new("Hottest (self, with calls)").small().strong());
+                ui.label(RichText::new(t!("Hottest (self, with calls)")).small().strong());
                 egui::ScrollArea::vertical().id_salt("profile_hot").show(ui, |ui| {
                     for hot in profile.hottest().into_iter().take(60) {
                         // With the rate known, the time too: samples × the time each stands for.
@@ -270,7 +270,7 @@ impl CodeApp {
                         let mut resp =
                             ui.add(egui::Label::new(RichText::new(text).monospace()).sense(Sense::click()).truncate());
                         if let Some((file, line)) = &hot.place {
-                            resp = resp.on_hover_text(format!("{file}:{line}"));
+                            resp = resp.on_hover_text(t!("{file}:{line}", file = file, line = line));
                             if resp.clicked() {
                                 open = Some((file.clone(), *line));
                             }

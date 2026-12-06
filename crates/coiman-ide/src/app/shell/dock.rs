@@ -23,18 +23,18 @@ const SHEET_GAP: f32 = 8.0;
 // No Search here: the top bar's search box is the one way in (Ctrl+Shift+F and Ctrl+Shift+H
 // still open the search sheet, and Search Everywhere's Replace… button does too).
 const SIDE: [(SidebarView, Icon, &str, Command); 6] = [
-    (SidebarView::Explorer, Icon::Files, "Project (Ctrl+Shift+E)", Command::ShowExplorer),
-    (SidebarView::Git, Icon::SourceControl, "Source Control (Ctrl+Shift+G)", Command::ShowSourceControl),
-    (SidebarView::Testing, Icon::Beaker, "Testing", Command::ShowTesting),
-    (SidebarView::Debug, Icon::Bug, "Run and Debug (Ctrl+Shift+D)", Command::ShowDebug),
-    (SidebarView::Extensions, Icon::Extensions, "Extensions (Ctrl+Shift+X)", Command::ShowExtensions),
-    (SidebarView::Agents, Icon::Agent, "Agents", Command::ShowAgents),
+    (SidebarView::Explorer, Icon::Files, tx!("Project (Ctrl+Shift+E)"), Command::ShowExplorer),
+    (SidebarView::Git, Icon::SourceControl, tx!("Source Control (Ctrl+Shift+G)"), Command::ShowSourceControl),
+    (SidebarView::Testing, Icon::Beaker, tx!("Testing"), Command::ShowTesting),
+    (SidebarView::Debug, Icon::Bug, tx!("Run and Debug (Ctrl+Shift+D)"), Command::ShowDebug),
+    (SidebarView::Extensions, Icon::Extensions, tx!("Extensions (Ctrl+Shift+X)"), Command::ShowExtensions),
+    (SidebarView::Agents, Icon::Agent, tx!("Agents"), Command::ShowAgents),
 ];
 
 const PANELS: [(PanelTab, Icon, &str, Command); 3] = [
-    (PanelTab::Terminal, Icon::Terminal, "Terminal (Ctrl+`)", Command::ToggleTerminal),
-    (PanelTab::Problems, Icon::Alert, "Problems", Command::ShowProblems),
-    (PanelTab::Output, Icon::Lines, "Output", Command::ShowOutput),
+    (PanelTab::Terminal, Icon::Terminal, tx!("Terminal (Ctrl+`)"), Command::ToggleTerminal),
+    (PanelTab::Problems, Icon::Alert, tx!("Problems"), Command::ShowProblems),
+    (PanelTab::Output, Icon::Lines, tx!("Output"), Command::ShowOutput),
 ];
 
 /// "DEBUG CONSOLE" as "Debug console", and "PROBLEMS 3" as "Problems 3".
@@ -77,7 +77,7 @@ pub(crate) fn logo_button(ui: &mut egui::Ui) -> egui::Response {
     let logo = crate::app::workbench::logo_texture(ui.ctx());
     let at = egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 22.0));
     egui::Image::new(&logo).paint_at(ui, at);
-    response.on_hover_text("Main Menu")
+    response.on_hover_text(t!("Main Menu"))
 }
 
 impl CodeApp {
@@ -86,7 +86,7 @@ impl CodeApp {
         let mut cmd = None;
         let pal = theme::colors();
         let green = Color32::from_rgb(0x57, 0xC0, 0x6A);
-        let target = self.run_target_label().unwrap_or_else(|| "Current File".to_owned());
+        let target = self.run_target_label().unwrap_or_else(|| t!("Current File").to_owned());
         let font = egui::TextStyle::Body.resolve(ui.style());
         let galley = ui.painter().layout_no_wrap(target, font, pal.text);
         let text_w = galley.size().x.min(200.0);
@@ -132,7 +132,7 @@ impl CodeApp {
             pal.text_dim,
             egui::Stroke::NONE,
         ));
-        if resp.on_hover_text("Choose what Run starts").clicked() {
+        if resp.on_hover_text(t!("Choose what Run starts")).clicked() {
             cmd = Some(Command::ChooseRunTarget);
         }
         // Debug.
@@ -148,7 +148,7 @@ impl CodeApp {
             }
             let glyph = egui::Rect::from_center_size(debug.center(), egui::vec2(16.0, 16.0));
             icons::paint(ui.painter(), glyph, Icon::Bug, green);
-            if resp.on_hover_text("Debug (F5)").clicked() {
+            if resp.on_hover_text(t!("Debug (F5)")).clicked() {
                 cmd = Some(Command::StartDebugging);
             }
         }
@@ -188,7 +188,7 @@ impl CodeApp {
                 open_at = Some(x + BUTTON.x / 2.0);
             }
             let rect = egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), BUTTON);
-            if self.dock_button(ui, rect, icon, tip, open) {
+            if self.dock_button(ui, rect, icon, t!(tip), open) {
                 if agents {
                     self.agents.toggle();
                 } else if open {
@@ -221,7 +221,7 @@ impl CodeApp {
                 panel_at = Some(x + BUTTON.x / 2.0);
             }
             let rect = egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), BUTTON);
-            if self.dock_button(ui, rect, icon, tip, open) {
+            if self.dock_button(ui, rect, icon, t!(tip), open) {
                 cmd = Some(command);
             }
             if tab == PanelTab::Terminal {
@@ -260,7 +260,7 @@ impl CodeApp {
                 let label = egui::RichText::new(text).size(small).color(pal.text_dim);
                 let resp = child
                     .add(egui::Label::new(label).truncate().sense(Sense::click()).selectable(false))
-                    .on_hover_text("Language Servers: state, memory and controls");
+                    .on_hover_text(t!("Language Servers: state, memory and controls"));
                 if resp.clicked() {
                     cmd = Some(Command::ShowLanguageServers);
                 }

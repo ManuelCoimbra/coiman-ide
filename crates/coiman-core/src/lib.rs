@@ -10,6 +10,7 @@ pub mod data;
 pub mod desktop_entry;
 pub mod editor;
 pub mod extensions;
+pub mod i18n;
 pub mod language;
 pub mod launch;
 pub mod mobile;

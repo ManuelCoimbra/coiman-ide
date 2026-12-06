@@ -377,30 +377,30 @@ impl CodeApp {
             ui.label(RichText::new(details).color(pal.text_dim));
             if natural.is_some() {
                 ui.add_space(8.0);
-                if ui.button("−").on_hover_text("Zoom out (-)").clicked() {
+                if ui.button("−").on_hover_text(t!("Zoom out (-)")).clicked() {
                     new_zoom = Some(zoom / 1.25);
                 }
                 ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).monospace());
-                if ui.button("+").on_hover_text("Zoom in (+)").clicked() {
+                if ui.button("+").on_hover_text(t!("Zoom in (+)")).clicked() {
                     new_zoom = Some(zoom * 1.25);
                 }
-                if ui.selectable_label(view.zoom.is_none(), "Fit").on_hover_text("Fit to the space (0)").clicked() {
+                if ui.selectable_label(view.zoom.is_none(), t!("Fit")).on_hover_text(t!("Fit to the space (0)")).clicked() {
                     view.zoom = None;
                     view.offset = egui::Vec2::ZERO;
                 }
-                if ui.selectable_label(view.zoom == Some(1.0), "100%").on_hover_text("Actual size (1)").clicked() {
+                if ui.selectable_label(view.zoom == Some(1.0), "100%").on_hover_text(t!("Actual size (1)")).clicked() {
                     new_zoom = Some(1.0);
                 }
             }
-            close = ui.button("Close").clicked();
+            close = ui.button(t!("Close")).clicked();
         });
         ui.separator();
         match &view.state {
             State::Loading(_) => {
-                ui.label("Loading…");
+                ui.label(t!("Loading…"));
             }
             State::Failed(why) => {
-                ui.label(format!("Can't show this image: {why}"));
+                ui.label(t!("Can't show this image: {why}", why = why));
             }
             State::Ready { frames, since, .. } => {
                 let (room, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());

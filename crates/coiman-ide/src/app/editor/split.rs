@@ -240,7 +240,7 @@ impl CodeApp {
             painter.text(
                 zone.center() - egui::vec2(0.0, 40.0),
                 egui::Align2::CENTER_CENTER,
-                "Open beside",
+                t!("Open beside"),
                 egui::FontId::proportional(15.0),
                 pal.text,
             );

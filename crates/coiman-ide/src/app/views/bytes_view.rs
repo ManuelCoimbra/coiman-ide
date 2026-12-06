@@ -195,7 +195,7 @@ impl GridSource for CodeSource<'_> {
     }
 
     fn header(&self, column: usize) -> String {
-        ["Instruction", "Bytes", "Symbol", "Source"][column.min(3)].to_owned()
+        [t!("Instruction"), t!("Bytes"), t!("Symbol"), t!("Source")][column.min(3)].to_owned()
     }
 
     fn row(&self, row: usize) -> Vec<String> {
@@ -261,7 +261,7 @@ impl CodeApp {
         match self.docs.get(self.active).and_then(|d| d.path.clone()) {
             Some(path) => self.hex_open(path),
             None => {
-                let dialog = self.file_dialog("hex_file").set_title("Choose a file to see as bytes");
+                let dialog = self.file_dialog("hex_file").set_title(t!("Choose a file to see as bytes"));
                 self.choose("hex_file", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Hex);
             }
         }
@@ -434,13 +434,13 @@ impl CodeApp {
             }
             if debugging
                 && capabilities.read_memory
-                && ui.selectable_label(view.showing == Showing::Memory, "Memory").clicked()
+                && ui.selectable_label(view.showing == Showing::Memory, t!("Memory")).clicked()
             {
                 switch = Some(Showing::Memory);
             }
             if debugging
                 && capabilities.disassemble
-                && ui.selectable_label(view.showing == Showing::Disassembly, "Disassembly").clicked()
+                && ui.selectable_label(view.showing == Showing::Disassembly, t!("Disassembly")).clicked()
             {
                 switch = Some(Showing::Disassembly);
             }
@@ -453,7 +453,7 @@ impl CodeApp {
                 }
                 if !debugging {
                     let edit = egui::TextEdit::singleline(&mut view.find_text)
-                        .hint_text("Find: hex bytes or text")
+                        .hint_text(t!("Find: hex bytes or text"))
                         .desired_width(200.0);
                     let response = ui.add(edit);
                     if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -462,14 +462,14 @@ impl CodeApp {
                     }
                 }
             } else if capabilities.instruction_stepping {
-                if ui.button("Step Instruction").clicked() {
+                if ui.button(t!("Step Instruction")).clicked() {
                     step = Some("next");
                 }
-                if ui.button("Step Into Instruction").clicked() {
+                if ui.button(t!("Step Into Instruction")).clicked() {
                     step = Some("stepIn");
                 }
             }
-            close = ui.button("Close").clicked();
+            close = ui.button(t!("Close")).clicked();
         });
         if let (true, Showing::File(path)) = (find, &view.showing) {
             let (path, needle) = (path.clone(), hexdata::parse_search(&view.find_text));
@@ -485,10 +485,10 @@ impl CodeApp {
         }
         let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
         if let Some(problem) = &view.address_problem {
-            ui.label(RichText::new(format!("  {problem}")).color(warn));
+            ui.label(RichText::new(t!("  {problem}", problem = problem)).color(warn));
         }
         if debugging && !paused {
-            ui.label(RichText::new("  The program isn't paused: this is how it last stood.").color(warn));
+            ui.label(RichText::new(t!("  The program isn't paused: this is how it last stood.")).color(warn));
         }
 
         let mut missing = HashSet::new();

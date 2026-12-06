@@ -149,7 +149,7 @@ impl CodeApp {
                 self.change_font_zoom(&ctx, ZoomPart::Terminal, self.terminal_font() + step);
             }
         });
-        if ui.button("Reset All").clicked() {
+        if ui.button(t!("Reset All")).clicked() {
             self.change_zoom(&ctx, coiman_core::settings::DEFAULT_ZOOM);
             self.font_size = coiman_core::settings::EditorSettings::default().font_size;
             self.terminal_font_size = 0.0;

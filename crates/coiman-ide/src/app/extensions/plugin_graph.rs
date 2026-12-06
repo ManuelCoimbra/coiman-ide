@@ -116,8 +116,8 @@ impl CodeApp {
             Some(Action::Svg) => {
                 let svg = uml::to_svg(&shown.graph, &shown.placed, shown.members);
                 let name = "classes.svg";
-                let dialog = self.file_dialog("plugin_graph_svg").set_file_name(name).add_filter("SVG", &["svg"]);
-                let dialog = dialog.set_title("Save the diagram as SVG");
+                let dialog = self.file_dialog("plugin_graph_svg").set_file_name(name).add_filter(t!("SVG"), &["svg"]);
+                let dialog = dialog.set_title(t!("Save the diagram as SVG"));
                 let then = crate::app::views::choose::Then::GraphSvg(svg);
                 self.choose("plugin_graph_svg", dialog, crate::hooks::PickKind::Save, then);
             }
@@ -145,7 +145,7 @@ fn graph_ui(ui: &mut egui::Ui, shown: &mut Shown) -> Option<Action> {
     let pal = theme::colors();
     let mut action = None;
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut shown.filter).hint_text("Find by name").desired_width(200.0));
+        let r = ui.add(egui::TextEdit::singleline(&mut shown.filter).hint_text(t!("Find by name")).desired_width(200.0));
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             let f = shown.filter.to_lowercase();
             if let Some(i) = shown.graph.nodes.iter().position(|n| n.label.to_lowercase().contains(&f)) {
@@ -155,29 +155,29 @@ fn graph_ui(ui: &mut egui::Ui, shown: &mut Shown) -> Option<Action> {
         }
         // Only boxes with something inside them have members to show or hide.
         if shown.graph.nodes.iter().any(|n| !n.members.is_empty())
-            && ui.checkbox(&mut shown.members, "Members").changed()
+            && ui.checkbox(&mut shown.members, t!("Members")).changed()
         {
             shown.placed = uml::layout(&shown.graph, shown.members);
         }
-        if ui.button("Fit").clicked() {
+        if ui.button(t!("Fit")).clicked() {
             shown.zoom = 0.0;
         }
         ui.separator();
-        if ui.button("Export SVG...").clicked() {
+        if ui.button(t!("Export SVG...")).clicked() {
             action = Some(Action::Svg);
         }
-        if ui.button("Copy Mermaid").clicked() {
+        if ui.button(t!("Copy Mermaid")).clicked() {
             action = Some(Action::Mermaid);
         }
-        if ui.button("Copy PlantUML").clicked() {
+        if ui.button(t!("Copy PlantUML")).clicked() {
             action = Some(Action::PlantUml);
         }
-        if ui.button("Preview Mermaid").clicked() {
+        if ui.button(t!("Preview Mermaid")).clicked() {
             action = Some(Action::Preview);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let (n, e) = (shown.graph.nodes.len(), shown.graph.edges.len());
-            ui.label(RichText::new(format!("{n} shown · {e} links")).color(pal.text_dim));
+            ui.label(RichText::new(t!("{n} shown · {e} links", n = n, e = e)).color(pal.text_dim));
         });
     });
     let rect = ui.available_rect_before_wrap();
@@ -186,7 +186,7 @@ fn graph_ui(ui: &mut egui::Ui, shown: &mut Shown) -> Option<Action> {
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Nothing to show",
+            t!("Nothing to show"),
             egui::FontId::proportional(14.0),
             pal.text_dim,
         );
@@ -420,7 +420,7 @@ fn canvas(ui: &mut egui::Ui, rect: Rect, shown: &mut Shown) -> Option<Action> {
             AMBER,
         );
     }
-    let hint = "Drag to move · scroll to zoom · click to pick · double click to open";
+    let hint = t!("Drag to move · scroll to zoom · click to pick · double click to open");
     painter.text(
         egui::pos2(rect.right() - 12.0, rect.bottom() - 14.0),
         egui::Align2::RIGHT_CENTER,

@@ -100,16 +100,16 @@ impl CodeApp {
                     ui.label(said);
                 }
                 _ => {
-                    ui.label(RichText::new("Paste a stack trace below, or a log around one").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Paste a stack trace below, or a log around one")).color(pal.text_dim));
                 }
             }
-            ui.checkbox(&mut self.traces.only_project, "Only this project");
-            if ui.button("Clear").clicked() {
+            ui.checkbox(&mut self.traces.only_project, t!("Only this project"));
+            if ui.button(t!("Clear")).clicked() {
                 self.traces.text.clear();
                 self.traces.focus = true;
                 self.traces.editing = false;
             }
-            if ui.button("Paste").on_hover_text("Replace the text with what's on the clipboard").clicked() {
+            if ui.button(t!("Paste")).on_hover_text(t!("Replace the text with what's on the clipboard")).clicked() {
                 self.traces.text.clear();
                 self.traces.editing = true;
                 self.traces.focus = true;
@@ -117,14 +117,14 @@ impl CodeApp {
             }
             let read = self.traces.analysis.as_ref().is_some_and(|a| a.frames() > 0);
             if read {
-                ui.toggle_value(&mut self.traces.editing, "Edit Text");
+                ui.toggle_value(&mut self.traces.editing, t!("Edit Text"));
             }
         });
         // With a trace read, its frames need the room more than the box does.
         let read = self.traces.analysis.as_ref().is_some_and(|a| a.frames() > 0);
         if !read || self.traces.editing {
             let input = egui::TextEdit::multiline(&mut self.traces.text)
-                .hint_text("Stack trace")
+                .hint_text(t!("Stack trace"))
                 .code_editor()
                 .desired_rows(3)
                 .desired_width(f32::INFINITY);

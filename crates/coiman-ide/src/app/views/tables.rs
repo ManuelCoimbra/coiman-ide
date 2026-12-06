@@ -195,7 +195,7 @@ impl CodeApp {
             view.asked = None;
         }
         let Some(table) = view.table.clone() else {
-            ui.label(RichText::new("Reading…").color(theme::colors().text_dim));
+            ui.label(RichText::new(t!("Reading…")).color(theme::colors().text_dim));
             return true;
         };
         let header = *view.header.get_or_insert_with(|| table.first_row_is_header());
@@ -230,7 +230,7 @@ impl CodeApp {
         let mut to_text = false;
         ui.horizontal(|ui| {
             ui.add_space(8.0);
-            ui.add(egui::TextEdit::singleline(&mut view.filter).hint_text("Filter rows").desired_width(200.0));
+            ui.add(egui::TextEdit::singleline(&mut view.filter).hint_text(t!("Filter rows")).desired_width(200.0));
             let total = table.records() - usize::from(header);
             ui.label(format!(
                 "{} of {total} rows, {} columns, {}",
@@ -239,18 +239,18 @@ impl CodeApp {
                 table::delimiter_name(table.delimiter)
             ));
             let mut first_is_header = header;
-            if ui.checkbox(&mut first_is_header, "First row is a header").changed() {
+            if ui.checkbox(&mut first_is_header, t!("First row is a header")).changed() {
                 view.header = Some(first_is_header);
             }
             if working {
-                ui.label(RichText::new("Working…").color(pal.text_dim));
+                ui.label(RichText::new(t!("Working…")).color(pal.text_dim));
             }
-            to_text = ui.button("Show as Text").clicked();
+            to_text = ui.button(t!("Show as Text")).clicked();
         });
         let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
         if table.unclosed_quote {
             ui.label(
-                RichText::new("  A quote is never closed, so the last row may have swallowed others.").color(warn),
+                RichText::new(t!("  A quote is never closed, so the last row may have swallowed others.")).color(warn),
             );
         }
         if table.uneven > 0 {
@@ -277,10 +277,10 @@ impl CodeApp {
             ui.horizontal(|ui| {
                 ui.add_space(8.0);
                 if view.cell_text.contains('\n') {
-                    ui.label(RichText::new("This cell has line breaks: edit it as text").color(pal.text_dim));
+                    ui.label(RichText::new(t!("This cell has line breaks: edit it as text")).color(pal.text_dim));
                     return;
                 }
-                ui.label(RichText::new("Cell").color(pal.text_dim));
+                ui.label(RichText::new(t!("Cell")).color(pal.text_dim));
                 let edit = egui::TextEdit::singleline(&mut view.cell_text).desired_width(320.0);
                 let response = ui.add(edit);
                 if response.lost_focus()

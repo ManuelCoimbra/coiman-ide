@@ -168,7 +168,7 @@ impl CodeApp {
         let mut reload = None;
         let mut check = false;
         let file = self.mcp_file();
-        egui::Window::new(RichText::new("MCP Servers").size(16.0).strong())
+        egui::Window::new(RichText::new(t!("MCP Servers")).size(16.0).strong())
             .id(egui::Id::unique("mcp_window"))
             .open(&mut open)
             .collapsible(false)
@@ -185,20 +185,20 @@ impl CodeApp {
             .show(ctx, |ui| {
                 let dim = |s: &str| RichText::new(s.to_owned()).small().color(pal.text_dim);
                 ui.label(dim(
-                    "The tools the Agents panel's opencode gets: each a program it starts, or a server at an address.",
+                    t!("The tools the Agents panel's opencode gets: each a program it starts, or a server at an address."),
                 ));
                 ui.horizontal(|ui| {
                     let has_root = self.explorer.root.is_some();
                     if ui
                         .add_enabled(
                             has_root,
-                            egui::Button::selectable(self.mcp.scope == Scope::Project, "This project"),
+                            egui::Button::selectable(self.mcp.scope == Scope::Project, t!("This project")),
                         )
                         .clicked()
                     {
                         reload = Some(Scope::Project);
                     }
-                    if ui.selectable_label(self.mcp.scope == Scope::User, "Every project").clicked() {
+                    if ui.selectable_label(self.mcp.scope == Scope::User, t!("Every project")).clicked() {
                         reload = Some(Scope::User);
                     }
                     if let Some(f) = &file {
@@ -208,7 +208,7 @@ impl CodeApp {
                 ui.separator();
                 let config = match &mut self.mcp.config {
                     None => {
-                        ui.label("Open a folder, or choose Every project.");
+                        ui.label(t!("Open a folder, or choose Every project."));
                         return;
                     }
                     Some(Err(e)) => {
@@ -220,11 +220,11 @@ impl CodeApp {
                 let mut remove = None;
                 let mut edit = None;
                 if config.servers.is_empty() && self.mcp.draft.is_none() {
-                    ui.label(dim("No MCP servers yet."));
+                    ui.label(dim(t!("No MCP servers yet.")));
                 }
                 egui::Grid::new("mcp_grid").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
                     for (i, s) in config.servers.iter_mut().enumerate() {
-                        if ui.checkbox(&mut s.enabled, "").on_hover_text("On for the agent").changed() {
+                        if ui.checkbox(&mut s.enabled, "").on_hover_text(t!("On for the agent")).changed() {
                             self.mcp.dirty = true;
                         }
                         ui.label(RichText::new(&s.name).strong());
@@ -240,10 +240,10 @@ impl CodeApp {
                         };
                         ui.label(RichText::new(short).monospace().small()).on_hover_text(what);
                         ui.horizontal(|ui| {
-                            if ui.small_button("Edit").clicked() {
+                            if ui.small_button(t!("Edit")).clicked() {
                                 edit = Some(i);
                             }
-                            if ui.small_button("Remove").clicked() {
+                            if ui.small_button(t!("Remove")).clicked() {
                                 remove = Some(i);
                             }
                         });
@@ -260,7 +260,7 @@ impl CodeApp {
                 ui.add_space(6.0);
                 match &mut self.mcp.draft {
                     None => {
-                        if ui.button("+ Add a server").clicked() {
+                        if ui.button(t!("+ Add a server")).clicked() {
                             self.mcp.draft = Some(Draft::default());
                         }
                     }
@@ -272,44 +272,44 @@ impl CodeApp {
                             .inner_margin(8.0)
                             .show(ui, |ui| {
                                 egui::Grid::new("mcp_draft").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                                    ui.label("Name");
+                                    ui.label(t!("Name"));
                                     ui.add(
-                                        egui::TextEdit::singleline(&mut d.name).hint_text("files").desired_width(380.0),
+                                        egui::TextEdit::singleline(&mut d.name).hint_text(t!("files")).desired_width(380.0),
                                     );
                                     ui.end_row();
-                                    ui.label("Kind");
+                                    ui.label(t!("Kind"));
                                     ui.horizontal(|ui| {
-                                        ui.radio_value(&mut d.remote, false, "A program (local)");
-                                        ui.radio_value(&mut d.remote, true, "An address (remote)");
+                                        ui.radio_value(&mut d.remote, false, t!("A program (local)"));
+                                        ui.radio_value(&mut d.remote, true, t!("An address (remote)"));
                                     });
                                     ui.end_row();
                                     if d.remote {
-                                        ui.label("Address");
+                                        ui.label(t!("Address"));
                                         ui.add(
                                             egui::TextEdit::singleline(&mut d.url)
-                                                .hint_text("https://mcp.example.com/mcp")
+                                                .hint_text(t!("https://mcp.example.com/mcp"))
                                                 .desired_width(380.0),
                                         );
                                         ui.end_row();
-                                        ui.label("Headers");
+                                        ui.label(t!("Headers"));
                                         ui.add(
                                             egui::TextEdit::multiline(&mut d.pairs)
-                                                .hint_text("Authorization=Bearer …")
+                                                .hint_text(t!("Authorization=Bearer …"))
                                                 .desired_rows(2)
                                                 .desired_width(380.0),
                                         );
                                     } else {
-                                        ui.label("Command");
+                                        ui.label(t!("Command"));
                                         ui.add(
                                             egui::TextEdit::singleline(&mut d.command)
-                                                .hint_text("npx -y @modelcontextprotocol/server-filesystem .")
+                                                .hint_text(t!("npx -y @modelcontextprotocol/server-filesystem ."))
                                                 .desired_width(380.0),
                                         );
                                         ui.end_row();
-                                        ui.label("Environment");
+                                        ui.label(t!("Environment"));
                                         ui.add(
                                             egui::TextEdit::multiline(&mut d.pairs)
-                                                .hint_text("KEY=value, one a line")
+                                                .hint_text(t!("KEY=value, one a line"))
                                                 .desired_rows(2)
                                                 .desired_width(380.0),
                                         );
@@ -331,7 +331,7 @@ impl CodeApp {
                                     if ui.add_enabled(problem.is_none(), egui::Button::new(label)).clicked() {
                                         done = Some(Some(server));
                                     }
-                                    if ui.button("Cancel").clicked() {
+                                    if ui.button(t!("Cancel")).clicked() {
                                         done = Some(None);
                                     }
                                     if let Some(p) = problem {
@@ -353,18 +353,18 @@ impl CodeApp {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(self.mcp.dirty, egui::Button::new("Save")).clicked() {
+                    if ui.add_enabled(self.mcp.dirty, egui::Button::new(t!("Save"))).clicked() {
                         save = true;
                     }
                     if ui
-                        .button("Check with opencode")
-                        .on_hover_text("opencode mcp list: which servers it reaches")
+                        .button(t!("Check with opencode"))
+                        .on_hover_text(t!("opencode mcp list: which servers it reaches"))
                         .clicked()
                     {
                         check = true;
                     }
                     if config.had_comments && self.mcp.dirty {
-                        ui.label(RichText::new("Saving drops the file's comments").small().color(pal.modified));
+                        ui.label(RichText::new(t!("Saving drops the file's comments")).small().color(pal.modified));
                     }
                 });
                 if let Some(text) = &self.mcp.status_text {

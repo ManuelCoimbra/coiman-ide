@@ -129,7 +129,7 @@ impl CodeApp {
         window.show(ctx, |ui| {
             let r = ui.add(
                 egui::TextEdit::singleline(&mut shown.query)
-                    .hint_text("Type to narrow the list")
+                    .hint_text(t!("Type to narrow the list"))
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Monospace),
             );
@@ -149,7 +149,7 @@ impl CodeApp {
                 }
             }
             if rows.is_empty() {
-                ui.label(RichText::new("Nothing fits").color(pal.text_dim));
+                ui.label(RichText::new(t!("Nothing fits")).color(pal.text_dim));
             }
             egui::ScrollArea::vertical().max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
                 for (n, &i) in rows.iter().enumerate() {
@@ -165,7 +165,7 @@ impl CodeApp {
                             chosen = Some((item.text.clone(), action(ui.input(|i| i.modifiers.shift))));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if item.can_forget && ui.small_button("✕").on_hover_text("Forget it").clicked() {
+                            if item.can_forget && ui.small_button("✕").on_hover_text(t!("Forget it")).clicked() {
                                 chosen = Some((item.text.clone(), PickAction::Forget));
                             }
                             ui.label(RichText::new(&item.kind).small().color(pal.text_dim));
@@ -180,9 +180,9 @@ impl CodeApp {
                 }
             });
             let keys = if run_first {
-                "Enter runs it · Shift+Enter puts it on the command line · Esc closes"
+                t!("Enter runs it · Shift+Enter puts it on the command line · Esc closes")
             } else {
-                "Enter puts it on the command line · Shift+Enter runs it · Esc closes"
+                t!("Enter puts it on the command line · Shift+Enter runs it · Esc closes")
             };
             ui.label(RichText::new(keys).small().color(pal.text_dim));
         });

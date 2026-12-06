@@ -71,7 +71,7 @@ impl CodeApp {
         if g.conflict_file.as_ref().is_none_or(|f| !files.iter().any(|c| &c.rel == f)) {
             g.conflict_file = files.first().map(|f| f.rel.clone());
         }
-        egui::Window::new(RichText::new("Merge Conflicts").size(16.0).strong())
+        egui::Window::new(RichText::new(t!("Merge Conflicts")).size(16.0).strong())
             .id(egui::Id::unique("merge_conflicts_window"))
             .open(&mut open)
             .collapsible(false)
@@ -89,20 +89,20 @@ impl CodeApp {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("A {} is in progress.", op.name())).strong());
                         if ui
-                            .add_enabled(files.is_empty(), egui::Button::new("Continue"))
-                            .on_disabled_hover_text("Resolve every file first")
+                            .add_enabled(files.is_empty(), egui::Button::new(t!("Continue")))
+                            .on_disabled_hover_text(t!("Resolve every file first"))
                             .clicked()
                         {
                             op_ask = Some(OpAsk::Continue(op));
                         }
-                        if ui.button("Abort").on_hover_text(format!("Give the {} up", op.name())).clicked() {
+                        if ui.button(t!("Abort")).on_hover_text(format!("Give the {} up", op.name())).clicked() {
                             op_ask = Some(OpAsk::Abort(op));
                         }
                     });
                     ui.separator();
                 }
                 if files.is_empty() {
-                    ui.label(RichText::new("No conflicts.").color(pal.text_dim));
+                    ui.label(RichText::new(t!("No conflicts.")).color(pal.text_dim));
                     return;
                 }
                 ui.horizontal_wrapped(|ui| {
@@ -123,14 +123,14 @@ impl CodeApp {
                         1 => "1 conflict left".to_owned(),
                         n => format!("{n} conflicts left"),
                     };
-                    ui.label(RichText::new(format!("{rel}: {left}")).strong());
-                    if ui.button("Open in Editor").clicked() {
+                    ui.label(RichText::new(t!("{rel}: {left}", rel = rel, left = left)).strong());
+                    if ui.button(t!("Open in Editor")).clicked() {
                         open_file = Some(path.clone());
                     }
                     if ui
-                        .add_enabled(found.is_empty(), egui::Button::new("Mark as Resolved"))
-                        .on_hover_text("Stage the file as it is now")
-                        .on_disabled_hover_text("Settle each conflict first, or edit the file")
+                        .add_enabled(found.is_empty(), egui::Button::new(t!("Mark as Resolved")))
+                        .on_hover_text(t!("Stage the file as it is now"))
+                        .on_disabled_hover_text(t!("Settle each conflict first, or edit the file"))
                         .clicked()
                     {
                         resolved = Some(rel.clone());
@@ -171,10 +171,10 @@ impl CodeApp {
                         });
                         ui.horizontal(|ui| {
                             for (label, choice) in [
-                                ("Accept Current", Choice::Ours),
-                                ("Accept Incoming", Choice::Theirs),
-                                ("Accept Both", Choice::Both),
-                                ("Both, Incoming First", Choice::BothTheirsFirst),
+                                (t!("Accept Current"), Choice::Ours),
+                                (t!("Accept Incoming"), Choice::Theirs),
+                                (t!("Accept Both"), Choice::Both),
+                                (t!("Both, Incoming First"), Choice::BothTheirsFirst),
                             ] {
                                 if ui.button(label).clicked() {
                                     choose = Some((rel.clone(), i, choice));
@@ -187,14 +187,14 @@ impl CodeApp {
                             .results
                             .entry(key.clone())
                             .or_insert_with(|| git_graph::chosen(c, Choice::Both).join("\n"));
-                        ui.label(RichText::new("Result (edit it, then Use This Result)").small().color(pal.text_dim));
+                        ui.label(RichText::new(t!("Result (edit it, then Use This Result)")).small().color(pal.text_dim));
                         ui.add(
                             egui::TextEdit::multiline(result)
                                 .font(mono.clone())
                                 .desired_rows(2)
                                 .desired_width(f32::INFINITY),
                         );
-                        if ui.button("Use This Result").clicked() {
+                        if ui.button(t!("Use This Result")).clicked() {
                             custom = Some((rel.clone(), i, result.lines().map(str::to_owned).collect()));
                         }
                         if let Some(base) = &c.base {

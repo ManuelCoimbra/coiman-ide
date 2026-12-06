@@ -75,7 +75,7 @@ impl SearchPanel {
     /// Draws the panel. Returns where to jump when the user clicks a result.
     pub fn ui(&mut self, ui: &mut egui::Ui, root: Option<&Path>) -> Option<Jump> {
         let Some(root) = root else {
-            ui.label(RichText::new("Open a folder to search in files.").color(theme::colors().text_dim));
+            ui.label(RichText::new(t!("Open a folder to search in files.")).color(theme::colors().text_dim));
             return None;
         };
         self.receive();
@@ -98,15 +98,15 @@ impl SearchPanel {
             toggle(
                 ui,
                 &mut self.query.docs_only,
-                "Doc",
-                "Documentation only: Markdown and other doc files, and doc comments in code",
+                t!("Doc"),
+                t!("Documentation only: Markdown and other doc files, and doc comments in code"),
             );
-            toggle(ui, &mut self.query.regex, ".*", "Use Regular Expression");
-            toggle(ui, &mut self.query.whole_word, "ab", "Match Whole Word");
-            toggle(ui, &mut self.query.match_case, "Aa", "Match Case");
+            toggle(ui, &mut self.query.regex, ".*", t!("Use Regular Expression"));
+            toggle(ui, &mut self.query.whole_word, "ab", t!("Match Whole Word"));
+            toggle(ui, &mut self.query.match_case, "Aa", t!("Match Case"));
             let edit = ui.add(
                 egui::TextEdit::singleline(&mut self.query.text)
-                    .hint_text("Search")
+                    .hint_text(t!("Search"))
                     .desired_width(ui.available_width()),
             );
             if self.focus_requested {
@@ -121,17 +121,17 @@ impl SearchPanel {
             let size = ui.text_style_height(&egui::TextStyle::Small);
             let arrow = if self.show_globs { Icon::ChevronDown } else { Icon::ChevronRight };
             let icon = icons::show(ui, arrow, size, theme::colors().text_dim).interact(egui::Sense::click()).clicked();
-            icon || ui.small_button("files to include/exclude").clicked()
+            icon || ui.small_button(t!("files to include/exclude")).clicked()
         });
         if globs.inner {
             self.show_globs = !self.show_globs;
         }
         if self.show_globs {
             ui.add(
-                egui::TextEdit::singleline(&mut self.query.include).hint_text("files to include, e.g. src/**, *.rs"),
+                egui::TextEdit::singleline(&mut self.query.include).hint_text(t!("files to include, e.g. src/**, *.rs")),
             );
             ui.add(
-                egui::TextEdit::singleline(&mut self.query.exclude).hint_text("files to exclude, e.g. *.md, tests/**"),
+                egui::TextEdit::singleline(&mut self.query.exclude).hint_text(t!("files to exclude, e.g. *.md, tests/**")),
             );
         }
 
@@ -164,7 +164,7 @@ impl SearchPanel {
         let size = ui.text_style_height(&egui::TextStyle::Small);
         let toggled = ui.horizontal(|ui| {
             let icon = icons::show(ui, arrow, size, theme::colors().text_dim).interact(egui::Sense::click()).clicked();
-            icon || ui.small_button("replace").clicked()
+            icon || ui.small_button(t!("replace")).clicked()
         });
         if toggled.inner {
             self.show_replace = !self.show_replace;
@@ -186,15 +186,15 @@ impl SearchPanel {
                 "Replace {more}{matches} occurrences in {files} files? Files that aren't open change on disk."
             ));
             ui.horizontal(|ui| {
-                if ui.button("Replace All").clicked() {
+                if ui.button(t!("Replace All")).clicked() {
                     self.confirming = false;
                     self.replace_requested = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("Cancel")).clicked() {
                     self.confirming = false;
                 }
             });
-        } else if ui.add_enabled(files > 0 && !self.running, egui::Button::new("Replace All...")).clicked() {
+        } else if ui.add_enabled(files > 0 && !self.running, egui::Button::new(t!("Replace All..."))).clicked() {
             self.confirming = true;
         }
     }

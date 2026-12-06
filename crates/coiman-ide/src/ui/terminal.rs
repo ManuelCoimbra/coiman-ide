@@ -500,29 +500,29 @@ impl Terminals {
         let mut action = None;
         let small = |s: &str| egui::RichText::new(s).small();
         if self.detached {
-            if ui.small_button(small("Move to Panel")).on_hover_text("Move the terminal back into the panel").clicked()
+            if ui.small_button(small("Move to Panel")).on_hover_text(t!("Move the terminal back into the panel")).clicked()
             {
                 action = Some(Action::Attach);
             }
-        } else if ui.small_button(small("Pop Out")).on_hover_text("Move the terminal into its own window").clicked() {
+        } else if ui.small_button(small("Pop Out")).on_hover_text(t!("Move the terminal into its own window")).clicked() {
             action = Some(Action::Detach);
         }
-        if ui.small_button(small("Kill")).on_hover_text("Kill the active terminal").clicked() {
+        if ui.small_button(small("Kill")).on_hover_text(t!("Kill the active terminal")).clicked() {
             action = Some(Action::Kill);
         }
-        if crate::ui::icons::button(ui, crate::ui::icons::Icon::Search, "Find (Ctrl+F)").clicked() {
+        if crate::ui::icons::button(ui, crate::ui::icons::Icon::Search, t!("Find (Ctrl+F)")).clicked() {
             self.open_search();
         }
         let (icon, tip) = if self.split.is_some() {
-            (crate::ui::icons::Icon::Restore, "Show One Terminal")
+            (crate::ui::icons::Icon::Restore, t!("Show One Terminal"))
         } else {
-            (crate::ui::icons::Icon::SplitRight, "Split Terminal (Ctrl+Shift+5)")
+            (crate::ui::icons::Icon::SplitRight, t!("Split Terminal (Ctrl+Shift+5)"))
         };
         if crate::ui::icons::button(ui, icon, tip).clicked() {
             action = Some(Action::Split);
         }
         // Right to left: the ▾ of profiles, then the + it belongs to.
-        let more = crate::ui::icons::button(ui, crate::ui::icons::Icon::ChevronDown, "New Terminal With Profile");
+        let more = crate::ui::icons::button(ui, crate::ui::icons::Icon::ChevronDown, t!("New Terminal With Profile"));
         egui::Popup::menu(&more).show(|ui| {
             for profile in &self.profiles {
                 if ui.button(&profile.name).on_hover_text(&profile.command).clicked() {
@@ -530,7 +530,7 @@ impl Terminals {
                 }
             }
         });
-        if crate::ui::icons::button(ui, crate::ui::icons::Icon::Plus, "New Terminal (Ctrl+Shift+`)").clicked() {
+        if crate::ui::icons::button(ui, crate::ui::icons::Icon::Plus, t!("New Terminal (Ctrl+Shift+`)")).clicked() {
             action = Some(Action::New);
         }
         // Right-to-left layout: list tabs last-first so they read left to right.
@@ -549,7 +549,7 @@ impl Terminals {
         let focus_requested = std::mem::take(&mut self.focus_requested);
         if self.tabs.is_empty() {
             ui.label(
-                egui::RichText::new("No terminal is running. Press + to start one.").color(theme::colors().text_dim),
+                egui::RichText::new(t!("No terminal is running. Press + to start one.")).color(theme::colors().text_dim),
             );
             return;
         }
@@ -579,7 +579,7 @@ impl Terminals {
     pub fn paste_prompt(&mut self, ctx: &egui::Context) {
         let Some((tab, text, risk)) = &self.held_paste else { return };
         let mut choice = None;
-        egui::Window::new("Paste this?")
+        egui::Window::new(t!("Paste this?"))
             .id(egui::Id::unique("terminal_paste"))
             .collapsible(false)
             .resizable(false)
@@ -601,13 +601,13 @@ impl Terminals {
                     ui.add(egui::Label::new(egui::RichText::new(paste::shown(text, 40)).monospace()).extend());
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         choice = Some(None);
                     }
-                    if risk.hidden > 0 && ui.button("Paste Without Them").clicked() {
+                    if risk.hidden > 0 && ui.button(t!("Paste Without Them")).clicked() {
                         choice = Some(Some(paste::without_hidden(text)));
                     }
-                    if ui.button("Paste").clicked() {
+                    if ui.button(t!("Paste")).clicked() {
                         choice = Some(Some(text.clone()));
                     }
                 });
@@ -1068,7 +1068,7 @@ fn search_bar(ui: &mut egui::Ui, tab: &Tab, search: &mut Search, grid: &Grid, re
     egui::Frame::new().fill(pal.sidebar_bg).inner_margin(4.0).corner_radius(4.0).show(&mut child, |ui| {
         ui.set_width(width - 8.0);
         ui.horizontal(|ui| {
-            let edit = ui.add(egui::TextEdit::singleline(&mut search.query).hint_text("Find").desired_width(150.0));
+            let edit = ui.add(egui::TextEdit::singleline(&mut search.query).hint_text(t!("Find")).desired_width(150.0));
             if std::mem::take(&mut search.focus) {
                 edit.request_focus();
             }
@@ -1080,7 +1080,7 @@ fn search_bar(ui: &mut egui::Ui, tab: &Tab, search: &mut Search, grid: &Grid, re
             if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
                 keep = false;
             }
-            ui.toggle_value(&mut search.match_case, "Aa").on_hover_text("Match case");
+            ui.toggle_value(&mut search.match_case, t!("Aa")).on_hover_text(t!("Match case"));
             let count = match search.matches.len() {
                 0 if search.query.is_empty() => String::new(),
                 0 => "No results".to_owned(),
@@ -1088,13 +1088,13 @@ fn search_bar(ui: &mut egui::Ui, tab: &Tab, search: &mut Search, grid: &Grid, re
             };
             ui.label(egui::RichText::new(count).small().color(pal.text_dim));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Close").clicked() {
+                if ui.small_button(t!("Close")).clicked() {
                     keep = false;
                 }
-                if ui.small_button("Next").clicked() {
+                if ui.small_button(t!("Next")).clicked() {
                     step = Some(true);
                 }
-                if ui.small_button("Prev").clicked() {
+                if ui.small_button(t!("Prev")).clicked() {
                     step = Some(false);
                 }
             });

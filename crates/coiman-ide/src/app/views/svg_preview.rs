@@ -60,7 +60,7 @@ fn draw_with(text: &str, fontdb: Arc<usvg::fontdb::Database>, scale: f32) -> Dra
     let size = tree.size();
     let scale = (MAX_SIDE / size.width().max(size.height())).min(scale);
     let (width, height) = ((size.width() * scale).ceil() as u32, (size.height() * scale).ceil() as u32);
-    let mut pixmap = tiny_skia::Pixmap::new(width.max(1), height.max(1)).ok_or("The picture has no size")?;
+    let mut pixmap = tiny_skia::Pixmap::new(width.max(1), height.max(1)).ok_or(t!("The picture has no size"))?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     Ok(([pixmap.width() as usize, pixmap.height() as usize], pixmap.take(), [size.width(), size.height()]))
 }
@@ -136,7 +136,7 @@ impl CodeApp {
                     ui.label(RichText::new(why).color(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)));
                 }
                 let Some((texture, natural)) = &preview.texture else {
-                    ui.label(RichText::new("Drawing…").color(pal.text_dim));
+                    ui.label(RichText::new(t!("Drawing…")).color(pal.text_dim));
                     return;
                 };
                 let room = ui.available_size();

@@ -320,13 +320,13 @@ fn choice_bar(ui: &mut egui::Ui, c: &mut Choice, dir: &Path, picked: &[PathBuf])
                 c.name = name_of(one);
                 c.named_from = Some(one.clone());
             }
-            let edit = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(220.0).hint_text("File name"));
+            let edit = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(220.0).hint_text(t!("File name")));
             let name = c.name.trim();
             let ok = choose::valid_name(name) && c.fits(Path::new(name));
             let target = dir.join(name);
             let exists = ok && target.exists();
             if exists {
-                ui.label(RichText::new("It's there already: saving replaces it.").color(theme::colors().modified));
+                ui.label(RichText::new(t!("It's there already: saving replaces it.")).color(theme::colors().modified));
             } else if !name.is_empty() && !ok {
                 ui.label(
                     RichText::new(if choose::valid_name(name) {
@@ -742,13 +742,13 @@ impl View {
                                 [one] if one.is_dir() => one.clone(),
                                 _ => dir.clone(),
                             };
-                            ui.label("Choose a folder to open as the project.");
+                            ui.label(t!("Choose a folder to open as the project."));
                             let label = format!("Open \"{}\"", name_of(&target));
                             ui.button(RichText::new(label).strong()).clicked().then_some(Do::OpenProject(target))
                         }
                         PickFor::Files => {
                             let files: Vec<PathBuf> = picked.iter().filter(|p| !p.is_dir()).cloned().collect();
-                            ui.label("Choose files to open (double-click one, or pick several).");
+                            ui.label(t!("Choose files to open (double-click one, or pick several)."));
                             let label = match files.as_slice() {
                                 [] => "Open".to_owned(),
                                 [one] => format!("Open \"{}\"", name_of(one)),
@@ -762,7 +762,7 @@ impl View {
                     if let Some(open) = open {
                         out.push(open);
                     }
-                    if ui.button("Cancel").on_hover_text("Escape").clicked() {
+                    if ui.button(t!("Cancel")).on_hover_text(t!("Escape")).clicked() {
                         out.push(Do::EndPick);
                     }
                 });
@@ -776,38 +776,38 @@ impl View {
         let any = !picked.is_empty();
         let to_other = self.dual && any;
         ui.horizontal(|ui| {
-            if ui.button("New folder").on_hover_text("F7").clicked() {
+            if ui.button(t!("New folder")).on_hover_text("F7").clicked() {
                 self.ask = Some(Ask::NewFolder(self.focused().dir.clone(), String::new()));
             }
-            if ui.add_enabled(one, egui::Button::new("Rename")).on_hover_text("F2").clicked() {
+            if ui.add_enabled(one, egui::Button::new(t!("Rename"))).on_hover_text("F2").clicked() {
                 self.rename_picked();
             }
-            if ui.add_enabled(to_other, egui::Button::new("Copy to other pane")).on_hover_text("F5").clicked() {
+            if ui.add_enabled(to_other, egui::Button::new(t!("Copy to other pane"))).on_hover_text("F5").clicked() {
                 self.send_to_other(out, false);
             }
-            if ui.add_enabled(to_other, egui::Button::new("Move to other pane")).on_hover_text("F6").clicked() {
+            if ui.add_enabled(to_other, egui::Button::new(t!("Move to other pane"))).on_hover_text("F6").clicked() {
                 self.send_to_other(out, true);
             }
-            if ui.add_enabled(any, egui::Button::new("Delete")).on_hover_text("Delete; Shift+Delete for good").clicked()
+            if ui.add_enabled(any, egui::Button::new(t!("Delete"))).on_hover_text(t!("Delete; Shift+Delete for good")).clicked()
             {
                 self.ask_delete(false);
             }
             ui.separator();
-            if ui.add_enabled(any, egui::Button::new("Copy")).on_hover_text("Ctrl+C").clicked() {
+            if ui.add_enabled(any, egui::Button::new(t!("Copy"))).on_hover_text(t!("Ctrl+C")).clicked() {
                 out.push(Do::Clip(picked.clone(), false));
             }
-            if ui.add_enabled(any, egui::Button::new("Cut")).on_hover_text("Ctrl+X").clicked() {
+            if ui.add_enabled(any, egui::Button::new(t!("Cut"))).on_hover_text(t!("Ctrl+X")).clicked() {
                 out.push(Do::Clip(picked.clone(), true));
             }
-            if ui.add_enabled(can_paste, egui::Button::new("Paste")).on_hover_text("Ctrl+V").clicked() {
+            if ui.add_enabled(can_paste, egui::Button::new(t!("Paste"))).on_hover_text(t!("Ctrl+V")).clicked() {
                 out.push(Do::Paste(self.focused().dir.clone()));
             }
             ui.separator();
-            ui.toggle_value(&mut self.dual, "Two panes").on_hover_text("Tab moves between them");
-            ui.toggle_value(&mut self.show_hidden, "Hidden files");
+            ui.toggle_value(&mut self.dual, t!("Two panes")).on_hover_text(t!("Tab moves between them"));
+            ui.toggle_value(&mut self.show_hidden, t!("Hidden files"));
             let here = self.focused().dir.clone();
             let marked = self.bookmarks.contains(&here);
-            if ui.selectable_label(marked, "Bookmark").on_hover_text("Keep this folder under Bookmarks").clicked() {
+            if ui.selectable_label(marked, t!("Bookmark")).on_hover_text(t!("Keep this folder under Bookmarks")).clicked() {
                 if marked {
                     self.bookmarks.retain(|b| *b != here);
                 } else {
@@ -831,20 +831,20 @@ impl View {
                             many => format!("these {}", count(many.len())),
                         };
                         if *permanent {
-                            ui.label(format!("Delete {what} for good? This can't be undone."));
+                            ui.label(t!("Delete {what} for good? This can't be undone.", what = what));
                         } else {
-                            ui.label(format!("Move {what} to the Recycle Bin?"));
+                            ui.label(t!("Move {what} to the Recycle Bin?", what = what));
                         }
                         let yes = if *permanent { "Delete" } else { "Move to Recycle Bin" };
                         if ui.button(yes).clicked() {
                             done = Some(true);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(t!("Cancel")).clicked() {
                             done = Some(false);
                         }
                     }
                     Ask::NewFolder(_, name) | Ask::Rename(_, name) => {
-                        let edit = ui.add(egui::TextEdit::singleline(name).hint_text("Name").desired_width(260.0));
+                        let edit = ui.add(egui::TextEdit::singleline(name).hint_text(t!("Name")).desired_width(260.0));
                         if !edit.has_focus() && !edit.lost_focus() {
                             edit.request_focus();
                         }
@@ -852,10 +852,10 @@ impl View {
                             let enter = ui.input(|i| i.key_pressed(Key::Enter));
                             done = Some(enter);
                         }
-                        if ui.button("OK").clicked() {
+                        if ui.button(t!("OK")).clicked() {
                             done = Some(true);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(t!("Cancel")).clicked() {
                             done = Some(false);
                         }
                     }
@@ -909,12 +909,12 @@ impl View {
             }
             heading(ui, "BOOKMARKS");
             if self.bookmarks.is_empty() {
-                ui.label(RichText::new("None yet: Bookmark keeps the folder showing.").small().color(pal.text_dim));
+                ui.label(RichText::new(t!("None yet: Bookmark keeps the folder showing.")).small().color(pal.text_dim));
             }
             for dir in self.bookmarks.clone() {
                 let resp = place(ui, &name_of(&dir), &dir, Icon::Pin);
                 resp.context_menu(|ui| {
-                    if ui.button("Remove bookmark").clicked() {
+                    if ui.button(t!("Remove bookmark")).clicked() {
                         unmark = Some(dir.clone());
                         ui.close();
                     }
@@ -960,13 +960,13 @@ impl View {
                     close = Some(i);
                 }
                 resp.context_menu(|ui| {
-                    if ui.add_enabled(pane.tabs.len() > 1, egui::Button::new("Close tab")).clicked() {
+                    if ui.add_enabled(pane.tabs.len() > 1, egui::Button::new(t!("Close tab"))).clicked() {
                         close = Some(i);
                         ui.close();
                     }
                 });
             }
-            if ui.small_button("+").on_hover_text("New tab (Ctrl+T)").clicked() {
+            if ui.small_button("+").on_hover_text(t!("New tab (Ctrl+T)")).clicked() {
                 pick = Some(usize::MAX);
             }
         });
@@ -985,21 +985,21 @@ impl View {
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(!folder.back.is_empty(), egui::Button::new("←"))
-                .on_hover_text("Back (Alt+Left)")
+                .on_hover_text(t!("Back (Alt+Left)"))
                 .clicked()
             {
                 folder.go_back();
             }
             if ui
                 .add_enabled(!folder.forward.is_empty(), egui::Button::new("→"))
-                .on_hover_text("Forward (Alt+Right)")
+                .on_hover_text(t!("Forward (Alt+Right)"))
                 .clicked()
             {
                 folder.go_forward();
             }
             if ui
                 .add_enabled(folder.dir.parent().is_some(), egui::Button::new("↑"))
-                .on_hover_text("Up (Backspace)")
+                .on_hover_text(t!("Up (Backspace)"))
                 .clicked()
             {
                 folder.go_up();
@@ -1021,7 +1021,7 @@ impl View {
                 }
             }
             ui.add(
-                egui::TextEdit::singleline(&mut folder.filter).hint_text("Filter, or *.rs").desired_width(filter_width),
+                egui::TextEdit::singleline(&mut folder.filter).hint_text(t!("Filter, or *.rs")).desired_width(filter_width),
             );
         });
     }
@@ -1031,7 +1031,7 @@ impl View {
         let hidden = self.show_hidden;
         let folder = self.panes[which].folder_mut();
         if let Some(e) = &folder.error {
-            ui.label(RichText::new(format!("Can't read this folder: {e}")).color(pal.text_dim));
+            ui.label(RichText::new(t!("Can't read this folder: {e}", e = e)).color(pal.text_dim));
             return;
         }
         let width = ui.available_width();
@@ -1039,9 +1039,9 @@ impl View {
         let mut columns = Vec::new();
         let mut used = NAME_MIN;
         for (by, label, w) in [
-            (SortBy::Size, "Size", SIZE_WIDTH),
-            (SortBy::Modified, "Modified", DATE_WIDTH),
-            (SortBy::Kind, "Type", KIND_WIDTH),
+            (SortBy::Size, t!("Size"), SIZE_WIDTH),
+            (SortBy::Modified, t!("Modified"), DATE_WIDTH),
+            (SortBy::Kind, t!("Type"), KIND_WIDTH),
         ] {
             if used + w <= width {
                 used += w;
@@ -1053,7 +1053,7 @@ impl View {
         let mut sort = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for (by, label, w) in std::iter::once((SortBy::Name, "Name", name_width)).chain(columns.iter().copied()) {
+            for (by, label, w) in std::iter::once((SortBy::Name, t!("Name"), name_width)).chain(columns.iter().copied()) {
                 let arrow = if folder.sort == by { if folder.descending { " ▼" } else { " ▲" } } else { "" };
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, ROW), Sense::click());
                 if resp.hovered() {
@@ -1169,32 +1169,32 @@ impl View {
                         opened = Some(entry.clone());
                         ui.close();
                     }
-                    if ui.button("Copy").clicked() {
+                    if ui.button(t!("Copy")).clicked() {
                         out.push(Do::Clip(picked.clone(), false));
                         ui.close();
                     }
-                    if ui.button("Cut").clicked() {
+                    if ui.button(t!("Cut")).clicked() {
                         out.push(Do::Clip(picked.clone(), true));
                         ui.close();
                     }
-                    if ui.add_enabled(picked.len() == 1, egui::Button::new("Rename")).clicked() {
+                    if ui.add_enabled(picked.len() == 1, egui::Button::new(t!("Rename"))).clicked() {
                         self.ask = Some(Ask::Rename(entry.path.clone(), entry.name.clone()));
                         ui.close();
                     }
-                    if ui.button("Delete").clicked() {
+                    if ui.button(t!("Delete")).clicked() {
                         self.ask = Some(Ask::Delete(picked.clone(), false));
                         ui.close();
                     }
-                    if ui.button("Copy path").clicked() {
+                    if ui.button(t!("Copy path")).clicked() {
                         ui.ctx().copy_text(entry.path.display().to_string());
                         ui.close();
                     }
-                    if ui.button("Properties").clicked() {
+                    if ui.button(t!("Properties")).clicked() {
                         out.push(Do::Properties(entry.path.clone()));
                         ui.close();
                     }
                     let opens = !entry.is_dir && !crate::ui::os_files::runs(&entry.path);
-                    if !cfg!(target_os = "android") && opens && ui.button("Open in default program").clicked() {
+                    if !cfg!(target_os = "android") && opens && ui.button(t!("Open in default program")).clicked() {
                         out.push(Do::OpenOutside(entry.path.clone()));
                         ui.close();
                     }
@@ -1270,15 +1270,15 @@ impl View {
                             ui.label(value);
                         });
                     };
-                    row(ui, "Type", dir_listing::kind(&entry));
+                    row(ui, t!("Type"), dir_listing::kind(&entry));
                     if !entry.is_dir {
                         row(ui, "Size", format!("{} ({} bytes)", dir_listing::human_size(entry.size), entry.size));
                     }
                     if let Some(m) = entry.modified {
-                        row(ui, "Modified", dir_listing::date_text(m));
+                        row(ui, t!("Modified"), dir_listing::date_text(m));
                     }
                     if entry.readonly {
-                        row(ui, "Access", "read-only".to_owned());
+                        row(ui, t!("Access"), "read-only".to_owned());
                     }
                     ui.label(RichText::new(entry.path.display().to_string()).small().color(pal.text_dim));
                     ui.separator();
@@ -1287,19 +1287,19 @@ impl View {
                             ui.label(RichText::new(text).monospace().size(11.5));
                         }
                         Some(Preview::Picture(w, h)) => {
-                            ui.label(format!("Picture, {w} × {h} pixels"));
+                            ui.label(t!("Picture, {w} × {h} pixels", w = w, h = h));
                         }
                         Some(Preview::Folder(n)) => {
                             ui.label(format!("{} inside", count(*n)));
                         }
                         Some(Preview::Binary) => {
-                            ui.label(RichText::new("Not text: no preview").color(pal.text_dim));
+                            ui.label(RichText::new(t!("Not text: no preview")).color(pal.text_dim));
                         }
                         Some(Preview::TooLarge) => {
-                            ui.label(RichText::new("Too large to preview").color(pal.text_dim));
+                            ui.label(RichText::new(t!("Too large to preview")).color(pal.text_dim));
                         }
                         Some(Preview::Unreadable(e)) => {
-                            ui.label(RichText::new(format!("Can't read it: {e}")).color(pal.text_dim));
+                            ui.label(RichText::new(t!("Can't read it: {e}", e = e)).color(pal.text_dim));
                         }
                         None => {}
                     }

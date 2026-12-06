@@ -53,7 +53,7 @@ impl CodeApp {
         let busy = self.stopped_work.busy.is_some();
         let mut chosen = None;
         let mut later = false;
-        egui::Window::new("Work that was stopped")
+        egui::Window::new(t!("Work that was stopped"))
             .id(egui::Id::unique("stopped_work"))
             .collapsible(false)
             .resizable(false)
@@ -70,7 +70,7 @@ impl CodeApp {
                         ui.separator();
                         let ago = coiman_core::project::recent::ago(work.when / 1000, coiman_core::project::recent::now());
                         ui.label(egui::RichText::new(work.plan.title()).strong());
-                        ui.label(egui::RichText::new(format!("Started {ago}")).weak());
+                        ui.label(egui::RichText::new(t!("Started {ago}", ago = ago)).weak());
                         let count = |state| work.steps.iter().filter(|s| s.state == state).count();
                         let mut said = Vec::new();
                         for state in [State::Done, State::Half, State::NotDone, State::Changed] {
@@ -80,7 +80,7 @@ impl CodeApp {
                             }
                         }
                         ui.label(said.join(", "));
-                        egui::CollapsingHeader::new("Each item").id_salt(("stopped_items", work.when)).show(ui, |ui| {
+                        egui::CollapsingHeader::new(t!("Each item")).id_salt(("stopped_items", work.when)).show(ui, |ui| {
                             for step in &work.steps {
                                 // Inside the open folder, from there; the whole path on hover.
                                 let shown = root.as_deref().and_then(|r| step.path.strip_prefix(r).ok());
@@ -99,15 +99,15 @@ to {}", to.display()));
                         });
                         ui.add_enabled_ui(!busy, |ui| {
                             ui.horizontal(|ui| {
-                                let finish = "Do what is left; an item stopped half way is done again from its start,                                               what of it was there going to the Recycle Bin";
-                                if ui.button("Finish").on_hover_text(finish).clicked() {
+                                let finish = t!("Do what is left; an item stopped half way is done again from its start, what of it was there going to the Recycle Bin");
+                                if ui.button(t!("Finish")).on_hover_text(finish).clicked() {
                                     chosen = Some((i, Do::Finish));
                                 }
-                                if ui.button("Put Back").on_hover_text(put_back_hint(work)).clicked() {
+                                if ui.button(t!("Put Back")).on_hover_text(put_back_hint(work)).clicked() {
                                     chosen = Some((i, Do::PutBack));
                                 }
-                                let leave = "Keep everything as it is now, and forget this";
-                                if ui.button("Leave It").on_hover_text(leave).clicked() {
+                                let leave = t!("Keep everything as it is now, and forget this");
+                                if ui.button(t!("Leave It")).on_hover_text(leave).clicked() {
                                     chosen = Some((i, Do::Leave));
                                 }
                             });
@@ -116,11 +116,11 @@ to {}", to.display()));
                 });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    let button = ui.add_enabled(!busy, egui::Button::new("Later"));
-                    later = button.on_hover_text("Asked again on the next start").clicked();
+                    let button = ui.add_enabled(!busy, egui::Button::new(t!("Later")));
+                    later = button.on_hover_text(t!("Asked again on the next start")).clicked();
                     if busy {
                         ui.spinner();
-                        ui.label("Working…");
+                        ui.label(t!("Working…"));
                     }
                 });
             });
@@ -183,7 +183,7 @@ to {}", to.display()));
         }
         let mut chosen = None;
         let mut later = false;
-        egui::Window::new("Saves that were stopped")
+        egui::Window::new(t!("Saves that were stopped"))
             .id(egui::Id::unique("interrupted_saves"))
             .collapsible(false)
             .resizable(false)
@@ -199,24 +199,24 @@ to {}", to.display()));
                         ui.separator();
                         ui.label(egui::RichText::new(save.path.display().to_string()).strong());
                         if save.changed_since {
-                            ui.label("The file was changed after that: look at the kept text before restoring it.");
+                            ui.label(t!("The file was changed after that: look at the kept text before restoring it."));
                         }
                         ui.horizontal(|ui| {
-                            let restore = ui.button("Restore").on_hover_text("Put the kept text in the file");
+                            let restore = ui.button(t!("Restore")).on_hover_text(t!("Put the kept text in the file"));
                             if restore.clicked() {
                                 chosen = Some((i, Choice::Restore));
                             }
-                            if ui.button("Show the Kept Text").on_hover_text("In a tab of its own").clicked() {
+                            if ui.button(t!("Show the Kept Text")).on_hover_text(t!("In a tab of its own")).clicked() {
                                 chosen = Some((i, Choice::Show));
                             }
-                            if ui.button("Discard").on_hover_text("Keep the file as it is").clicked() {
+                            if ui.button(t!("Discard")).on_hover_text(t!("Keep the file as it is")).clicked() {
                                 chosen = Some((i, Choice::Discard));
                             }
                         });
                     }
                 });
                 ui.separator();
-                later = ui.button("Later").on_hover_text("Asked again on the next start").clicked();
+                later = ui.button(t!("Later")).on_hover_text(t!("Asked again on the next start")).clicked();
             });
         if later {
             self.interrupted_saves.clear();
@@ -252,11 +252,11 @@ to {}", to.display()));
 
 fn put_back_hint(work: &Stopped) -> &'static str {
     match work.plan {
-        op_journal::Plan::Copy { .. } => "Send the copies made to the Recycle Bin",
-        op_journal::Plan::Move { .. } => "Move what was moved back where it was",
-        op_journal::Plan::Delete { permanent: true, .. } => "What was deleted for good can't come back; the rest stays",
-        op_journal::Plan::Delete { .. } => "Take what was deleted out of the Recycle Bin",
-        op_journal::Plan::Replace { .. } => "Give the files that were changed their text from before",
+        op_journal::Plan::Copy { .. } => t!("Send the copies made to the Recycle Bin"),
+        op_journal::Plan::Move { .. } => t!("Move what was moved back where it was"),
+        op_journal::Plan::Delete { permanent: true, .. } => t!("What was deleted for good can't come back; the rest stays"),
+        op_journal::Plan::Delete { .. } => t!("Take what was deleted out of the Recycle Bin"),
+        op_journal::Plan::Replace { .. } => t!("Give the files that were changed their text from before"),
     }
 }
 

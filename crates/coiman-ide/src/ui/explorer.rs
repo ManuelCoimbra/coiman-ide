@@ -39,11 +39,11 @@ pub enum SortOrder {
 impl SortOrder {
     /// The setting's values and what to call them.
     pub const CHOICES: &[(&str, &str)] = &[
-        ("default", "Folders first"),
-        ("mixed", "Mixed"),
-        ("files_first", "Files first"),
-        ("type", "By type"),
-        ("modified", "By date modified"),
+        ("default", tx!("Folders first")),
+        ("mixed", tx!("Mixed")),
+        ("files_first", tx!("Files first")),
+        ("type", tx!("By type")),
+        ("modified", tx!("By date modified")),
     ];
 
     pub fn from_setting(value: &str) -> Self {
@@ -489,20 +489,20 @@ impl Explorer {
 
     /// What other programs can do with a row.
     fn outside_menu(&mut self, ui: &mut egui::Ui, path: &Path, is_dir: bool) {
-        if ui.button("Reveal in File Manager\tShift+Alt+R").clicked() {
+        if ui.button(t!("Reveal in File Manager\tShift+Alt+R")).clicked() {
             self.action = Some(ExplorerAction::Reveal(path.to_path_buf()));
             ui.close();
         }
         let runs = super::os_files::runs(path);
-        if !is_dir && !runs && ui.button("Open in Default Program").clicked() {
+        if !is_dir && !runs && ui.button(t!("Open in Default Program")).clicked() {
             self.action = Some(ExplorerAction::OpenOutside(path.to_path_buf()));
             ui.close();
         }
-        if cfg!(windows) && !is_dir && ui.button("Open With…").clicked() {
+        if cfg!(windows) && !is_dir && ui.button(t!("Open With…")).clicked() {
             self.action = Some(ExplorerAction::OpenWith(path.to_path_buf()));
             ui.close();
         }
-        if ui.button("Properties").clicked() {
+        if ui.button(t!("Properties")).clicked() {
             self.action = Some(ExplorerAction::Properties(path.to_path_buf()));
             ui.close();
         }
@@ -729,7 +729,7 @@ impl Explorer {
     /// Down goes into the matches.
     fn filter_box(&mut self, ui: &mut egui::Ui) {
         let edit = egui::TextEdit::singleline(&mut self.filter)
-            .hint_text("Filter files (Esc closes)")
+            .hint_text(t!("Filter files (Esc closes)"))
             .desired_width(f32::INFINITY);
         let response = ui.add(edit);
         if std::mem::take(&mut self.filter_focus) {
@@ -769,7 +769,7 @@ impl Explorer {
             (filter_rows(&picked, root), found.len())
         });
         let Some((rows, total)) = matched else {
-            ui.label(RichText::new("Indexing files...").color(dim));
+            ui.label(RichText::new(t!("Indexing files...")).color(dim));
             return;
         };
         if rows.is_empty() {
@@ -865,11 +865,11 @@ impl Explorer {
 
     /// What can be made in a folder, the languages already seen in the project first.
     pub fn new_menu(&mut self, ui: &mut egui::Ui, dir: Option<PathBuf>) {
-        if ui.button("File").clicked() {
+        if ui.button(t!("File")).clicked() {
             self.action = Some(ExplorerAction::NewFile(dir.clone()));
             ui.close();
         }
-        if ui.button("Folder").clicked() {
+        if ui.button(t!("Folder")).clicked() {
             self.action = Some(ExplorerAction::NewFolder(dir.clone()));
             ui.close();
         }
@@ -909,7 +909,7 @@ impl Explorer {
     pub fn ui(&mut self, ui: &mut egui::Ui, active_file: Option<&Path>) -> Option<(PathBuf, bool)> {
         let Some(root) = self.root.clone() else {
             ui.add_space(8.0);
-            ui.label(RichText::new("You have not yet opened a folder.").color(theme::colors().text_dim));
+            ui.label(RichText::new(t!("You have not yet opened a folder.")).color(theme::colors().text_dim));
             ui.add_space(6.0);
             return None;
         };
@@ -958,15 +958,15 @@ impl Explorer {
             self.drawing.push(RowInfo { path: root.clone(), opens: true, expanded, is_dir: true, depth: 0 });
             response.context_menu(|ui| {
                 let dir = self.target_folder();
-                ui.menu_button("New", |ui| self.new_menu(ui, dir));
-                if self.can_paste() && ui.button("Paste\tCtrl+V").clicked() {
+                ui.menu_button(t!("New"), |ui| self.new_menu(ui, dir));
+                if self.can_paste() && ui.button(t!("Paste\tCtrl+V")).clicked() {
                     self.action = Some(ExplorerAction::Paste(root.clone()));
                     ui.close();
                 }
                 ui.separator();
                 if ui
-                    .button("Add Folder to Workspace…")
-                    .on_hover_text("Another folder in this window, beside the project: shown and searched too")
+                    .button(t!("Add Folder to Workspace…"))
+                    .on_hover_text(t!("Another folder in this window, beside the project: shown and searched too"))
                     .clicked()
                 {
                     self.action = Some(ExplorerAction::AddRoot);
@@ -1011,13 +1011,13 @@ impl Explorer {
         self.drawing.push(RowInfo { path: root.to_path_buf(), opens: true, expanded, is_dir: true, depth: 0 });
         response.context_menu(|ui| {
             let dir = self.target_folder();
-            ui.menu_button("New", |ui| self.new_menu(ui, dir));
-            if self.can_paste() && ui.button("Paste\tCtrl+V").clicked() {
+            ui.menu_button(t!("New"), |ui| self.new_menu(ui, dir));
+            if self.can_paste() && ui.button(t!("Paste\tCtrl+V")).clicked() {
                 self.action = Some(ExplorerAction::Paste(root.to_path_buf()));
                 ui.close();
             }
             ui.separator();
-            if ui.button("Remove Folder from Workspace").on_hover_text("The folder itself stays where it is").clicked()
+            if ui.button(t!("Remove Folder from Workspace")).on_hover_text(t!("The folder itself stays where it is")).clicked()
             {
                 self.action = Some(ExplorerAction::RemoveRoot(root.to_path_buf()));
                 ui.close();
@@ -1065,7 +1065,7 @@ impl Explorer {
                 rect.left() + 4.0 + depth as f32 * INDENT + (font.size * 1.1).round() * 2.0 + 6.0,
                 rect.center().y,
             );
-            ui.painter().text(at, egui::Align2::LEFT_CENTER, "Loading...", font, theme::colors().text_dim);
+            ui.painter().text(at, egui::Align2::LEFT_CENTER, t!("Loading..."), font, theme::colors().text_dim);
             return;
         }
         let nested = self.nested_in(dir);
@@ -1158,22 +1158,22 @@ impl Explorer {
         response.context_menu(|ui| {
             // New items go in the folder, or next to the file.
             let dir_of = if is_dir { path.clone() } else { path.parent().unwrap_or(&path).to_path_buf() };
-            ui.menu_button("New", |ui| self.new_menu(ui, Some(dir_of.clone())));
+            ui.menu_button(t!("New"), |ui| self.new_menu(ui, Some(dir_of.clone())));
             ui.separator();
             let rows = self.picked_rows();
-            if ui.button("Cut\tCtrl+X").clicked() {
+            if ui.button(t!("Cut\tCtrl+X")).clicked() {
                 self.set_clipboard(rows.clone(), true);
                 ui.close();
             }
-            if ui.button("Copy\tCtrl+C").clicked() {
+            if ui.button(t!("Copy\tCtrl+C")).clicked() {
                 self.set_clipboard(rows.clone(), false);
                 ui.close();
             }
-            if self.can_paste() && ui.button("Paste\tCtrl+V").clicked() {
+            if self.can_paste() && ui.button(t!("Paste\tCtrl+V")).clicked() {
                 self.action = Some(ExplorerAction::Paste(dir_of.clone()));
                 ui.close();
             }
-            if ui.button("Open in File Manager").clicked() {
+            if ui.button(t!("Open in File Manager")).clicked() {
                 self.action = Some(ExplorerAction::OpenInFileManager(dir_of));
                 ui.close();
             }
@@ -1181,12 +1181,12 @@ impl Explorer {
                 self.outside_menu(ui, &path, is_dir);
             }
             ui.separator();
-            if ui.button("Copy Path\tShift+Alt+C").clicked() {
+            if ui.button(t!("Copy Path\tShift+Alt+C")).clicked() {
                 let text: Vec<String> = rows.iter().map(|p| p.display().to_string()).collect();
                 ui.ctx().copy_text(text.join("\n"));
                 ui.close();
             }
-            if ui.button("Copy Relative Path").clicked() {
+            if ui.button(t!("Copy Relative Path")).clicked() {
                 let root = self.root.clone().unwrap_or_default();
                 let text: Vec<String> = rows
                     .iter()
@@ -1196,11 +1196,11 @@ impl Explorer {
                 ui.close();
             }
             ui.separator();
-            if ui.button("Rename...\tF2").clicked() {
+            if ui.button(t!("Rename...\tF2")).clicked() {
                 self.action = Some(ExplorerAction::Rename(path.clone()));
                 ui.close();
             }
-            if ui.button("Delete\tDelete").clicked() {
+            if ui.button(t!("Delete\tDelete")).clicked() {
                 self.action = Some(ExplorerAction::Delete(rows, false));
                 ui.close();
             }

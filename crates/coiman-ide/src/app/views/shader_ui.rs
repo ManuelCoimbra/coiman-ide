@@ -334,7 +334,7 @@ pub(crate) fn shader_block_ui(ui: &mut egui::Ui, gl: &Arc<Mutex<Gl>>, plugin: &s
     }
     let time = g.paused_at.unwrap_or(now) - g.start;
     if let Some(broken) = &g.broken {
-        ui.label(RichText::new(format!("OpenGL couldn't draw here: {broken}")).color(pal.bracket_unexpected));
+        ui.label(RichText::new(t!("OpenGL couldn't draw here: {broken}", broken = broken)).color(pal.bracket_unexpected));
     }
     let size = egui::vec2(ui.available_width().max(64.0), height.max(64.0));
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());

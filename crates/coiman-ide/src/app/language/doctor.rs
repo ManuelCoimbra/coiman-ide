@@ -56,7 +56,7 @@ impl CodeApp {
     fn doctor_rows(&self) -> (String, Vec<Row>) {
         let row = |label, text: String, health| Row { label, text, health };
         let Some(doc) = self.docs.get(self.active) else {
-            return ("No file".to_owned(), vec![row("File", "Open a file to check it".to_owned(), Health::Note)]);
+            return ("No file".to_owned(), vec![row(t!("File"), "Open a file to check it".to_owned(), Health::Note)]);
         };
         let ext = doc.extension();
         let mut rows = Vec::new();
@@ -70,31 +70,31 @@ impl CodeApp {
             (None, _, None) => "Not known: add it to languages.toml".to_owned(),
         };
         let known = language_id(&ext).is_some();
-        rows.push(row("Defined by", defined, if known { Health::Good } else { Health::Note }));
+        rows.push(row(t!("Defined by"), defined, if known { Health::Good } else { Health::Note }));
         let colors = syntax::Lang::from_extension(&ext).is_some();
         rows.push(row(
-            "Colors",
+            t!("Colors"),
             if colors { "Syntax highlighting".to_owned() } else { "No grammar for this type".to_owned() },
             if colors { Health::Good } else { Health::Note },
         ));
 
         match language_id(&ext).and_then(ServerKind::for_language) {
-            None => rows.push(row("Server", "None configured for this type".to_owned(), Health::Note)),
+            None => rows.push(row(t!("Server"), "None configured for this type".to_owned(), Health::Note)),
             Some(kind) => {
-                rows.push(row("Server", kind.name().to_owned(), Health::Good));
+                rows.push(row(t!("Server"), kind.name().to_owned(), Health::Good));
                 let hint = if let ServerKind::Custom(i) = kind { registry::get(i).and_then(|l| l.hint) } else { None };
                 match (&self.doctor.search, &self.doctor.found) {
-                    (Some(_), _) => rows.push(row("Found", "Looking…".to_owned(), Health::Note)),
+                    (Some(_), _) => rows.push(row(t!("Found"), "Looking…".to_owned(), Health::Note)),
                     (None, Some(Found::Server(launch))) => {
                         let text = match &launch.tcp {
                             Some(address) => format!("Connects to {address}"),
                             None => format!("{} {}", launch.program.display(), launch.args.join(" ")),
                         };
-                        rows.push(row("Found", text.trim_end().to_owned(), Health::Good));
+                        rows.push(row(t!("Found"), text.trim_end().to_owned(), Health::Good));
                     }
                     (None, Some(Found::Missing { note, .. })) => {
                         let text = hint.map_or_else(|| note.clone(), |h| format!("Not found. {h}"));
-                        rows.push(row("Found", text, Health::Bad));
+                        rows.push(row(t!("Found"), text, Health::Bad));
                     }
                     (None, None) => {}
                 }
@@ -117,26 +117,26 @@ impl CodeApp {
                     (None, Some(Setup::Installing(_))) => ("Installing…".to_owned(), Health::Note),
                     (None, _) => ("Not started".to_owned(), Health::Note),
                 };
-                rows.push(row("State", state, health));
+                rows.push(row(t!("State"), state, health));
                 if let Some(c) = client {
-                    rows.push(row("Project root", c.root.display().to_string(), Health::Good));
-                    rows.push(row("Offers", offered(c), Health::Good));
+                    rows.push(row(t!("Project root"), c.root.display().to_string(), Health::Good));
+                    rows.push(row(t!("Offers"), offered(c), Health::Good));
                 } else if let Some(p) = path {
                     let root = servers::root_for(kind, p, self.explorer.root.as_deref());
                     let trusted = trust::is_trusted(&root);
-                    rows.push(row("Project root", root.display().to_string(), Health::Good));
+                    rows.push(row(t!("Project root"), root.display().to_string(), Health::Good));
                     if !trusted {
                         let text = "Not trusted: servers stay off until you trust this folder".to_owned();
-                        rows.push(row("Trust", text, Health::Bad));
+                        rows.push(row(t!("Trust"), text, Health::Bad));
                     }
                 }
                 if let ServerKind::Custom(i) = kind
                     && registry::get(i).is_some_and(|l| !l.runs_project_code)
                 {
-                    rows.push(row("Project code", "Doesn't run it, per its entry".to_owned(), Health::Good));
+                    rows.push(row(t!("Project code"), "Doesn't run it, per its entry".to_owned(), Health::Good));
                 } else {
                     let text = "This server may run the project's own code, such as build scripts".to_owned();
-                    rows.push(row("Project code", text, Health::Note));
+                    rows.push(row(t!("Project code"), text, Health::Note));
                 }
             }
         }
@@ -150,15 +150,15 @@ impl CodeApp {
             rows.push(row("Python", text, health));
         }
         if let Some((text, fine)) = self.cpp_doctor_row() {
-            rows.push(row("Compile flags", text, if fine { Health::Good } else { Health::Bad }));
+            rows.push(row(t!("Compile flags"), text, if fine { Health::Good } else { Health::Bad }));
         }
         if let Some((text, fine)) = self.formatter_report() {
-            rows.push(row("Formatting", text, if fine { Health::Good } else { Health::Bad }));
+            rows.push(row(t!("Formatting"), text, if fine { Health::Good } else { Health::Bad }));
         }
         let tip = self.run_button_tip();
         let runs = doc.path.as_deref().is_some_and(run::may_run);
         let shown = if runs { tip.replace('\n', ": ") } else { "Nothing to run for this file".to_owned() };
-        rows.push(row("Run", shown, if runs { Health::Good } else { Health::Note }));
+        rows.push(row(t!("Run"), shown, if runs { Health::Good } else { Health::Note }));
         let can = self.can_debug() && (ext == "rs" || !self.cargo_project || ext == "py");
         let text = match ext.as_str() {
             "rs" => "CodeLLDB, in Cargo projects".to_owned(),
@@ -166,7 +166,7 @@ impl CodeApp {
             _ if can => "The adapter in its languages.toml entry".to_owned(),
             _ => "None: `debugger` in languages.toml adds one".to_owned(),
         };
-        rows.push(row("Debug", text, if can { Health::Good } else { Health::Note }));
+        rows.push(row(t!("Debug"), text, if can { Health::Good } else { Health::Note }));
         (name, rows)
     }
 
@@ -184,7 +184,7 @@ impl CodeApp {
         let (name, rows) = self.doctor_rows();
         let mut open = !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let (mut again, mut edit) = (false, false);
-        egui::Window::new(format!("Language Doctor: {name}"))
+        egui::Window::new(t!("Language Doctor: {name}", name = name))
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
@@ -207,8 +207,8 @@ impl CodeApp {
                 });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    again = ui.button("Retry").on_hover_text("Restart language servers and look again").clicked();
-                    edit = ui.button("Edit languages.toml").clicked();
+                    again = ui.button(t!("Retry")).on_hover_text(t!("Restart language servers and look again")).clicked();
+                    edit = ui.button(t!("Edit languages.toml")).clicked();
                 });
             });
         self.doctor.open = open;

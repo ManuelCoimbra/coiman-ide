@@ -486,10 +486,10 @@ impl CodeApp {
                     ui.selectable_value(&mut tools.lang, Some(lang), format!("{lang:?}"));
                 }
             });
-            search = ui.button("Search").on_hover_text("Ctrl+Enter in the query").clicked();
-            from_cursor = ui.button("Use Node at Cursor").clicked();
+            search = ui.button(t!("Search")).on_hover_text(t!("Ctrl+Enter in the query")).clicked();
+            from_cursor = ui.button(t!("Use Node at Cursor")).clicked();
             if running {
-                ui.label(RichText::new("Searching…").color(pal.text_dim));
+                ui.label(RichText::new(t!("Searching…")).color(pal.text_dim));
             } else if tools.searched {
                 let more = if tools.capped { " (stopped there)" } else { "" };
                 let large = match tools.skipped {
@@ -503,7 +503,7 @@ impl CodeApp {
             .font(mono.clone())
             .desired_rows(3)
             .desired_width(f32::INFINITY)
-            .hint_text("(call_expression function: (identifier) @name (#eq? @name \"print\")) @match");
+            .hint_text(t!("(call_expression function: (identifier) @name (#eq? @name \"print\")) @match"));
         let response = ui.add(edit);
         if response.has_focus() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
             search = true;
@@ -514,11 +514,11 @@ impl CodeApp {
             let edit = TextEdit::singleline(&mut tools.replacement)
                 .font(mono.clone())
                 .desired_width(ui.available_width() - 110.0)
-                .hint_text("Replace with: captures by name, such as $name");
+                .hint_text(t!("Replace with: captures by name, such as $name"));
             ui.add(edit);
             let can = current && !tools.results.is_empty();
             let tip = if can { "Changes stay unsaved, so they can be undone" } else { "Search first" };
-            replace = ui.add_enabled(can, egui::Button::new("Replace All")).on_hover_text(tip).clicked();
+            replace = ui.add_enabled(can, egui::Button::new(t!("Replace All"))).on_hover_text(tip).clicked();
         });
         if let Some(why) = &tools.error {
             ui.label(RichText::new(why).color(warn));

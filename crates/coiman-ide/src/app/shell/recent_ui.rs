@@ -93,7 +93,7 @@ impl CodeApp {
         let now = recent::now();
         let mut items = Vec::new();
         let mut details = Vec::new();
-        for (kind, list) in [("Folder", &self.recent.projects), ("File", &self.recent.files)] {
+        for (kind, list) in [(t!("Folder"), &self.recent.projects), (t!("File"), &self.recent.files)] {
             for entry in list {
                 items.push(entry.path.display().to_string());
                 details.push(detail(kind, entry, now));
@@ -117,7 +117,7 @@ impl CodeApp {
             PickerKind::Recent,
             items,
             details,
-            "Open a recent folder or file (× or Shift+Delete removes one)",
+            t!("Open a recent folder or file (× or Shift+Delete removes one)"),
         );
     }
 
@@ -165,7 +165,7 @@ impl CodeApp {
         }
         let count = self.recent.projects.len() + self.recent.files.len();
         let items = vec![format!("Clear all {count} recent folders and files"), "Cancel".to_owned()];
-        self.palette.show_picker(PickerKind::ClearRecent, items, "", "Clear Recently Opened? This can't be undone.");
+        self.palette.show_picker(PickerKind::ClearRecent, items, "", t!("Clear Recently Opened? This can't be undone."));
     }
 
     pub(crate) fn clear_recent(&mut self) {
@@ -210,11 +210,11 @@ impl CodeApp {
                 ui.separator();
             }
         }
-        if ui.button("More...").clicked() {
+        if ui.button(t!("More...")).clicked() {
             click = Some(RecentClick::More);
             ui.close();
         }
-        if ui.add_enabled(!self.recent.is_empty(), egui::Button::new("Clear Recently Opened...")).clicked() {
+        if ui.add_enabled(!self.recent.is_empty(), egui::Button::new(t!("Clear Recently Opened..."))).clicked() {
             click = Some(RecentClick::Clear);
             ui.close();
         }

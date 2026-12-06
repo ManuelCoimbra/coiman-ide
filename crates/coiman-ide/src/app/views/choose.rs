@@ -71,9 +71,9 @@ impl Choice {
         let request = dialog.into_request(pick);
         let title = request.title.unwrap_or_else(|| {
             match pick {
-                PickKind::File => "Choose a file",
-                PickKind::Folder => "Choose a folder",
-                PickKind::Save => "Choose where to save",
+                PickKind::File => t!("Choose a file"),
+                PickKind::Folder => t!("Choose a folder"),
+                PickKind::Save => t!("Choose where to save"),
             }
             .to_owned()
         });

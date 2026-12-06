@@ -243,7 +243,7 @@ impl CodeApp {
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        egui::Window::new(RichText::new(format!("Notebook: {name}")).size(16.0).strong())
+        egui::Window::new(RichText::new(t!("Notebook: {name}", name = name)).size(16.0).strong())
             .id(egui::Id::unique("notebook_window"))
             .open(&mut open)
             .collapsible(false)
@@ -284,25 +284,25 @@ impl CodeApp {
         let busy = self.notebook.running.is_some() || !self.notebook.queue.is_empty();
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{name}{}", if self.notebook.dirty { " •" } else { "" })).strong());
-            if ui.button("Run All").clicked() {
+            if ui.button(t!("Run All")).clicked() {
                 action = Some(Action::RunAll);
             }
-            if busy && ui.button("Interrupt").clicked() {
+            if busy && ui.button(t!("Interrupt")).clicked() {
                 action = Some(Action::Interrupt);
             }
-            if ui.button("Restart").on_hover_text("A fresh kernel: every variable forgotten").clicked() {
+            if ui.button(t!("Restart")).on_hover_text(t!("A fresh kernel: every variable forgotten")).clicked() {
                 action = Some(Action::Restart);
             }
-            if ui.button("Save").on_hover_text("Ctrl+S").clicked()
+            if ui.button(t!("Save")).on_hover_text(t!("Ctrl+S")).clicked()
                 || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S))
             {
                 action = Some(Action::Save);
             }
-            if ui.button("Open as JSON").clicked() {
+            if ui.button(t!("Open as JSON")).clicked() {
                 action = Some(Action::AsJson);
             }
             let kernel = if self.notebook.kernel.is_empty() {
-                "No kernel yet: it starts on the first run"
+                t!("No kernel yet: it starts on the first run")
             } else {
                 &self.notebook.kernel
             };
@@ -311,14 +311,14 @@ impl CodeApp {
         if self.notebook.asking_close {
             let mut answer = None;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Close with unsaved changes?").color(pal.modified));
-                if ui.button("Save and close").clicked() {
+                ui.label(RichText::new(t!("Close with unsaved changes?")).color(pal.modified));
+                if ui.button(t!("Save and close")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button("Close without saving").clicked() {
+                if ui.button(t!("Close without saving")).clicked() {
                     answer = Some(false);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("Cancel")).clicked() {
                     self.notebook.asking_close = false;
                 }
             });
@@ -360,13 +360,13 @@ impl CodeApp {
                                     _ => String::new(),
                                 };
                                 if cell.kind == CellKind::Code {
-                                    if ui.button("▶").on_hover_text("Run (Shift+Enter in the cell)").clicked() {
+                                    if ui.button("▶").on_hover_text(t!("Run (Shift+Enter in the cell)")).clicked() {
                                         action = Some(Action::Run(i));
                                     }
                                     ui.label(RichText::new(mark).monospace().color(pal.text_dim));
                                 }
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("✕").on_hover_text("Delete the cell").clicked() {
+                                    if ui.small_button("✕").on_hover_text(t!("Delete the cell")).clicked() {
                                         action = Some(Action::Delete(i));
                                     }
                                     if i + 1 < count && ui.small_button("↓").clicked() {
@@ -388,7 +388,7 @@ impl CodeApp {
                                     let r = ui.scope(|ui| {
                                         if cell.source.trim().is_empty() {
                                             ui.label(
-                                                RichText::new("Empty Markdown cell: double-click to write")
+                                                RichText::new(t!("Empty Markdown cell: double-click to write"))
                                                     .color(pal.text_dim),
                                             );
                                         } else {
@@ -487,16 +487,16 @@ impl CodeApp {
                             }
                         });
                     ui.horizontal(|ui| {
-                        if ui.small_button("+ Code").clicked() {
+                        if ui.small_button(t!("+ Code")).clicked() {
                             action = Some(Action::Add(i + 1, CellKind::Code));
                         }
-                        if ui.small_button("+ Markdown").clicked() {
+                        if ui.small_button(t!("+ Markdown")).clicked() {
                             action = Some(Action::Add(i + 1, CellKind::Markdown));
                         }
                     });
                 });
             }
-            if nb.cells.is_empty() && ui.button("+ Code").clicked() {
+            if nb.cells.is_empty() && ui.button(t!("+ Code")).clicked() {
                 action = Some(Action::Add(0, CellKind::Code));
             }
         });

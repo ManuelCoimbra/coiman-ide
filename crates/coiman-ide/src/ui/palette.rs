@@ -124,12 +124,12 @@ pub enum EverywhereTab {
 }
 
 const EVERYWHERE_TABS: [(EverywhereTab, &str); 6] = [
-    (EverywhereTab::All, "All"),
-    (EverywhereTab::Files, "Files"),
-    (EverywhereTab::Symbols, "Symbols"),
-    (EverywhereTab::Commands, "Commands"),
-    (EverywhereTab::Settings, "Settings"),
-    (EverywhereTab::Text, "Text"),
+    (EverywhereTab::All, tx!("All")),
+    (EverywhereTab::Files, tx!("Files")),
+    (EverywhereTab::Symbols, tx!("Symbols")),
+    (EverywhereTab::Commands, tx!("Commands")),
+    (EverywhereTab::Settings, tx!("Settings")),
+    (EverywhereTab::Text, tx!("Text")),
 ];
 
 /// Seconds of no typing before searching the text of a project.
@@ -399,9 +399,9 @@ impl Palette {
                     !self.hidden_commands.contains(cmd)
                         && !self.unavailable.contains(cmd)
                         && cmd.pack().is_none_or(|p| !self.packs_off.contains(&p))
-                        && (!strict || words_match(name, q))
+                        && (!strict || words_match(name, q) || words_match(t!(name), q))
                 })
-                .map(|(cmd, name)| (*name, keymap.shortcut_text(*cmd), PaletteResult::Run(*cmd)))
+                .map(|(cmd, name)| (t!(name), keymap.shortcut_text(*cmd), PaletteResult::Run(*cmd)))
                 .chain(self.plugin_commands.iter().filter(|(title, _)| !strict || words_match(title, q)).map(
                     |(title, key)| (title.as_str(), "extension".to_owned(), PaletteResult::RunPlugin(key.clone())),
                 ))
@@ -435,7 +435,7 @@ impl Palette {
 
         // Build the candidate list: (label, detail, result, highlighted label chars).
         let mut items: Vec<(String, String, PaletteResult, Vec<usize>)> = Vec::new();
-        let mut empty_text = "No matching results";
+        let mut empty_text = t!("No matching results");
         if let Some(picker) = &self.picker {
             for (i, hl) in rank(picker.items.iter().map(String::as_str), &self.query) {
                 let t = &picker.items[i];
@@ -467,7 +467,7 @@ impl Palette {
                     items.push((name.clone(), detail.clone(), PaletteResult::WorkspaceSymbol(i), Vec::new()));
                 }
                 if !all && self.symbols.is_empty() {
-                    empty_text = "No symbols (they need a language server)";
+                    empty_text = t!("No symbols (they need a language server)");
                 }
             }
             if wanted(EverywhereTab::Commands) && (!all || !q.is_empty()) {
@@ -496,7 +496,7 @@ impl Palette {
             let q = q.to_owned();
             items.extend(self.commands(keymap, &q, false));
         } else if self.query.starts_with('#') {
-            empty_text = "Type to search symbols in the project (needs a language server)";
+            empty_text = t!("Type to search symbols in the project (needs a language server)");
             for (i, (name, detail)) in self.symbols.iter().enumerate() {
                 items.push((name.clone(), detail.clone(), PaletteResult::WorkspaceSymbol(i), Vec::new()));
             }
@@ -518,9 +518,9 @@ impl Palette {
                 items.push((name, dir, PaletteResult::OpenFile(m.path), hl));
             }
             if !finder.has_root() {
-                empty_text = "Open a folder to search files (> for commands, : for line)";
+                empty_text = t!("Open a folder to search files (> for commands, : for line)");
             } else if finder.is_scanning() {
-                empty_text = "Indexing files…";
+                empty_text = t!("Indexing files…");
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
             }
         }
@@ -590,9 +590,9 @@ impl Palette {
                     ui.set_width(width);
                     let hint = self.picker.as_ref().map_or(
                         if self.everywhere.is_some() {
-                            "Search everything (Tab changes what)"
+                            t!("Search everything (Tab changes what)")
                         } else {
-                            "Search files by name (> commands, : line, # symbols)"
+                            t!("Search files by name (> commands, : line, # symbols)")
                         },
                         |p| p.placeholder,
                     );
@@ -619,7 +619,7 @@ impl Palette {
                     if let Some(tab) = shown_tab {
                         ui.horizontal(|ui| {
                             for (one, name) in EVERYWHERE_TABS {
-                                if ui.selectable_label(one == tab, name).clicked() {
+                                if ui.selectable_label(one == tab, t!(name)).clicked() {
                                     self.everywhere = Some(one);
                                     self.selected = 0;
                                 }
@@ -632,7 +632,7 @@ impl Palette {
                                 } else {
                                     format!("Replace in files ({keys})")
                                 };
-                                let replace = ui.add(egui::Button::new("Replace…").small()).on_hover_text(tip);
+                                let replace = ui.add(egui::Button::new(t!("Replace…")).small()).on_hover_text(tip);
                                 if replace.clicked() {
                                     replace_clicked = true;
                                 }

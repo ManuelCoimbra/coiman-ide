@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 242, partial 216, missing 380,
+**Summary:** 864 items. Done 242, partial 217, missing 379,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -42,7 +42,7 @@ network 13, rules that hold 13.
 | 23. Trust in what is opened and run | 3 | 1 | 10 |  |  |
 | 24. Work that is never lost | 5 | 2 | 3 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
-| 26. Reading and writing code in every way | 2 | 3 | 8 |  |  |
+| 26. Reading and writing code in every way | 2 | 4 | 7 |  |  |
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
@@ -927,7 +927,7 @@ studied much less.
 | Larger targets | Done | `workbench.touch` |
 | Voice control | Missing | The system's own works on named controls only |
 | One-handed and sticky shortcuts | Missing |  |
-| The interface in other languages | Missing | English only |
+| The interface in other languages | Partial | English, Portuguese (Portugal and Brazil), Spanish, Simplified Chinese; status bar messages still in English; more languages in 0.11 and 0.12 |
 | Right-to-left text | Missing |  |
 | Input methods (Chinese, Japanese, Korean) | Partial | In the editor and terminal; not checked with each |
 

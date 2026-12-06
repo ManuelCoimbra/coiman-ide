@@ -22,19 +22,19 @@ impl CodeApp {
             PickerKind::VsCodeImport,
             labels,
             "",
-            "Import from VS Code: themes, snippets, languages",
+            t!("Import from VS Code: themes, snippets, languages"),
         );
     }
 
     pub(crate) fn picked_vscode_import(&mut self, ctx: &egui::Context, label: &str) {
         match label {
             CHOOSE_VSIX => {
-                let dialog = self.file_dialog("vsix").add_filter("VS Code extension", &["vsix"]);
-                let dialog = dialog.set_title("Choose a VS Code extension (.vsix)");
+                let dialog = self.file_dialog("vsix").add_filter(t!("VS Code extension"), &["vsix"]);
+                let dialog = dialog.set_title(t!("Choose a VS Code extension (.vsix)"));
                 self.choose("vsix", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Vsix);
             }
             CHOOSE_FOLDER => {
-                let title = "Choose a VS Code extension's folder";
+                let title = t!("Choose a VS Code extension's folder");
                 self.choose_folder("vscode_extension_folder", title, crate::app::views::choose::Then::VsCodeFolder);
             }
             _ => {

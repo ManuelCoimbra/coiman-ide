@@ -222,15 +222,15 @@ impl CodeApp {
             if let Some(address) = self.preview_address() {
                 ui.label(RichText::new(address).small().color(pal.text_dim));
             }
-            ui.label(RichText::new("Alt+click an element in the page to find it here").small().color(pal.text_dim));
-            if ui.small_button("Clear").clicked() {
+            ui.label(RichText::new(t!("Alt+click an element in the page to find it here")).small().color(pal.text_dim));
+            if ui.small_button(t!("Clear")).clicked() {
                 self.preview.console.clear();
             }
         });
         let font = egui::FontId::monospace(self.font_size * 0.9);
         egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             if self.preview.console.is_empty() {
-                ui.label("What the page prints with console.log shows up here.");
+                ui.label(t!("What the page prints with console.log shows up here."));
             }
             for line in &self.preview.console {
                 let color = match line.level.as_str() {
@@ -243,7 +243,7 @@ impl CodeApp {
                     ui.label(RichText::new(&line.text).font(font.clone()).color(color));
                     if let Some((file, at, _)) = line.place.as_ref().filter(|(_, at, _)| *at > 0) {
                         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        if ui.link(RichText::new(format!("{name}:{at}")).small()).clicked() {
+                        if ui.link(RichText::new(t!("{name}:{at}", name = name, at = at)).small()).clicked() {
                             open = Some((file.clone(), *at));
                         }
                     }

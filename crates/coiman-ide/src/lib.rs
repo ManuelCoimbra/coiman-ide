@@ -5,6 +5,10 @@
 //! with [`open_file`] and [`open_folder`], and fits itself in with the [`hooks`] here and in
 //! `coiman_core::platform` and `coiman_core::selection`, without editing Coiman's source.
 
+// t! and tn!: interface text in the chosen language (coiman_core::i18n).
+#[macro_use]
+extern crate coiman_core;
+
 mod app;
 pub mod hooks;
 mod ui;

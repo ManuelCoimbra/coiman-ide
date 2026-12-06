@@ -75,7 +75,7 @@ impl CodeApp {
         let pal = theme::colors();
         let room = ctx.content_rect().size();
         let size = egui::vec2((room.x * 0.75).min(1000.0), (room.y * 0.7).max(360.0));
-        egui::Window::new(RichText::new("Review Snapshots").size(16.0).strong())
+        egui::Window::new(RichText::new(t!("Review Snapshots")).size(16.0).strong())
             .id(egui::Id::unique("snapshots_window"))
             .open(&mut open)
             .collapsible(false)
@@ -129,7 +129,7 @@ impl CodeApp {
         let program = coiman_core::language::lsp::servers::which(program)
             .map_or_else(|| program.clone(), |p| p.to_string_lossy().into_owned());
         let env = self.environment_variables();
-        let title = "Update Snapshots";
+        let title = t!("Update Snapshots");
         let task =
             crate::ui::terminal::Task { title, program: &program, args: rest, env: &env, cwd: &root, scan: None };
         let scrollback = self.settings.terminal.scrollback;
@@ -150,29 +150,29 @@ impl CodeApp {
         let root = state.root.clone()?;
         let js = snapshots::js_update_command(&root);
         ui.horizontal(|ui| {
-            if ui.button("Refresh").on_hover_text("Look for pending snapshots again").clicked() {
+            if ui.button(t!("Refresh")).on_hover_text(t!("Look for pending snapshots again")).clicked() {
                 action = Some(Action::Refresh);
             }
             if !state.pending.is_empty() {
                 if ui.button(format!("Accept all {}", state.pending.len())).clicked() {
                     action = Some(Action::Accept(state.pending.clone()));
                 }
-                if ui.button("Reject all").clicked() {
+                if ui.button(t!("Reject all")).clicked() {
                     action = Some(Action::Reject(state.pending.clone()));
                 }
             }
             if let Some(args) = &js {
                 let tip = format!("Runs {} in a terminal: every snapshot that fails is rewritten", args.join(" "));
-                if ui.button("Update Snapshots").on_hover_text(tip).clicked() {
+                if ui.button(t!("Update Snapshots")).on_hover_text(tip).clicked() {
                     action = Some(Action::UpdateJs(args.clone()));
                 }
             }
         });
         ui.separator();
         if state.pending.is_empty() {
-            ui.label("No snapshots waiting for review.");
+            ui.label(t!("No snapshots waiting for review."));
             let hint = if js.is_some() {
-                "Jest and Vitest don't leave snapshots to review: Update Snapshots rewrites the ones that fail."
+                t!("Jest and Vitest don't leave snapshots to review: Update Snapshots rewrites the ones that fail.")
             } else {
                 "insta leaves a .snap.new beside the snapshot when a test's output changes: run the tests, then look again."
             };
@@ -200,13 +200,13 @@ impl CodeApp {
             let ui = &mut cols[1];
             let p = state.pending[picked].clone();
             ui.horizontal(|ui| {
-                if ui.button("Accept").on_hover_text("The new snapshot replaces the old").clicked() {
+                if ui.button(t!("Accept")).on_hover_text(t!("The new snapshot replaces the old")).clicked() {
                     action = Some(Action::Accept(vec![p.clone()]));
                 }
-                if ui.button("Reject").on_hover_text("The new snapshot is deleted; the old stays").clicked() {
+                if ui.button(t!("Reject")).on_hover_text(t!("The new snapshot is deleted; the old stays")).clicked() {
                     action = Some(Action::Reject(vec![p.clone()]));
                 }
-                if ui.button("Open").on_hover_text("Open the new snapshot in the editor").clicked() {
+                if ui.button(t!("Open")).on_hover_text(t!("Open the new snapshot in the editor")).clicked() {
                     action = Some(Action::Open(p.new.clone()));
                 }
             });
@@ -219,7 +219,7 @@ impl CodeApp {
                         '+' => green(),
                         _ => pal.text,
                     };
-                    let text = RichText::new(format!("{tag} {text}")).monospace().color(color);
+                    let text = RichText::new(t!("{tag} {text}", tag = tag, text = text)).monospace().color(color);
                     ui.add(egui::Label::new(text).extend());
                 }
             });

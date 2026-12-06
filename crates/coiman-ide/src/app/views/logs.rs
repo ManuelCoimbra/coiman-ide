@@ -261,7 +261,7 @@ impl CodeApp {
         match self.docs.get(self.active).and_then(|d| d.path.clone()) {
             Some(path) => self.open_log_view(ctx, &path),
             None => {
-                let dialog = self.file_dialog("log_file").set_title("Choose a log file");
+                let dialog = self.file_dialog("log_file").set_title(t!("Choose a log file"));
                 self.choose("log_file", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Log);
             }
         }
@@ -325,35 +325,35 @@ impl CodeApp {
             let name = view.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             ui.label(RichText::new(name).strong());
             let edit =
-                egui::TextEdit::singleline(&mut view.filter_text).hint_text("Filter: a regex").desired_width(240.0);
+                egui::TextEdit::singleline(&mut view.filter_text).hint_text(t!("Filter: a regex")).desired_width(240.0);
             let response = ui.add(edit);
             if std::mem::take(&mut view.focus) {
                 response.request_focus();
             }
-            ui.toggle_value(&mut view.match_case, "Aa").on_hover_text("Match case");
-            ui.toggle_value(&mut view.invert, "Not").on_hover_text("Lines that don't match");
+            ui.toggle_value(&mut view.match_case, t!("Aa")).on_hover_text(t!("Match case"));
+            ui.toggle_value(&mut view.invert, t!("Not")).on_hover_text(t!("Lines that don't match"));
             let was = view.follow;
-            ui.toggle_value(&mut view.follow, "Follow").on_hover_text("Stay at the end as lines arrive");
+            ui.toggle_value(&mut view.follow, t!("Follow")).on_hover_text(t!("Stay at the end as lines arrive"));
             if view.follow && !was {
                 view.scroll_to_row = Some(u64::MAX);
             }
             if ui
-                .button("Trace")
-                .on_hover_text("Analyze the selected line and those after it as a stack trace")
+                .button(t!("Trace"))
+                .on_hover_text(t!("Analyze the selected line and those after it as a stack trace"))
                 .clicked()
             {
                 analyze = view.selected;
             }
-            let edit = egui::TextEdit::singleline(&mut view.goto_text).hint_text("Go to line").desired_width(80.0);
+            let edit = egui::TextEdit::singleline(&mut view.goto_text).hint_text(t!("Go to line")).desired_width(80.0);
             let response = ui.add(edit);
             if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 goto = view.goto_text.trim().parse::<u64>().ok();
             }
             in_editor = ui
-                .button("Open in Editor")
-                .on_hover_text("Load all of it into the editor, which can take a while and a lot of memory")
+                .button(t!("Open in Editor"))
+                .on_hover_text(t!("Load all of it into the editor, which can take a while and a lot of memory"))
                 .clicked();
-            close = ui.button("Close").clicked();
+            close = ui.button(t!("Close")).clicked();
         });
 
         // The filter follows what's typed, once the pattern is valid.
@@ -388,18 +388,18 @@ impl CodeApp {
                 let done = scanned as f64 / size.max(1) as f64 * 100.0;
                 ui.label(RichText::new(format!("indexing {done:.0}%")).small().color(pal.text_dim));
             } else if view.filter.is_some() && !caught_up {
-                ui.label(RichText::new("filtering…").small().color(pal.text_dim));
+                ui.label(RichText::new(t!("filtering…")).small().color(pal.text_dim));
             }
             let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
             if let Some(problem) = &view.filter_problem {
-                ui.label(RichText::new(format!("Filter: {problem}")).small().color(warn));
+                ui.label(RichText::new(t!("Filter: {problem}", problem = problem)).small().color(warn));
             }
             if let Some(problem) = view.problem.lock().ok().and_then(|p| p.clone()) {
                 ui.label(RichText::new(problem).small().color(warn));
             }
             if generation > 0 {
                 ui.label(
-                    RichText::new(format!("Started over {generation}×: the file was replaced")).small().color(warn),
+                    RichText::new(t!("Started over {generation}×: the file was replaced", generation = generation)).small().color(warn),
                 );
             }
         });

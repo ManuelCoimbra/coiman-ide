@@ -46,14 +46,14 @@ impl CodeApp {
         let (can_undo, can_redo) =
             doc.map_or((false, false), |d| (d.buffer.undo_depth() > 0, d.buffer.redo_depth() > 0));
         let items = [
-            Item::Run(Command::GoToDefinition, "Go to Definition"),
-            Item::Run(Command::GoToTypeDefinition, "Go to Type Definition"),
-            Item::Run(Command::GoToImplementation, "Go to Implementations"),
-            Item::Run(Command::FindReferences, "Go to References"),
+            Item::Run(Command::GoToDefinition, t!("Go to Definition")),
+            Item::Run(Command::GoToTypeDefinition, t!("Go to Type Definition")),
+            Item::Run(Command::GoToImplementation, t!("Go to Implementations")),
+            Item::Run(Command::FindReferences, t!("Go to References")),
             Item::Line,
-            Item::Run(Command::RenameSymbol, "Rename Symbol"),
-            Item::Run(Command::QuickFix, "Quick Fix..."),
-            Item::Run(Command::FormatDocument, "Format Document"),
+            Item::Run(Command::RenameSymbol, t!("Rename Symbol")),
+            Item::Run(Command::QuickFix, t!("Quick Fix...")),
+            Item::Run(Command::FormatDocument, t!("Format Document")),
             Item::Line,
             Item::Undo,
             Item::Redo,
@@ -62,10 +62,10 @@ impl CodeApp {
             Item::Copy,
             Item::Paste,
             Item::Line,
-            Item::Run(Command::ToggleLineComment, "Toggle Line Comment"),
-            Item::Run(Command::SelectAllOccurrences, "Select All Occurrences"),
+            Item::Run(Command::ToggleLineComment, t!("Toggle Line Comment")),
+            Item::Run(Command::SelectAllOccurrences, t!("Select All Occurrences")),
             Item::Line,
-            Item::Run(Command::CommandPalette, "Command Palette..."),
+            Item::Run(Command::CommandPalette, t!("Command Palette...")),
         ];
         let pal = theme::colors();
         let mut chosen = None;
@@ -85,11 +85,11 @@ impl CodeApp {
                                 ui.separator();
                                 continue;
                             }
-                            Item::Undo => ("Undo", None, can_undo),
-                            Item::Redo => ("Redo", None, can_redo),
-                            Item::Cut => ("Cut", None, selected),
-                            Item::Copy => ("Copy", None, selected),
-                            Item::Paste => ("Paste", None, true),
+                            Item::Undo => (t!("Undo"), None, can_undo),
+                            Item::Redo => (t!("Redo"), None, can_redo),
+                            Item::Cut => (t!("Cut"), None, selected),
+                            Item::Copy => (t!("Copy"), None, selected),
+                            Item::Paste => (t!("Paste"), None, true),
                             Item::Run(c, label) => (*label, Some(*c), true),
                         };
                         let keys = match (item, command) {

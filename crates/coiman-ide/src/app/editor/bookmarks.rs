@@ -142,7 +142,7 @@ impl CodeApp {
         }
         let items = listed.iter().map(|l| l.0.clone()).collect();
         self.bookmarks.listed = listed;
-        self.palette.show_picker(PickerKind::Bookmark, items, "", "Go to a bookmark");
+        self.palette.show_picker(PickerKind::Bookmark, items, "", t!("Go to a bookmark"));
     }
 
     pub(crate) fn picked_bookmark(&mut self, label: &str) {

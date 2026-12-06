@@ -589,6 +589,18 @@ mod tests {
         fn stopped(&self) -> Vec<Stopped> {
             stopped_in(&self.notes())
         }
+        /// The stopped notes, once there are some. Another test starting a program can hold a
+        /// copy of a note's lock for a moment (between fork and exec), so wait up to 5 s.
+        fn found(&self) -> Vec<Stopped> {
+            for _ in 0..250 {
+                let found = self.stopped();
+                if !found.is_empty() {
+                    return found;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            self.stopped()
+        }
         /// A Recycle Bin of its own.
         fn bin(&self) -> impl Fn(&Path) -> Result<(), String> + '_ {
             move |p: &Path| {
@@ -648,7 +660,7 @@ mod tests {
         j.begin(1, Some(&d.p("to/big")));
         d.write("to/big/1.txt", "1");
         drop(j); // stopped here
-        let mut found = d.stopped();
+        let mut found = d.found();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].plan.title(), "Copying 3 items to to");
         assert_eq!(states(&found[0]), [State::Done, State::Half, State::NotDone]);
@@ -692,7 +704,7 @@ mod tests {
         j.across(2, true);
         std::fs::remove_file(d.p("src/c/x.txt")).unwrap();
         drop(j);
-        let mut found = d.stopped();
+        let mut found = d.found();
         assert_eq!(states(&found[0]), [State::Done, State::Done, State::Half, State::NotDone]);
         let mut back = found[0].clone();
         // Put back: everything where it was.
@@ -725,7 +737,7 @@ mod tests {
         j.across(0, true);
         std::fs::remove_file(d.p("src/c/x.txt")).unwrap();
         drop(j);
-        let out = d.stopped()[0].finish(&d.bin());
+        let out = d.found()[0].finish(&d.bin());
         assert!(out.failed.is_empty(), "{:?}", out.failed);
         assert!(!d.p("src/c").exists());
         assert_eq!((d.read("to/c/x.txt"), d.read("to/c/y.txt")), ("x".into(), "y".into()));
@@ -771,7 +783,7 @@ mod tests {
         }
         child.kill().unwrap();
         child.wait().unwrap();
-        let mut found = d.stopped();
+        let mut found = d.found();
         assert_eq!(found.len(), 1, "the note stays");
         let s = &found[0];
         let count = |state| s.steps.iter().filter(|x| x.state == state).count();
@@ -796,7 +808,7 @@ mod tests {
         j.across(0, false);
         d.write("to/c/x.txt", "x");
         drop(j);
-        let found = d.stopped();
+        let found = d.found();
         assert_eq!(states(&found[0]), [State::Half]);
         let out = found[0].clone().finish(&d.bin());
         assert!(out.failed.is_empty(), "{:?}", out.failed);
@@ -816,7 +828,7 @@ mod tests {
         std::fs::rename(d.p("src/a"), d.p("to/a")).unwrap();
         drop(j);
         d.write("src/a", "new");
-        let out = d.stopped()[0].put_back(&d.bin());
+        let out = d.found()[0].put_back(&d.bin());
         assert!(out.failed[0].contains("taken"), "{:?}", out.failed);
         assert_eq!((d.read("src/a"), d.read("to/a")), ("new".into(), "a".into()));
     }
@@ -834,7 +846,7 @@ mod tests {
         j.done(0);
         j.begin(1, None);
         drop(j);
-        let mut found = d.stopped();
+        let mut found = d.found();
         assert_eq!(found[0].plan.title(), "Moving 3 items to the Recycle Bin");
         assert_eq!(states(&found[0]), [State::Done, State::Half, State::NotDone]);
         let out = found[0].clone().put_back(&d.bin());
@@ -849,7 +861,7 @@ mod tests {
         j.begin(0, None);
         std::fs::remove_file(d.p("bin/b")).unwrap();
         drop(j);
-        let found = d.stopped();
+        let found = d.found();
         let out = found
             .iter()
             .find(|s| matches!(s.plan, Plan::Delete { permanent: true, .. }))
@@ -883,7 +895,7 @@ mod tests {
         drop(j);
         // Someone changed b since.
         d.write("b", "mine");
-        let mut found = d.stopped();
+        let mut found = d.found();
         assert_eq!(states(&found[0]), [State::Done, State::Changed, State::NotDone]);
         let mut back = found[0].clone();
         let out = found[0].finish(&d.bin());

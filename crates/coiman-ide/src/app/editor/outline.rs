@@ -114,13 +114,13 @@ impl CodeApp {
     pub(crate) fn outline_view(&mut self, ui: &mut egui::Ui) {
         let pal = theme::colors();
         let Some(doc) = self.docs.get_mut(self.active) else {
-            ui.label(RichText::new("No file is open.").color(pal.text_dim));
+            ui.label(RichText::new(t!("No file is open.")).color(pal.text_dim));
             return;
         };
         let line = doc.buffer.char_to_line(doc.buffer.primary().head);
         let symbols = doc.structure().symbols.clone();
         if symbols.is_empty() {
-            ui.label(RichText::new("No symbols in this file.").color(pal.text_dim));
+            ui.label(RichText::new(t!("No symbols in this file.")).color(pal.text_dim));
             return;
         }
         let current = symbol_path(&symbols, line).last().map(|s| (s.line, s.depth));
@@ -187,7 +187,7 @@ impl CodeApp {
             .map(|s| (format!("{}{} {}  ·  {}", "  ".repeat(s.depth), s.kind.word(), s.name, s.line + 1), s.line))
             .collect();
         let labels = self.symbol_pick.iter().map(|(l, _)| l.clone()).collect();
-        self.palette.show_picker(PickerKind::Symbol, labels, "", "Go to symbol in editor");
+        self.palette.show_picker(PickerKind::Symbol, labels, "", t!("Go to symbol in editor"));
     }
 
     pub(crate) fn picked_symbol(&mut self, label: &str) {

@@ -76,19 +76,19 @@ impl CodeApp {
         {
             state.capture = None;
         }
-        egui::Window::new("Keyboard Shortcuts")
+        egui::Window::new(t!("Keyboard Shortcuts"))
             .open(&mut open)
             .collapsible(false)
             .default_size([760.0, 560.0])
             .default_pos(ctx.content_rect().center() - egui::vec2(360.0, 260.0))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let search = egui::TextEdit::singleline(&mut state.filter).hint_text("Search commands or keys");
+                    let search = egui::TextEdit::singleline(&mut state.filter).hint_text(t!("Search commands or keys"));
                     let search = ui.add_enabled(state.capture.is_none(), search.desired_width(320.0));
                     if opening {
                         search.request_focus();
                     }
-                    if ui.button("Edit as File").clicked() {
+                    if ui.button(t!("Edit as File")).clicked() {
                         action = Some(Action::OpenFile);
                     }
                 });
@@ -125,9 +125,9 @@ impl CodeApp {
                                 let place = if keys.is_empty() {
                                     ""
                                 } else if keymap.is_explorer_only(*command) {
-                                    "Explorer"
+                                    t!("Explorer")
                                 } else if keymap.is_editor_only(*command) {
-                                    "Editor"
+                                    t!("Editor")
                                 } else {
                                     ""
                                 };
@@ -139,13 +139,13 @@ impl CodeApp {
                                     ui.set_width(60.0);
                                     ui.label(RichText::new(place).small().color(theme::colors().text_dim));
                                 });
-                                if ui.small_button("Change").clicked() {
+                                if ui.small_button(t!("Change")).clicked() {
                                     change = Some(*command);
                                 }
-                                if !keys.is_empty() && ui.small_button("Remove").clicked() {
+                                if !keys.is_empty() && ui.small_button(t!("Remove")).clicked() {
                                     action = Some(Action::Change(*command, BindingChange::Remove));
                                 }
-                                if ui.small_button("Reset").clicked() {
+                                if ui.small_button(t!("Reset")).clicked() {
                                     action = Some(Action::Change(*command, BindingChange::Reset));
                                 }
                             });
@@ -204,9 +204,9 @@ fn capture_bar(
 ) {
     let name = COMMANDS.iter().find(|(c, _)| *c == command).map_or("", |(_, n)| *n);
     egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(8.0).show(ui, |ui| {
-        ui.label(RichText::new(format!("New keys for \"{name}\"")).strong());
+        ui.label(RichText::new(t!("New keys for \"{name}\"", name = name)).strong());
         if strokes.is_empty() {
-            ui.label("Press the keys, one stroke or two for a chord. Esc cancels.");
+            ui.label(t!("Press the keys, one stroke or two for a chord. Esc cancels."));
             return;
         }
         let keys = format_keys(strokes);
@@ -232,9 +232,9 @@ fn capture_bar(
         // What is saved must read back as the same keys.
         let valid = parse_keys(&keys).is_ok_and(|k| k == strokes);
         if !valid {
-            ui.label(RichText::new("These keys can't be saved.").color(theme::colors().modified));
+            ui.label(RichText::new(t!("These keys can't be saved.")).color(theme::colors().modified));
         }
-        if ui.add_enabled(valid, egui::Button::new("Save")).clicked() {
+        if ui.add_enabled(valid, egui::Button::new(t!("Save"))).clicked() {
             let editor_only = keymap.is_editor_only(command);
             let explorer_only = keymap.is_explorer_only(command);
             *action = Some(Action::Change(command, BindingChange::Set { keys, editor_only, explorer_only }));

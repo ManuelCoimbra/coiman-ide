@@ -353,6 +353,9 @@ pub struct WorkbenchSettings {
     pub scrollbars: String,
     /// Space around rows, buttons and panels: "compact", "normal" or "roomy".
     pub density: String,
+    /// The interface's language: "system" (the computer's), "en", "pt-PT", "pt-BR", "es" or
+    /// "zh-Hans". Text not translated yet shows in English.
+    pub language: String,
     /// Explorer: show a chain of packages holding only each other as one row, `org.example`.
     pub compact_folders: bool,
     /// Explorer: show `a.test.ts`, `a.js` and `a.css` under `a.ts`.
@@ -659,6 +662,7 @@ impl Default for WorkbenchSettings {
             tab_style: "layout".to_owned(),
             scrollbars: "default".to_owned(),
             density: "normal".to_owned(),
+            language: "system".to_owned(),
             compact_folders: true,
             explorer_sort_order: "default".to_owned(),
             touch: "off".to_owned(),

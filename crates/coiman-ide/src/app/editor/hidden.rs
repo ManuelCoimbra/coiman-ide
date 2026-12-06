@@ -98,8 +98,8 @@ impl CodeApp {
                     format!("This file has {count} {what} that can change how the code reads.")
                 };
                 ui.label(RichText::new(message).color(theme::colors().modified));
-                next = ui.button("Next").clicked();
-                dismiss = ui.button("Dismiss").clicked();
+                next = ui.button(t!("Next")).clicked();
+                dismiss = ui.button(t!("Dismiss")).clicked();
             });
         });
         if next {

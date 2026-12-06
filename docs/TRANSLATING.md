@@ -1,0 +1,69 @@
+# Translating the interface
+
+Coiman IDE's menus, buttons, Settings and panels can be shown in other languages. This page says
+where the translations are and how to fix one or add a language.
+
+## Where they are
+
+Each language is one file in `crates/coiman-core/locales/`, named by its code:
+
+| File | Language |
+|---|---|
+| `pt-PT.toml` | Portuguese (Portugal) |
+| `pt-BR.toml` | Portuguese (Brazil): only where Brazil says it differently; the rest comes from `pt-PT.toml` |
+| `es.toml` | Spanish |
+| `zh-Hans.toml` | Simplified Chinese |
+
+Each line is the English text, as the code has it, and its translation:
+
+```toml
+"Save All" = "Guardar tudo"
+"Move {what} to the Recycle Bin?" = "Mover {what} para a Reciclagem?"
+```
+
+- Keep every `{name}` as it is: the program puts a file name, a number or the like there.
+  `{{` and `}}` are a brace.
+- `\t` before a shortcut (`"Copy\tCtrl+C"`) keeps the shortcut in its own column.
+- Text missing from a file shows in English. Nothing breaks.
+- `same.txt` lists texts that stay as written in every language: names such as `clangd`, keys,
+  examples.
+
+A text that changes with a number is listed by its English plural, with a form for each case the
+language has (CLDR plural rules); `other` is always needed:
+
+```toml
+"{n} files" = { one = "{n} ficheiro", other = "{n} ficheiros" }
+```
+
+## How much is done
+
+```
+python scripts/i18n.py                 how many texts each language has
+python scripts/i18n.py missing es      the texts Spanish lacks, as lines to fill in
+python scripts/i18n.py stale es        texts in es.toml the code no longer has
+```
+
+`cargo test -p coiman-core i18n` checks that every file reads and keeps each `{name}`.
+
+## Adding a language
+
+1. Add a file with the language's code (`ja.toml`), starting with a comment that names the
+   language and the words chosen for "file", "folder", "save", "settings", "tab" and the like.
+2. Add the language to `LANGUAGES` in `crates/coiman-core/src/i18n.rs` (its code, its name in its
+   own language, the file), and its plural rule in `plural()` if it has one not there yet.
+3. Add it to `LANGUAGE_CHOICES` in `crates/coiman-ide/src/app/shell/settings_ui.rs`.
+4. Fill it with `python scripts/i18n.py missing ja`.
+
+## Writing new interface text in the code
+
+Wrap it in `t!`, with named values, so it can be translated:
+
+```rust
+ui.button(t!("Save All"));
+ui.label(t!("Saved {name}", name = file_name));
+ui.label(tn!("{n} file", "{n} files", count));
+```
+
+Text in a constant table can't call `t!`: mark it with `tx!("...")`, which leaves it as it is, and
+translate the value where it is drawn with `t!(value)`. Command titles (`COMMANDS` in
+`commands.rs`) and the Settings rows are translated where they are drawn, so they need neither.
