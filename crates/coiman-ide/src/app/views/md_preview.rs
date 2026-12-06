@@ -1384,8 +1384,13 @@ mod tests {
         for out in ["../../a.png", "/../a.png", "..%2F..%2Fa.png", "../../../../../../../../../../../a.png"] {
             assert!(outside(out), "{out}");
         }
-        let elsewhere = base.join("repo2").join("a.png");
-        assert!(outside(&elsewhere.display().to_string().replace('\\', "/").replace(' ', "%20")));
+        // A whole path names a place on the disk on Windows (`C:/...`). Elsewhere a link starting
+        // with `/` is from the open folder, as on a website.
+        #[cfg(windows)]
+        {
+            let elsewhere = base.join("repo2").join("a.png");
+            assert!(outside(&elsewhere.display().to_string().replace('\\', "/").replace(' ', "%20")));
+        }
         // With no folder open, the file's own folder is what's open.
         assert!(!is_outside(Some(&dir), None, &dir.join("a.png")));
         assert!(is_outside(Some(&dir), None, &root.join("a.png")));

@@ -628,6 +628,15 @@ fn format_stroke(k: &KeyboardShortcut, mac: bool) -> String {
 mod tests {
     use super::*;
 
+    /// A shortcut as this system names it: `Cmd` and `Option` on a Mac.
+    fn named(keys: &str) -> String {
+        if cfg!(target_os = "macos") {
+            keys.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+")
+        } else {
+            keys.to_owned()
+        }
+    }
+
     #[test]
     fn editing_the_keybindings_file_round_trips() {
         let dir = std::env::temp_dir().join(format!("coiman-keys-test-{}", std::process::id()));
@@ -646,7 +655,7 @@ mod tests {
         let text = set_binding_in_text(&header, id, &set).unwrap();
         assert!(text.starts_with("# Coiman IDE keybindings"));
         let km = load(&text);
-        assert_eq!(km.shortcut_text(Command::DeleteLines), "Ctrl+K Ctrl+Y");
+        assert_eq!(km.shortcut_text(Command::DeleteLines), named("Ctrl+K Ctrl+Y"));
         assert!(km.is_editor_only(Command::DeleteLines));
         assert_eq!(km.commands_using(&parse_keys("ctrl+shift+k").unwrap()), Vec::new());
         assert_eq!(km.commands_using(&parse_keys("ctrl+k ctrl+y").unwrap()), [Command::DeleteLines]);
@@ -657,13 +666,13 @@ mod tests {
         let again = BindingChange::Set { keys: "F6".to_owned(), editor_only: true, explorer_only: false };
         let text = set_binding_in_text(&text, id, &again).unwrap();
         let km = load(&text);
-        assert_eq!(km.shortcut_text(Command::DeleteLines), "F6");
-        assert_eq!(km.shortcut_text(Command::JoinLines), "F7");
+        assert_eq!(km.shortcut_text(Command::DeleteLines), named("F6"));
+        assert_eq!(km.shortcut_text(Command::JoinLines), named("F7"));
 
         let text = set_binding_in_text(&text, id, &BindingChange::Remove).unwrap();
-        assert_eq!(load(&text).shortcut_text(Command::DeleteLines), "");
+        assert_eq!(load(&text).shortcut_text(Command::DeleteLines), named(""));
         let text = set_binding_in_text(&text, id, &BindingChange::Reset).unwrap();
-        assert_eq!(load(&text).shortcut_text(Command::DeleteLines), "Ctrl+Shift+K");
+        assert_eq!(load(&text).shortcut_text(Command::DeleteLines), named("Ctrl+Shift+K"));
 
         // A broken file is reported, not overwritten.
         assert!(set_binding_in_text("[[[", id, &BindingChange::Reset).is_err());
@@ -693,7 +702,7 @@ name = "x"
         std::fs::write(&path, text).unwrap();
         let (km, problems) = Keymap::load_layers(&[Some(&path)]);
         assert_eq!(problems, ["keybindings: `editor.action.deleteLines` takes no `name`"]);
-        assert_eq!(km.shortcut_text(Command::MacroRunSaved), "F7");
+        assert_eq!(km.shortcut_text(Command::MacroRunSaved), named("F7"));
         let ctx = egui::Context::default();
         let press = |editor: bool| {
             let modifiers = Modifiers::COMMAND | Modifiers::ALT;
@@ -709,7 +718,7 @@ name = "x"
         let text = set_binding_in_text(text, "macros.runSaved", &BindingChange::Remove).unwrap();
         assert!(text.contains("Quote line") && !text.contains("f7"), "{text}");
         std::fs::write(&path, &text).unwrap();
-        assert_eq!(Keymap::load_layers(&[Some(&path)]).0.shortcut_text(Command::MacroRunSaved), "");
+        assert_eq!(Keymap::load_layers(&[Some(&path)]).0.shortcut_text(Command::MacroRunSaved), named(""));
         std::fs::remove_file(&path).unwrap();
     }
 
@@ -815,8 +824,8 @@ name = "x"
     #[test]
     fn defaults_are_valid_and_shown() {
         let km = Keymap::defaults();
-        assert_eq!(km.shortcut_text(Command::DeleteLines), "Ctrl+Shift+K");
-        assert_eq!(km.shortcut_text(Command::OpenFolder), "Ctrl+K Ctrl+O");
+        assert_eq!(km.shortcut_text(Command::DeleteLines), named("Ctrl+Shift+K"));
+        assert_eq!(km.shortcut_text(Command::OpenFolder), named("Ctrl+K Ctrl+O"));
     }
 
     #[test]
@@ -855,9 +864,9 @@ name = "x"
         )
         .unwrap();
         let (km, problems) = Keymap::load_layers(&[Some(&path)]);
-        assert_eq!(km.shortcut_text(Command::DuplicateSelection), "Ctrl+Shift+D");
-        assert_eq!(km.shortcut_text(Command::DeleteLines), "Ctrl+Alt+K", "user binding wins for display");
-        assert_eq!(km.shortcut_text(Command::SelectNextOccurrence), "", "removed");
+        assert_eq!(km.shortcut_text(Command::DuplicateSelection), named("Ctrl+Shift+D"));
+        assert_eq!(km.shortcut_text(Command::DeleteLines), named("Ctrl+Alt+K"), "user binding wins for display");
+        assert_eq!(km.shortcut_text(Command::SelectNextOccurrence), named(""), "removed");
         assert_eq!(problems, vec!["keybindings: unknown command `no.such.command`".to_owned()]);
 
         // A project's file over the user's: its binding wins, and it can take one away.
@@ -875,8 +884,8 @@ name = "x"
         )
         .unwrap();
         let (km, problems) = Keymap::load_layers(&[Some(&path), Some(&project)]);
-        assert_eq!(km.shortcut_text(Command::DeleteLines), "Ctrl+Alt+J", "the project's binding wins");
-        assert_eq!(km.shortcut_text(Command::DuplicateSelection), "", "the project took it away");
+        assert_eq!(km.shortcut_text(Command::DeleteLines), named("Ctrl+Alt+J"), "the project's binding wins");
+        assert_eq!(km.shortcut_text(Command::DuplicateSelection), named(""), "the project took it away");
         assert_eq!(problems.len(), 1, "{problems:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
