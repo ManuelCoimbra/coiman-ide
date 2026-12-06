@@ -123,6 +123,7 @@ function ready(hash) {
   scroll.addEventListener('scroll', follow, { passive: true });
   document.querySelector('#outline .sh-file').textContent = here().name;
   follow();
+  window.sampleEditor?.();
 }
 
 // Every link and picture by its whole address, so that it still leads where it should in another tab

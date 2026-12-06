@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>task.rs - Coiman IDE</title>
+<meta name="description" content="An IDE written in Rust that opens no connection unless you ask for one.">
+<link rel="icon" href="../coiman.svg" type="image/svg+xml"><link rel="stylesheet" href="../style.css"><link rel="home" href="../">
+<link rel="alternate" hreflang="en" href="../sample/src-task-rs.html"><link rel="alternate" hreflang="pt" href="../pt/sample/src-task-rs.html">
+<script>try{const d=document.documentElement.dataset;d.theme=localStorage.getItem('theme')??'';d.layout=localStorage.getItem('layout')??''}catch(e){}</script>
+</head><body><!-- Written by site/make.py. Nothing is loaded from elsewhere. site.js opens pages as tabs, searches, and remembers the theme and tabs in this browser. -->
+<a class="skip" href="#page">Skip to the page</a>
+<header class="titlebar"><a class="brand" href="../" aria-label="Coiman IDE"><svg class="logo" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="deep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="top"/><stop offset="1" class="low"/></linearGradient></defs><polygon class="hex" points="128,10 230,69 230,187 128,246 26,187 26,69"/><path class="c" d="M 178 78 A 66 66 0 1 0 178 178"/><circle class="node" cx="178" cy="78" r="20"/><circle class="node" cx="69" cy="128" r="20"/><circle class="node" cx="178" cy="178" r="20"/><rect class="ed-out" x="112" y="105" width="46" height="46" rx="5"/><rect class="ed-in" x="123" y="116" width="24" height="24" rx="2"/></svg></a>
+<button type="button" class="proj" popovertarget="proj">coiman-ide<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+<span class="branch"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/></svg>main</span>
+<button type="button" class="find" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><span>Search pages, documents, features</span><kbd>Ctrl+K</kbd></button>
+<a class="find nojs" href="../docs/features.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><span>Every feature, one by one</span></a>
+<div class="runbox"><a class="run" href="https://github.com/ManuelCoimbra/coiman-ide/releases/latest"><svg class="i play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Download</span></a><button type="button" class="more" popovertarget="get" aria-label="Every download"><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button></div>
+<button type="button" class="gear" popovertarget="settings" aria-label="Settings: layout, theme and language" title="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button></header>
+<div class="work"><aside class="side" aria-label="Project"><div class="ph"><b>Project</b></div><nav class="tree"><details open class="root"><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>coiman-ide <small>v0.9.0</small></summary><ul><li><a href="../" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>welcome.md</a></li><li><a href="../connections.html" class="f-toml"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>connections.toml</a></li><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>src</summary><ul><li><a href="../file-undo.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>file_undo.rs</a></li><li><a href="../features.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>features.rs</a></li><li><a href="../safety.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>safety.rs</a></li></ul></details></li><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>sample</summary><ul><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>src</summary><ul><li><a href="../sample/src-main-rs.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>main.rs</a></li><li><a href="../sample/src-task-rs.html" class="f-rs" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>task.rs</a></li></ul></details></li><li><a href="../sample/Cargo-toml.html" class="f-toml"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Cargo.toml</a></li><li><a href="../sample/README-md.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>README.md</a></li></ul></details></li><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>docs</summary><ul><li><a href="../docs/architecture.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>ARCHITECTURE.md</a></li><li><a href="../docs/features.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>FEATURES.md</a></li><li><a href="../docs/help-wanted.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>HELP-WANTED.md</a></li><li><a href="../docs/install-linux.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>INSTALL-LINUX.md</a></li><li><a href="../docs/roadmap.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>ROADMAP.md</a></li></ul></details></li><li><a href="../changelog.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>CHANGELOG.md</a></li><li><a href="../install.html" class="f-sh"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>install.sh</a></li><li><a href="../legal.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>legal.md</a></li><li><a href="../plan.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>plan.md</a></li><li><a href="../privacy.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>PRIVACY.md</a></li></ul></details></nav>
+<div class="outline"><p class="ph"><b>Outline</b></p><nav class="toc"><p class="none">No headings in this file</p></nav></div></aside>
+<main class="ed" data-path="sample/src-task-rs.html" data-name="task.rs" data-icon="rs" data-kind="edit">
+<div class="tabs" role="list"><a class="tab on f-rs" role="listitem" href="../sample/src-task-rs.html" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>task.rs</span></a><span class="mode">Editable · kept in this browser</span></div>
+<div class="crumb"><span>coiman-ide</span><span>sample/src</span><span>task.rs</span><span class="at"></span></div>
+<div class="scroll" id="page" tabindex="-1"><article class="edit"><div class="sample" data-file="src/task.rs" data-lang="rs" data-src="../sample.json"><pre class="src">/// How soon a task should be done.
+#&#91;derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)&#93;
+pub enum Priority {
+    Low,
+    Normal,
+    High,
+}
+
+impl Priority {
+    /// A short word for lists.
+    pub fn label(self) -&gt; &amp;'static str {
+        match self {
+            Priority::Low =&gt; "low",
+            Priority::Normal =&gt; "normal",
+            Priority::High =&gt; "high",
+        }
+    }
+}
+
+/// Something to do.
+#&#91;derive(Debug, Clone)&#93;
+pub struct Task {
+    pub title: String,
+    pub priority: Priority,
+    pub done: bool,
+}
+
+/// Tasks in the order they were added.
+#&#91;derive(Debug, Default)&#93;
+pub struct TaskList {
+    tasks: Vec&lt;Task&gt;,
+}
+
+impl TaskList {
+    /// An empty list.
+    pub fn new() -&gt; Self {
+        Self::default()
+    }
+
+    /// Adds a task and returns its number.
+    pub fn add(&amp;mut self, title: &amp;str, priority: Priority) -&gt; usize {
+        self.tasks.push(Task { title: title.to_string(), priority, done: false });
+        self.tasks.len() - 1
+    }
+
+    /// Marks a task as done. Returns false when there's no such task.
+    pub fn finish(&amp;mut self, number: usize) -&gt; bool {
+        match self.tasks.get_mut(number) {
+            Some(task) =&gt; {
+                task.done = true;
+                true
+            }
+            None =&gt; false,
+        }
+    }
+
+    /// The task with this number, if there is one.
+    pub fn get(&amp;self, number: usize) -&gt; Option&lt;&amp;Task&gt; {
+        self.tasks.get(number)
+    }
+
+    /// The tasks not done yet, most urgent first.
+    pub fn open(&amp;self) -&gt; Vec&lt;&amp;Task&gt; {
+        let mut open: Vec&lt;&amp;Task&gt; = self.tasks.iter().filter(&#124;t&#124; !t.done).collect();
+        open.sort_by(&#124;a, b&#124; b.priority.cmp(&amp;a.priority));
+        open
+    }
+
+    /// How many tasks are done.
+    pub fn done_count(&amp;self) -&gt; usize {
+        self.tasks.iter().filter(&#124;t&#124; t.done).count()
+    }
+
+    /// How many tasks there are.
+    pub fn len(&amp;self) -&gt; usize {
+        self.tasks.len()
+    }
+
+    /// Whether the list has no tasks.
+    pub fn is_empty(&amp;self) -&gt; bool {
+        self.tasks.is_empty()
+    }
+}
+
+#&#91;cfg(test)&#93;
+mod tests {
+    use super::*;
+
+    #&#91;test&#93;
+    fn finished_tasks_are_not_open() {
+        let mut list = TaskList::new();
+        let n = list.add("Test it", Priority::High);
+        assert!(list.finish(n));
+        assert!(list.open().is_empty());
+        assert_eq!(list.done_count(), 1);
+    }
+}
+</pre></div></article></div></main></div>
+<footer class="status"><span class="left"><span class="ok"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0 connections</span><span class="hide-s">nothing loaded from elsewhere</span></span>
+<nav class="dock" aria-label="Dock"><button type="button" class="dk" data-do="side" popovertarget="files" aria-label="Explorer" title="Explorer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h7l4 4v11H9zM16 3v4h4M5 7v14h11"/></svg></button><button type="button" class="dk" data-do="find" aria-label="Search" title="Search (Ctrl+K)" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button><a class="dk" href="../changelog.html" aria-label="Changes in each version" title="Changes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/></svg></a><a class="dk" href="../features.html" aria-label="What is inside" title="Features"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h6v10H4zM10 14h6v6h-6zM14 4h6v6h-6z"/></svg></a><i class="sep"></i><button type="button" class="dk" popovertarget="term" aria-label="Terminal: install commands" title="Terminal"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></button><button type="button" class="dk" popovertarget="problems" aria-label="Problems" title="Problems"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg></button><button type="button" class="dk" popovertarget="outline" aria-label="Outline" title="Outline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h12M4 14h16M4 18h10"/></svg></button></nav>
+<span class="right"><span class="hide-s">v0.9.0</span><span class="hide-s">UTF-8</span><a class="hide-s" href="../legal.html">Legal</a><a href="../sample/src-task-rs.html" lang="en" hreflang="en" aria-current="true">EN</a><a href="../pt/sample/src-task-rs.html" lang="pt" hreflang="pt">PT</a></span></footer>
+<div popover id="term" class="sheet term" aria-label="Terminal"><div class="sh-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg><b>Terminal</b><span>Install commands to copy. This page runs nothing.</span><button type="button" popovertarget="term" popovertargetaction="hide" aria-label="Close"><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+<p class="tl"><b>PowerShell</b> · Windows · Scoop</p><pre tabindex="0"><code><span class="ps">PS&gt; </span>scoop install https://github.com/ManuelCoimbra/coiman-ide/releases/latest/download/coiman-ide.json</code></pre>
+<p class="tl"><b>bash</b> · Debian, Ubuntu, Mint</p><pre tabindex="0"><code><span class="ps">$ </span>sudo curl -fsSLo /usr/share/keyrings/coiman-ide.asc https://manuelcoimbra.github.io/coiman-ide/coiman-ide.asc
+<span class="ps">$ </span>sudo curl -fsSLo /etc/apt/sources.list.d/coiman-ide.sources https://manuelcoimbra.github.io/coiman-ide/coiman-ide.sources
+<span class="ps">$ </span>sudo apt update
+<span class="ps">$ </span>sudo apt install coiman-ide</code></pre>
+<p class="tl"><a href="../install.html">Every way to install</a> · <a href="../docs/install-linux.html">INSTALL-LINUX.md</a></p></div>
+<div popover id="problems" class="sheet" aria-label="Problems"><div class="sh-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><b>Problems</b><span>None known on this page. Found one in Coiman?</span><button type="button" popovertarget="problems" popovertargetaction="hide" aria-label="Close"><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+<ul class="menu"><li><a href="https://github.com/ManuelCoimbra/coiman-ide/issues"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Problems and ideas, on GitHub</span><small>issues</small></a></li>
+<li><a href="https://github.com/ManuelCoimbra/coiman-ide/security"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>A security problem, told privately</span><small>security</small></a></li>
+<li><a href="../docs/help-wanted.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>Help without writing code</span><small>HELP-WANTED.md</small></a></li></ul></div>
+<div popover id="outline" class="sheet" aria-label="Outline"><div class="sh-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h12M4 14h16M4 18h10"/></svg><b>Outline</b><span class="sh-file"></span><button type="button" popovertarget="outline" popovertargetaction="hide" aria-label="Close"><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><nav class="toc"><p class="none">No headings in this file</p></nav></div>
+<div popover id="files" class="sheet files" aria-label="Explorer"><div class="sh-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h7l4 4v11H9zM16 3v4h4M5 7v14h11"/></svg><b>Project</b><span></span><button type="button" popovertarget="files" popovertargetaction="hide" aria-label="Close"><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><nav class="tree"><details open class="root"><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>coiman-ide <small>v0.9.0</small></summary><ul><li><a href="../" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>welcome.md</a></li><li><a href="../connections.html" class="f-toml"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>connections.toml</a></li><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>src</summary><ul><li><a href="../file-undo.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>file_undo.rs</a></li><li><a href="../features.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>features.rs</a></li><li><a href="../safety.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>safety.rs</a></li></ul></details></li><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>sample</summary><ul><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>src</summary><ul><li><a href="../sample/src-main-rs.html" class="f-rs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>main.rs</a></li><li><a href="../sample/src-task-rs.html" class="f-rs" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>task.rs</a></li></ul></details></li><li><a href="../sample/Cargo-toml.html" class="f-toml"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Cargo.toml</a></li><li><a href="../sample/README-md.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>README.md</a></li></ul></details></li><li><details open><summary><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>docs</summary><ul><li><a href="../docs/architecture.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>ARCHITECTURE.md</a></li><li><a href="../docs/features.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>FEATURES.md</a></li><li><a href="../docs/help-wanted.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>HELP-WANTED.md</a></li><li><a href="../docs/install-linux.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>INSTALL-LINUX.md</a></li><li><a href="../docs/roadmap.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>ROADMAP.md</a></li></ul></details></li><li><a href="../changelog.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>CHANGELOG.md</a></li><li><a href="../install.html" class="f-sh"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>install.sh</a></li><li><a href="../legal.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>legal.md</a></li><li><a href="../plan.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>plan.md</a></li><li><a href="../privacy.html" class="f-md"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>PRIVACY.md</a></li></ul></details></nav></div>
+<div popover id="settings" class="sheet settings" aria-label="Settings"><div class="sh-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><b>Settings</b><span>Kept in this browser only</span><button type="button" popovertarget="settings" popovertargetaction="hide" aria-label="Close"><svg class="i x" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+<fieldset class="layouts"><legend>Layout</legend><label><input type="radio" name="layout" id="l-dock" value="dock" checked><span>Dock<small>Tools in a dock at the bottom, opening over the page</small></span><b class="lay lay-dock" aria-hidden="true"><i></i><i></i></b></label><label><input type="radio" name="layout" id="l-islands" value="islands"><span>Islands<small>Rounded panels with gaps, and a bar of tools on the left</small></span><b class="lay lay-islands" aria-hidden="true"><i></i><i></i></b></label><label><input type="radio" name="layout" id="l-classic" value="classic"><span>Classic<small>Square panels, edge to edge</small></span><b class="lay lay-classic" aria-hidden="true"><i></i><i></i></b></label></fieldset>
+<fieldset class="themes"><legend>Theme</legend><label><input type="radio" name="theme" id="t-dark" value="dark" checked>Coiman Dark<b aria-hidden="true" style="background:linear-gradient(90deg,#0e1a33 55%,#4c9bff 55%)"></b></label><label><input type="radio" name="theme" id="t-light" value="light">Coiman Light<b aria-hidden="true" style="background:linear-gradient(90deg,#ffffff 55%,#1560c9 55%)"></b></label><label><input type="radio" name="theme" id="t-modern" value="modern">Dark Modern<b aria-hidden="true" style="background:linear-gradient(90deg,#1f1f1f 55%,#4daafc 55%)"></b></label><label><input type="radio" name="theme" id="t-forest" value="forest">Forest<b aria-hidden="true" style="background:linear-gradient(90deg,#11201b 55%,#6fd1a0 55%)"></b></label><label><input type="radio" name="theme" id="t-dusk" value="dusk">Dusk<b aria-hidden="true" style="background:linear-gradient(90deg,#211a2d 55%,#ff9e80 55%)"></b></label><label><input type="radio" name="theme" id="t-olive" value="olive">Olive Console<b aria-hidden="true" style="background:linear-gradient(90deg,#343a20 55%,#e0b23a 55%)"></b></label><label><input type="radio" name="theme" id="t-green" value="green">Green Terminal<b aria-hidden="true" style="background:linear-gradient(90deg,#0a110b 55%,#41e06a 55%)"></b></label><label><input type="radio" name="theme" id="t-amber" value="amber">Amber Terminal<b aria-hidden="true" style="background:linear-gradient(90deg,#120c04 55%,#f0a830 55%)"></b></label><label><input type="radio" name="theme" id="t-mocha" value="mocha">Catppuccin Mocha<b aria-hidden="true" style="background:linear-gradient(90deg,#1e1e2e 55%,#cba6f7 55%)"></b></label><label><input type="radio" name="theme" id="t-latte" value="latte">Catppuccin Latte<b aria-hidden="true" style="background:linear-gradient(90deg,#eff1f5 55%,#8839ef 55%)"></b></label><label><input type="radio" name="theme" id="t-dracula" value="dracula">Dracula<b aria-hidden="true" style="background:linear-gradient(90deg,#282a36 55%,#bd93f9 55%)"></b></label><label><input type="radio" name="theme" id="t-nord" value="nord">Nord<b aria-hidden="true" style="background:linear-gradient(90deg,#2e3440 55%,#88c0d0 55%)"></b></label><label><input type="radio" name="theme" id="t-tokyo" value="tokyo">Tokyo Night<b aria-hidden="true" style="background:linear-gradient(90deg,#1a1b26 55%,#7aa2f7 55%)"></b></label><label><input type="radio" name="theme" id="t-gruvbox" value="gruvbox">Gruvbox Dark<b aria-hidden="true" style="background:linear-gradient(90deg,#282828 55%,#fabd2f 55%)"></b></label><label><input type="radio" name="theme" id="t-onedark" value="onedark">One Dark Pro<b aria-hidden="true" style="background:linear-gradient(90deg,#282c34 55%,#61afef 55%)"></b></label><label><input type="radio" name="theme" id="t-contrast" value="contrast">High contrast<b aria-hidden="true" style="background:linear-gradient(90deg,#000000 55%,#66c2ff 55%)"></b></label></fieldset>
+<fieldset class="langs"><legend>Language</legend><a href="../sample/src-task-rs.html" lang="en" hreflang="en" aria-current="true">English</a><a href="../pt/sample/src-task-rs.html" lang="pt" hreflang="pt">Português</a></fieldset></div>
+<div popover id="proj" class="menu-pop" aria-label="coiman-ide"><ul class="menu">
+<li><a href="https://github.com/ManuelCoimbra/coiman-ide"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/></svg><span>Source on GitHub</span><small>main</small></a></li>
+<li><a href="https://github.com/ManuelCoimbra/coiman-ide/releases"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Every release</span><small>v0.9.0</small></a></li>
+<li><a href="https://github.com/ManuelCoimbra/coiman-ide/issues"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Problems and ideas</span><small>issues</small></a></li>
+<li><a href="../coiman-ide.asc"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>Signing key</span><small>.asc</small></a></li>
+<li><a href="../coiman-ide.sources"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>APT repository</span><small>.sources</small></a></li>
+<li><a href="../coiman-ide.repo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>RPM repository</span><small>.repo</small></a></li></ul></div>
+<div popover id="get" class="menu-pop get-pop" aria-label="Download"><ul class="menu">
+<li><a href="https://github.com/ManuelCoimbra/coiman-ide/releases/latest"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Windows: setup program or zip</span><small>x64</small></a></li>
+<li><a href="../install.html#windows"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg><span>Windows, with Scoop</span><small>scoop</small></a></li>
+<li><a href="../install.html#linux"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg><span>Linux: deb, rpm, AppImage, Flatpak, Snap</span><small>x64 · ARM64</small></a></li>
+<li><a href="../install.html#macos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>macOS: in the next release</span><small>11+</small></a></li></ul></div>
+<dialog class="palette" aria-label="Search"><div class="pf"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><input type="text" aria-label="Search" placeholder="Search pages, documents, features and themes" autocomplete="off" spellcheck="false"></div>
+<ul></ul><p hidden>Nothing by that name</p></dialog>
+<script src="../editor.js"></script><script src="../site.js"></script>
+</body></html>

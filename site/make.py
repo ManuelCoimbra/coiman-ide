@@ -346,6 +346,7 @@ welcome = f"""<div class="hello">{LOGO}<div><h1>{words("Your code stays on your 
 {card("~install.html", TERM, "[[Every way to install||Todas as formas de instalar]]", "[[Scoop, APT, RPM, Flatpak, Snap||Scoop, APT, RPM, Flatpak, Snap]]")}
 {card("~connections.html", SHIELD, "[[What it connects to||A que se liga]]", "[[The whole list, and when||A lista completa, e quando]]")}
 {card("~docs/features.html", FILES, "[[Every feature||Todas as funcionalidades]]", "[[Area by area, from the repository||Área a área, do repositório]]")}
+{card("~sample/src-main-rs.html", PLAY, "[[Try the editor||Experimentar o editor]]", "[[A small Rust project to change, here||Um pequeno projeto Rust para alterar, aqui]]")}
 </div>
 <p class="hints"><span>[[Search anything||Procurar tudo]] <kbd>Ctrl+K</kbd></span><span>[[Search, as in the app||Procurar, como na aplicação]] <kbd>Shift Shift</kbd></span>
 <span>[[Install commands: the terminal in the dock||Comandos de instalação: o terminal na dock]]</span><span>[[Layouts and themes: the gear at the top||Disposições e temas: a roda dentada em cima]]</span></p>
@@ -524,7 +525,29 @@ for source, page in DOCS:
     folder, name = posixpath.split(source)
     PAGES.append((page, name, "md", folder, "doc", name, source))
 
-ORDER = ["index.html", "connections.html", "src", "docs", "changelog.html", "install.html", "legal.html", "plan.html", "privacy.html"]
+# A small project to edit in the browser (editor.js): each file a page, and all of them in
+# sample.json for completion and going to definitions across files. Edits stay in the browser.
+SAMPLE = (
+    ("Cargo.toml", "toml"),
+    ("README.md", "md"),
+    ("src/main.rs", "rs"),
+    ("src/task.rs", "rs"),
+)
+
+
+def sample_body(file, kind):
+    text = (HERE / "sample" / file).read_text(encoding="utf-8").replace("\r\n", "\n")
+    # Escaped so that nothing in the code is read as a [[English||Português]] pair or a marker.
+    safe = esc(text).replace("[", "&#91;").replace("|", "&#124;").replace("]", "&#93;")
+    return f'<div class="sample" data-file="{file}" data-lang="{kind}" data-src="@sample.json"><pre class="src">{safe}</pre></div>'
+
+
+for file, kind in SAMPLE:
+    folder, name = posixpath.split("sample/" + file)
+    page = "sample/" + file.replace("/", "-").replace(".", "-") + ".html"
+    PAGES.append((page, name, kind, folder, "edit", name, sample_body(file, kind)))
+
+ORDER = ["index.html", "connections.html", "src", "sample", "docs", "changelog.html", "install.html", "legal.html", "plan.html", "privacy.html"]
 
 
 def tree(here):
@@ -532,11 +555,16 @@ def tree(here):
         path, name, kind = p[0], p[1], p[2]
         cur = ' aria-current="page"' if path == here else ""
         return f'<li><a href="~{path}" class="f-{kind}"{cur}>{FILE}{name}</a></li>'
+    def folder(path):
+        subs = sorted({p[3] for p in PAGES if p[3].startswith(path + "/")})
+        inner = "".join(folder(sub) for sub in subs if sub.count("/") == path.count("/") + 1)
+        files = "".join(item(p) for p in PAGES if p[3] == path)
+        return f'<li><details open><summary>{CHEV}{FOLDER}{posixpath.basename(path)}</summary><ul>{inner}{files}</ul></details></li>'
+
     out = []
     for entry in ORDER:
-        inside = [p for p in PAGES if p[3] == entry]
-        if inside:
-            out.append(f'<li><details open><summary>{CHEV}{FOLDER}{entry}</summary><ul>{"".join(item(p) for p in inside)}</ul></details></li>')
+        if any(p[3] == entry or p[3].startswith(entry + "/") for p in PAGES):
+            out.append(folder(entry))
         else:
             out.append(item(next(p for p in PAGES if p[0] == entry)))
     return f'<details open class="root"><summary>{CHEV}{FOLDER}coiman-ide <small>v{VERSION}</small></summary><ul>{"".join(out)}</ul></details>'
@@ -645,11 +673,12 @@ SHELL = f"""<!doctype html>
 <nav class="dock" aria-label="[[Dock||Dock]]">{DOCK}</nav>
 <span class="right"><span class="hide-s">v{VERSION}</span><span class="hide-s">UTF-8</span><a class="hide-s" href="~legal.html">[[Legal||Legal]]</a><a href="@\x01E" lang="en" hreflang="en"[[ aria-current="true"||]]>EN</a><a href="@pt/\x01E" lang="pt" hreflang="pt"[[|| aria-current="true"]]>PT</a></span></footer>
 {SHEETS}
-<script src="@site.js"></script>
+<script src="@editor.js"></script><script src="@site.js"></script>
 </body></html>
 """
 
-MODES = {"welcome": "[[Welcome||Bem-vindo]]", "page": "[[Preview||Pré-visualização]]", "doc": "[[Preview||Pré-visualização · inglês]]", "code": "UTF-8 · LF"}
+MODES = {"welcome": "[[Welcome||Bem-vindo]]", "page": "[[Preview||Pré-visualização]]", "doc": "[[Preview||Pré-visualização · inglês]]", "code": "UTF-8 · LF",
+         "edit": "[[Editable · kept in this browser||Editável · guardado neste navegador]]"}
 
 
 def translate(n, text):
@@ -673,6 +702,7 @@ def outline(body, n):
     ) + "</ul>" if found else translate(n, '<p class="none">[[No headings in this file||Sem títulos neste ficheiro]]</p>')
 
 
+(HERE / "sample.json").write_text(json.dumps({file: (HERE / "sample" / file).read_text(encoding="utf-8").replace("\r\n", "\n") for file, _ in SAMPLE}, ensure_ascii=False), encoding="utf-8", newline="\n")
 search = {0: [], 1: []}
 for n, lang in ((0, ""), (1, "pt/")):
     for path, name, kind, folder, show, title, body in PAGES:
