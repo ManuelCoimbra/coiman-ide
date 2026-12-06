@@ -40,8 +40,9 @@ jobs:
           for f in coiman-ide.asc coiman-ide.sources coiman-ide.repo deb/dists/stable/InRelease deb/dists/stable/Release.gpg rpm/repodata/repomd.xml rpm/repodata/repomd.xml.asc; do
             curl -fsS "$url/$f" | cmp - "pages/$f"
           done
-      - name: The website beside them
+      - name: The website beside them, its documents written from the Markdown as it is now
         run: |
+          python3 site/make.py
           rm -f pages/index.html
           cp -R site/. pages/
           rm -f pages/make.py
