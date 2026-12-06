@@ -72,6 +72,6 @@ page=$(cd "$(dirname "$0")/../../site" && pwd)
 [ "$page" != "$site" ] || { echo "the site folder is the website's source: choose another" >&2; exit 1; }
 python3 "$page/make.py"
 cp -R "$page/." "$site/"
-rm -f "$site/make.py"
+rm -f "$site/make.py" "$site/zed.py"
 
 echo "made the repositories in $site for $url"

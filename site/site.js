@@ -251,6 +251,75 @@ document.addEventListener('keydown', e => {
   if (now - shiftAt < 400) { shiftAt = 0; search(); } else shiftAt = now;
 });
 
+// Extensions: Zed's list, as it was when the site was put online (site/zed.py), read from the site itself
+const xlist = document.querySelector('.xlist');
+if (xlist) {
+  const sheet = xlist.closest('[popover]');
+  const box = sheet.querySelector('.x-find');
+  const src = new URL(xlist.dataset.src, location.href).href;
+  const number = new Intl.NumberFormat(html.lang);
+  let all = null;
+  const row = x => {
+    const li = document.createElement('li');
+    const a = document.createElement(x.repository ? 'a' : 'div');
+    if (x.repository) { a.href = x.repository; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    const top = document.createElement('p');
+    const name = document.createElement('b');
+    name.textContent = x.name || x.id;
+    const version = document.createElement('small');
+    version.textContent = x.version ? 'v' + x.version : '';
+    const count = document.createElement('small');
+    count.className = 'x-dl';
+    count.textContent = '↓ ' + number.format(x.download_count || 0);
+    top.append(name, version, count);
+    const about = document.createElement('span');
+    about.textContent = x.description || '';
+    const who = document.createElement('small');
+    who.textContent = (x.authors || []).join(', ');
+    a.append(top, about, who);
+    li.append(a);
+    return li;
+  };
+  const show = () => {
+    const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = all.filter(x => words.every(w => x.text.includes(w)));
+    const shown = found.slice(0, 60).map(row);
+    if (!found.length) {
+      const li = document.createElement('li');
+      li.className = 'x-empty';
+      li.textContent = xlist.dataset.none;
+      shown.push(li);
+    } else if (found.length > shown.length) {
+      const li = document.createElement('li');
+      li.className = 'x-empty';
+      li.textContent = `+${number.format(found.length - shown.length)} ${xlist.dataset.more}`;
+      shown.push(li);
+    }
+    xlist.replaceChildren(...shown);
+  };
+  sheet.addEventListener('toggle', async e => {
+    if (e.newState !== 'open') return;
+    if (all) { box.focus(); return; }
+    try {
+      const answer = await fetch(src);
+      if (!answer.ok) throw new Error(answer.status);
+      const data = await answer.json();
+      all = data.extensions.map(x => ({ ...x, text: [x.id, x.name, x.description, ...(x.authors || [])].join(' ').toLowerCase() }));
+      sheet.querySelector('.x-when').textContent = `${xlist.dataset.from} ${new Date(data.fetched).toLocaleDateString(html.lang, { dateStyle: 'long' })} · ${number.format(all.length)}`;
+      box.disabled = false;
+      box.addEventListener('input', show);
+      show();
+      box.focus();
+    } catch {
+      all = null;
+      const li = document.createElement('li');
+      li.className = 'x-empty';
+      li.textContent = xlist.dataset.missing;
+      xlist.replaceChildren(li);
+    }
+  });
+}
+
 // The page's parts before the site became a window, by their old addresses
 const moved = { sample: 'file-undo.html', privacy: 'connections.html', safety: 'safety.html', features: 'features.html', download: 'install.html', roadmap: 'plan.html' };
 const old = here().path === 'index.html' && moved[location.hash.slice(1)];

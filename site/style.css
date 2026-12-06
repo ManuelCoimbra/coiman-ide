@@ -371,6 +371,18 @@ article.edit { max-width: none; margin: 0; padding: 0 0 40px; }
 .term pre { background: var(--well); }
 .tl { margin: 10px 0 6px; font-size: .86rem; color: var(--faint); }
 .tl b { color: var(--ink); font-weight: 600; }
+.exts .x-note { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--blue); border-radius: 6px; background: var(--raised); color: var(--soft); font-size: .9rem; }
+.exts .pf { margin-bottom: 8px; }
+.exts .pf input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
+.xlist { list-style: none; margin: 0; padding: 0; }
+.xlist a, .xlist li > div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.xlist a:hover, .xlist a:focus-visible { background: var(--tab); }
+.xlist p { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.xlist p small { color: var(--faint); font-size: .8rem; }
+.xlist .x-dl { margin-left: auto; white-space: nowrap; }
+.xlist span { color: var(--soft); font-size: .9rem; }
+.xlist li small:last-child:not(.x-dl) { color: var(--faint); font-size: .8rem; }
+.xlist .x-empty { padding: 10px; color: var(--faint); }
 .menu-pop { position: fixed; inset: 46px auto auto 50px; min-width: 300px; border-radius: 12px; padding: 6px; }
 .menu-pop:popover-open { animation: drop .16s ease; }
 .get-pop { inset: 46px 56px auto auto; }
@@ -444,6 +456,7 @@ legend { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; co
   .menu-pop { inset: 46px 8px auto 8px; min-width: 0; }
 }
 @media (min-width: 901px) { .tree-only-small { display: none; } }
+@media (max-width: 420px) { .dk { width: 32px; } .dock .sep { margin: 0 2px; } }
 
 /* Islands and Classic: the dock's tools stand in a bar on the left, and its sheets open as a panel at the bottom */
 @media (min-width: 901px) {

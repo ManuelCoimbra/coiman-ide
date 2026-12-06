@@ -9,3 +9,5 @@
 /.bb
 *.rpm
 *.zip
+# Written when the website is put online (site/zed.py)
+/site/zed-extensions.json

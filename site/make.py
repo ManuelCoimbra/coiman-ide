@@ -34,6 +34,7 @@ GEAR = icon('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 1
 CHEV = icon('<path d="M7 10l5 5 5-5"/>', "i chev")
 FILES = icon('<path d="M9 3h7l4 4v11H9zM16 3v4h4M5 7v14h11"/>')
 BRANCH = icon('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/>')
+PUZZLE = icon('<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/>')
 BLOCKS = icon('<path d="M4 10h6v10H4zM10 14h6v6h-6zM14 4h6v6h-6z"/>')
 TERM = icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>')
 WARN = icon('<path d="M12 3l10 18H2zM12 10v5M12 18v.5"/>')
@@ -611,7 +612,8 @@ DOCK = (
     f'<button type="button" class="dk" data-do="side" popovertarget="files" aria-label="[[Explorer||Explorador]]" title="[[Explorer||Explorador]]">{FILES}</button>'
     f'<button type="button" class="dk" data-do="find" aria-label="[[Search||Procurar]]" title="[[Search||Procurar]] (Ctrl+K)" hidden>{GLASS}</button>'
     f'<a class="dk" href="~changelog.html" aria-label="[[Changes in each version||Alterações em cada versão]]" title="[[Changes||Alterações]]">{BRANCH}</a>'
-    f'<a class="dk" href="~features.html" aria-label="[[What is inside||O que traz]]" title="[[Features||Funcionalidades]]">{BLOCKS}</a><i class="sep"></i>'
+    f'<a class="dk" href="~features.html" aria-label="[[What is inside||O que traz]]" title="[[Features||Funcionalidades]]">{BLOCKS}</a>'
+    f'<button type="button" class="dk" popovertarget="exts" aria-label="[[Extensions: search those made for Zed||Extensões: procurar as feitas para o Zed]]" title="[[Extensions||Extensões]]">{PUZZLE}</button><i class="sep"></i>'
     f'<button type="button" class="dk" popovertarget="term" aria-label="[[Terminal: install commands||Terminal: comandos de instalação]]" title="[[Terminal||Terminal]]">{TERM}</button>'
     f'<button type="button" class="dk" popovertarget="problems" aria-label="[[Problems||Problemas]]" title="[[Problems||Problemas]]">{WARN}</button>'
     f'<button type="button" class="dk" popovertarget="outline" aria-label="[[Outline||Estrutura]]" title="[[Outline||Estrutura]]">{LINES}</button>'
@@ -625,6 +627,11 @@ SHEETS = f"""<div popover id="term" class="sheet term" aria-label="[[Terminal||T
 <ul class="menu"><li><a href="{GH}/issues">{WARN}<span>[[Problems and ideas, on GitHub||Problemas e ideias, no GitHub]]</span><small>issues</small></a></li>
 <li><a href="{GH}/security">{SHIELD}<span>[[A security problem, told privately||Um problema de segurança, comunicado em privado]]</span><small>security</small></a></li>
 <li><a href="~docs/help-wanted.html">{FILE}<span>[[Help without writing code||Ajudar sem escrever código]]</span><small>HELP-WANTED.md</small></a></li></ul></div>
+<div popover id="exts" class="sheet exts" aria-label="[[Extensions||Extensões]]"><div class="sh-head">{PUZZLE}<b>[[Extensions||Extensões]]</b><span class="x-when">[[Zed's extensions||Extensões do Zed]]</span><button type="button" popovertarget="exts" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div>
+<p class="x-note">[[Installing Zed's extensions in Coiman is coming in a later version. For now, search them here and read their code.||Instalar extensões do Zed no Coiman chega numa versão futura. Por agora, procure-as aqui e leia o código delas.]]</p>
+<div class="pf">{GLASS}<input type="search" class="x-find" aria-label="[[Search Zed's extensions||Procurar extensões do Zed]]" placeholder="[[Search Zed's extensions||Procurar extensões do Zed]]" autocomplete="off" spellcheck="false" disabled></div>
+<ul class="xlist" data-src="@zed-extensions.json" data-none="[[Nothing by that name||Nada com esse nome]]" data-missing="[[The list of Zed's extensions isn't here. It is taken from Zed when the site is put online, and wasn't this time.||A lista de extensões do Zed não está aqui. É obtida do Zed quando o site é publicado, e desta vez não foi.]]" data-from="[[List from Zed on||Lista do Zed de]]" data-more="[[more: type to narrow||mais: escreva para filtrar]]"></ul>
+<noscript><p class="x-note">[[Searching needs JavaScript.||Procurar precisa de JavaScript.]]</p></noscript></div>
 <div popover id="outline" class="sheet" aria-label="[[Outline||Estrutura]]"><div class="sh-head">{LINES}<b>[[Outline||Estrutura]]</b><span class="sh-file"></span><button type="button" popovertarget="outline" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div><nav class="toc">\x01O</nav></div>
 <div popover id="files" class="sheet files" aria-label="[[Explorer||Explorador]]"><div class="sh-head">{FILES}<b>[[Project||Projeto]]</b><span></span><button type="button" popovertarget="files" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div><nav class="tree">\x01T</nav></div>
 <div popover id="settings" class="sheet settings" aria-label="[[Settings||Definições]]"><div class="sh-head">{GEAR}<b>[[Settings||Definições]]</b><span>[[Kept in this browser only||Guardadas só neste navegador]]</span><button type="button" popovertarget="settings" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div>
@@ -678,7 +685,7 @@ SHELL = f"""<!doctype html>
 """
 
 MODES = {"welcome": "[[Welcome||Bem-vindo]]", "page": "[[Preview||Pré-visualização]]", "doc": "[[Preview||Pré-visualização · inglês]]", "code": "UTF-8 · LF",
-         "edit": "[[Editable · kept in this browser||Editável · guardado neste navegador]]"}
+         "edit": "[[Sample project||Projeto de exemplo]]"}
 
 
 def translate(n, text):

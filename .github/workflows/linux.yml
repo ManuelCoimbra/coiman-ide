@@ -360,6 +360,9 @@ jobs:
             gpg --batch --passphrase '' --quick-gen-key "Coiman IDE test key" rsa3072 sign never
           fi
           echo "REPO_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
+      - name: Zed's extensions as they are now, for the website's Extensions panel
+        if: env.RELEASE == 'true'
+        run: python3 site/zed.py
       - name: Repositories
         run: sh packaging/linux/make-repo.sh dist pages "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
         shell: bash
