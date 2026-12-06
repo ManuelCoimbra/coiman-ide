@@ -11,7 +11,9 @@
 # The release build is left alone by default: rebuilding it is the heaviest build there is.
 # The release program (target/release/coiman-ide.exe) is always kept, so shortcuts to it work.
 param([switch]$All, [switch]$Release)
-$ErrorActionPreference = 'Stop'
+# Cargo writes its progress to stderr, which Windows PowerShell 5.1 takes for an error under 'Stop':
+# each step checks its exit code instead.
+$ErrorActionPreference = 'Continue'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 function Size-Of([string]$Path) {
@@ -38,7 +40,15 @@ try {
             cargo @cargoArgs
             if ($LASTEXITCODE -ne 0) { throw "cargo $($cargoArgs -join ' ') failed" }
         }
-        foreach ($dir in 'target/debug/incremental', 'target/release/incremental', 'target/debug/examples', 'target/flycheck0') {
+        # Android builds (scripts/android-apk.ps1): our crates only, by name. Note that
+        # 'cargo clean --target <triple>' without -p empties the whole target folder.
+        if (Test-Path 'target/aarch64-linux-android') {
+            foreach ($profile in 'dev', 'release') {
+                cargo clean -p coiman-core -p coiman-ide -p coiman-android --target aarch64-linux-android --profile $profile
+                if ($LASTEXITCODE -ne 0) { throw 'cargo clean for Android failed' }
+            }
+        }
+        foreach ($dir in 'target/aarch64-linux-android/debug/incremental', 'target/aarch64-linux-android/release/incremental', 'target/debug/incremental', 'target/release/incremental', 'target/debug/examples', 'target/flycheck0') {
             if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
         }
     }
