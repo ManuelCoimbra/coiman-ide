@@ -30,6 +30,62 @@
   --key: #e6c05a; --str: #b9d68a; --num: #f0a860; --md: #e0b23a; --scheme: dark; --round: 3px;
   --edge: inset 1px 1px 0 rgb(255 255 255 / .12), inset -1px -1px 0 rgb(0 0 0 / .45);
 }
+:root[data-theme=modern], :root:has(#t-modern:checked) {
+  --frame: #181818; --island: #1f1f1f; --raised: #2a2a2a; --line: #3c3c3c; --hair: #2b2b2b; --ink: #e0e0e0; --soft: #b8b8b8; --faint: #9d9d9d;
+  --blue: #4daafc; --on-blue: #001a33; --tab: #1d3550; --well: #181818; --run: #6ccf8e; --run-line: #2e6b45; --run-fill: #1b2a21;
+  --key: #569cd6; --str: #ce9178; --num: #b5cea8; --md: #4daafc; --scheme: dark; --round: 8px;
+}
+:root[data-theme=green], :root:has(#t-green:checked) {
+  --frame: #070c08; --island: #0a110b; --raised: #0f1a10; --line: #1f6b35; --hair: #123d1e; --ink: #41e06a; --soft: #38c25c; --faint: #2f9a4c;
+  --blue: #7dff9b; --on-blue: #070c08; --tab: #123d1e; --well: #070c08; --run: #b8ff6a; --run-line: #1f6b35; --run-fill: #0f1a10;
+  --key: #7dff9b; --str: #b8ff6a; --num: #d0ffd8; --rs: #b8ff6a; --toml: #7dff9b; --sh: #b8ff6a; --md: #7dff9b; --scheme: dark; --glow: #41e06a;
+}
+:root[data-theme=amber], :root:has(#t-amber:checked) {
+  --frame: #0c0803; --island: #120c04; --raised: #1a1207; --line: #6b4a16; --hair: #3a280c; --ink: #f0a830; --soft: #d4932a; --faint: #b07a24;
+  --blue: #ffd27a; --on-blue: #0c0803; --tab: #3a280c; --well: #0c0803; --run: #ffe08a; --run-line: #6b4a16; --run-fill: #1a1207;
+  --key: #ffd27a; --str: #ffe08a; --num: #fff0c8; --rs: #ffe08a; --toml: #ffd27a; --sh: #ffe08a; --md: #ffd27a; --scheme: dark; --glow: #f0a830;
+}
+:root[data-theme=mocha], :root:has(#t-mocha:checked) {
+  --frame: #11111b; --island: #1e1e2e; --raised: #313244; --line: #585b70; --hair: #313244; --ink: #cdd6f4; --soft: #bac2de; --faint: #a6adc8;
+  --blue: #cba6f7; --on-blue: #11111b; --tab: #45475a; --well: #181825; --run: #a6e3a1; --run-line: #4f6f4d; --run-fill: #1f2b24;
+  --key: #cba6f7; --str: #a6e3a1; --num: #fab387; --md: #89b4fa; --scheme: dark;
+}
+:root[data-theme=latte], :root:has(#t-latte:checked) {
+  --frame: #dce0e8; --island: #eff1f5; --raised: #e6e9ef; --line: #acb0be; --hair: #ccd0da; --ink: #4c4f69; --soft: #5c5f77; --faint: #6c6f85;
+  --blue: #8839ef; --on-blue: #ffffff; --tab: #e4d9fb; --well: #e6e9ef; --run: #2d7a1e; --run-line: #8fc47f; --run-fill: #e3f1dd;
+  --key: #8839ef; --str: #2d7a1e; --num: #c4500a; --rs: #c4500a; --toml: #d20f39; --sh: #2d7a1e; --md: #1e66f5; --scheme: light;
+}
+:root[data-theme=dracula], :root:has(#t-dracula:checked) {
+  --frame: #191a21; --island: #282a36; --raised: #343746; --line: #6272a4; --hair: #3a3d4e; --ink: #f8f8f2; --soft: #d6d6e0; --faint: #a9b0d3;
+  --blue: #bd93f9; --on-blue: #191a21; --tab: #44475a; --well: #21222c; --run: #50fa7b; --run-line: #2f7a46; --run-fill: #1d2e26;
+  --key: #ff79c6; --str: #f1fa8c; --num: #bd93f9; --md: #8be9fd; --scheme: dark;
+}
+:root[data-theme=nord], :root:has(#t-nord:checked) {
+  --frame: #242933; --island: #2e3440; --raised: #3b4252; --line: #4c566a; --hair: #3b4252; --ink: #eceff4; --soft: #d8dee9; --faint: #b0b9c9;
+  --blue: #88c0d0; --on-blue: #2e3440; --tab: #434c5e; --well: #272c36; --run: #a3be8c; --run-line: #5f7352; --run-fill: #323b3a;
+  --key: #81a1c1; --str: #a3be8c; --num: #b48ead; --md: #88c0d0; --scheme: dark;
+}
+:root[data-theme=tokyo], :root:has(#t-tokyo:checked) {
+  --frame: #16161e; --island: #1a1b26; --raised: #24283b; --line: #3b4261; --hair: #292e42; --ink: #c0caf5; --soft: #a9b1d6; --faint: #8a93bd;
+  --blue: #7aa2f7; --on-blue: #16161e; --tab: #283457; --well: #16161e; --run: #9ece6a; --run-line: #4a6a2e; --run-fill: #1f2a1e;
+  --key: #bb9af7; --str: #9ece6a; --num: #ff9e64; --md: #7dcfff; --scheme: dark;
+}
+:root[data-theme=gruvbox], :root:has(#t-gruvbox:checked) {
+  --frame: #1d2021; --island: #282828; --raised: #3c3836; --line: #665c54; --hair: #3c3836; --ink: #ebdbb2; --soft: #d5c4a1; --faint: #a89984;
+  --blue: #fabd2f; --on-blue: #282828; --tab: #504945; --well: #1d2021; --run: #b8bb26; --run-line: #79740e; --run-fill: #32361a;
+  --key: #fb4934; --str: #b8bb26; --num: #d3869b; --md: #83a598; --scheme: dark; --round: 6px;
+}
+:root[data-theme=onedark], :root:has(#t-onedark:checked) {
+  --frame: #21252b; --island: #282c34; --raised: #2c313a; --line: #3e4452; --hair: #2c313a; --ink: #d7dae0; --soft: #abb2bf; --faint: #8f96a3;
+  --blue: #61afef; --on-blue: #1d2026; --tab: #3a3f4b; --well: #21252b; --run: #98c379; --run-line: #4f6a3d; --run-fill: #253025;
+  --key: #c678dd; --str: #98c379; --num: #d19a66; --md: #61afef; --scheme: dark;
+}
+/* Green and Amber Terminal, in the app's Terminal style: the code font everywhere, square edges, a faint glow and scanlines */
+:root:is([data-theme=green], [data-theme=amber]), :root:has(#t-green:checked, #t-amber:checked) { --sans: var(--mono); --round: 2px; --edge: 0 0 0 1px var(--line); }
+:root:is([data-theme=green], [data-theme=amber]) body, :root:has(#t-green:checked, #t-amber:checked) body { text-shadow: 0 0 6px color-mix(in srgb, var(--glow) 45%, transparent); }
+:root:is([data-theme=green], [data-theme=amber]) body::after, :root:has(#t-green:checked, #t-amber:checked) body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / .16) 0 1px, transparent 1px 3px); }
 :root[data-theme=contrast], :root:has(#t-contrast:checked) {
   --frame: #000000; --island: #000000; --raised: #1a1a1a; --line: #ffffff; --hair: #8c8c8c; --ink: #ffffff; --soft: #ffffff; --faint: #e6e6e6;
   --blue: #66c2ff; --on-blue: #000000; --tab: #00264d; --well: #000000; --run: #5dff9b; --run-line: #5dff9b; --run-fill: #000000;
@@ -262,7 +318,7 @@ hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0; }
   border-radius: 14px; overflow: auto; padding: 0 18px 16px; }
 .sheet:popover-open { animation: sheet .24s cubic-bezier(.2, .8, .2, 1); }
 @keyframes sheet { from { opacity: 0; transform: translate(-50%, 22px); } }
-.sheet.settings { inset: 52px 10px auto auto; transform: none; width: min(380px, calc(100vw - 20px)); }
+.sheet.settings { inset: 52px 10px auto auto; transform: none; width: min(480px, calc(100vw - 20px)); max-height: calc(100vh - 120px); }
 .sheet.settings:popover-open { animation: drop .2s ease; }
 .sheet.files { width: min(420px, calc(100vw - 20px)); }
 @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
@@ -283,10 +339,24 @@ hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0; }
 .menu small { margin-left: auto; padding-left: 16px; color: var(--faint); font-size: .82rem; white-space: nowrap; }
 fieldset { border: 0; margin: 0 0 12px; padding: 0; }
 legend { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--soft); padding: 4px 0 6px; }
-.themes label { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
-.themes label:hover { background: var(--raised); }
-.themes input { accent-color: var(--blue); width: 15px; height: 15px; margin: 0; }
-.themes b { margin-left: auto; width: 34px; height: 16px; border-radius: 5px; border: 1px solid var(--line); }
+.themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
+.themes legend { grid-column: 1 / -1; }
+.themes label, .layouts label { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+.themes label:hover, .layouts label:hover { background: var(--raised); }
+.themes input, .layouts input { accent-color: var(--blue); width: 15px; height: 15px; margin: 0; flex: none; }
+.themes b { margin-left: auto; flex: none; width: 34px; height: 16px; border-radius: 5px; border: 1px solid var(--line); }
+.layouts span { display: grid; min-width: 0; }
+.layouts small { color: var(--faint); font-size: .82rem; line-height: 1.35; }
+/* A small picture of each layout: the tree and the editor, and where the tools are */
+.lay { margin-left: auto; flex: none; position: relative; display: grid; grid-template-columns: 1fr 2fr; gap: 3px; width: 54px; height: 36px; padding: 3px; border-radius: 6px; background: var(--frame); border: 1px solid var(--line); }
+.lay i { background: var(--raised); border-radius: 3px; }
+.lay-dock { padding-bottom: 9px; }
+.lay-dock::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 2px; height: 4px; border-radius: 2px; background: var(--blue); }
+.lay-islands { padding-left: 10px; }
+.lay-islands::after, .lay-classic::after { content: ""; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 4px; border-radius: 2px; background: var(--blue); }
+.lay-classic { gap: 1px; padding: 0 0 0 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.lay-classic i { border-radius: 0; }
+.lay-classic::after { left: 0; top: 0; bottom: 0; width: 7px; border-radius: 0; background: var(--frame); box-shadow: inset 2px 0 var(--blue); }
 .langs { display: flex; gap: 8px; }
 .langs a { padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
 .langs a[aria-current] { border-color: var(--blue); background: var(--tab); }
@@ -332,6 +402,36 @@ legend { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; co
   .menu-pop { inset: 46px 8px auto 8px; min-width: 0; }
 }
 @media (min-width: 901px) { .tree-only-small { display: none; } }
+
+/* Islands and Classic: the dock's tools stand in a bar on the left, and its sheets open as a panel at the bottom */
+@media (min-width: 901px) {
+  :root:is([data-layout=islands], [data-layout=classic]) .work, :root:has(#l-islands:checked, #l-classic:checked) .work { padding-left: 64px; }
+  :root:is([data-layout=islands], [data-layout=classic]) .dock, :root:has(#l-islands:checked, #l-classic:checked) .dock {
+    position: fixed; left: 8px; top: 48px; bottom: 48px; width: 50px; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 6px 4px; }
+  :root:is([data-layout=islands], [data-layout=classic]) .dk, :root:has(#l-islands:checked, #l-classic:checked) .dk { width: 42px; height: 40px; }
+  :root:is([data-layout=islands], [data-layout=classic]) .dk.on::after, :root:has(#l-islands:checked, #l-classic:checked) .dk.on::after { left: -4px; top: 9px; bottom: 9px; width: 3px; height: auto; border-radius: 2px; }
+  :root:is([data-layout=islands], [data-layout=classic]) .sep, :root:has(#l-islands:checked, #l-classic:checked) .sep { width: 24px; height: 1px; margin: 6px 0; }
+  :root:is([data-layout=islands], [data-layout=classic]) .sheet:not(.settings, .files), :root:has(#l-islands:checked, #l-classic:checked) .sheet:not(.settings, .files) {
+    inset: auto 8px 56px 64px; transform: none; width: auto; max-height: min(46vh, 460px); }
+  :root:is([data-layout=islands], [data-layout=classic]) .sheet.files, :root:has(#l-islands:checked, #l-classic:checked) .sheet.files { inset: 48px auto 48px 64px; transform: none; max-height: none; border-radius: var(--round); }
+  :root:is([data-layout=islands], [data-layout=classic]) .sheet:popover-open, :root:has(#l-islands:checked, #l-classic:checked) .sheet:popover-open { animation: drop .2s ease; }
+
+  /* Classic: square panels edge to edge, lines between them, as older IDEs */
+  :root[data-layout=classic], :root:has(#l-classic:checked) { --round: 0px; }
+  :root[data-layout=classic] .work, :root:has(#l-classic:checked) .work { gap: 0; padding: 0 0 0 50px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  :root[data-layout=classic] .side, :root:has(#l-classic:checked) .side { border-right: 1px solid var(--line); box-shadow: none; }
+  :root[data-layout=classic] .ed, :root:has(#l-classic:checked) .ed { box-shadow: none; }
+  :root[data-layout=classic] .dock, :root:has(#l-classic:checked) .dock { left: 0; width: 50px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--frame); box-shadow: none; padding-top: 2px; }
+  :root[data-layout=classic] .dk, :root:has(#l-classic:checked) .dk { border-radius: 0; }
+  :root[data-layout=classic] .dk.on, :root:has(#l-classic:checked) .dk.on { background: none; }
+  :root[data-layout=classic] .dk.on::after, :root:has(#l-classic:checked) .dk.on::after { left: -4px; top: 0; bottom: 0; width: 2px; border-radius: 0; }
+  :root[data-layout=classic] .tabs, :root:has(#l-classic:checked) .tabs { gap: 0; padding: 0; background: var(--frame); border-bottom: 1px solid var(--line); }
+  :root[data-layout=classic] .tab, :root:has(#l-classic:checked) .tab { border-radius: 0; border: 0; border-right: 1px solid var(--line); padding: 8px 10px 8px 14px; }
+  :root[data-layout=classic] .tab.on, :root:has(#l-classic:checked) .tab.on { background: var(--island); box-shadow: inset 0 2px var(--blue); }
+  :root[data-layout=classic] .mode, :root:has(#l-classic:checked) .mode { padding-right: 12px; }
+  :root[data-layout=classic] .sheet:not(.settings), :root:has(#l-classic:checked) .sheet:not(.settings) { inset: auto 0 48px 50px; border-radius: 0; border-width: 1px 0 0; box-shadow: 0 -12px 30px rgb(0 0 0 / .3); }
+  :root[data-layout=classic] .sheet.files, :root:has(#l-classic:checked) .sheet.files { inset: 49px auto 49px 50px; border-width: 0 1px 0 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

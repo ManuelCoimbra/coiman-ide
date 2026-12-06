@@ -348,7 +348,7 @@ welcome = f"""<div class="hello">{LOGO}<div><h1>{words("Your code stays on your 
 {card("~docs/features.html", FILES, "[[Every feature||Todas as funcionalidades]]", "[[Area by area, from the repository||Área a área, do repositório]]")}
 </div>
 <p class="hints"><span>[[Search anything||Procurar tudo]] <kbd>Ctrl+K</kbd></span><span>[[Search, as in the app||Procurar, como na aplicação]] <kbd>Shift Shift</kbd></span>
-<span>[[Install commands: the terminal in the dock||Comandos de instalação: o terminal na dock]]</span><span>[[Themes: the gear at the top||Temas: a roda dentada em cima]]</span></p>
+<span>[[Install commands: the terminal in the dock||Comandos de instalação: o terminal na dock]]</span><span>[[Layouts and themes: the gear at the top||Disposições e temas: a roda dentada em cima]]</span></p>
 <figure class="shot"><img src="@main.png" width="1920" height="1032" alt="[[Coiman IDE with a Rust file open: the project tree on the left, the code, and the dock at the bottom.||O Coiman IDE com um ficheiro Rust aberto: a árvore do projeto à esquerda, o código e a dock em baixo.]]">
 <figcaption>[[This is the app. The page around it is made to work the same way: open files from the tree, switch tabs, and open sheets from the dock.||Esta é a aplicação. A página à volta funciona da mesma maneira: abra ficheiros na árvore, mude de separador e abra folhas a partir da dock.]]</figcaption></figure>
 {h2("quiet", "[[What it connects to||A que se liga]]")}
@@ -505,7 +505,7 @@ legal = f"""<h1>[[Legal and privacy||Legal e privacidade]]</h1>
 {h2("program", "[[Privacy of the program||Privacidade do programa]]")}
 <p>[[It sends nothing about you to anyone.||Não envia nada sobre si a ninguém.]] <a href="~privacy.html">PRIVACY.md</a> [[says every file it reads and writes, and every time it can connect.||indica todos os ficheiros que lê e escreve e todas as vezes em que se pode ligar.]]</p>
 {h2("site", "[[Privacy of this site||Privacidade deste sítio]]")}
-<p>[[No cookies, no counters, no advertising, and nothing loaded from elsewhere. The theme you choose and the tabs you open are kept in your own browser and sent to no one. The site is hosted by GitHub Pages: GitHub receives your IP address when you open it, as any host does, and may keep it for security||Sem cookies, contadores ou publicidade, e nada é carregado de outros sítios. O tema que escolhe e os separadores que abre ficam no seu navegador e não são enviados a ninguém. O sítio está alojado no GitHub Pages: o GitHub recebe o seu endereço IP quando o abre, como qualquer alojamento, e pode guardá-lo por segurança]] (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">[[GitHub's privacy statement||declaração de privacidade do GitHub, em inglês]]</a>). [[If you write to the address above, your message is used only to answer you.||Se escrever para o endereço acima, a mensagem serve apenas para lhe responder.]]</p>
+<p>[[No cookies, no counters, no advertising, and nothing loaded from elsewhere. The layout and theme you choose and the tabs you open are kept in your own browser and sent to no one. The site is hosted by GitHub Pages: GitHub receives your IP address when you open it, as any host does, and may keep it for security||Sem cookies, contadores ou publicidade, e nada é carregado de outros sítios. A disposição e o tema que escolhe e os separadores que abre ficam no seu navegador e não são enviados a ninguém. O sítio está alojado no GitHub Pages: o GitHub recebe o seu endereço IP quando o abre, como qualquer alojamento, e pode guardá-lo por segurança]] (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">[[GitHub's privacy statement||declaração de privacidade do GitHub, em inglês]]</a>). [[If you write to the address above, your message is used only to answer you.||Se escrever para o endereço acima, a mensagem serve apenas para lhe responder.]]</p>
 {h2("names", "[[Names and trademarks||Nomes e marcas]]")}
 <p>[[Windows, macOS, Visual Studio Code, GitHub, Linux, Git, Vim, PostgreSQL, MySQL, MongoDB, Redis, Rust, Python and the other names here belong to their owners. Coiman isn't connected with them or endorsed by them.||Windows, macOS, Visual Studio Code, GitHub, Linux, Git, Vim, PostgreSQL, MySQL, MongoDB, Redis, Rust, Python e os outros nomes aqui referidos pertencem aos seus donos. O Coiman não está ligado a eles nem é apoiado por eles.]]</p>"""
 
@@ -542,18 +542,41 @@ def tree(here):
     return f'<details open class="root"><summary>{CHEV}{FOLDER}coiman-ide <small>v{VERSION}</small></summary><ul>{"".join(out)}</ul></details>'
 
 
+# The themes, most of them built into the app with the same colours (style.css has each one's).
 THEMES = (
     ("dark", "Coiman Dark", "#0e1a33", "#4c9bff"),
-    ("light", "[[Light||Claro]]", "#ffffff", "#1560c9"),
+    ("light", "Coiman Light", "#ffffff", "#1560c9"),
+    ("modern", "Dark Modern", "#1f1f1f", "#4daafc"),
     ("forest", "[[Forest||Floresta]]", "#11201b", "#6fd1a0"),
     ("dusk", "[[Dusk||Crepúsculo]]", "#211a2d", "#ff9e80"),
     ("olive", "Olive Console", "#343a20", "#e0b23a"),
+    ("green", "Green Terminal", "#0a110b", "#41e06a"),
+    ("amber", "Amber Terminal", "#120c04", "#f0a830"),
+    ("mocha", "Catppuccin Mocha", "#1e1e2e", "#cba6f7"),
+    ("latte", "Catppuccin Latte", "#eff1f5", "#8839ef"),
+    ("dracula", "Dracula", "#282a36", "#bd93f9"),
+    ("nord", "Nord", "#2e3440", "#88c0d0"),
+    ("tokyo", "Tokyo Night", "#1a1b26", "#7aa2f7"),
+    ("gruvbox", "Gruvbox Dark", "#282828", "#fabd2f"),
+    ("onedark", "One Dark Pro", "#282c34", "#61afef"),
     ("contrast", "[[High contrast||Alto contraste]]", "#000000", "#66c2ff"),
 )
 THEME_BOXES = "".join(
     f'<label><input type="radio" name="theme" id="t-{i}" value="{i}"{" checked" if i == "dark" else ""}>{n}'
     f'<b aria-hidden="true" style="background:linear-gradient(90deg,{a} 55%,{b} 55%)"></b></label>'
     for i, n, a, b in THEMES
+)
+
+# The window's layouts, as in the app's Settings > Look > Layout.
+LAYOUTS = (
+    ("dock", "Dock", "[[Tools in a dock at the bottom, opening over the page||Ferramentas numa dock em baixo, que abrem sobre a página]]"),
+    ("islands", "[[Islands||Ilhas]]", "[[Rounded panels with gaps, and a bar of tools on the left||Painéis arredondados com espaços, e uma barra de ferramentas à esquerda]]"),
+    ("classic", "[[Classic||Clássica]]", "[[Square panels, edge to edge||Painéis quadrados, lado a lado]]"),
+)
+LAYOUT_BOXES = "".join(
+    f'<label><input type="radio" name="layout" id="l-{i}" value="{i}"{" checked" if i == "dock" else ""}>'
+    f'<span>{n}<small>{d}</small></span><b class="lay lay-{i}" aria-hidden="true"><i></i><i></i></b></label>'
+    for i, n, d in LAYOUTS
 )
 
 DOCK = (
@@ -577,6 +600,7 @@ SHEETS = f"""<div popover id="term" class="sheet term" aria-label="[[Terminal||T
 <div popover id="outline" class="sheet" aria-label="[[Outline||Estrutura]]"><div class="sh-head">{LINES}<b>[[Outline||Estrutura]]</b><span class="sh-file"></span><button type="button" popovertarget="outline" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div><nav class="toc">\x01O</nav></div>
 <div popover id="files" class="sheet files" aria-label="[[Explorer||Explorador]]"><div class="sh-head">{FILES}<b>[[Project||Projeto]]</b><span></span><button type="button" popovertarget="files" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div><nav class="tree">\x01T</nav></div>
 <div popover id="settings" class="sheet settings" aria-label="[[Settings||Definições]]"><div class="sh-head">{GEAR}<b>[[Settings||Definições]]</b><span>[[Kept in this browser only||Guardadas só neste navegador]]</span><button type="button" popovertarget="settings" popovertargetaction="hide" aria-label="[[Close||Fechar]]">{CLOSE}</button></div>
+<fieldset class="layouts"><legend>[[Layout||Disposição]]</legend>{LAYOUT_BOXES}</fieldset>
 <fieldset class="themes"><legend>[[Theme||Tema]]</legend>{THEME_BOXES}</fieldset>
 <fieldset class="langs"><legend>[[Language||Língua]]</legend><a href="@\x01E" lang="en" hreflang="en"[[ aria-current="true"||]]>English</a><a href="@pt/\x01E" lang="pt" hreflang="pt"[[|| aria-current="true"]]>Português</a></fieldset></div>
 <div popover id="proj" class="menu-pop" aria-label="coiman-ide"><ul class="menu">
@@ -601,7 +625,7 @@ SHELL = f"""<!doctype html>
 <meta name="description" content="[[An IDE written in Rust that opens no connection unless you ask for one.||Um IDE escrito em Rust que não abre nenhuma ligação sem que o peça.]]">
 <link rel="icon" href="@coiman.svg" type="image/svg+xml"><link rel="stylesheet" href="@style.css"><link rel="home" href="~">
 <link rel="alternate" hreflang="en" href="@\x01E"><link rel="alternate" hreflang="pt" href="@pt/\x01E">
-<script>try{{document.documentElement.dataset.theme=localStorage.getItem('theme')??''}}catch(e){{}}</script>
+<script>try{{const d=document.documentElement.dataset;d.theme=localStorage.getItem('theme')??'';d.layout=localStorage.getItem('layout')??''}}catch(e){{}}</script>
 </head><body><!-- Written by site/make.py. Nothing is loaded from elsewhere. site.js opens pages as tabs, searches, and remembers the theme and tabs in this browser. -->
 <a class="skip" href="#page">[[Skip to the page||Saltar para a página]]</a>
 <header class="titlebar"><a class="brand" href="~" aria-label="Coiman IDE">{LOGO}</a>
@@ -610,7 +634,7 @@ SHELL = f"""<!doctype html>
 <button type="button" class="find" hidden>{GLASS}<span>[[Search pages, documents, features||Procurar páginas, documentos, funcionalidades]]</span><kbd>Ctrl+K</kbd></button>
 <a class="find nojs" href="~docs/features.html">{GLASS}<span>[[Every feature, one by one||Todas as funcionalidades]]</span></a>
 <div class="runbox"><a class="run" href="{GH}/releases/latest">{PLAY}<span>[[Download||Transferir]]</span></a><button type="button" class="more" popovertarget="get" aria-label="[[Every download||Todas as transferências]]">{CHEV}</button></div>
-<button type="button" class="gear" popovertarget="settings" aria-label="[[Settings: theme and language||Definições: tema e língua]]" title="[[Settings||Definições]]">{GEAR}</button></header>
+<button type="button" class="gear" popovertarget="settings" aria-label="[[Settings: layout, theme and language||Definições: disposição, tema e língua]]" title="[[Settings||Definições]]">{GEAR}</button></header>
 <div class="work"><aside class="side" aria-label="[[Project||Projeto]]"><div class="ph"><b>[[Project||Projeto]]</b></div><nav class="tree">\x01T</nav>
 <div class="outline"><p class="ph"><b>[[Outline||Estrutura]]</b></p><nav class="toc">\x01O</nav></div></aside>
 <main class="ed" data-path="\x01E" data-name="\x01F" data-icon="\x01I" data-kind="\x01K">
@@ -683,4 +707,6 @@ for n, lang in ((0, ""), (1, "pt/")):
             search[n].append([text, name_t, f"{path}#{anchor}"])
     for i, tname, *_ in THEMES:
         search[n].append([translate(n, tname), translate(n, "[[theme||tema]]"), "#theme-" + i])
+    for i, lname, _ in LAYOUTS:
+        search[n].append([translate(n, lname), translate(n, "[[layout||disposição]]"), "#layout-" + i])
     (HERE / lang / "search.json").write_text(json.dumps(search[n], ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")

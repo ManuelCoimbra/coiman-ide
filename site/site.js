@@ -1,5 +1,5 @@
 // The site as a window: pages open as tabs without loading the window again, the dock and the search
-// work as in the app, and the theme, the tabs and the tree's place are kept in this browser only.
+// work as in the app, and the layout, the theme, the tabs and the tree's place are kept in this browser only.
 // Every page is whole without this script.
 const html = document.documentElement;
 const root = new URL(document.querySelector('link[rel=home]').href);
@@ -10,17 +10,18 @@ const keep = (store, key, value) => { try { if (value === undefined) return JSON
 html.classList.toggle('motion', !still.matches);
 still.addEventListener('change', () => html.classList.toggle('motion', !still.matches));
 
-// Theme
-function theme(value) {
-  html.dataset.theme = value;
-  const box = document.getElementById('t-' + value);
+// Layout and theme: a radio button each in Settings, kept as data-layout and data-theme
+const choices = { layout: ['l-', 'dock'], theme: ['t-', 'dark'] };
+for (const [name, [id, first]] of Object.entries(choices)) {
+  const value = html.dataset[name] || first;
+  html.dataset[name] = value;
+  const box = document.getElementById(id + value);
   if (box) box.checked = true;
 }
-theme(html.dataset.theme || 'dark');
 document.addEventListener('change', e => {
-  if (e.target.name !== 'theme') return;
-  html.dataset.theme = e.target.value;
-  try { localStorage.setItem('theme', e.target.value); } catch { /* not kept */ }
+  if (!(e.target.name in choices)) return;
+  html.dataset[e.target.name] = e.target.value;
+  try { localStorage.setItem(e.target.name, e.target.value); } catch { /* not kept */ }
 });
 
 // The project tree: shown or hidden from the dock, as in the app
@@ -163,7 +164,7 @@ function follow() {
   for (const a of document.querySelectorAll('.toc a')) a.classList.toggle('here', !!at && a.hash === '#' + at.id);
 }
 
-// Search: pages, the documents' headings and features, and the themes
+// Search: pages, the documents' headings and features, the layouts and the themes
 const palette = document.querySelector('.palette');
 const field = palette.querySelector('input');
 const list = palette.querySelector('ul');
@@ -185,7 +186,7 @@ async function find() {
   for (const [title, file, href] of hits) {
     const li = document.createElement('li');
     const a = document.createElement('a');
-    a.href = href.startsWith('#theme-') ? href : new URL(href, root).href;
+    a.href = /^#(theme|layout)-/.test(href) ? href : new URL(href, root).href;
     a.innerHTML = '<span></span><small></small>';
     a.firstChild.textContent = title;
     a.lastChild.textContent = file;
@@ -224,8 +225,9 @@ palette.addEventListener('click', e => {
   e.preventDefault();
   palette.close();
   const href = a.getAttribute('href');
-  if (href.startsWith('#theme-')) {
-    const box = document.getElementById('t-' + href.slice(7));
+  const choice = href.match(/^#(theme|layout)-(.+)/);
+  if (choice) {
+    const box = document.getElementById(choices[choice[1]][0] + choice[2]);
     box.checked = true;
     box.dispatchEvent(new Event('change', { bubbles: true }));
   } else if (new URL(href).pathname === location.pathname) {
