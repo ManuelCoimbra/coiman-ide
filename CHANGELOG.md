@@ -42,6 +42,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A window that opens larger than the screen (the default size on a small screen, or a size
+  saved on a bigger one) is maximized instead of running off its edges.
+- Changes to files in a folder opened through a symbolic link are seen.
+
 - Android: a program run with **Run** takes what is typed on the keyboard (Python's `input()`,
   say), shows it, and prints each line from the left edge. A port's terminal on pipes now does
   what a terminal would; `Started` has a `piped` field for ports that build it themselves

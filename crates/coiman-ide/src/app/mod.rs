@@ -307,6 +307,8 @@ pub struct CodeApp {
     pub(crate) startup_probe: Option<(std::time::Instant, std::time::Duration, PathBuf)>,
     /// When the program started, until its first frame is logged.
     pub(crate) first_frame_from: Option<std::time::Instant>,
+    /// Whether the window was checked against the screen once the screen's size was known.
+    fitted_to_screen: bool,
     pub(crate) pending_session: Option<coiman_core::project::session::Session>,
     pub(crate) pending_docs: std::collections::VecDeque<coiman_core::editor::document::Document>,
     pub(crate) pending_active: usize,
@@ -485,6 +487,7 @@ impl CodeApp {
             last_title: String::new(),
             startup_probe: None,
             first_frame_from: None,
+            fitted_to_screen: false,
             pending_session: None,
             pending_docs: std::collections::VecDeque::new(),
             pending_active: 0,
@@ -1215,6 +1218,7 @@ impl CodeApp {
             ctx.request_repaint();
         }
         self.update_title(&ctx);
+        self.fit_to_screen(&ctx);
         if let Some(started) = self.first_frame_from.take() {
             coiman_core::applog::info(&format!("startup: first frame after {} ms", started.elapsed().as_millis()));
         }
@@ -1225,6 +1229,30 @@ impl CodeApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
+}
+
+impl CodeApp {
+    /// A window opened larger than the screen (the default size, or one saved on a bigger
+    /// screen) is maximized instead of running off its edges. Checked once, as soon as the
+    /// screen's size is known.
+    fn fit_to_screen(&mut self, ctx: &egui::Context) {
+        if self.fitted_to_screen {
+            return;
+        }
+        let (screen, window, maximized) =
+            ctx.input(|i| (i.viewport().monitor_size, i.viewport().inner_rect, i.viewport().maximized));
+        let (Some(screen), Some(window)) = (screen, window) else { return };
+        self.fitted_to_screen = true;
+        if maximized != Some(true) && larger_than(window.size(), screen) {
+            coiman_core::applog::info("the window was larger than the screen: maximized");
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+        }
+    }
+}
+
+/// Whether a window of `size` runs past a screen of `screen`, either way.
+fn larger_than(size: egui::Vec2, screen: egui::Vec2) -> bool {
+    screen.x > 0.0 && screen.y > 0.0 && (size.x > screen.x || size.y > screen.y)
 }
 
 /// Logs a step of starting that took 50 ms or more, so a slow start shows where.
@@ -1261,4 +1289,19 @@ pub(crate) const AGENTS_DEFAULT_WIDTH: f32 = 820.0 / 2.2;
 #[allow(dead_code)]
 fn agents_float(dock: bool, zen: bool, pinned: bool) -> bool {
     dock && !zen && !pinned
+}
+
+#[cfg(test)]
+mod screen_tests {
+    use super::larger_than;
+    use egui::vec2;
+
+    /// Too wide or too tall counts; a fitting window, or an unknown screen, doesn't.
+    #[test]
+    fn a_window_past_the_screen_is_found() {
+        assert!(larger_than(vec2(1280.0, 800.0), vec2(1024.0, 768.0)));
+        assert!(larger_than(vec2(1000.0, 800.0), vec2(1024.0, 768.0)));
+        assert!(!larger_than(vec2(1280.0, 800.0), vec2(1920.0, 1080.0)));
+        assert!(!larger_than(vec2(1280.0, 800.0), vec2(0.0, 0.0)));
+    }
 }
