@@ -79,3 +79,8 @@ Found, for step 2:
 Decided 2026-12-05: no release of its own. The steps go on beside the releases in
 [ROADMAP.md](ROADMAP.md), a step when there's room; the planned releases come first. Each step
 is noted in the CHANGELOG of the release it lands in.
+
+Until step 6, the step 1 APK is attached to releases by hand as a test, from 0.10.0 on
+(`coiman-ide-<version>-android-arm64-test.apk`, built with `scriptsndroid-apk.ps1 -Release`
+at the release's tag). It is signed with the debug key, so the first APK signed with the
+project's key won't install over it.

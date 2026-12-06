@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Android, a test APK**: 0.10.0's release has `coiman-ide-0.10.0-android-arm64-test.apk`, the
+  first Android app (step 1 of docs/ANDROID-APP.md), signed with a test key.
 - **The interface in French**, chosen in **Settings > Look > Language**, or taken from the computer
   when it is set to French.
 

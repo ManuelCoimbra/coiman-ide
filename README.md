@@ -63,6 +63,11 @@ Linux: deb, rpm, AppImage (updated by AppImageUpdate), Flatpak, Snap, Arch PKGBU
 tar.gz, for x86_64 and ARM64; see
 [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md) for installing, updating and removing each.
 
+Android, 8.0 or later on a 64-bit ARM phone: a test APK, `coiman-ide-<version>-android-arm64-test.apk`,
+starting with 0.10.0. It edits and saves files in the app's own folder; there is no terminal yet.
+It is signed with a test key, so the first APK signed with the project's key will need this one
+uninstalled first. [docs/ANDROID-APP.md](docs/ANDROID-APP.md) says what comes next.
+
 ## Settings
 
 Settings (`Ctrl+,`) and keyboard shortcuts (`Ctrl+K Ctrl+S`) each have a window; **Edit as File** opens the TOML
