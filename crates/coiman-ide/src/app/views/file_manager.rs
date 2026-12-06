@@ -788,7 +788,10 @@ impl View {
             if ui.add_enabled(to_other, egui::Button::new(t!("Move to other pane"))).on_hover_text("F6").clicked() {
                 self.send_to_other(out, true);
             }
-            if ui.add_enabled(any, egui::Button::new(t!("Delete"))).on_hover_text(t!("Delete; Shift+Delete for good")).clicked()
+            if ui
+                .add_enabled(any, egui::Button::new(t!("Delete")))
+                .on_hover_text(t!("Delete; Shift+Delete for good"))
+                .clicked()
             {
                 self.ask_delete(false);
             }
@@ -807,7 +810,11 @@ impl View {
             ui.toggle_value(&mut self.show_hidden, t!("Hidden files"));
             let here = self.focused().dir.clone();
             let marked = self.bookmarks.contains(&here);
-            if ui.selectable_label(marked, t!("Bookmark")).on_hover_text(t!("Keep this folder under Bookmarks")).clicked() {
+            if ui
+                .selectable_label(marked, t!("Bookmark"))
+                .on_hover_text(t!("Keep this folder under Bookmarks"))
+                .clicked()
+            {
                 if marked {
                     self.bookmarks.retain(|b| *b != here);
                 } else {
@@ -1021,7 +1028,9 @@ impl View {
                 }
             }
             ui.add(
-                egui::TextEdit::singleline(&mut folder.filter).hint_text(t!("Filter, or *.rs")).desired_width(filter_width),
+                egui::TextEdit::singleline(&mut folder.filter)
+                    .hint_text(t!("Filter, or *.rs"))
+                    .desired_width(filter_width),
             );
         });
     }
@@ -1053,7 +1062,8 @@ impl View {
         let mut sort = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for (by, label, w) in std::iter::once((SortBy::Name, t!("Name"), name_width)).chain(columns.iter().copied()) {
+            for (by, label, w) in std::iter::once((SortBy::Name, t!("Name"), name_width)).chain(columns.iter().copied())
+            {
                 let arrow = if folder.sort == by { if folder.descending { " ▼" } else { " ▲" } } else { "" };
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, ROW), Sense::click());
                 if resp.hovered() {

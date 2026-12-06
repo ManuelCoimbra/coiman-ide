@@ -86,7 +86,8 @@ impl CodeApp {
 
     /// Profile: Open Profile File — collapsed stacks or `perf script` output.
     pub(crate) fn open_profile_file(&mut self) {
-        let dialog = self.file_dialog("profile").set_title(t!("Open a profile (collapsed stacks or perf script output)"));
+        let dialog =
+            self.file_dialog("profile").set_title(t!("Open a profile (collapsed stacks or perf script output)"));
         self.choose("profile", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Profile);
     }
 
@@ -186,7 +187,10 @@ impl CodeApp {
             {
                 self.profiler.ask_profile = true;
             }
-            if ui.button(t!("Open Profile…")).on_hover_text(t!("Collapsed stacks (a;b;c 12) or perf script output")).clicked()
+            if ui
+                .button(t!("Open Profile…"))
+                .on_hover_text(t!("Collapsed stacks (a;b;c 12) or perf script output"))
+                .clicked()
             {
                 self.profiler.ask_open = true;
             }

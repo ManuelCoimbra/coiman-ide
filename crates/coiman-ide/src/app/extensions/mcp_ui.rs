@@ -184,9 +184,9 @@ impl CodeApp {
             )
             .show(ctx, |ui| {
                 let dim = |s: &str| RichText::new(s.to_owned()).small().color(pal.text_dim);
-                ui.label(dim(
-                    t!("The tools the Agents panel's opencode gets: each a program it starts, or a server at an address."),
-                ));
+                ui.label(dim(t!(
+                    "The tools the Agents panel's opencode gets: each a program it starts, or a server at an address."
+                )));
                 ui.horizontal(|ui| {
                     let has_root = self.explorer.root.is_some();
                     if ui
@@ -274,7 +274,9 @@ impl CodeApp {
                                 egui::Grid::new("mcp_draft").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                                     ui.label(t!("Name"));
                                     ui.add(
-                                        egui::TextEdit::singleline(&mut d.name).hint_text(t!("files")).desired_width(380.0),
+                                        egui::TextEdit::singleline(&mut d.name)
+                                            .hint_text(t!("files"))
+                                            .desired_width(380.0),
                                     );
                                     ui.end_row();
                                     ui.label(t!("Kind"));

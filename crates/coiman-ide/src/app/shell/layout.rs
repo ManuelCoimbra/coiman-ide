@@ -146,7 +146,8 @@ impl CodeApp {
             item(ui, floating, t!("In a window"), Command::PanelFloat);
             ui.separator();
             if !rails_layout() {
-                let side = if self.layout.saved.side_right { t!("Side bar to the left") } else { t!("Side bar to the right") };
+                let side =
+                    if self.layout.saved.side_right { t!("Side bar to the left") } else { t!("Side bar to the right") };
                 item(ui, false, side, Command::ToggleSidebarPosition);
             }
             item(ui, false, t!("Reset layout"), Command::ResetLayout);

@@ -24,7 +24,13 @@ const SIDE_TOOLS: [(SidebarView, &str, Icon, &str, Command); 7] = [
     (SidebarView::Git, "git", Icon::SourceControl, tx!("Source Control (Ctrl+Shift+G)"), Command::ShowSourceControl),
     (SidebarView::Testing, "testing", Icon::Beaker, tx!("Testing"), Command::ShowTesting),
     (SidebarView::Debug, "debug", Icon::Bug, tx!("Run and Debug (Ctrl+Shift+D)"), Command::ShowDebug),
-    (SidebarView::Extensions, "extensions", Icon::Extensions, tx!("Extensions (Ctrl+Shift+X)"), Command::ShowExtensions),
+    (
+        SidebarView::Extensions,
+        "extensions",
+        Icon::Extensions,
+        tx!("Extensions (Ctrl+Shift+X)"),
+        Command::ShowExtensions,
+    ),
     (SidebarView::Agents, "agents", Icon::Agent, tx!("Agents"), Command::ShowAgents),
 ];
 

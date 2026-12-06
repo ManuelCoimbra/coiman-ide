@@ -327,7 +327,11 @@ impl CodeApp {
             Command::GitRefresh => self.git_refresh_soon(ctx, 0.0),
             Command::GitCheckout => self.git_checkout(ctx),
             Command::GitCreateBranch => {
-                self.palette.show_input(crate::ui::palette::InputKind::NewBranch, "", t!("New branch name, then Enter"));
+                self.palette.show_input(
+                    crate::ui::palette::InputKind::NewBranch,
+                    "",
+                    t!("New branch name, then Enter"),
+                );
             }
             Command::GitStageHunk => self.hunk_at_cursor(ctx, true),
             Command::GitRevertHunk => self.hunk_at_cursor(ctx, false),

@@ -399,7 +399,9 @@ impl CodeApp {
             }
             if generation > 0 {
                 ui.label(
-                    RichText::new(t!("Started over {generation}×: the file was replaced", generation = generation)).small().color(warn),
+                    RichText::new(t!("Started over {generation}×: the file was replaced", generation = generation))
+                        .small()
+                        .color(warn),
                 );
             }
         });

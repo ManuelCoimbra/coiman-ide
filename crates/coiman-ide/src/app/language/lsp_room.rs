@@ -23,7 +23,11 @@ const SIZES_EVERY: f64 = 30.0;
 /// rust-analyzer's memory presets: setting, name, what it does.
 const MEMORY_PRESETS: [(&str, &str, &str); 3] = [
     ("default", tx!("Default"), tx!("rust-analyzer's own defaults.")),
-    ("low", tx!("Low"), tx!("Keeps fewer syntax trees and doesn't warm its caches on load, so first answers are slower.")),
+    (
+        "low",
+        tx!("Low"),
+        tx!("Keeps fewer syntax trees and doesn't warm its caches on load, so first answers are slower."),
+    ),
     (
         "minimal",
         tx!("Minimal"),
@@ -218,8 +222,11 @@ impl CodeApp {
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
         let mut open = !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut action = None;
-        let window =
-            egui::Window::new(t!("Language Servers")).open(&mut open).collapsible(false).vscroll(true).default_width(480.0);
+        let window = egui::Window::new(t!("Language Servers"))
+            .open(&mut open)
+            .collapsible(false)
+            .vscroll(true)
+            .default_width(480.0);
         window.default_pos(theme::window_spot(ctx, 480.0)).show(ctx, |ui| {
             let dim = theme::colors().text_dim;
             if self.lsp.clients.is_empty() {
@@ -290,17 +297,20 @@ impl CodeApp {
                 if client.kind == ServerKind::RustAnalyzer {
                     let memory = self.settings.lsp.rust_analyzer_memory.as_str();
                     let shown = MEMORY_PRESETS.iter().find(|p| p.0 == memory).map_or(t!("Default"), |p| t!(p.1));
-                    egui::ComboBox::new(("lsp_room_memory", i), t!("Memory use")).selected_text(shown).show_ui(ui, |ui| {
-                        for (value, name, what) in MEMORY_PRESETS {
-                            if ui.selectable_label(value == memory, t!(name)).on_hover_text(t!(what)).clicked() {
-                                action = Some(Action::Memory(value));
+                    egui::ComboBox::new(("lsp_room_memory", i), t!("Memory use")).selected_text(shown).show_ui(
+                        ui,
+                        |ui| {
+                            for (value, name, what) in MEMORY_PRESETS {
+                                if ui.selectable_label(value == memory, t!(name)).on_hover_text(t!(what)).clicked() {
+                                    action = Some(Action::Memory(value));
+                                }
                             }
-                        }
-                    });
-                    let mut separate = self.settings.lsp.rust_analyzer_separate_target;
-                    let toggled = ui.checkbox(&mut separate, t!("Own build folder")).on_hover_text(
-                        t!("Cargo no longer waits for rust-analyzer's checks, but build output is duplicated."),
+                        },
                     );
+                    let mut separate = self.settings.lsp.rust_analyzer_separate_target;
+                    let toggled = ui.checkbox(&mut separate, t!("Own build folder")).on_hover_text(t!(
+                        "Cargo no longer waits for rust-analyzer's checks, but build output is duplicated."
+                    ));
                     if toggled.changed() {
                         action = Some(Action::SeparateTarget(separate));
                     }

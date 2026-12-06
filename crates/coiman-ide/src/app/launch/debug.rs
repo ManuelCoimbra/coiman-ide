@@ -1915,33 +1915,37 @@ impl CodeApp {
                 },
             );
 
-            egui::CollapsingHeader::new(RichText::new(t!("WATCH")).small().strong()).default_open(true).show(ui, |ui| {
-                for (i, expr) in self.debug.watches.iter().enumerate() {
-                    let value = self.debug.session.as_ref().and_then(|s| s.watch_values.get(i).cloned().flatten());
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(expr).font(mono.clone()));
-                        ui.label(
-                            RichText::new(format!("= {}", value.unwrap_or_else(|| "…".into())))
-                                .font(mono.clone())
-                                .color(pal.accent),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
-                                remove_watch = Some(i);
-                            }
+            egui::CollapsingHeader::new(RichText::new(t!("WATCH")).small().strong()).default_open(true).show(
+                ui,
+                |ui| {
+                    for (i, expr) in self.debug.watches.iter().enumerate() {
+                        let value = self.debug.session.as_ref().and_then(|s| s.watch_values.get(i).cloned().flatten());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(expr).font(mono.clone()));
+                            ui.label(
+                                RichText::new(format!("= {}", value.unwrap_or_else(|| "…".into())))
+                                    .font(mono.clone())
+                                    .color(pal.accent),
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
+                                    remove_watch = Some(i);
+                                }
+                            });
                         });
-                    });
-                }
-                let edit =
-                    ui.add(egui::TextEdit::singleline(&mut self.debug.watch_input).hint_text(t!("Add expression (Enter)")));
-                if edit.lost_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                    && !self.debug.watch_input.trim().is_empty()
-                {
-                    self.debug.watches.push(std::mem::take(&mut self.debug.watch_input).trim().to_owned());
-                    select = self.debug.session.as_ref().map(|s| s.selected);
-                }
-            });
+                    }
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(&mut self.debug.watch_input).hint_text(t!("Add expression (Enter)")),
+                    );
+                    if edit.lost_focus()
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        && !self.debug.watch_input.trim().is_empty()
+                    {
+                        self.debug.watches.push(std::mem::take(&mut self.debug.watch_input).trim().to_owned());
+                        select = self.debug.session.as_ref().map(|s| s.selected);
+                    }
+                },
+            );
 
             egui::CollapsingHeader::new(RichText::new(t!("CALL STACK")).small().strong()).default_open(true).show(
                 ui,
@@ -1974,7 +1978,9 @@ impl CodeApp {
                 ui,
                 |ui| {
                     if self.debug.breakpoints.is_empty() && self.debug.functions.is_empty() {
-                        ui.label(RichText::new(t!("F9 or click left of a line number to add one.")).color(pal.text_dim));
+                        ui.label(
+                            RichText::new(t!("F9 or click left of a line number to add one.")).color(pal.text_dim),
+                        );
                     }
                     let names = bpx::group_names(
                         self.debug
@@ -2110,10 +2116,12 @@ impl CodeApp {
                         functions_changed = true;
                     }
                     ui.horizontal(|ui| {
-                        if ui.small_button(t!("Export…")).on_hover_text(t!("Save every breakpoint to a file")).clicked() {
+                        if ui.small_button(t!("Export…")).on_hover_text(t!("Save every breakpoint to a file")).clicked()
+                        {
                             export = true;
                         }
-                        if ui.small_button(t!("Import…")).on_hover_text(t!("Add the breakpoints in a file")).clicked() {
+                        if ui.small_button(t!("Import…")).on_hover_text(t!("Add the breakpoints in a file")).clicked()
+                        {
                             import = true;
                         }
                     });

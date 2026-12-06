@@ -182,7 +182,13 @@ impl CodeApp {
                             String::new(),
                             Command::NewSampleProject,
                         ),
-                        (Icon::Plus, t!("New File"), t!("Write now, save it later"), keys(Command::NewFile), Command::NewFile),
+                        (
+                            Icon::Plus,
+                            t!("New File"),
+                            t!("Write now, save it later"),
+                            keys(Command::NewFile),
+                            Command::NewFile,
+                        ),
                     ];
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = gap;
@@ -254,8 +260,10 @@ impl CodeApp {
                             let k = self.keymap.shortcut_text(c);
                             let k = if k.is_empty() { fallback.to_owned() } else { k };
                             let r = ui.add(
-                                egui::Label::new(RichText::new(t!("{what}  {k}", what = what, k = k)).small().color(pal.text_dim))
-                                    .sense(Sense::click()),
+                                egui::Label::new(
+                                    RichText::new(t!("{what}  {k}", what = what, k = k)).small().color(pal.text_dim),
+                                )
+                                .sense(Sense::click()),
                             );
                             if r.on_hover_text(t!("Click to do it")).clicked() {
                                 cmd = Some(c);

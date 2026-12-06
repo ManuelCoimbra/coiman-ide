@@ -91,7 +91,9 @@ impl CodeApp {
                 let dim = |s: String| RichText::new(s).small().color(pal.text_dim);
                 egui::Grid::new("new_plugin_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                     ui.label(t!("Name"));
-                    ui.add(egui::TextEdit::singleline(&mut form.name).hint_text(t!("Line Counter")).desired_width(340.0));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.name).hint_text(t!("Line Counter")).desired_width(340.0),
+                    );
                     ui.end_row();
                     ui.label(t!("Folder in"));
                     ui.horizontal(|ui| {

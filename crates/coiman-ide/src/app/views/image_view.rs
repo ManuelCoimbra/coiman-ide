@@ -384,7 +384,11 @@ impl CodeApp {
                 if ui.button("+").on_hover_text(t!("Zoom in (+)")).clicked() {
                     new_zoom = Some(zoom * 1.25);
                 }
-                if ui.selectable_label(view.zoom.is_none(), t!("Fit")).on_hover_text(t!("Fit to the space (0)")).clicked() {
+                if ui
+                    .selectable_label(view.zoom.is_none(), t!("Fit"))
+                    .on_hover_text(t!("Fit to the space (0)"))
+                    .clicked()
+                {
                     view.zoom = None;
                     view.offset = egui::Vec2::ZERO;
                 }

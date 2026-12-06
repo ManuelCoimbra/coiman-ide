@@ -25,25 +25,33 @@ struct Step {
 const STEPS: &[Step] = &[
     Step {
         title: tx!("Welcome to Coiman IDE"),
-        body: tx!("A minute's tour of where things are. Next and Back move through it, Escape stops it, and Help: Take the Tour brings it back."),
+        body: tx!(
+            "A minute's tour of where things are. Next and Back move through it, Escape stops it, and Help: Take the Tour brings it back."
+        ),
         spot: None,
         action: None,
     },
     Step {
         title: tx!("Projects and files"),
-        body: tx!("The Project view shows the open folder. Open a folder, or make a small sample project to try things on. The project's name at the top switches between recent ones."),
+        body: tx!(
+            "The Project view shows the open folder. Open a folder, or make a small sample project to try things on. The project's name at the top switches between recent ones."
+        ),
         spot: Some("explorer"),
         action: Some((tx!("New Sample Project..."), Command::NewSampleProject)),
     },
     Step {
         title: tx!("The editor"),
-        body: tx!("Files open here in tabs. Ctrl+P goes to a file by name, Ctrl+G to a line, and Ctrl+\\ splits the editor."),
+        body: tx!(
+            "Files open here in tabs. Ctrl+P goes to a file by name, Ctrl+G to a line, and Ctrl+\\ splits the editor."
+        ),
         spot: Some("editor"),
         action: Some((tx!("Go to File..."), Command::QuickOpen)),
     },
     Step {
         title: tx!("Search and commands"),
-        body: tx!("This box (or Shift twice) searches files, symbols, commands, settings and text. Ctrl+Shift+P lists every command."),
+        body: tx!(
+            "This box (or Shift twice) searches files, symbols, commands, settings and text. Ctrl+Shift+P lists every command."
+        ),
         spot: Some("search"),
         action: Some((tx!("Show All Commands"), Command::CommandPalette)),
     },
@@ -55,31 +63,41 @@ const STEPS: &[Step] = &[
     },
     Step {
         title: tx!("The terminal"),
-        body: tx!("Ctrl+` opens a terminal in the project's folder. Programs started with Run show their output here, and take input."),
+        body: tx!(
+            "Ctrl+` opens a terminal in the project's folder. Programs started with Run show their output here, and take input."
+        ),
         spot: Some("terminal"),
         action: Some((tx!("Open the Terminal"), Command::ToggleTerminal)),
     },
     Step {
         title: tx!("Language tooling"),
-        body: tx!("Completion, errors and go to definition come from a language server for each language. When one is missing, a bar over the file says what to install, and nothing is downloaded until you say so. Language: Doctor checks a file's tools."),
+        body: tx!(
+            "Completion, errors and go to definition come from a language server for each language. When one is missing, a bar over the file says what to install, and nothing is downloaded until you say so. Language: Doctor checks a file's tools."
+        ),
         spot: Some("status"),
         action: Some((tx!("Language: Doctor"), Command::ShowLanguageDoctor)),
     },
     Step {
         title: tx!("Git"),
-        body: tx!("Source Control shows changes, commits and branches. Set the name and email your commits are made with, clone a repository, or start one here."),
+        body: tx!(
+            "Source Control shows changes, commits and branches. Set the name and email your commits are made with, clone a repository, or start one here."
+        ),
         spot: Some("git"),
         action: Some((tx!("Set Commit Author..."), Command::GitSetAuthor)),
     },
     Step {
         title: tx!("Settings and extensions"),
-        body: tx!("The gear opens Settings, searchable. Extensions holds plugins, imports themes and snippets from VS Code, and says which VS Code extensions work here."),
+        body: tx!(
+            "The gear opens Settings, searchable. Extensions holds plugins, imports themes and snippets from VS Code, and says which VS Code extensions work here."
+        ),
         spot: Some("settings"),
         action: Some((tx!("Extensions"), Command::ShowExtensions)),
     },
     Step {
         title: tx!("Try it"),
-        body: tx!("Make a sample project, open its main file and press Ctrl+Shift+F10 to run it. That's the tour: Help: Take the Tour shows it again."),
+        body: tx!(
+            "Make a sample project, open its main file and press Ctrl+Shift+F10 to run it. That's the tour: Help: Take the Tour shows it again."
+        ),
         spot: None,
         action: Some((tx!("New Sample Project..."), Command::NewSampleProject)),
     },
@@ -321,7 +339,11 @@ impl CodeApp {
                     ui,
                     |ui| {
                         ui.set_width(W);
-                        ui.label(RichText::new(t!("{at} of {all}", at = at + 1, all = STEPS.len())).small().color(pal.text_dim));
+                        ui.label(
+                            RichText::new(t!("{at} of {all}", at = at + 1, all = STEPS.len()))
+                                .small()
+                                .color(pal.text_dim),
+                        );
                         ui.label(RichText::new(t!(step.title)).size(18.0).strong().color(pal.text));
                         ui.add_space(4.0);
                         ui.label(RichText::new(t!(step.body)).color(pal.text));

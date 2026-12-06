@@ -126,9 +126,9 @@ impl CodeApp {
         ui.add_space(8.0);
         ui.label(RichText::new(t!("PACKS")).small().strong());
         ui.label(
-            RichText::new(
-                t!("Extras by kind of work. One that isn't installed adds nothing: no commands, windows or work."),
-            )
+            RichText::new(t!(
+                "Extras by kind of work. One that isn't installed adds nothing: no commands, windows or work."
+            ))
             .small()
             .color(pal.text_dim),
         );

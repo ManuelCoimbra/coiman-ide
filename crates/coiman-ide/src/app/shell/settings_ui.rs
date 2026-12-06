@@ -1092,7 +1092,9 @@ impl CodeApp {
             ui.horizontal_wrapped(|ui| {
                 let search_w = (ui.available_width() - 280.0).clamp(140.0, 300.0);
                 ui.add(
-                    egui::TextEdit::singleline(&mut state.filter).hint_text(t!("Search settings")).desired_width(search_w),
+                    egui::TextEdit::singleline(&mut state.filter)
+                        .hint_text(t!("Search settings"))
+                        .desired_width(search_w),
                 );
                 ui.selectable_value(&mut state.workspace, false, t!("User"));
                 ui.add_enabled_ui(workspace_allowed, |ui| {

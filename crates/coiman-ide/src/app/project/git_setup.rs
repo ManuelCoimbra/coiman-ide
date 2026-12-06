@@ -296,7 +296,11 @@ impl CodeApp {
             {
                 self.git_init(&ctx);
             }
-            if ui.button(t!("Clone Repository...")).on_hover_text(t!("Copy a repository from a URL into a folder")).clicked() {
+            if ui
+                .button(t!("Clone Repository..."))
+                .on_hover_text(t!("Copy a repository from a URL into a folder"))
+                .clicked()
+            {
                 self.git_clone_start();
             }
             return true;
@@ -326,8 +330,10 @@ impl CodeApp {
             egui::Frame::new().fill(pal.hover_bg).inner_margin(6.0).corner_radius(4.0).show(ui, |ui| {
                 ui.label(RichText::new(t!("Git doesn't know who you are yet")).strong());
                 ui.label(
-                    RichText::new(t!("Each commit records a name and an email, and Git refuses to commit without them."))
-                        .small(),
+                    RichText::new(t!(
+                        "Each commit records a name and an email, and Git refuses to commit without them."
+                    ))
+                    .small(),
                 );
                 if ui.button(t!("Set Name and Email...")).clicked() {
                     self.git_author_form();
@@ -421,8 +427,12 @@ impl CodeApp {
         let header = format!("REMOTES  {}", info.remotes.len());
         let open = self.git_setup.remotes_open;
         let chevron = if open { "▾" } else { "▸" };
-        let resp = ui
-            .add(egui::Label::new(RichText::new(t!("{chevron} {header}", chevron = chevron, header = header)).small().strong()).sense(Sense::click()));
+        let resp = ui.add(
+            egui::Label::new(
+                RichText::new(t!("{chevron} {header}", chevron = chevron, header = header)).small().strong(),
+            )
+            .sense(Sense::click()),
+        );
         if resp.clicked() {
             self.git_setup.remotes_open = !open;
         }

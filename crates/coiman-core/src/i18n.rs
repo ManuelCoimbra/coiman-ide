@@ -107,7 +107,8 @@ pub fn parse(text: &'static str) -> Result<(Option<String>, Catalog), String> {
             toml::Value::Table(forms) => {
                 let mut list = Vec::new();
                 for (name, form) in forms {
-                    let category = Plural::from_name(&name).ok_or_else(|| format!("{key:?}: no plural form {name:?}"))?;
+                    let category =
+                        Plural::from_name(&name).ok_or_else(|| format!("{key:?}: no plural form {name:?}"))?;
                     let form = form.as_str().ok_or_else(|| format!("{key:?}: {name} isn't text"))?;
                     list.push((category, leak(form)));
                 }

@@ -145,7 +145,8 @@ fn graph_ui(ui: &mut egui::Ui, shown: &mut Shown) -> Option<Action> {
     let pal = theme::colors();
     let mut action = None;
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut shown.filter).hint_text(t!("Find by name")).desired_width(200.0));
+        let r =
+            ui.add(egui::TextEdit::singleline(&mut shown.filter).hint_text(t!("Find by name")).desired_width(200.0));
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             let f = shown.filter.to_lowercase();
             if let Some(i) = shown.graph.nodes.iter().position(|n| n.label.to_lowercase().contains(&f)) {

@@ -500,11 +500,15 @@ impl Terminals {
         let mut action = None;
         let small = |s: &str| egui::RichText::new(s).small();
         if self.detached {
-            if ui.small_button(small("Move to Panel")).on_hover_text(t!("Move the terminal back into the panel")).clicked()
+            if ui
+                .small_button(small("Move to Panel"))
+                .on_hover_text(t!("Move the terminal back into the panel"))
+                .clicked()
             {
                 action = Some(Action::Attach);
             }
-        } else if ui.small_button(small("Pop Out")).on_hover_text(t!("Move the terminal into its own window")).clicked() {
+        } else if ui.small_button(small("Pop Out")).on_hover_text(t!("Move the terminal into its own window")).clicked()
+        {
             action = Some(Action::Detach);
         }
         if ui.small_button(small("Kill")).on_hover_text(t!("Kill the active terminal")).clicked() {
@@ -549,7 +553,8 @@ impl Terminals {
         let focus_requested = std::mem::take(&mut self.focus_requested);
         if self.tabs.is_empty() {
             ui.label(
-                egui::RichText::new(t!("No terminal is running. Press + to start one.")).color(theme::colors().text_dim),
+                egui::RichText::new(t!("No terminal is running. Press + to start one."))
+                    .color(theme::colors().text_dim),
             );
             return;
         }

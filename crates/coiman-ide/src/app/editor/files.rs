@@ -380,7 +380,11 @@ impl CodeApp {
                     self.finish_new_path(name, false);
                     return;
                 }
-                self.palette.show_input(InputKind::NewFile, "", t!("New file's name, then Enter (its extension is added)"));
+                self.palette.show_input(
+                    InputKind::NewFile,
+                    "",
+                    t!("New file's name, then Enter (its extension is added)"),
+                );
             }
             ExplorerAction::NewFolder(dir) => {
                 self.path_target = dir.or(root);
@@ -801,7 +805,8 @@ impl CodeApp {
         // A saved file's own folder; an untitled one where Save As was last left.
         let own = doc.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf);
         let (title, uid) = (doc.title(), doc.uid);
-        let mut dialog = self.file_dialog("save_as").set_file_name(title.clone()).set_title(t!("Save {title} as", title = title));
+        let mut dialog =
+            self.file_dialog("save_as").set_file_name(title.clone()).set_title(t!("Save {title} as", title = title));
         if let Some(dir) = own {
             dialog = dialog.set_directory(dir);
         }

@@ -128,10 +128,12 @@ impl SearchPanel {
         }
         if self.show_globs {
             ui.add(
-                egui::TextEdit::singleline(&mut self.query.include).hint_text(t!("files to include, e.g. src/**, *.rs")),
+                egui::TextEdit::singleline(&mut self.query.include)
+                    .hint_text(t!("files to include, e.g. src/**, *.rs")),
             );
             ui.add(
-                egui::TextEdit::singleline(&mut self.query.exclude).hint_text(t!("files to exclude, e.g. *.md, tests/**")),
+                egui::TextEdit::singleline(&mut self.query.exclude)
+                    .hint_text(t!("files to exclude, e.g. *.md, tests/**")),
             );
         }
 

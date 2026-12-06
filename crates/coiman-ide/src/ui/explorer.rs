@@ -1017,7 +1017,10 @@ impl Explorer {
                 ui.close();
             }
             ui.separator();
-            if ui.button(t!("Remove Folder from Workspace")).on_hover_text(t!("The folder itself stays where it is")).clicked()
+            if ui
+                .button(t!("Remove Folder from Workspace"))
+                .on_hover_text(t!("The folder itself stays where it is"))
+                .clicked()
             {
                 self.action = Some(ExplorerAction::RemoveRoot(root.to_path_buf()));
                 ui.close();

@@ -187,7 +187,9 @@ impl CodeApp {
                             .results
                             .entry(key.clone())
                             .or_insert_with(|| git_graph::chosen(c, Choice::Both).join("\n"));
-                        ui.label(RichText::new(t!("Result (edit it, then Use This Result)")).small().color(pal.text_dim));
+                        ui.label(
+                            RichText::new(t!("Result (edit it, then Use This Result)")).small().color(pal.text_dim),
+                        );
                         ui.add(
                             egui::TextEdit::multiline(result)
                                 .font(mono.clone())

@@ -153,9 +153,9 @@ impl CodeApp {
                     }
                     None => {
                         ui.label(
-                            RichText::new(
-                                t!("Nothing is fetched until you search. An empty search lists the most downloaded."),
-                            )
+                            RichText::new(t!(
+                                "Nothing is fetched until you search. An empty search lists the most downloaded."
+                            ))
                             .color(pal.text_dim),
                         );
                     }

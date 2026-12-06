@@ -526,7 +526,9 @@ impl CodeApp {
         let tip = if cargo {
             t!("How many tests run at once (RUST_TEST_THREADS, or NEXTEST_TEST_THREADS for nextest)")
         } else {
-            t!("How many tests, or test files, each runner runs at once: Go's -parallel, pytest-xdist's -n, node --test's --test-concurrency, Jest's and Vitest's --maxWorkers, dotnet's MaxCpuCount, Maven's forkCount, Gradle's --max-workers")
+            t!(
+                "How many tests, or test files, each runner runs at once: Go's -parallel, pytest-xdist's -n, node --test's --test-concurrency, Jest's and Vitest's --maxWorkers, dotnet's MaxCpuCount, Maven's forkCount, Gradle's --max-workers"
+            )
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("At once")).small()).on_hover_text(tip);
@@ -640,7 +642,12 @@ impl CodeApp {
         }
         let (passed, failed, skipped) = self.tests.counts();
         if passed + failed + skipped > 0 {
-            ui.label(t!("{passed} passed, {failed} failed, {skipped} skipped", passed = passed, failed = failed, skipped = skipped));
+            ui.label(t!(
+                "{passed} passed, {failed} failed, {skipped} skipped",
+                passed = passed,
+                failed = failed,
+                skipped = skipped
+            ));
             ui.horizontal(|ui| {
                 ui.checkbox(&mut self.tests.only_failed, t!("Only failures"));
                 ui.checkbox(&mut self.tests.timeline, t!("Timeline"))
@@ -816,7 +823,8 @@ fn timeline_ui(
     let (spans, total) = testing::timeline(results);
     if spans.is_empty() {
         ui.label(
-            RichText::new(t!("No times yet: run the tests (not every runner gives each test's time).")).color(pal.text_dim),
+            RichText::new(t!("No times yet: run the tests (not every runner gives each test's time)."))
+                .color(pal.text_dim),
         );
         return None;
     }

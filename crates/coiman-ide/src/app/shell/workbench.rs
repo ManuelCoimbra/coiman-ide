@@ -326,7 +326,11 @@ impl CodeApp {
                         }
                     }
                     ui.separator();
-                    if ui.button(t!("Manage Recent...")).on_hover_text(t!("Open Recent: remove or clear entries")).clicked() {
+                    if ui
+                        .button(t!("Manage Recent..."))
+                        .on_hover_text(t!("Open Recent: remove or clear entries"))
+                        .clicked()
+                    {
                         cmd = Some(Command::OpenRecent);
                         ui.close();
                     }
@@ -350,7 +354,9 @@ impl CodeApp {
                         cmd = Some(Command::OpenUserSettings);
                     }
                     let boxed = self.settings.workbench.search_in_top_bar;
-                    if !boxed && tool_button(ui, Icon::Search, pal.text, t!("Search Everywhere (Double Shift)")).clicked() {
+                    if !boxed
+                        && tool_button(ui, Icon::Search, pal.text, t!("Search Everywhere (Double Shift)")).clicked()
+                    {
                         cmd = Some(Command::SearchEverywhere);
                     }
                     ui.add_space(8.0);
@@ -449,7 +455,8 @@ impl CodeApp {
                             {
                                 cmd = Some(Command::SearchEverywhere);
                             }
-                        } else if tool_button(ui, Icon::Search, pal.text, t!("Search Everywhere (Double Shift)")).clicked()
+                        } else if tool_button(ui, Icon::Search, pal.text, t!("Search Everywhere (Double Shift)"))
+                            .clicked()
                         {
                             cmd = Some(Command::SearchEverywhere);
                         }
@@ -746,7 +753,13 @@ impl CodeApp {
             }
         };
         let side = self.sidebar_visible.then_some(self.sidebar_view);
-        icon(ui, Icon::Files, t!("Explorer (Ctrl+Shift+E)"), side == Some(SidebarView::Explorer), Command::ShowExplorer);
+        icon(
+            ui,
+            Icon::Files,
+            t!("Explorer (Ctrl+Shift+E)"),
+            side == Some(SidebarView::Explorer),
+            Command::ShowExplorer,
+        );
         icon(ui, Icon::Search, t!("Search (Ctrl+Shift+F)"), side == Some(SidebarView::Search), Command::ShowSearch);
         let git = side == Some(SidebarView::Git);
         icon(ui, Icon::SourceControl, t!("Source Control (Ctrl+Shift+G)"), git, Command::ShowSourceControl);
@@ -1047,7 +1060,8 @@ impl CodeApp {
                                     .clicked();
                                 let b = ui
                                     .add(
-                                        egui::Label::new(RichText::new(t!("MAVEN")).small().strong()).sense(Sense::click()),
+                                        egui::Label::new(RichText::new(t!("MAVEN")).small().strong())
+                                            .sense(Sense::click()),
                                     )
                                     .clicked();
                                 let ctx = ui.ctx().clone();
@@ -1082,7 +1096,10 @@ impl CodeApp {
                                 .interact(Sense::click())
                                 .clicked();
                             let b = ui
-                                .add(egui::Label::new(RichText::new(t!("TIMELINE")).small().strong()).sense(Sense::click()))
+                                .add(
+                                    egui::Label::new(RichText::new(t!("TIMELINE")).small().strong())
+                                        .sense(Sense::click()),
+                                )
                                 .clicked();
                             a || b
                         })
@@ -1111,7 +1128,10 @@ impl CodeApp {
                                 .interact(Sense::click())
                                 .clicked();
                             let b = ui
-                                .add(egui::Label::new(RichText::new(t!("OUTLINE")).small().strong()).sense(Sense::click()))
+                                .add(
+                                    egui::Label::new(RichText::new(t!("OUTLINE")).small().strong())
+                                        .sense(Sense::click()),
+                                )
                                 .clicked();
                             a || b
                         })
@@ -1839,7 +1859,11 @@ impl CodeApp {
             }
             if self.restricted_folder().is_some() {
                 let resp = ui
-                    .add(egui::Label::new(white(t!("Restricted Mode").to_owned())).sense(Sense::click()).selectable(false))
+                    .add(
+                        egui::Label::new(white(t!("Restricted Mode").to_owned()))
+                            .sense(Sense::click())
+                            .selectable(false),
+                    )
                     .on_hover_text(t!("This folder isn't trusted. Click to decide."));
                 if resp.clicked() {
                     self.trust_prompt_hidden = false;
@@ -2075,7 +2099,8 @@ impl CodeApp {
             .show(ctx, |ui| {
                 ui.label(&message);
                 ui.label(
-                    RichText::new(t!("Your changes will be lost if you don't save them.")).color(theme::colors().text_dim),
+                    RichText::new(t!("Your changes will be lost if you don't save them."))
+                        .color(theme::colors().text_dim),
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {

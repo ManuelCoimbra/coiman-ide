@@ -1172,11 +1172,16 @@ impl CodeApp {
                 if icons::button(ui, Icon::FolderOpen, t!("Install from Folder…")).clicked() {
                     self.install_plugin_from_folder(&ctx);
                 }
-                if icons::button(ui, Icon::ArrowDown, t!("Import from VS Code: themes, snippets, languages")).clicked() {
+                if icons::button(ui, Icon::ArrowDown, t!("Import from VS Code: themes, snippets, languages")).clicked()
+                {
                     self.import_from_vscode();
                 }
-                if icons::button(ui, Icon::Check, t!("VS Code Compatibility Report: which extensions work here, and why"))
-                    .clicked()
+                if icons::button(
+                    ui,
+                    Icon::Check,
+                    t!("VS Code Compatibility Report: which extensions work here, and why"),
+                )
+                .clicked()
                 {
                     self.vscode_compatibility(&ctx);
                 }
@@ -1550,7 +1555,8 @@ impl CodeApp {
                 }
                 for program in &m.programs {
                     let mut on = locked.granted_programs.contains(program);
-                    let label = RichText::new(t!("May start {program} (outside the sandbox)", program = program)).small();
+                    let label =
+                        RichText::new(t!("May start {program} (outside the sandbox)", program = program)).small();
                     if ui.checkbox(&mut on, label).changed() {
                         actions.push(Action::GrantProgram(info.id.clone(), program.clone(), on));
                     }

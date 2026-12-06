@@ -165,7 +165,12 @@ impl CodeApp {
         }
         let count = self.recent.projects.len() + self.recent.files.len();
         let items = vec![format!("Clear all {count} recent folders and files"), "Cancel".to_owned()];
-        self.palette.show_picker(PickerKind::ClearRecent, items, "", t!("Clear Recently Opened? This can't be undone."));
+        self.palette.show_picker(
+            PickerKind::ClearRecent,
+            items,
+            "",
+            t!("Clear Recently Opened? This can't be undone."),
+        );
     }
 
     pub(crate) fn clear_recent(&mut self) {

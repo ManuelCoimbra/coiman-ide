@@ -2822,7 +2822,8 @@ impl CodeApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if problems.is_empty() {
                 ui.label(
-                    RichText::new(t!("No problems have been detected in the workspace.")).color(theme::colors().text_dim),
+                    RichText::new(t!("No problems have been detected in the workspace."))
+                        .color(theme::colors().text_dim),
                 );
             }
             let mut last_file: Option<&Path> = None;

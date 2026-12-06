@@ -233,7 +233,9 @@ impl CodeApp {
                         let cargo = run.runner.starts_with("cargo");
                         let rerun = ui
                             .add_enabled(cargo, egui::Button::new(t!("Run the failed ones again")))
-                            .on_disabled_hover_text(t!("For Cargo's tests; run other runners' tests again from Testing"));
+                            .on_disabled_hover_text(t!(
+                                "For Cargo's tests; run other runners' tests again from Testing"
+                            ));
                         if rerun.clicked() {
                             action = Some(Action::RerunFailed(failed.iter().map(|t| t.id.clone()).collect()));
                         }
@@ -280,7 +282,9 @@ impl CodeApp {
             }
             Tab::Builds => {
                 if history.builds.is_empty() {
-                    ui.label(t!("No builds yet: Cargo checks, and builds and programs started with Run, are kept here."));
+                    ui.label(t!(
+                        "No builds yet: Cargo checks, and builds and programs started with Run, are kept here."
+                    ));
                     return;
                 }
                 let failed = history.builds.iter().filter(|b| !b.success).count();

@@ -254,7 +254,9 @@ fn put_back_hint(work: &Stopped) -> &'static str {
     match work.plan {
         op_journal::Plan::Copy { .. } => t!("Send the copies made to the Recycle Bin"),
         op_journal::Plan::Move { .. } => t!("Move what was moved back where it was"),
-        op_journal::Plan::Delete { permanent: true, .. } => t!("What was deleted for good can't come back; the rest stays"),
+        op_journal::Plan::Delete { permanent: true, .. } => {
+            t!("What was deleted for good can't come back; the rest stays")
+        }
         op_journal::Plan::Delete { .. } => t!("Take what was deleted out of the Recycle Bin"),
         op_journal::Plan::Replace { .. } => t!("Give the files that were changed their text from before"),
     }

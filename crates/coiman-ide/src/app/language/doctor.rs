@@ -207,7 +207,8 @@ impl CodeApp {
                 });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    again = ui.button(t!("Retry")).on_hover_text(t!("Restart language servers and look again")).clicked();
+                    again =
+                        ui.button(t!("Retry")).on_hover_text(t!("Restart language servers and look again")).clicked();
                     edit = ui.button(t!("Edit languages.toml")).clicked();
                 });
             });

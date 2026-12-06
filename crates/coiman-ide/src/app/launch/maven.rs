@@ -727,8 +727,13 @@ impl CodeApp {
                 if o {
                     let goals = self.goals_of(&pom, &plugin);
                     if goals.is_empty() {
-                        let (r, _) =
-                            row(ui, depth + 3, None, RichText::new(t!("Ask Maven for its goals")).color(pal.accent), None);
+                        let (r, _) = row(
+                            ui,
+                            depth + 3,
+                            None,
+                            RichText::new(t!("Ask Maven for its goals")).color(pal.accent),
+                            None,
+                        );
                         if r.on_hover_text(t!("mvn help:describe")).clicked() {
                             actions.push(Action::Describe(pom.clone(), plugin.clone()));
                         }
@@ -757,7 +762,9 @@ impl CodeApp {
         let (r, t) = row(ui, depth + 1, Some(dopen), RichText::new(label).color(pal.text), None);
         let r = r.on_hover_text(match tree {
             Some(t) if t.from_maven => t!("As Maven resolved them (dependency:tree)"),
-            Some(_) => t!("Read from the poms in the local repository. Right-click: Resolve Dependencies, for Maven's own"),
+            Some(_) => {
+                t!("Read from the poms in the local repository. Right-click: Resolve Dependencies, for Maven's own")
+            }
             None => t!("Reading..."),
         });
         if t || r.clicked() {

@@ -955,7 +955,8 @@ fn list(ui: &mut egui::Ui, d: &mut Draw, start: Option<u64>, items: &[Item], dep
                     if d.editable {
                         let id = ui.scope_id().with(("md_task", salt, n));
                         let response = ui.interact(square.expand(3.0), id, Sense::click());
-                        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, done, t!("Task")));
+                        response
+                            .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, done, t!("Task")));
                         if response.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }

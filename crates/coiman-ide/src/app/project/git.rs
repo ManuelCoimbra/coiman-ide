@@ -1096,7 +1096,8 @@ impl CodeApp {
                     }
                 });
                 ui.label(
-                    RichText::new(t!("A line with leftover:ok in it isn't asked about.")).color(theme::colors().text_dim),
+                    RichText::new(t!("A line with leftover:ok in it isn't asked about."))
+                        .color(theme::colors().text_dim),
                 );
                 ui.horizontal(|ui| {
                     if ui.button(t!("Commit Anyway")).clicked() {
@@ -1354,7 +1355,9 @@ impl CodeApp {
         );
         let commit_key =
             edit.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
-        let tip = t!("Replace the last commit with this message and what's staged. If it was already pushed, your next push will be refused.");
+        let tip = t!(
+            "Replace the last commit with this message and what's staged. If it was already pushed, your next push will be refused."
+        );
         let was_amending = self.git.amend;
         if ui.checkbox(&mut self.git.amend, t!("Amend last commit")).on_hover_text(tip).changed() {
             if !was_amending && self.git.message.is_empty() {
