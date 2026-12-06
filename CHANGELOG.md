@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **The interface in French**, chosen in **Settings > Look > Language**, or taken from the computer
+  when it is set to French.
+
 ## [0.10.0] - 2026-12-06
 
 ### Added

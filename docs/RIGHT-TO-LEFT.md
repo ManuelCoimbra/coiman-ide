@@ -1,0 +1,56 @@
+# Right-to-left text and complex scripts
+
+What Coiman IDE needs before its interface can be in Hebrew, Arabic (Darija, Masri, Levantine) and
+Urdu, which are written from right to left, and in Hindi, whose letters change shape when joined.
+These languages are planned for 0.11 (see [ROADMAP.md](ROADMAP.md)). Checked on 2026-12-06 with
+egui 0.37.
+
+## What already works
+
+egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window showed:
+
+- Arabic and Urdu letters join as they should, and Hindi's vowel signs and conjuncts are drawn
+  right.
+- Text in a single direction reads right: "פתח קובץ" and "فتح الملف" come out from right to left.
+- `Layout::right_to_left` already puts widgets from right to left.
+
+## What doesn't
+
+- **Mixed text comes out in the wrong order.** egui has no bidirectional algorithm (Unicode
+  Bidi, UAX #9). "שמור את main.rs עכשיו" is drawn as if the line ran left to right, so the words
+  around the file name swap sides. Menus and messages mix the two all the time: file names, keys,
+  numbers.
+- **Nothing is mirrored.** Panels, menus, tree indents, checkboxes and text alignment all stay
+  left to right.
+- **Fonts.** The built-in fonts have no Arabic, Hebrew or Devanagari letters.
+- **Urdu is usually written in Nastaliq**, a sloping style. Systems seldom have a Nastaliq font.
+
+## How each is solved
+
+1. **Order (bidi).** The `unicode-bidi` crate, already in the build through other crates,
+   splits a line into runs of one direction and puts them in display order. Tried in the test
+   window: each run became its own section of a `LayoutJob`, and "שמור את main.rs עכשיו" read
+   right. Brackets around a number inside Arabic and spaces between runs still need care.
+   Wrapped lines have to be reordered after wrapping, which happens inside egui's text layout. So
+   the reordering goes into egui's `epaint` crate, patched in this repository
+   (`[patch.crates-io]`), so every label, menu and the editor get it. The change is offered back
+   to egui.
+2. **Mirroring.** When the interface language is right to left, Coiman's own layout code swaps
+   sides: the side bar and panels, menus, tree indents and row alignment. This is Coiman's code,
+   not egui's, one area at a time.
+3. **Fonts.** New fallbacks in `crates/coiman-core/src/appearance/fonts.rs`, found on the system:
+   - Arabic and Hebrew: Segoe UI on Windows, Geeza Pro and SF Hebrew on macOS, Noto Sans Arabic
+     and Hebrew or DejaVu Sans on Linux.
+   - Devanagari: Nirmala UI on Windows, Kohinoor Devanagari on macOS, Noto Sans Devanagari on
+     Linux.
+4. **Urdu.** Shown in the Naskh style of the Arabic font above, as Windows itself does. When the
+   system has a Nastaliq font (Windows' optional "Urdu Supplemental Fonts", Noto Nastaliq Urdu on
+   Linux), it is used instead. Coiman downloads no font.
+
+## Order of work
+
+1. Fonts, so the letters show at all.
+2. Bidi in `epaint`: labels, menus and wrapped text first, then the cursor and selection in the
+   editor.
+3. Mirroring, area by area.
+4. The translations: French needs none of the above and is done first.

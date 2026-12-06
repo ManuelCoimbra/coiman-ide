@@ -2,8 +2,8 @@
 
 Everything Coiman IDE does, area by area. The [README](../README.md) says how to build it.
 
-- **Interface languages**: English, Portuguese (Portugal and Brazil), Spanish and Simplified
-  Chinese. The first start takes the computer's language (on Windows the user's display language,
+- **Interface languages**: English, French, Portuguese (Portugal and Brazil), Spanish and
+  Simplified Chinese. The first start takes the computer's language (on Windows the user's display language,
   on macOS the first preferred language, elsewhere `LANG`); **Settings > Look > Language**
   (`workbench.language`) changes it at once. The Command Palette finds a command by its name in
   either language. Text not translated yet shows in English. Chinese uses the system's fonts.

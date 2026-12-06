@@ -143,7 +143,8 @@ offers. A batch comes with each 0.x.0 release, never a patch release. The langua
 the system on the first start and can be changed in Settings; text not yet translated shows in
 English. Chinese, Japanese and Korean use the system's fonts. Hebrew, Arabic and Urdu need
 right-to-left text and a mirrored window; Arabic and Hindi need their letters joined and shaped,
-and Urdu its Nastaliq style: what that takes is checked first. Persian comes later.
+and Urdu its Nastaliq style: what that takes is in [RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md). Persian
+comes later.
 
 Converting code, to find out first: which converters can be trusted (compilers' own output,
 Cython, Nuitka), what they can't convert, how to compare the two versions' behaviour, and

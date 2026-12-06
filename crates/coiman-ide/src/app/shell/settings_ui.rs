@@ -52,6 +52,7 @@ const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("pt-PT", "Português (Portugal)"),
     ("pt-BR", "Português (Brasil)"),
     ("es", "Español"),
+    ("fr", "Français"),
     ("zh-Hans", "简体中文"),
 ];
 

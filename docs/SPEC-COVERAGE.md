@@ -927,7 +927,7 @@ studied much less.
 | Larger targets | Done | `workbench.touch` |
 | Voice control | Missing | The system's own works on named controls only |
 | One-handed and sticky shortcuts | Missing |  |
-| The interface in other languages | Partial | English, Portuguese (Portugal and Brazil), Spanish, Simplified Chinese; status bar messages still in English; more languages in 0.11 and 0.12 |
+| The interface in other languages | Partial | English, French, Portuguese (Portugal and Brazil), Spanish, Simplified Chinese; status bar messages still in English; more languages in 0.11 to 0.13, right-to-left ones planned in docs/RIGHT-TO-LEFT.md |
 | Right-to-left text | Missing |  |
 | Input methods (Chinese, Japanese, Korean) | Partial | In the editor and terminal; not checked with each |
 

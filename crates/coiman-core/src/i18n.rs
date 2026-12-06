@@ -34,6 +34,7 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "pt-PT", name: "Português (Portugal)", catalog: include_str!("../locales/pt-PT.toml") },
     Language { code: "pt-BR", name: "Português (Brasil)", catalog: include_str!("../locales/pt-BR.toml") },
     Language { code: "es", name: "Español", catalog: include_str!("../locales/es.toml") },
+    Language { code: "fr", name: "Français", catalog: include_str!("../locales/fr.toml") },
     Language { code: "zh-Hans", name: "简体中文", catalog: include_str!("../locales/zh-Hans.toml") },
 ];
 
@@ -380,6 +381,8 @@ mod tests {
         assert_eq!(closest("pt"), Some("pt-PT"));
         assert_eq!(closest("es-MX"), Some("es"));
         assert_eq!(closest("es_ES.UTF-8"), Some("es"));
+        assert_eq!(closest("fr-CA"), Some("fr"));
+        assert_eq!(closest("fr_FR.UTF-8"), Some("fr"));
         assert_eq!(closest("zh-CN"), Some("zh-Hans"));
         assert_eq!(closest("zh-Hans-SG"), Some("zh-Hans"));
         assert_eq!(closest("zh-TW"), None);
@@ -396,6 +399,8 @@ mod tests {
         assert_eq!(plural("es", 2), Plural::Other);
         assert_eq!(plural("es", 1_000_000), Plural::Many);
         assert_eq!(plural("zh-Hans", 1), Plural::Other);
+        assert_eq!(plural("fr", 0), Plural::One);
+        assert_eq!(plural("fr", 2), Plural::Other);
         assert_eq!(plural("ru", 21), Plural::One);
         assert_eq!(plural("ru", 22), Plural::Few);
         assert_eq!(plural("ru", 12), Plural::Many);

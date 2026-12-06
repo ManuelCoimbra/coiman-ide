@@ -12,6 +12,7 @@ Each language is one file in `crates/coiman-core/locales/`, named by its code:
 | `pt-PT.toml` | Portuguese (Portugal) |
 | `pt-BR.toml` | Portuguese (Brazil): only where Brazil says it differently; the rest comes from `pt-PT.toml` |
 | `es.toml` | Spanish |
+| `fr.toml` | French |
 | `zh-Hans.toml` | Simplified Chinese |
 
 Each line is the English text, as the code has it, and its translation:

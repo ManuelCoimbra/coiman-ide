@@ -19,6 +19,8 @@ A whole IDE written in Rust, without Electron. It opens no connection unless you
 - **Understand a project**: diagrams from the code, dependencies, duplicates, complexity.
 - **Data and web**: databases, tables and charts, HTTP, GraphQL and WebSocket, previews, Markdown with math.
 - **Yours**: VS Code themes, snippets and keys, any code font, and extensions in WebAssembly.
+- **In your language**: the interface in English, French, Portuguese (Portugal and Brazil), Spanish
+  and Simplified Chinese, with more coming in each 0.x release.
 
 Larger features are extensions that come with Coiman, in packs: install what you use.
 [docs/FEATURES.md](docs/FEATURES.md) has all of it.
@@ -69,7 +71,7 @@ behind them. They are in `%APPDATA%\coiman-ide` on Windows, and `$XDG_CONFIG_HOM
 
 ## Where it stands
 
-Version 0.9, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
+Version 0.10, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
 built and installed by the release's own checks, with fewer people trying them by hand. The macOS
 app is new: it is built, tested and started on a Mac by each push's checks, but no one has used it
 day to day yet. If something doesn't work on your Mac, please
