@@ -13,6 +13,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Done lately
 
+- The interface in Portuguese (Portugal and Brazil), Spanish and Simplified Chinese (0.10.0).
 - Work on files that stopped half way, offered back: finished or put back.
 - The website, and what a folder can run, listed before trusting it.
 - Undo of moves, renames and deletes.
@@ -119,11 +120,10 @@ work because more people would use it.
 
 | Version | What | Expected |
 |---|---|---|
-| 0.9.1 | Safety: undo of moves, renames and deletes, what a project can run before it's trusted, interrupted operations recovered (all done) | December 2026 |
-| 0.10 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow. The interface in its first other languages: Portuguese (Brazil and Portugal), Spanish, Simplified Chinese | January 2027 |
-| 0.11 | Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote. Interface in Japanese, Korean, Russian | February 2027 |
-| 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file. Interface in Indonesian, Turkish, German, French | March 2027 |
-| 0.13 | Access: larger targets, spacing, less motion, colour vision | April 2027 |
+| 0.10.0 | Safety: undo of moves, renames and deletes, what a project can run before it's trusted, interrupted operations recovered. The interface in its first other languages: Portuguese (Brazil and Portugal), Spanish, Simplified Chinese | Released 2026-12-06 |
+| 0.11 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow. Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote. Interface in Hebrew, Arabic (Darija, Masri, Levantine), French, Hindi, Urdu, with right-to-left text and the scripts they need | February 2027 |
+| 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file. Interface in Japanese, Korean, Russian | March 2027 |
+| 0.13 | Access: larger targets, spacing, less motion, colour vision. Interface in Indonesian, Turkish, German | April 2027 |
 | 0.14 | Code converted between languages: research first, then both sides shown and checked to behave the same. C and C++ to Assembly, then Python to C or C++ | May 2027 |
 | 0.15 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | June 2027 |
 | 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | July 2027 (April to November) |
@@ -141,8 +141,9 @@ Interface languages, chosen 2026-12-04 by where developers are and grow (GitHub'
 2025 and 2026), how much English they read (EF English Proficiency Index 2025), and what VS Code
 offers. A batch comes with each 0.x.0 release, never a patch release. The language is taken from
 the system on the first start and can be changed in Settings; text not yet translated shows in
-English. Chinese, Japanese and Korean use the system's fonts (already loaded for code). Arabic
-and Persian need right-to-left text: checked before they are promised.
+English. Chinese, Japanese and Korean use the system's fonts. Hebrew, Arabic and Urdu need
+right-to-left text and a mirrored window; Arabic and Hindi need their letters joined and shaped,
+and Urdu its Nastaliq style: what that takes is checked first. Persian comes later.
 
 Converting code, to find out first: which converters can be trusted (compilers' own output,
 Cython, Nuitka), what they can't convert, how to compare the two versions' behaviour, and

@@ -1,6 +1,6 @@
 [package]
 name = "coiman-android"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 description = "Coiman IDE as an Android app: the shell around coiman-ide (see docs/ANDROID-APP.md)"
 license = "MIT"
