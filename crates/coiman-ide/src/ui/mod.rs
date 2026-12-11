@@ -15,3 +15,4 @@ pub mod palette;
 pub mod search_panel;
 pub mod terminal;
 pub mod theme;
+pub mod touch;

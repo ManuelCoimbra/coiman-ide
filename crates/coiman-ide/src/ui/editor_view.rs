@@ -8,6 +8,7 @@ use egui::{Color32, Event, EventFilter, FontId, Key, Modifiers, Pos2, Rect, Sens
 use crate::buffer::{Buffer, Selection, char_width, tab_width, visual_width};
 use crate::document::Document;
 use crate::ui::theme;
+use crate::ui::touch::{self, Gesture};
 use coiman_core::editor::macros::{self, Press, Recorder, Step};
 
 pub(crate) const SCROLLBAR: f32 = 12.0;
@@ -401,6 +402,16 @@ pub struct ViewState {
     bulb_click: bool,
     /// The press that's down was on a margin button: it isn't selecting text.
     margin_press: bool,
+    /// A finger's press on the text: scrolling it, or selecting after a long press.
+    touch: Gesture,
+    /// What the finger does to the text this frame, if a finger is on it.
+    touch_action: Option<touch::Action>,
+    /// Where the scrolling finger was last frame.
+    touch_last: Pos2,
+    /// How fast the scrolling finger moves, in points a second.
+    touch_speed: Vec2,
+    /// The speed the text glides on at after a finger let go of it.
+    fling: Vec2,
     /// First lines of the folded regions.
     folded: std::collections::BTreeSet<usize>,
     /// The macro being recorded, lent for the frame: keys go through it.
@@ -628,7 +639,9 @@ pub fn show(
         response.request_focus();
         doc.request_focus = false;
     }
-    if response.clicked() || response.drag_started() {
+    // A finger scrolling the text doesn't bring the keyboard up: only a tap or a long press does.
+    let finger = view.touch != Gesture::Idle || ui.input(|i| i.any_touches());
+    if response.clicked() || (response.drag_started() && !finger) {
         response.request_focus();
         crate::hooks::text_tapped();
     }
@@ -980,6 +993,10 @@ fn handle_scrolling(
         ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
     }
 
+    if handle_touch(ui, view, text_rect, response) {
+        return;
+    }
+
     // Scrollbar dragging: decide on press whether the drag belongs to a scrollbar.
     let pointer = ui.input(|i| i.pointer.interact_pos());
     let content_h = layout.total_rows as f32 * m.row_h;
@@ -1027,6 +1044,74 @@ fn handle_scrolling(
     }
 }
 
+/// A finger on the text scrolls it, a long press selects and a tap places the cursor (see
+/// `touch`); after a scroll the text glides on. True while a finger's press is handled here, so
+/// the scrollbars don't take it. What it means for the selection is left in `touch_action`.
+fn handle_touch(ui: &egui::Ui, view: &mut ViewState, text_rect: Rect, response: &egui::Response) -> bool {
+    view.touch_action = None;
+    let (finger, pressed, released, down, origin, pos, since, dt) = ui.input(|i| {
+        (
+            // A tap may start and end within one frame: its touch events are still there.
+            i.any_touches() || i.events.iter().any(|e| matches!(e, Event::Touch { .. })),
+            i.pointer.primary_pressed(),
+            i.pointer.primary_released(),
+            i.pointer.primary_down(),
+            i.pointer.press_origin(),
+            i.pointer.interact_pos(),
+            i.pointer.press_start_time().map(|t| i.time - t),
+            i.stable_dt,
+        )
+    });
+    if pressed {
+        view.fling = Vec2::ZERO;
+    }
+    if view.fling != Vec2::ZERO {
+        view.scroll -= view.fling * dt;
+        view.fling = touch::slow_down(view.fling, dt);
+        ui.ctx().request_repaint();
+    }
+    if view.touch == Gesture::Idle {
+        let on_text = origin.is_some_and(|o| text_rect.contains(o));
+        if !(finger && pressed && on_text && response.contains_pointer()) {
+            return false;
+        }
+    }
+    let moved = origin.zip(pos).map_or(0.0, |(o, p)| o.distance(p));
+    let held = since.unwrap_or(0.0);
+    let tapped = view.touch == Gesture::Idle && pressed && released;
+    let was = view.touch;
+    let (next, action) = was.step(touch::Frame { down, tapped, moved, held });
+    match action {
+        touch::Action::Scroll => {
+            if let Some(p) = pos {
+                // The first scrolling frame moves by all the finger went before it was a scroll.
+                let last = if was == Gesture::Scrolling { view.touch_last } else { origin.unwrap_or(p) };
+                let d = p - last;
+                view.scroll -= d;
+                if dt > 0.0 {
+                    view.touch_speed = view.touch_speed * 0.5 + d / dt * 0.5;
+                }
+                view.touch_last = p;
+            }
+        }
+        touch::Action::Fling => {
+            view.fling = std::mem::take(&mut view.touch_speed);
+            ui.ctx().request_repaint();
+        }
+        _ => {}
+    }
+    if next == Gesture::Waiting {
+        // Wake up when the press becomes a long one, even if nothing else happens.
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64((touch::LONG_PRESS - held).max(0.01)));
+    }
+    if next == Gesture::Idle {
+        view.touch_speed = Vec2::ZERO;
+    }
+    view.touch = next;
+    view.touch_action = Some(action);
+    true
+}
+
 /// Returns true if the cursor moved and should be kept in view.
 #[allow(clippy::too_many_arguments)] // the editor's per-frame geometry, passed through
 fn handle_mouse(
@@ -1054,6 +1139,33 @@ fn handle_mouse(
     let lens = if mods.any() || !response.hovered() { None } else { lens_at(doc, view, layout, m, text_rect, p) };
     if lens.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if let Some(action) = view.touch_action {
+        match action {
+            touch::Action::PlaceCursor if lens.is_some() => view.lens_click = lens,
+            touch::Action::PlaceCursor if response.double_clicked() => {
+                if let Some((s, e)) = doc.buffer.word_at(pos) {
+                    doc.buffer.set_single(Selection::new(s, e));
+                }
+            }
+            touch::Action::PlaceCursor => doc.buffer.set_single(Selection::cursor(pos)),
+            touch::Action::StartSelecting => {
+                response.request_focus();
+                let (s, e) = doc.buffer.word_at(pos).unwrap_or((pos, pos));
+                doc.buffer.set_single(Selection::new(s, e));
+            }
+            touch::Action::ExtendSelection => {
+                let anchor = doc.buffer.primary().anchor;
+                doc.buffer.set_single(Selection::new(anchor, pos));
+                // Past the top or bottom edge, the text scrolls to follow.
+                if p.y < text_rect.top() || p.y > text_rect.bottom() {
+                    ui.ctx().request_repaint();
+                    return true;
+                }
+            }
+            touch::Action::Nothing | touch::Action::Scroll | touch::Action::Fling => {}
+        }
+        return false;
     }
 
     if !ui.input(|i| i.pointer.primary_down() || i.pointer.middle_down()) {
