@@ -21,6 +21,18 @@ const MOTION_SECONDS: f32 = 0.14;
 
 static ISLANDS: AtomicBool = AtomicBool::new(true);
 
+/// In tests, the layout is each test's own: every app a test makes applies the default settings,
+/// and tests run side by side, so a shared one changed under the tests that look at it.
+#[cfg(test)]
+#[allow(clippy::missing_const_for_thread_local, reason = "it is const: the lint misfires on it")]
+mod here {
+    use std::cell::Cell;
+    thread_local! {
+        pub(super) static ISLANDS: Cell<Option<bool>> = const { Cell::new(None) };
+        pub(super) static DOCK: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+}
+
 /// A row laid out in reading order: from the left, or from the right when the interface reads
 /// from the right.
 pub fn reading_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
@@ -72,6 +84,10 @@ pub fn row_start(rect: egui::Rect, inset: f32) -> (egui::Pos2, egui::Align2) {
 }
 
 pub fn islands() -> bool {
+    #[cfg(test)]
+    if let Some(on) = here::ISLANDS.with(std::cell::Cell::get) {
+        return on;
+    }
     ISLANDS.load(Ordering::Relaxed)
 }
 
@@ -226,6 +242,10 @@ pub fn set_touch(on: bool) {
 
 /// The Dock layout: tools in a dock at the bottom, opening as sheets over the code.
 pub fn dock() -> bool {
+    #[cfg(test)]
+    if let Some(on) = here::DOCK.with(std::cell::Cell::get) {
+        return on;
+    }
     DOCK.load(Ordering::Relaxed)
 }
 
@@ -235,11 +255,17 @@ pub fn tab_bar_bg() -> Color32 {
 }
 
 pub fn set_dock(on: bool) {
+    #[cfg(test)]
+    here::DOCK.with(|here| here.set(Some(on)));
+    #[cfg(not(test))]
     DOCK.store(on, Ordering::Relaxed);
 }
 
 /// Chooses between the island layout and the classic one, and restyles egui.
 pub fn set_islands(ctx: &egui::Context, on: bool) {
+    #[cfg(test)]
+    here::ISLANDS.with(|here| here.set(Some(on)));
+    #[cfg(not(test))]
     ISLANDS.store(on, Ordering::Relaxed);
     apply_visuals(ctx, &colors());
 }
