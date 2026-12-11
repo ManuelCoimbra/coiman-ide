@@ -38,6 +38,8 @@ jobs:
           sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"/" scripts/properties.sh
           grep -n '^TERMUX_APP__PACKAGE_NAME=' scripts/properties.sh
           grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
+          # The build runs as another user in its container and moves the zip into this folder.
+          chmod a+rwx .
       # Sources come from many servers, and some refuse a shared runner now and then (timeouts,
       # 429 Too Many Requests). The container keeps what was built, so a retry goes on from there.
       - name: Build the bootstrap (aarch64)
@@ -50,7 +52,8 @@ jobs:
             tail -n 60 "build-$attempt.log"
             echo "::endgroup::"
             cat "build-$attempt.log" >> build.log
-            [ "$status" -eq 0 ] && exit 0
+            # It can say it finished and still not have put the zip here.
+            [ "$status" -eq 0 ] && [ -f bootstrap-aarch64.zip ] && exit 0
             echo "attempt $attempt failed ($status); waiting before the next"
             sleep $((attempt * 120))
           done
