@@ -90,7 +90,7 @@ impl CodeApp {
     /// Undoes the last move, rename or delete, or does again the last one undone.
     pub(crate) fn undo_file_operation(&mut self, ctx: &egui::Context, redo: bool) {
         if self.deleting.is_some() || self.file_undo.busy.is_some() {
-            self.status = Some("Files are still being deleted or put back".to_owned());
+            self.status = Some(t!("Files are still being deleted or put back").to_owned());
             return;
         }
         let list = &mut self.file_undo.list;

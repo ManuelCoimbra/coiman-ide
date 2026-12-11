@@ -462,9 +462,9 @@ impl CodeApp {
             self.lsp.setups.insert(kind, Setup::Off);
             self.lsp.exits.remove(&kind);
             self.status =
-                Some(format!("{} keeps stopping, so it was left off: Language: Doctor can retry", kind.name()));
+                Some(t!("{kind} keeps stopping, so it was left off: Language: Doctor can retry", kind = kind.name()));
         } else {
-            self.status = Some(format!("{} stopped: starting it again", kind.name()));
+            self.status = Some(t!("{kind} stopped: starting it again", kind = kind.name()));
         }
     }
 
@@ -507,7 +507,7 @@ impl CodeApp {
                         Some(Setup::Idle)
                     }
                     Ok(Err(e)) => {
-                        self.status = Some(format!("Could not install {}: {e}", kind.name()));
+                        self.status = Some(t!("Could not install {kind}: {e}", kind = kind.name(), e = e));
                         Some(Setup::Off)
                     }
                     Err(_) => None,
@@ -571,7 +571,7 @@ impl CodeApp {
                     }
                     Err(e) => {
                         coiman_core::applog::info(&format!("lsp: could not start {}: {e}", kind.name()));
-                        self.status = Some(format!("Could not start {}: {e}", kind.name()));
+                        self.status = Some(t!("Could not start {kind}: {e}", kind = kind.name(), e = e));
                         self.lsp.setups.insert(kind, Setup::Off);
                         continue;
                     }
@@ -762,7 +762,7 @@ impl CodeApp {
                 let why = if why.is_empty() { String::new() } else { format!(" Last output: {why}") };
                 let detail = format!("{} stopped.{why}", kind.name());
                 self.lsp.room.last_stop = Some(detail.clone());
-                self.status = Some(format!("{detail} Click Language Servers for details."));
+                self.status = Some(t!("{detail} Click Language Servers for details.", detail = detail));
                 coiman_core::applog::info(&format!("lsp: {detail}"));
                 self.lsp.pending.retain(|(k, r, _), _| !(*k == kind && r == root));
                 self.lsp.progress.clear();
@@ -845,10 +845,12 @@ impl CodeApp {
             Pending::Locations { title, word } => self.on_locations(title, &word, value),
             Pending::Rename { name } => match serde_json::from_value::<Option<lt::WorkspaceEdit>>(value) {
                 Ok(Some(edit)) => match self.apply_workspace_edit(&edit) {
-                    Ok(files) => self.status = Some(format!("Renamed to '{name}' in {files} file(s)")),
-                    Err(e) => self.status = Some(format!("Rename failed: {e}")),
+                    Ok(files) => {
+                        self.status = Some(t!("Renamed to '{name}' in {files} file(s)", name = name, files = files))
+                    }
+                    Err(e) => self.status = Some(t!("Rename failed: {e}", e = e)),
                 },
-                _ => self.status = Some("Nothing to rename here".to_owned()),
+                _ => self.status = Some(t!("Nothing to rename here").to_owned()),
             },
             Pending::SwitchHeader { path } => self.on_switch_header(&path, &value),
             Pending::CodeActions => self.on_code_actions(value),
@@ -1068,7 +1070,7 @@ impl CodeApp {
     pub(crate) fn next_problem(&mut self, forward: bool) {
         let problems = self.sorted_problems();
         if problems.is_empty() {
-            self.status = Some("No problems have been detected".to_owned());
+            self.status = Some(t!("No problems have been detected").to_owned());
             return;
         }
         let here = self.docs.get(self.active).and_then(|d| {
@@ -1582,7 +1584,7 @@ impl CodeApp {
         let moved = |p: usize| (p as isize + shift).max(0) as usize;
         doc.buffer.apply_edits(edits);
         doc.buffer.set_single(crate::buffer::Selection::new(moved(sel.anchor), moved(sel.head)));
-        self.status = Some("Added the import this completion needs".to_owned());
+        self.status = Some(t!("Added the import this completion needs").to_owned());
     }
 
     fn accept_completion(&mut self) {
@@ -1928,7 +1930,7 @@ impl CodeApp {
         let problems = self.problems_at(uid, pos);
         if markdown.trim().is_empty() && problems.is_empty() {
             if anchor.is_none() {
-                self.status = Some("No hover information".to_owned());
+                self.status = Some(t!("No hover information").to_owned());
             }
             return;
         }
@@ -2084,7 +2086,7 @@ impl CodeApp {
             found.extend(path.map(|p| (p, l.range)));
         }
         if found.is_empty() {
-            self.status = Some(format!("No {} found for '{word}'", title.to_lowercase()));
+            self.status = Some(t!("{title}: nothing found for '{word}'", title = t!(title), word = word));
             return;
         }
         found.sort_by_key(|(path, r)| (path_key(path), r.start.line, r.start.character));
@@ -2127,7 +2129,7 @@ impl CodeApp {
         let Some(doc) = self.docs.get(self.active) else { return };
         let head = doc.buffer.primary().head;
         let Some((a, b)) = doc.buffer.word_at(head).or_else(|| doc.buffer.word_at(head.saturating_sub(1))) else {
-            self.status = Some("Nothing to rename here".to_owned());
+            self.status = Some(t!("Nothing to rename here").to_owned());
             return;
         };
         if lsp_target(doc).is_none() {
@@ -2346,7 +2348,7 @@ impl CodeApp {
             }
         }
         if actions.is_empty() {
-            self.status = Some("No code actions available".to_owned());
+            self.status = Some(t!("No code actions available").to_owned());
             return;
         }
         let titles = actions
@@ -2374,7 +2376,7 @@ impl CodeApp {
                 if let Some(edit) = &a.edit
                     && let Err(e) = self.apply_workspace_edit(edit)
                 {
-                    self.status = Some(format!("Code action failed: {e}"));
+                    self.status = Some(t!("Code action failed: {e}", e = e));
                     return;
                 }
                 a.command
@@ -2851,10 +2853,11 @@ impl CodeApp {
                         let msg = d.message.lines().next().unwrap_or_default();
                         let r = ui.add(egui::Label::new(msg).sense(Sense::click()).truncate());
                         ui.label(
-                            RichText::new(format!(
-                                "{source}  [Ln {}, Col {}]",
-                                d.range.start.line + 1,
-                                d.range.start.character + 1
+                            RichText::new(t!(
+                                "{source}  [Ln {line}, Col {col}]",
+                                source = source,
+                                line = d.range.start.line + 1,
+                                col = d.range.start.character + 1
                             ))
                             .small()
                             .color(theme::colors().text_dim),

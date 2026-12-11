@@ -96,7 +96,7 @@ impl CodeApp {
                 true
             }
             Err(e) => {
-                self.status = Some(format!("{}: {e}; opened as text", path.display()));
+                self.status = Some(t!("{path}: {e}; opened as text", path = path.display(), e = e));
                 false
             }
         }
@@ -221,9 +221,9 @@ impl CodeApp {
         match coiman_core::editor::safe_save::write(path, nb.to_json()) {
             Ok(()) => {
                 self.notebook.dirty = false;
-                self.status = Some(format!("Saved {}", path.display()));
+                self.status = Some(t!("Saved {path}", path = path.display()));
             }
-            Err(e) => self.status = Some(format!("Couldn't save: {e}")),
+            Err(e) => self.status = Some(t!("Couldn't save: {e}", e = e)),
         }
     }
 
@@ -524,7 +524,7 @@ impl CodeApp {
             Action::Restart => {
                 self.close_notebook_kernel();
                 self.notebook.counter = 0;
-                self.status = Some("The kernel is restarted on the next run".to_owned());
+                self.status = Some(t!("The kernel is restarted on the next run").to_owned());
             }
             Action::Add(at, kind) => {
                 nb.cells.insert(at.min(nb.cells.len()), Cell::new(kind));
@@ -538,7 +538,7 @@ impl CodeApp {
                     nb.cells.remove(i);
                     self.notebook.dirty = true;
                 } else {
-                    self.status = Some("Wait for the cells running, or interrupt them".to_owned());
+                    self.status = Some(t!("Wait for the cells running, or interrupt them").to_owned());
                 }
             }
             Action::Move(i, up) => {

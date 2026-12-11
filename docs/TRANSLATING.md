@@ -42,7 +42,12 @@ language has (CLDR plural rules); `other` is always needed:
 python scripts/i18n.py                 how many texts each language has
 python scripts/i18n.py missing es      the texts Spanish lacks, as lines to fill in
 python scripts/i18n.py stale es        texts in es.toml the code no longer has
+python scripts/i18n.py bare            text the interface shows without t!, by file and line
+python scripts/i18n.py check           both of the above at once; fails if any is found
 ```
+
+`scripts/check.ps1`, and so CI, runs `check`: new interface text has to be wrapped in `t!` and
+translated in every file before it goes in.
 
 `cargo test -p coiman-core i18n` checks that every file reads and keeps each `{name}`.
 
@@ -68,3 +73,10 @@ ui.label(tn!("{n} file", "{n} files", count));
 Text in a constant table can't call `t!`: mark it with `tx!("...")`, which leaves it as it is, and
 translate the value where it is drawn with `t!(value)`. Command titles (`COMMANDS` in
 `commands.rs`) and the Settings rows are translated where they are drawn, so they need neither.
+
+Write whole sentences. Joining words made in English (`format!("No {} function", "next")`) leaves
+the joined part English; give each case its own text, or use `tn!` for a count.
+
+`bare` looks at text given straight to a button, label, hover text, heading, window title or the
+status bar. A line with `i18n: as is` in it (a comment) is left alone: use it for names, codes and
+examples that stay the same in every language.

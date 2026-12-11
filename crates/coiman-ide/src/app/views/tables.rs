@@ -109,7 +109,7 @@ impl CodeApp {
 
     pub(crate) fn toggle_table_view(&mut self) {
         let Some(doc) = self.docs.get(self.active).filter(|d| table::is_table_file(&d.extension())) else {
-            self.status = Some("Open a CSV or TSV file to see it as a table".to_owned());
+            self.status = Some(t!("Open a CSV or TSV file to see it as a table").to_owned());
             return;
         };
         let uid = doc.uid;
@@ -232,11 +232,12 @@ impl CodeApp {
             ui.add_space(8.0);
             ui.add(egui::TextEdit::singleline(&mut view.filter).hint_text(t!("Filter rows")).desired_width(200.0));
             let total = table.records() - usize::from(header);
-            ui.label(format!(
-                "{} of {total} rows, {} columns, {}",
-                view.order.len(),
-                table.columns,
-                table::delimiter_name(table.delimiter)
+            ui.label(t!(
+                "{shown} of {total} rows, {columns} columns, {delimiter}",
+                shown = view.order.len(),
+                total = total,
+                columns = table.columns,
+                delimiter = table::delimiter_name(table.delimiter)
             ));
             let mut first_is_header = header;
             if ui.checkbox(&mut first_is_header, t!("First row is a header")).changed() {

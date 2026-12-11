@@ -39,7 +39,7 @@ impl CodeApp {
         let Some(found) = self.fallback_load.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
         self.fallback_load = None;
         if !found.iter().any(|(name, ..)| *name == "symbols") {
-            self.status = Some("No font with symbols found: some may show as boxes".to_owned());
+            self.status = Some(t!("No font with symbols found: some may show as boxes").to_owned());
         }
         let names: Vec<&str> = found.iter().map(|(name, ..)| *name).collect();
         coiman_core::applog::info(&format!("fallback fonts: {}", names.join(", ")));
@@ -168,16 +168,16 @@ impl CodeApp {
     pub(crate) fn open_include(&mut self) {
         let Some(doc) = self.docs.get(self.active) else { return };
         let (Some(path), Some(profile)) = (doc.path.clone(), self.profile_of(self.active)) else {
-            self.status = Some("This language's profile has no include statement".to_owned());
+            self.status = Some(t!("This language's profile has no include statement").to_owned());
             return;
         };
         let Some(pattern) = profile.include_pattern else {
-            self.status = Some("This language's profile has no include statement".to_owned());
+            self.status = Some(t!("This language's profile has no include statement").to_owned());
             return;
         };
         let line = doc.buffer.line_text(doc.buffer.char_to_line(doc.buffer.primary().head));
         let Some(name) = symbols::included_name(pattern, &line) else {
-            self.status = Some("No include statement on this line".to_owned());
+            self.status = Some(t!("No include statement on this line").to_owned());
             return;
         };
         let root = self.explorer.root.clone().or_else(|| path.parent().map(std::path::Path::to_path_buf));
@@ -192,7 +192,7 @@ impl CodeApp {
                     .map(|d| d.strip_prefix(&root).unwrap_or(d).to_string_lossy().replace('\\', "/"))
                     .map(|d| if d.is_empty() { ".".to_owned() } else { d })
                     .collect();
-                self.status = Some(format!("{name} not found in {}", folders.join(", ")));
+                self.status = Some(t!("{name} not found in {folders}", name = name, folders = folders.join(", ")));
             }
         }
     }

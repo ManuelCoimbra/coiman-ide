@@ -107,7 +107,7 @@ impl CodeApp {
                 ui.horizontal(|ui| {
                     let resp = ui
                         .add(egui::Label::new(describe(e)).sense(Sense::click()).truncate())
-                        .on_hover_text(format!("{} bytes\nClick to compare with the current text", e.size));
+                        .on_hover_text(t!("{size} bytes\nClick to compare with the current text", size = e.size));
                     if resp.clicked() {
                         compare = Some(e.clone());
                     }
@@ -132,12 +132,12 @@ impl CodeApp {
     /// Local History: Find Entry to Restore… — versions of the active file.
     pub(crate) fn history_picker(&mut self, ctx: &egui::Context) {
         let Some(path) = self.docs.get(self.active).and_then(|d| d.path.clone()) else {
-            self.status = Some("Open a saved file first".to_owned());
+            self.status = Some(t!("Open a saved file first").to_owned());
             return;
         };
         let entries = self.history_entries(&path, ctx.input(|i| i.time));
         if entries.is_empty() {
-            self.status = Some("No local history for this file yet".to_owned());
+            self.status = Some(t!("No local history for this file yet").to_owned());
             return;
         }
         self.history.pick = entries
@@ -169,7 +169,7 @@ impl CodeApp {
     /// Side-by-side diff: the version on the left, the current text on the right.
     fn compare_with_history(&mut self, path: &Path, entry: &Entry) {
         let Some(old) = self.history.store.as_ref().and_then(|h| h.content(path, entry).ok()) else {
-            self.status = Some("That version could not be read".to_owned());
+            self.status = Some(t!("That version could not be read").to_owned());
             return;
         };
         let Some(i) = self.ensure_open(path) else { return };
@@ -186,7 +186,7 @@ impl CodeApp {
     /// Replaces the file's text with a version (unsaved; Ctrl+Z undoes it).
     pub(crate) fn restore_history(&mut self, path: &Path, entry: &Entry) {
         let Some(text) = self.history.store.as_ref().and_then(|h| h.content(path, entry).ok()) else {
-            self.status = Some("That version could not be read".to_owned());
+            self.status = Some(t!("That version could not be read").to_owned());
             return;
         };
         let Some(i) = self.ensure_open(path) else { return };
@@ -199,6 +199,6 @@ impl CodeApp {
         doc.reveal = true;
         self.active = i;
         self.git.diff = None;
-        self.status = Some(format!("Restored the version from {} (not saved yet)", describe(entry)));
+        self.status = Some(t!("Restored the version from {when} (not saved yet)", when = describe(entry)));
     }
 }

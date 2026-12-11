@@ -37,8 +37,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   class through Maven, Gradle or dotnet, and finds tests written on the annotation's line
   (`@Test void adds() {…}`, `[Fact] public void Adds()`).
 - **The page preview, missing beside a build from source**, now says the command that builds it.
-- **English left in a translated interface**: the File Manager (places, counts, empty folder,
-  Choose), the clangd status and the sample project message now follow the interface language.
+- **English left in a translated interface**: about 380 more buttons, labels, hover texts and
+  status messages showed in English whatever the language (bookmarks, macros, Git, Maven, the
+  debugger, plugins, tests and others), and a few sentences joined English words into translated
+  ones. All now follow the interface language, in all five. The checks now fail on interface text
+  shown without `t!` or missing from a language (`scripts/i18n.py check`).
 - **Architecture stopped on large projects on a busy computer** ("took longer than 2 s"): it now
   reads and follows imports in steps of a fixed time, not a fixed number of files (Architecture
   1.5.1).

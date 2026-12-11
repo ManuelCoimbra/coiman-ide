@@ -14,7 +14,7 @@ impl CodeApp {
     /// Opens a settings/keybindings file, creating it with `initial` contents first.
     pub(crate) fn open_config_file(&mut self, path: Option<PathBuf>, initial: String) {
         let Some(path) = path else {
-            self.status = Some("No config directory available".to_owned());
+            self.status = Some(t!("No config directory available").to_owned());
             return;
         };
         if !path.exists() {
@@ -22,7 +22,7 @@ impl CodeApp {
                 let _ = std::fs::create_dir_all(dir);
             }
             if let Err(e) = std::fs::write(&path, initial) {
-                self.status = Some(format!("Could not create {}: {e}", path.display()));
+                self.status = Some(t!("Could not create {path}: {e}", path = path.display(), e = e));
                 return;
             }
         }
@@ -103,7 +103,7 @@ impl CodeApp {
         let active = self.docs.get(self.active).and_then(|d| d.path.as_deref());
         let folder = self.explorer.root.clone().or_else(|| active.and_then(Path::parent).map(Path::to_path_buf));
         let Some(folder) = folder else {
-            self.status = Some("Open a folder first".to_owned());
+            self.status = Some(t!("Open a folder first").to_owned());
             return;
         };
         let trust_it = !trust::is_trusted(&folder);
@@ -113,7 +113,7 @@ impl CodeApp {
     pub(crate) fn set_workspace_trust(&mut self, ctx: &egui::Context, folder: &Path, trusted: bool) {
         let result = if trusted { trust::trust(folder) } else { trust::revoke(folder) };
         if let Err(e) = result {
-            self.status = Some(format!("Could not save trust: {e}"));
+            self.status = Some(t!("Could not save trust: {e}", e = e));
             return;
         }
         self.trust_prompt_hidden = false;
@@ -427,7 +427,7 @@ impl CodeApp {
         let value = toml::Value::String(label.to_owned()).to_string();
         match self.write_user_setting(ctx, "workbench", "color_theme", &value) {
             Ok(()) if self.settings.workbench.color_theme != label => {
-                self.status = Some("Theme saved, but workspace settings override it".to_owned());
+                self.status = Some(t!("Theme saved, but workspace settings override it").to_owned());
             }
             Ok(()) => {}
             Err(e) => self.status = Some(e),

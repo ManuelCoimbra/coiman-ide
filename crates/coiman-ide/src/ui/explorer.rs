@@ -773,7 +773,7 @@ impl Explorer {
             return;
         };
         if rows.is_empty() {
-            ui.label(RichText::new(format!("No files match \"{}\"", self.filter.trim())).color(dim));
+            ui.label(RichText::new(t!("No files match \"{filter}\"", filter = self.filter.trim())).color(dim));
             return;
         }
         for (depth, path, is_dir) in rows {
@@ -800,7 +800,11 @@ impl Explorer {
             }
         }
         if total > MOST {
-            ui.label(RichText::new(format!("{} more: type more to narrow them down", total - MOST)).small().color(dim));
+            ui.label(
+                RichText::new(t!("{total} more: type more to narrow them down", total = total - MOST))
+                    .small()
+                    .color(dim),
+            );
         }
     }
 

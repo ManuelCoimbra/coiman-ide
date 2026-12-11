@@ -439,8 +439,8 @@ impl CodeApp {
                 if state.beside {
                     close = ui.button(t!("Close")).clicked();
                 }
-                move_it = ui.button(if state.beside { "To Panel" } else { "Beside Code" }).clicked();
-                pause = ui.button(if state.paused { "Resume" } else { "Pause" }).clicked();
+                move_it = ui.button(if state.beside { t!("To Panel") } else { t!("Beside Code") }).clicked();
+                pause = ui.button(if state.paused { t!("Resume") } else { t!("Pause") }).clicked();
                 pin = ui.add_enabled(state.current.is_some(), egui::Button::new(t!("Pin"))).clicked();
                 // Last, so in a narrow panel it's what gives way to the buttons.
                 if state.current.as_ref().is_some_and(|v| v.waiting > 0) {

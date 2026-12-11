@@ -62,7 +62,7 @@ impl CodeApp {
             .show(ctx, |ui| {
                 match &shown.read {
                     Err(e) => {
-                        ui.label(format!("Couldn't read {}: {e}", shown.path.display()));
+                        ui.label(t!("Couldn't read {path}: {e}", path = shown.path.display(), e = e));
                     }
                     Ok(p) => {
                         let date =
@@ -114,9 +114,12 @@ impl CodeApp {
                         });
                         if let Some(c) = shown.counted.filter(|c| c.unreadable > 0) {
                             ui.label(
-                                RichText::new(format!("{} folder(s) inside couldn't be read.", c.unreadable))
-                                    .small()
-                                    .color(pal.text_dim),
+                                RichText::new(t!(
+                                    "{unreadable} folder(s) inside couldn't be read.",
+                                    unreadable = c.unreadable
+                                ))
+                                .small()
+                                .color(pal.text_dim),
                             );
                         }
                     }

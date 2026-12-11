@@ -164,7 +164,7 @@ impl CodeApp {
         {
             self.maven.searching = None;
             match result {
-                Ok(found) if found.is_empty() => self.status = Some("Nothing found on Maven Central".to_owned()),
+                Ok(found) if found.is_empty() => self.status = Some(t!("Nothing found on Maven Central").to_owned()),
                 Ok(found) => {
                     let items = found.iter().map(|f| format!("{}:{}", f.group_id, f.artifact_id)).collect();
                     let details = found.iter().map(|f| f.version.clone()).collect();
@@ -287,7 +287,7 @@ impl CodeApp {
     fn need_project(&mut self) -> Option<Project> {
         let p = self.maven_project();
         if p.is_none() {
-            self.status = Some("No Maven project here: open a folder with a pom.xml".to_owned());
+            self.status = Some(t!("No Maven project here: open a folder with a pom.xml").to_owned());
         }
         p
     }
@@ -358,7 +358,7 @@ impl CodeApp {
         cwd: PathBuf,
     ) {
         if self.maven.job.is_some() {
-            self.status = Some("Maven is busy: wait for it to finish".to_owned());
+            self.status = Some(t!("Maven is busy: wait for it to finish").to_owned());
             return;
         }
         if !self.allowed_to_run(&cwd) {
@@ -443,9 +443,9 @@ impl CodeApp {
             JobKind::EffectivePom(file) => {
                 if file.is_file() {
                     self.open_file(&file);
-                    self.status = Some(format!("{}: Maven's view of the pom, with all it inherits", job.title));
+                    self.status = Some(t!("{title}: Maven's view of the pom, with all it inherits", title = job.title));
                 } else {
-                    self.status = Some(format!("{}: Maven wrote nothing", job.title));
+                    self.status = Some(t!("{title}: Maven wrote nothing", title = job.title));
                 }
             }
             JobKind::Resolve(pom, file) => {
@@ -454,11 +454,12 @@ impl CodeApp {
                 self.maven.trees.insert(pom.clone(), Tree { nodes, from_maven: true });
                 self.maven.expanded.insert(format!("{}#deps", pom.display()));
                 self.maven.open = true;
-                self.status = Some(format!("Dependencies resolved by Maven: {all}"));
+                self.status = Some(t!("Dependencies resolved by Maven: {list}", list = all));
             }
             JobKind::Describe(pom, plugin) => {
                 let goals = maven::parse_describe(&output);
-                self.status = Some(format!("{}: {} goal(s)", plugin.artifact_id, goals.len()));
+                self.status =
+                    Some(t!("{artifact_id}: {goals} goal(s)", artifact_id = plugin.artifact_id, goals = goals.len()));
                 self.maven.described.insert((pom, plugin.artifact_id), goals);
             }
             JobKind::NewProject(dir, name) => {
@@ -467,14 +468,14 @@ impl CodeApp {
                     self.explorer.root.as_deref().is_some_and(|r| dir.starts_with(r)) && dir.join("pom.xml").is_file();
                 if folder.join("pom.xml").is_file() && in_open_project {
                     // A module of the open project: it stays open, and the module shows.
-                    self.status = Some(format!("Added the module {name}"));
+                    self.status = Some(t!("Added the module {name}", name = name));
                     self.maven.checked_at = 0.0;
                     self.open_file(&folder.join("pom.xml"));
                 } else if folder.join("pom.xml").is_file() {
-                    self.status = Some(format!("Made {name}"));
+                    self.status = Some(t!("Made {name}", name = name));
                     self.open_folder(folder);
                 } else {
-                    self.status = Some(format!("Maven made no {name}/pom.xml"));
+                    self.status = Some(t!("Maven made no {name}/pom.xml", name = name));
                 }
             }
         }
@@ -499,7 +500,7 @@ impl CodeApp {
         if query.is_empty() {
             return;
         }
-        self.status = Some(format!("Searching Maven Central for {query}..."));
+        self.status = Some(t!("Searching Maven Central for {query}...", query = query));
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ctx);
         std::thread::spawn(move || {
@@ -546,8 +547,13 @@ impl CodeApp {
                 // Selecting it scrolls it into view.
                 doc.select(at, at);
                 self.save_doc(index);
-                self.status =
-                    Some(format!("Added {}:{}:{} ({scope})", found.group_id, found.artifact_id, found.version));
+                self.status = Some(t!(
+                    "Added {group_id}:{artifact_id}:{version} ({scope})",
+                    group_id = found.group_id,
+                    artifact_id = found.artifact_id,
+                    version = found.version,
+                    scope = scope
+                ));
             }
             Err(e) => self.status = Some(e),
         }
@@ -569,7 +575,7 @@ impl CodeApp {
     pub(crate) fn maven_group_typed(&mut self, group: &str) {
         let group = group.trim();
         if !maven::valid_id(group) {
-            self.status = Some(format!("\"{group}\" isn't a groupId: letters, digits, . - _"));
+            self.status = Some(t!("\"{group}\" isn't a groupId: letters, digits, . - _", group = group));
             return;
         }
         self.maven.group = group.to_owned();
@@ -579,7 +585,7 @@ impl CodeApp {
     pub(crate) fn maven_artifact_typed(&mut self, _ctx: &egui::Context, artifact: &str) {
         let artifact = artifact.trim().to_owned();
         if !maven::valid_id(&artifact) {
-            self.status = Some(format!("\"{artifact}\" isn't an artifactId: letters, digits, . - _"));
+            self.status = Some(t!("\"{artifact}\" isn't an artifactId: letters, digits, . - _", artifact = artifact));
             return;
         }
         let title = format!("Choose the folder to make {artifact} in");
@@ -589,7 +595,7 @@ impl CodeApp {
     /// The folder for Maven: New Project was chosen.
     pub(crate) fn maven_new_in(&mut self, ctx: &egui::Context, artifact: String, dir: PathBuf) {
         if dir.join(&artifact).exists() {
-            self.status = Some(format!("{} already exists", dir.join(&artifact).display()));
+            self.status = Some(t!("{dir} already exists", dir = dir.join(&artifact).display()));
             return;
         }
         if let Some(why) = maven::new_project_blocked(&dir) {
@@ -844,7 +850,7 @@ impl CodeApp {
     pub(crate) fn maven_refresh(&mut self, ctx: &egui::Context) {
         self.read_maven(ctx);
         self.pom_changed();
-        self.status = Some(format!("Maven: {} project(s)", self.maven.stamps.len()));
+        self.status = Some(t!("Maven: {count} project(s)", count = self.maven.stamps.len()));
     }
 
     pub(crate) fn show_maven(&mut self) {
@@ -852,13 +858,13 @@ impl CodeApp {
         self.sidebar_view = SidebarView::Explorer;
         self.maven.open = true;
         if !self.has_maven() {
-            self.status = Some("No Maven project here: open a folder with a pom.xml".to_owned());
+            self.status = Some(t!("No Maven project here: open a folder with a pom.xml").to_owned());
         }
     }
 
     /// The Maven fetched with the user's yes is ready.
     pub(crate) fn maven_installed(&mut self) {
-        self.status = Some("Maven is ready: run the goal again".to_owned());
+        self.status = Some(t!("Maven is ready: run the goal again").to_owned());
     }
 }
 

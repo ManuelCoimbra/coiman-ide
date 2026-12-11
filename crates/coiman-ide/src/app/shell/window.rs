@@ -109,7 +109,7 @@ impl CodeApp {
         }
         let applied = (self.settings.workbench.zoom, self.settings.editor.font_size, self.settings.terminal.font_size);
         if applied != (zoom, font, terminal) {
-            self.status = Some("Zoom saved, but workspace settings override it".to_owned());
+            self.status = Some(t!("Zoom saved, but workspace settings override it").to_owned());
         }
     }
 

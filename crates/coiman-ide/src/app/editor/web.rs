@@ -77,14 +77,14 @@ impl CodeApp {
         let syntax = syntax.filter(|_| usable && (!on_tab || Syntax::expands_on_tab(&ext)));
         let Some(syntax) = syntax else {
             if !on_tab {
-                self.status = Some("Emmet works in HTML, CSS and JSX files".to_owned());
+                self.status = Some(t!("Emmet works in HTML, CSS and JSX files").to_owned());
             }
             return false;
         };
         let before: String = doc.buffer.rope().slice(..primary.head).chars().collect();
         let Some(expansion) = emmet::expand(&before, syntax, on_tab) else {
             if !on_tab {
-                self.status = Some("No abbreviation before the cursor".to_owned());
+                self.status = Some(t!("No abbreviation before the cursor").to_owned());
             }
             return false;
         };
@@ -97,11 +97,11 @@ impl CodeApp {
     /// Opens the picker on the color under the cursor, or to insert one there.
     pub(crate) fn pick_color(&mut self) {
         let Some(doc) = self.docs.get(self.active) else {
-            self.status = Some("Open a file to pick a color".to_owned());
+            self.status = Some(t!("Open a file to pick a color").to_owned());
             return;
         };
         if doc.large || doc.buffer.read_only {
-            self.status = Some("This file can't be edited here".to_owned());
+            self.status = Some(t!("This file can't be edited here").to_owned());
             return;
         }
         let head = doc.buffer.primary().head;
@@ -132,7 +132,7 @@ impl CodeApp {
             return;
         };
         if doc.buffer.version() != picker.version {
-            self.status = Some("The file changed: pick the color again".to_owned());
+            self.status = Some(t!("The file changed: pick the color again").to_owned());
             self.web.picker = None;
             return;
         }
@@ -192,9 +192,15 @@ impl CodeApp {
             });
             let ratio = picker.color.contrast(&picker.against);
             let grade = |needed: f64| if ratio >= needed { "pass" } else { "fail" };
-            ui.label(format!("Contrast {ratio:.2}:1. AA {}, AA large {}, AAA {}", grade(4.5), grade(3.0), grade(7.0)));
+            ui.label(t!(
+                "Contrast {ratio}:1. AA {grade}, AA large {grade2}, AAA {grade3}",
+                ratio = format!("{:.2}", ratio),
+                grade = grade(4.5),
+                grade2 = grade(3.0),
+                grade3 = grade(7.0)
+            ));
             ui.add_space(4.0);
-            apply = ui.button(if picker.inserting { "Insert" } else { "Apply" }).clicked();
+            apply = ui.button(if picker.inserting { t!("Insert") } else { t!("Apply") }).clicked();
         });
         if apply {
             self.apply_picked();
@@ -349,7 +355,7 @@ impl CodeApp {
         }
         let Ok(formatted) = String::from_utf8(out.stdout) else { return false };
         if formatted == text {
-            self.status = Some(format!("{owner} found nothing to change"));
+            self.status = Some(t!("{owner} found nothing to change", owner = owner));
             return save && self.save_doc(index);
         }
         if let Some(doc) = self.docs.get_mut(index) {
@@ -357,7 +363,7 @@ impl CodeApp {
             doc.buffer.apply_edits(vec![(0, end, formatted)]);
             doc.buffer.set_single(Selection::cursor(0));
         }
-        self.status = Some(format!("Formatted with {owner}"));
+        self.status = Some(t!("Formatted with {owner}", owner = owner));
         if save {
             self.save_doc(index);
         }

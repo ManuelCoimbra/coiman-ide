@@ -1460,7 +1460,7 @@ impl CodeApp {
         let saved = view.saved();
         if saved != view.stored {
             if let Err(e) = saved.store() {
-                self.status = Some(format!("Could not save the File Manager's bookmarks: {e}"));
+                self.status = Some(t!("Could not save the File Manager's bookmarks: {e}", e = e));
             }
             view.stored = saved;
         }

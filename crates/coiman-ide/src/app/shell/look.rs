@@ -264,7 +264,7 @@ impl CodeApp {
             }
             let (chosen, problem) = theme::resolve(&name, &self.themes);
             match problem {
-                Some(problem) => self.status = Some(format!("Theme schedule: {problem}")),
+                Some(problem) => self.status = Some(t!("Theme schedule: {problem}", problem = problem)),
                 None => {
                     theme::set(ctx, chosen);
                     applog::info(&format!("scheduled theme {name}"));

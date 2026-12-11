@@ -29,7 +29,7 @@ impl CodeApp {
     /// Looks through the folder, on a thread, and shows what it found.
     pub(crate) fn show_can_run(&mut self, ctx: &egui::Context) {
         let Some(folder) = self.explorer.root.clone().or_else(|| self.restricted_folder()) else {
-            self.status = Some("Open a folder first".to_owned());
+            self.status = Some(t!("Open a folder first").to_owned());
             return;
         };
         let (tx, coming) = mpsc::channel();

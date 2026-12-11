@@ -110,7 +110,7 @@ impl CodeApp {
                 }
                 ui.add_space(6.0);
                 if !slug.is_empty() {
-                    ui.label(dim(format!("Creates {} (id dev.{slug})", folder.display())));
+                    ui.label(dim(t!("Creates {folder} (id dev.{slug})", folder = folder.display(), slug = slug)));
                 }
                 ui.label(dim(
                     "Building needs Rust's wasm32 target: rustup target add wasm32-unknown-unknown".to_owned()
@@ -128,10 +128,10 @@ impl CodeApp {
                 Ok(first) => {
                     self.open_folder(folder);
                     self.open_file(&first);
-                    self.status = Some("Plugin created: Plugins: Start Dev Mode builds and loads it".to_owned());
+                    self.status = Some(t!("Plugin created: Plugins: Start Dev Mode builds and loads it").to_owned());
                 }
                 Err(e) => {
-                    self.status = Some(format!("Couldn't create the plugin: {e}"));
+                    self.status = Some(t!("Couldn't create the plugin: {e}", e = e));
                     self.plugins.new_plugin = Some(form);
                 }
             }
@@ -146,11 +146,11 @@ impl CodeApp {
             self.plugins_init(ctx);
         }
         if !self.settings.plugins.enabled {
-            self.status = Some("Plugins are turned off in Settings".to_owned());
+            self.status = Some(t!("Plugins are turned off in Settings").to_owned());
             return;
         }
         let Some(folder) = self.explorer.root.clone().filter(|r| dev::is_plugin_folder(r)) else {
-            self.status = Some("Open a plugin's folder first (plugin.toml and Cargo.toml)".to_owned());
+            self.status = Some(t!("Open a plugin's folder first (plugin.toml and Cargo.toml)").to_owned());
             return;
         };
         if !self.allowed_to_run(&folder) {
@@ -162,7 +162,7 @@ impl CodeApp {
 
     pub(crate) fn stop_plugin_dev(&mut self) {
         if self.plugins.dev.take().is_some() {
-            self.status = Some("Dev mode off: the plugin stays installed as last built".to_owned());
+            self.status = Some(t!("Dev mode off: the plugin stays installed as last built").to_owned());
         }
     }
 
@@ -200,7 +200,7 @@ impl CodeApp {
         let (folder, wake) = (d.folder.clone(), repaint(&d.ctx));
         let tx = self.jobs();
         self.begin_output(format!("cargo {}", dev::build_args().join(" ")));
-        self.status = Some("Building the plugin…".to_owned());
+        self.status = Some(t!("Building the plugin…").to_owned());
         std::thread::spawn(move || {
             let out = quiet_command(Path::new("cargo"))
                 .args(dev::build_args())
@@ -237,7 +237,7 @@ impl CodeApp {
             }
             Err(e) => {
                 self.push_output(e);
-                self.status = Some("The plugin didn't build: see Output".to_owned());
+                self.status = Some(t!("The plugin didn't build: see Output").to_owned());
             }
         }
         let again = match &mut self.plugins.dev {
@@ -258,7 +258,7 @@ impl CodeApp {
         let pkg = match registry::read_folder(folder) {
             Ok(p) => p,
             Err(e) => {
-                self.status = Some(format!("The plugin can't be loaded: {e}"));
+                self.status = Some(t!("The plugin can't be loaded: {e}", e = e));
                 return;
             }
         };
@@ -277,13 +277,13 @@ impl CodeApp {
             self.plugins.dir = Some(dir.clone());
             self.unload_plugin(&id);
             if let Err(e) = store::install(&dir, &mut self.plugins.lock, &pkg, &source, "", granted, programs) {
-                self.status = Some(format!("Couldn't install {name}: {e}"));
+                self.status = Some(t!("Couldn't install {name}: {e}", name = name, e = e));
                 return;
             }
             self.save_lock();
             self.refresh_infos();
             self.load_plugin(ctx, &id);
-            self.status = Some(format!("Reloaded {name} ({} KB)", size / 1024));
+            self.status = Some(t!("Reloaded {name} ({size} KB)", name = name, size = size / 1024));
             return;
         }
         self.plugins.consent = Some(Consent {
@@ -296,7 +296,7 @@ impl CodeApp {
             diff: None,
         });
         self.show_extensions();
-        self.status = Some(format!("{name} is built: approve what it asks for to load it"));
+        self.status = Some(t!("{name} is built: approve what it asks for to load it", name = name));
     }
 }
 

@@ -274,11 +274,11 @@ impl CodeApp {
 
     pub(crate) fn show_memory(&mut self, address: Option<String>) {
         if !self.debug_is_paused() {
-            self.status = Some("Pause the program to read its memory".to_owned());
+            self.status = Some(t!("Pause the program to read its memory").to_owned());
             return;
         }
         if !self.debug_capabilities().read_memory {
-            self.status = Some("This debugger doesn't offer reading memory".to_owned());
+            self.status = Some(t!("This debugger doesn't offer reading memory").to_owned());
             return;
         }
         let over = self.docs.get(self.active).map(|d| d.uid);
@@ -294,11 +294,11 @@ impl CodeApp {
 
     pub(crate) fn show_disassembly(&mut self) {
         if !self.debug_is_paused() {
-            self.status = Some("Pause the program to see its instructions".to_owned());
+            self.status = Some(t!("Pause the program to see its instructions").to_owned());
             return;
         }
         if !self.debug_capabilities().disassemble {
-            self.status = Some("This debugger doesn't offer disassembly".to_owned());
+            self.status = Some(t!("This debugger doesn't offer disassembly").to_owned());
             return;
         }
         let over = self.docs.get(self.active).map(|d| d.uid);

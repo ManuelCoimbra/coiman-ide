@@ -361,7 +361,7 @@ impl CodeApp {
 
     pub(crate) fn show_coverage_panel(&mut self) {
         if !self.has_coverage() {
-            self.status = Some("No coverage report here yet: run tests with coverage, or load a report".to_owned());
+            self.status = Some(t!("No coverage report here yet: run tests with coverage, or load a report").to_owned());
             return;
         }
         self.panel_tab = PanelTab::Coverage;
@@ -391,7 +391,12 @@ impl CodeApp {
             let percent = coverage::percent(covered, total);
             ui.label(RichText::new(format!("{percent:.1}%")).strong());
             let count = self.coverage.rows.len();
-            ui.label(format!("{covered} of {total} lines, in {count} file{}", if count == 1 { "" } else { "s" }));
+            ui.label(t!(
+                "{covered} of {total} lines, in {files}",
+                covered = covered,
+                total = total,
+                files = tn!("{n} file", "{n} files", count)
+            ));
             if !self.coverage.label.is_empty() {
                 ui.label(RichText::new(format!("from {}", self.coverage.label)).color(pal.text_dim));
             }

@@ -160,7 +160,7 @@ impl CodeApp {
                 true
             }
             Err(e) => {
-                self.status = Some(format!("Could not back up session: {e}"));
+                self.status = Some(t!("Could not back up session: {e}", e = e));
                 false
             }
         }
@@ -303,7 +303,7 @@ impl CodeApp {
                 self.add_doc(doc);
                 self.plugins_opened(path);
             }
-            Err(e) => self.status = Some(format!("Could not open {}: {e}", path.display())),
+            Err(e) => self.status = Some(t!("Could not open {path}: {e}", path = path.display(), e = e)),
         }
     }
 
@@ -312,7 +312,7 @@ impl CodeApp {
     pub(crate) fn replace_in_project(&mut self, now: f64) {
         let Some(job) = self.search.project_replace() else {
             if self.search.query.docs_only {
-                self.status = Some("Replace All works on whole files: turn Doc off first".to_owned());
+                self.status = Some(t!("Replace All works on whole files: turn Doc off first").to_owned());
             }
             return;
         };
@@ -437,7 +437,7 @@ impl CodeApp {
             }
         };
         let Some((first, rest)) = folders.split_first() else {
-            self.status = Some("None of the workspace's folders is here".to_owned());
+            self.status = Some(t!("None of the workspace's folders is here").to_owned());
             return false;
         };
         self.open_folder(first.clone());
@@ -478,12 +478,13 @@ impl CodeApp {
         match written {
             Ok(()) => {
                 self.settings_reload = true;
-                self.status = Some(format!(
-                    "Workspace folders: {}",
-                    if folders.is_empty() { "none".to_owned() } else { folders.join(", ") }
-                ));
+                self.status = Some(if folders.is_empty() {
+                    t!("Workspace folders: none").to_owned()
+                } else {
+                    t!("Workspace folders: {folders}", folders = folders.join(", "))
+                });
             }
-            Err(e) => self.status = Some(format!("Couldn't write {}: {e}", file.display())),
+            Err(e) => self.status = Some(t!("Couldn't write {file}: {e}", file = file.display(), e = e)),
         }
     }
 
@@ -493,11 +494,11 @@ impl CodeApp {
         let typed =
             template.filter(|t| t.fixed_name().is_none()).map_or_else(|| name.to_owned(), |t| t.file_name(name));
         let Some(path) = child_path(&dir, &typed) else {
-            self.status = Some(format!("\"{name}\" isn't a name inside this folder"));
+            self.status = Some(t!("\"{name}\" isn't a name inside this folder", name = name));
             return;
         };
         if path.exists() {
-            self.status = Some(format!("{name} already exists"));
+            self.status = Some(t!("{name} already exists", name = name));
             return;
         }
         let made = if folder {
@@ -520,7 +521,7 @@ impl CodeApp {
                     self.open_file(&path);
                 }
             }
-            Err(e) => self.status = Some(format!("Could not create {name}: {e}")),
+            Err(e) => self.status = Some(t!("Could not create {name}: {e}", name = name, e = e)),
         }
     }
 
@@ -530,14 +531,14 @@ impl CodeApp {
         // A plain name: moving elsewhere isn't what Rename says.
         let new = dir.join(name);
         if child_path(dir, name).is_none() || name.contains(['/', '\\']) {
-            self.status = Some(format!("\"{name}\" isn't a valid name"));
+            self.status = Some(t!("\"{name}\" isn't a valid name", name = name));
             return;
         }
         if new == old {
             return;
         }
         if new.exists() && !same_path(&new, &old) {
-            self.status = Some(format!("{name} already exists"));
+            self.status = Some(t!("{name} already exists", name = name));
             return;
         }
         match std::fs::rename(&old, &new) {
@@ -558,7 +559,7 @@ impl CodeApp {
                 self.finder.mark_stale();
                 self.path_moved(&old, &new);
             }
-            Err(e) => self.status = Some(format!("Could not rename: {e}")),
+            Err(e) => self.status = Some(t!("Could not rename: {e}", e = e)),
         }
     }
 
@@ -778,7 +779,7 @@ impl CodeApp {
         match doc.save() {
             Ok(true) => {
                 let (title, path) = (doc.title(), doc.path.clone());
-                self.status = Some(format!("Saved {title}"));
+                self.status = Some(t!("Saved {title}", title = title));
                 if path.is_some_and(|p| self.is_config_file(&p)) {
                     self.settings_reload = true;
                 }
@@ -791,7 +792,7 @@ impl CodeApp {
             }
             Ok(false) => self.save_doc_as(index),
             Err(e) => {
-                self.status = Some(format!("Save failed: {e}"));
+                self.status = Some(t!("Save failed: {e}", e = e));
                 self.find_interrupted_saves();
                 false
             }
@@ -819,7 +820,7 @@ impl CodeApp {
         let Some(doc) = self.docs.get_mut(index) else { return false };
         match doc.save_as(path) {
             Ok(()) => {
-                self.status = Some(format!("Saved {}", doc.title()));
+                self.status = Some(t!("Saved {doc}", doc = doc.title()));
                 self.explorer.refresh();
                 self.finder.mark_stale();
                 self.lsp_did_save(index);
@@ -828,7 +829,7 @@ impl CodeApp {
                 true
             }
             Err(e) => {
-                self.status = Some(format!("Save failed: {e}"));
+                self.status = Some(t!("Save failed: {e}", e = e));
                 false
             }
         }

@@ -100,10 +100,10 @@ impl CodeApp {
             let url = self.git_setup.clone_url.take().unwrap_or_default();
             match result {
                 Ok(folder) => {
-                    self.status = Some(format!("Cloned {url}"));
+                    self.status = Some(t!("Cloned {url}", url = url));
                     self.open_folder(folder);
                 }
-                Err(e) => self.status = Some(format!("Clone failed: {}", git::explain(&e))),
+                Err(e) => self.status = Some(t!("Clone failed: {why}", why = git::explain(&e))),
             }
         }
         if let Some(rx) = &self.git_setup.publishing
@@ -124,7 +124,7 @@ impl CodeApp {
     /// `Git: Clone`: asks for the URL, then the folder to clone into.
     pub(crate) fn git_clone_start(&mut self) {
         if self.git_setup.cloning.is_some() {
-            self.status = Some("A clone is already running".to_owned());
+            self.status = Some(t!("A clone is already running").to_owned());
             return;
         }
         self.palette.show_input(InputKind::CloneUrl, "", t!("Repository URL to clone, then Enter"));
@@ -134,7 +134,7 @@ impl CodeApp {
     pub(crate) fn git_clone_to(&mut self, _ctx: &egui::Context, url: &str) {
         let url = url.trim().to_owned();
         if git::repo_name_from_url(&url).is_none() {
-            self.status = Some("That doesn't look like a repository URL".to_owned());
+            self.status = Some(t!("That doesn't look like a repository URL").to_owned());
             return;
         }
         let title = t!("Choose the folder to clone into (New folder makes one)");
@@ -144,7 +144,7 @@ impl CodeApp {
     /// The folder to clone into was chosen.
     pub(crate) fn git_clone_into(&mut self, ctx: &egui::Context, url: String, parent: PathBuf) {
         if self.git_setup.cloning.is_some() {
-            self.status = Some("A clone is already running".to_owned());
+            self.status = Some(t!("A clone is already running").to_owned());
             return;
         }
         // Remembered as the folder holding the clone, for the next one.
@@ -156,7 +156,7 @@ impl CodeApp {
             let _ = tx.send(git::clone(&job, &parent));
             wake();
         });
-        self.status = Some(format!("Cloning {url}..."));
+        self.status = Some(t!("Cloning {url}...", url = url));
         self.git_setup.clone_url = Some(url);
         self.git_setup.cloning = Some(rx);
     }
@@ -164,16 +164,16 @@ impl CodeApp {
     /// `Git: Initialize Repository` in the open folder.
     pub(crate) fn git_init(&mut self, ctx: &egui::Context) {
         let Some(root) = self.explorer.root.clone() else {
-            self.status = Some("Open a folder first: the repository is made in it".to_owned());
+            self.status = Some(t!("Open a folder first: the repository is made in it").to_owned());
             return;
         };
         if self.git_repo().is_some() {
-            self.status = Some("This folder is already in a Git repository".to_owned());
+            self.status = Some(t!("This folder is already in a Git repository").to_owned());
             return;
         }
         match git::init(&root, "main") {
             Ok(_) => {
-                self.status = Some(format!("Made a Git repository in {}", root.display()));
+                self.status = Some(t!("Made a Git repository in {root}", root = root.display()));
                 // Look for it again.
                 self.git.discovered_for = None;
                 self.git_setup_stale();
@@ -201,12 +201,12 @@ impl CodeApp {
     pub(crate) fn git_publish_start(&mut self) {
         let Some(info) = &self.git_setup.info else { return };
         if self.git_repo().is_none() {
-            self.status = Some("Initialize a repository first".to_owned());
+            self.status = Some(t!("Initialize a repository first").to_owned());
             return;
         }
         if !info.github_cli {
             self.status = Some(
-                "Publishing to GitHub needs the GitHub CLI (gh), signed in with `gh auth login`. Or create the repository on github.com and add it under Remotes.".to_owned(),
+                t!("Publishing to GitHub needs the GitHub CLI (gh), signed in with `gh auth login`. Or create the repository on github.com and add it under Remotes.").to_owned(),
             );
             return;
         }
@@ -220,7 +220,7 @@ impl CodeApp {
     pub(crate) fn git_publish_named(&mut self, name: &str) {
         let name = name.trim();
         if name.is_empty() || name.contains(char::is_whitespace) {
-            self.status = Some("A GitHub repository's name has no spaces".to_owned());
+            self.status = Some(t!("A GitHub repository's name has no spaces").to_owned());
             return;
         }
         self.git_setup.publish_name = Some(name.to_owned());
@@ -240,7 +240,7 @@ impl CodeApp {
             let _ = tx.send(repo.create_on_github(&name, private));
             wake();
         });
-        self.status = Some("Creating the repository on GitHub...".to_owned());
+        self.status = Some(t!("Creating the repository on GitHub...").to_owned());
         self.git_setup.publishing = Some(rx);
     }
 
@@ -382,7 +382,11 @@ impl CodeApp {
             });
             match result {
                 Ok(()) => {
-                    self.status = Some(format!("Commits will be made as {} <{}>", form.name.trim(), form.email.trim()));
+                    self.status = Some(t!(
+                        "Commits will be made as {name} <{email}>",
+                        name = form.name.trim(),
+                        email = form.email.trim()
+                    ));
                     self.git_setup.form = None;
                     self.git_setup_stale();
                 }
@@ -486,7 +490,7 @@ impl CodeApp {
                 let url = self.git_setup.remote_url.trim().to_owned();
                 match repo.add_remote(&name, &url) {
                     Ok(()) => {
-                        self.status = Some(format!("Added the remote {name}"));
+                        self.status = Some(t!("Added the remote {name}", name = name));
                         self.git_setup.remote_name.clear();
                         self.git_setup.remote_url.clear();
                         self.git_setup_stale();

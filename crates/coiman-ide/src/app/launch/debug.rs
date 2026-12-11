@@ -364,14 +364,14 @@ impl CodeApp {
         {
             match result {
                 Ok(adapter) => {
-                    self.status = Some("CodeLLDB installed".to_owned());
+                    self.status = Some(t!("CodeLLDB installed").to_owned());
                     self.debug.adapter = AdapterState::Found(adapter);
                     if let Some(launch) = self.debug.queued.take() {
                         self.start_session(ctx, launch);
                     }
                 }
                 Err(e) => {
-                    self.status = Some(format!("Could not install CodeLLDB: {e}"));
+                    self.status = Some(t!("Could not install CodeLLDB: {e}", e = e));
                     self.debug.adapter = AdapterState::Missing;
                 }
             }
@@ -394,7 +394,7 @@ impl CodeApp {
                 Msg::PythonChecked(launch, false) => {
                     self.debug.debugpy_offer = Some(launch);
                     self.show_debug_view();
-                    self.status = Some("Debugging Python needs debugpy".to_owned());
+                    self.status = Some(t!("Debugging Python needs debugpy").to_owned());
                 }
                 Msg::DebugpyInstalled(launch, result) => {
                     self.debug.installing_debugpy = false;
@@ -403,7 +403,7 @@ impl CodeApp {
                         Err(e) => self.refuse_run(ctx, format!("Could not install debugpy: {e}")),
                     }
                 }
-                Msg::Processes(Err(e)) => self.status = Some(format!("Could not list processes: {e}")),
+                Msg::Processes(Err(e)) => self.status = Some(t!("Could not list processes: {e}", e = e)),
                 Msg::Processes(Ok(list)) => {
                     self.status = None;
                     let names = list.iter().map(|p| format!("{} ({})", p.name, p.pid)).collect();
@@ -415,7 +415,7 @@ impl CodeApp {
                     match result {
                         Ok(launch) => self.start_session(ctx, launch),
                         Err(e) => {
-                            self.status = Some("Build failed (see the debug console)".to_owned());
+                            self.status = Some(t!("Build failed (see the debug console)").to_owned());
                             self.push_console(&e);
                             self.panel_visible = true;
                             self.panel_tab = PanelTab::DebugConsole;
@@ -444,7 +444,7 @@ impl CodeApp {
                     "No word from gdbserver at {to} after {} s: check the host and port, and that gdbserver is running there. Stop gives up.",
                     REMOTE_QUIET.as_secs()
                 ));
-                self.status = Some(format!("gdb hasn't reached {to} yet (see the debug console)"));
+                self.status = Some(t!("gdb hasn't reached {to} yet (see the debug console)", to = to));
             } else {
                 ctx.request_repaint_after(REMOTE_QUIET - elapsed);
             }
@@ -455,7 +455,7 @@ impl CodeApp {
             if let Some(plugin) = ended {
                 self.run_plugin(&plugin, "debug-ended", "");
             }
-            self.status = Some("Debugging stopped".to_owned());
+            self.status = Some(t!("Debugging stopped").to_owned());
         }
     }
 
@@ -491,7 +491,7 @@ impl CodeApp {
                             self.end_session();
                         }
                         Pending::DataInfo(what) | Pending::GdbWatch(what) => {
-                            self.status = Some(format!("Can't break when {what} changes: {msg}"));
+                            self.status = Some(t!("Can't break when {what} changes: {msg}", what = what, msg = msg));
                         }
                         _ => self.push_console(&format!("[{msg}]")),
                     }
@@ -601,7 +601,9 @@ impl CodeApp {
                     }
                     self.send_data_breakpoints();
                 }
-                DataInfo::No(why) => self.status = Some(format!("Can't break when {what} changes: {why}")),
+                DataInfo::No(why) => {
+                    self.status = Some(t!("Can't break when {what} changes: {why}", what = what, why = why))
+                }
             },
             Pending::GdbWatch(what) => {
                 // "Hardware watchpoint 2: -location n"
@@ -618,7 +620,10 @@ impl CodeApp {
                         enabled: true,
                         verified: Some(true),
                     }),
-                    None => self.status = Some(format!("Can't break when {what} changes: {}", said.trim())),
+                    None => {
+                        self.status =
+                            Some(t!("Can't break when {what} changes: {said}", what = what, said = said.trim()))
+                    }
                 }
             }
             Pending::ConfigurationDone => {
@@ -764,7 +769,7 @@ impl CodeApp {
                     json!({ "threadId": thread, "startFrame": 0, "levels": 64 }),
                     Pending::StackTrace,
                 );
-                self.status = Some(format!("Paused ({reason})"));
+                self.status = Some(t!("Paused ({reason})", reason = reason));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
             "continued" => {
@@ -985,7 +990,7 @@ impl CodeApp {
     /// Debug: Attach to Process: lists what's running, to pick from.
     pub(crate) fn attach_to_process(&mut self, ctx: &egui::Context) {
         if self.debugging() {
-            self.status = Some("Stop debugging first, then attach".to_owned());
+            self.status = Some(t!("Stop debugging first, then attach").to_owned());
             return;
         }
         let (tx, wake) = (self.debug.tx.clone(), repaint(ctx));
@@ -993,7 +998,7 @@ impl CodeApp {
             let _ = tx.send(Msg::Processes(bpx::processes()));
             wake();
         });
-        self.status = Some("Listing processes…".to_owned());
+        self.status = Some(t!("Listing processes…").to_owned());
     }
 
     pub(crate) fn picked_attach_process(&mut self, label: &str) {
@@ -1123,8 +1128,10 @@ impl CodeApp {
         let saved = self.saved_breakpoints();
         let count = saved.lines.len() + saved.functions.len();
         self.status = Some(match std::fs::write(path, saved.to_json()) {
-            Ok(()) => format!("Exported {} to {}", breakpoints_count(count), file_name(path)),
-            Err(e) => format!("Could not export breakpoints: {e} ({})", path.display()),
+            Ok(()) => {
+                t!("Exported {breakpoints} to {file}", breakpoints = breakpoints_count(count), file = file_name(path))
+            }
+            Err(e) => t!("Could not export breakpoints: {e} ({path})", e = e, path = path.display()),
         });
     }
 
@@ -1142,9 +1149,16 @@ impl CodeApp {
             Ok(saved) => {
                 let root = self.explorer.root.clone();
                 let count = self.merge_breakpoints(saved, root.as_deref());
-                self.status = Some(format!("Imported {} from {}", breakpoints_count(count), file_name(path)));
+                self.status = Some(t!(
+                    "Imported {breakpoints} from {file}",
+                    breakpoints = breakpoints_count(count),
+                    file = file_name(path)
+                ));
             }
-            Err(e) => self.status = Some(format!("Could not import breakpoints: {e} ({})", file_name(path))),
+            Err(e) => {
+                self.status =
+                    Some(t!("Could not import breakpoints: {e} ({file_name})", e = e, file_name = file_name(path)))
+            }
         }
     }
 
@@ -1243,7 +1257,7 @@ impl CodeApp {
             self.debug.queued = Some(launch);
             self.debug.offer_dismissed = false;
             self.show_debug_view();
-            self.status = Some("The debugger (CodeLLDB) isn't installed".to_owned());
+            self.status = Some(t!("The debugger (CodeLLDB) isn't installed").to_owned());
             return;
         };
         self.debug.session = None;
@@ -1299,7 +1313,7 @@ impl CodeApp {
                 self.panel_visible = true;
                 self.panel_tab = PanelTab::DebugConsole;
             }
-            Err(e) => self.status = Some(format!("Could not start the debugger: {e}")),
+            Err(e) => self.status = Some(t!("Could not start the debugger: {e}", e = e)),
         }
     }
 
@@ -1581,7 +1595,7 @@ impl CodeApp {
     pub(crate) fn debug_request_disassembly(&mut self) {
         let pointer = self.debug.session.as_ref().and_then(|s| s.frames.get(s.selected)?.pointer.clone());
         let Some(pointer) = pointer else {
-            self.status = Some("This frame doesn't say where it's executing".to_owned());
+            self.status = Some(t!("This frame doesn't say where it's executing").to_owned());
             return;
         };
         let args = json!({
@@ -1744,7 +1758,7 @@ impl CodeApp {
             wake();
         });
         self.debug.adapter = AdapterState::Installing(rx);
-        self.status = Some("Downloading CodeLLDB…".to_owned());
+        self.status = Some(t!("Downloading CodeLLDB…").to_owned());
     }
 
     // ----- views ----------------------------------------------------------------------------
@@ -2092,7 +2106,10 @@ impl CodeApp {
                                 change_data = Some((i, Some(on)));
                             }
                             let color = if d.verified == Some(false) { pal.text_dim } else { pal.text };
-                            ui.label(RichText::new(format!("when {} changes", d.description)).color(color));
+                            ui.label(
+                                RichText::new(t!("when {description} changes", description = d.description))
+                                    .color(color),
+                            );
                             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                                 if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                     change_data = Some((i, None));
@@ -2192,7 +2209,7 @@ impl CodeApp {
             resend = true;
             functions_changed = true;
             let what = if on { "on" } else { "off" };
-            self.status = Some(format!("Breakpoint group {name}: {what}"));
+            self.status = Some(t!("Breakpoint group {name}: {what}", name = name, what = what));
         }
         if let Some(name) = ungroup {
             for (_, bps) in self.debug.breakpoints.values_mut() {
@@ -2315,7 +2332,7 @@ impl CodeApp {
 
 /// "1 breakpoint", "3 breakpoints".
 fn breakpoints_count(n: usize) -> String {
-    if n == 1 { "1 breakpoint".to_owned() } else { format!("{n} breakpoints") }
+    tn!("{n} breakpoint", "{n} breakpoints", n)
 }
 
 fn file_name(path: &Path) -> String {
@@ -2375,7 +2392,10 @@ fn var_rows(
                 *memory_at = Some(address.clone());
             }
             if watchable
-                && ui.small_button(t!("on change")).on_hover_text(format!("Break when {} changes", v.name)).clicked()
+                && ui
+                    .small_button(t!("on change"))
+                    .on_hover_text(t!("Break when {name} changes", name = v.name))
+                    .clicked()
             {
                 *data_at = Some((reference, v.name.clone()));
             }

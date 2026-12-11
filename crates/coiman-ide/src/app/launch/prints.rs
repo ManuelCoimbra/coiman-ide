@@ -144,7 +144,7 @@ impl CodeApp {
     /// Takes the calls out of the active file, as one undo step.
     pub(crate) fn remove_dbg_here(&mut self) {
         let Some(doc) = self.docs.get_mut(self.active) else {
-            self.status = Some("Open a file first".to_owned());
+            self.status = Some(t!("Open a file first").to_owned());
             return;
         };
         let removal = dbgout::remove(&doc.text());
@@ -156,7 +156,7 @@ impl CodeApp {
     /// Finds the calls in the workspace and asks before taking them out.
     pub(crate) fn plan_remove_dbg(&mut self) {
         let Some(root) = self.cargo_root_dir().or_else(|| self.explorer.root.clone()) else {
-            self.status = Some("Open a folder first".to_owned());
+            self.status = Some(t!("Open a folder first").to_owned());
             return;
         };
         let mut planned = Planned { files: Vec::new(), calls: 0, skipped: 0 };
@@ -219,7 +219,7 @@ impl CodeApp {
         if let Some(i) = active_uid.and_then(|uid| self.docs.iter().position(|d| d.uid == uid)) {
             self.active = i;
         }
-        self.status = Some(format!("{}. Review and save.", removal_message(calls, files, planned.skipped)));
+        self.status = Some(t!("{removed} Review and save.", removed = removal_message(calls, files, planned.skipped)));
     }
 
     /// The DBG panel: every value printed, oldest first.
@@ -306,16 +306,20 @@ impl CodeApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(format!("Remove {} dbg! call(s) from {} file(s)?", planned.calls, planned.files.len()));
+                ui.label(t!(
+                    "Remove {calls} dbg! call(s) from {files} file(s)?",
+                    calls = planned.calls,
+                    files = planned.files.len()
+                ));
                 ui.label(
                     RichText::new(t!("They open in tabs, unsaved, so you can review and undo."))
                         .color(theme::colors().text_dim),
                 );
                 if planned.skipped > 0 {
                     ui.label(
-                        RichText::new(format!(
-                            "{} call(s) that hold comments or aren't complete stay.",
-                            planned.skipped
+                        RichText::new(t!(
+                            "{skipped} call(s) that hold comments or aren't complete stay.",
+                            skipped = planned.skipped
                         ))
                         .color(theme::colors().text_dim),
                     );
@@ -339,7 +343,10 @@ impl CodeApp {
 }
 
 fn removal_message(calls: usize, files: usize, skipped: usize) -> String {
-    let left =
-        if skipped > 0 { format!(", left {skipped} that hold comments or aren't complete") } else { String::new() };
-    format!("Removed {calls} dbg! call(s) from {files} file(s){left}")
+    let removed = t!("Removed {calls} dbg! call(s) from {files} file(s).", calls = calls, files = files);
+    if skipped > 0 {
+        t!("{removed} Left {skipped} that hold comments or aren't complete.", removed = removed, skipped = skipped)
+    } else {
+        removed
+    }
 }

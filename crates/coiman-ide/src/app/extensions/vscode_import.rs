@@ -67,10 +67,10 @@ impl CodeApp {
     /// here and why the rest can't, as a Markdown page.
     pub(crate) fn vscode_compatibility(&mut self, ctx: &egui::Context) {
         let Some(file) = coiman_core::settings::config_dir().map(|d| d.join("vscode-compatibility.md")) else {
-            self.status = Some("No config folder to write the report to".to_owned());
+            self.status = Some(t!("No config folder to write the report to").to_owned());
             return;
         };
-        self.status = Some("Reading VS Code's extensions...".to_owned());
+        self.status = Some(t!("Reading VS Code's extensions...").to_owned());
         let (tx, rx) = std::sync::mpsc::channel();
         let wake = repaint(ctx);
         std::thread::spawn(move || {
@@ -88,7 +88,7 @@ impl CodeApp {
         let Ok(result) = rx.try_recv() else { return };
         self.vscode_report = None;
         match result {
-            Ok((_, 0)) => self.status = Some("No VS Code extensions found (in ~/.vscode/extensions)".to_owned()),
+            Ok((_, 0)) => self.status = Some(t!("No VS Code extensions found (in ~/.vscode/extensions)").to_owned()),
             Ok((file, n)) => {
                 // Read again if it was open from last time.
                 if let Some(i) = self.doc_index_by_path(&file) {
@@ -100,9 +100,9 @@ impl CodeApp {
                 if !self.md_preview.open {
                     self.toggle_markdown_preview();
                 }
-                self.status = Some(format!("VS Code compatibility: {n} extensions"));
+                self.status = Some(t!("VS Code compatibility: {count} extensions", count = n));
             }
-            Err(e) => self.status = Some(format!("Couldn't write the report: {e}")),
+            Err(e) => self.status = Some(t!("Couldn't write the report: {e}", e = e)),
         }
     }
 
@@ -139,17 +139,19 @@ impl CodeApp {
                     vscode_compat::Verdict::NeedsVsCode(Some(instead)) | vscode_compat::Verdict::BuiltIn(instead),
                 ) = report.as_ref().map(|r| &r.verdict)
                 {
-                    left.push_str(&format!(" (here: {instead})"));
+                    left.push_str(&t!(" (here: {instead})", instead = instead));
                 }
                 if let Some(why) = done.skipped.first() {
-                    left.push_str(&format!("; skipped {why}"));
+                    left.push_str(&t!("; skipped {why}", why = why));
                 }
-                self.status = Some(format!(
-                    "Imported from {name}: {} themes, {} icon themes, {} snippets, {} languages{left}",
-                    done.themes,
-                    done.icon_packs.len(),
-                    done.snippets,
-                    done.languages
+                self.status = Some(t!(
+                    "Imported from {name}: {themes} themes, {icon_packs} icon themes, {snippets} snippets, {languages} languages{left}",
+                    name = name,
+                    themes = done.themes,
+                    icon_packs = done.icon_packs.len(),
+                    snippets = done.snippets,
+                    languages = done.languages,
+                    left = left
                 ));
                 self.themes.clear();
                 self.settings_reload = true;
@@ -159,7 +161,7 @@ impl CodeApp {
                     self.run_command(ctx, Command::SelectIconTheme);
                 }
             }
-            Err(why) => self.status = Some(format!("Couldn't import {name}: {why}")),
+            Err(why) => self.status = Some(t!("Couldn't import {name}: {why}", name = name, why = why)),
         }
     }
 }

@@ -331,7 +331,7 @@ impl CodeApp {
 
     fn live_send(&mut self, request: Eval, place: Option<InEditor>) {
         if self.live.identity.as_ref().is_some_and(|i| !i.can("eval")) {
-            self.status = Some("This server doesn't run code".to_owned());
+            self.status = Some(t!("This server doesn't run code").to_owned());
             return;
         }
         add_text(&mut self.live.transcript, Kind::Input, &request.code);
@@ -346,7 +346,7 @@ impl CodeApp {
     /// `Live: Load File`.
     pub(crate) fn live_load_file(&mut self) {
         if self.live.session.is_none() {
-            self.status = Some("Connect a live session first".to_owned());
+            self.status = Some(t!("Connect a live session first").to_owned());
             return;
         }
         let Some(doc) = self.docs.get(self.active) else { return };
@@ -417,7 +417,7 @@ impl CodeApp {
         ui.horizontal(|ui| {
             match &self.live.identity {
                 Some(identity) => {
-                    ui.label(RichText::new(format!("Attached to {}", identity.system)).strong());
+                    ui.label(RichText::new(t!("Attached to {system}", system = identity.system)).strong());
                 }
                 None if connected || self.live.connecting.is_some() => {
                     ui.label(RichText::new(t!("Connecting…")).color(pal.text_dim));

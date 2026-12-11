@@ -80,7 +80,7 @@ impl CodeApp {
     pub(crate) fn show_data_flow(&mut self) {
         let Some(s) = self.function_spot() else { return };
         match diagrams::data_flow(s.lang, &s.text, s.offset) {
-            Some(d) if d.flows == 0 => self.status = Some(format!("No data flows in {}", d.name)),
+            Some(d) if d.flows == 0 => self.status = Some(t!("No data flows in {name}", name = d.name)),
             Some(d) => self.open_markdown_page(&format!(
                 "# Data flow of `{}`\n\n`{}:{}`: {}. Squares are parameters and what it returns, round boxes its \
                  variables, circles the calls data goes through, and cylinders the object's fields. The order things \
@@ -134,7 +134,7 @@ impl CodeApp {
             ctx.request_repaint();
         });
         self.drawing = Some(rx);
-        self.status = Some("Reading the project's functions…".to_owned());
+        self.status = Some(t!("Reading the project's functions…").to_owned());
     }
 
     /// Shows a diagram once it's made.
@@ -152,7 +152,7 @@ impl CodeApp {
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.drawing = None;
-                self.status = Some("The diagram couldn't be made".to_owned());
+                self.status = Some(t!("The diagram couldn't be made").to_owned());
             }
             Err(mpsc::TryRecvError::Empty) => {}
         }

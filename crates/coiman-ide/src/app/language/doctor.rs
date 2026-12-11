@@ -225,7 +225,7 @@ impl CodeApp {
     /// Opens the user's languages file, creating it from the template if needed.
     pub(crate) fn open_languages_file(&mut self) {
         let Some(path) = registry::user_file() else {
-            self.status = Some("No config directory available".to_owned());
+            self.status = Some(t!("No config directory available").to_owned());
             return;
         };
         if !path.exists() {
@@ -234,7 +234,7 @@ impl CodeApp {
                 .map_or(Ok(()), std::fs::create_dir_all)
                 .and_then(|()| std::fs::write(&path, registry::user_file_template()));
             if let Err(e) = written {
-                self.status = Some(format!("Could not create {}: {e}", path.display()));
+                self.status = Some(t!("Could not create {path}: {e}", path = path.display(), e = e));
                 return;
             }
         }

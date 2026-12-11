@@ -28,7 +28,7 @@ fn key(path: &Path) -> String {
 impl CodeApp {
     fn save_bookmarks(&mut self) {
         if let Err(e) = bookmarks::save(&self.bookmarks.lines) {
-            self.status = Some(format!("Could not save bookmarks: {e}"));
+            self.status = Some(t!("Could not save bookmarks: {e}", e = e));
         }
     }
 
@@ -80,7 +80,7 @@ impl CodeApp {
     pub(crate) fn toggle_bookmark(&mut self) {
         let Some(doc) = self.docs.get(self.active) else { return };
         let Some(path) = doc.path.as_deref() else {
-            self.status = Some("Save the file to bookmark it".to_owned());
+            self.status = Some(t!("Save the file to bookmark it").to_owned());
             return;
         };
         let line = doc.buffer.char_to_line(doc.buffer.primary().head);
@@ -104,7 +104,7 @@ impl CodeApp {
         let Some(doc) = self.docs.get_mut(self.active) else { return };
         let lines = doc.path.as_deref().and_then(|p| self.bookmarks.lines.get(&key(p)));
         let Some(lines) = lines.filter(|l| !l.is_empty()) else {
-            self.status = Some("No bookmarks in this file".to_owned());
+            self.status = Some(t!("No bookmarks in this file").to_owned());
             return;
         };
         let here = doc.buffer.char_to_line(doc.buffer.primary().head);
@@ -137,7 +137,7 @@ impl CodeApp {
             }
         }
         if listed.is_empty() {
-            self.status = Some("No bookmarks yet".to_owned());
+            self.status = Some(t!("No bookmarks yet").to_owned());
             return;
         }
         let items = listed.iter().map(|l| l.0.clone()).collect();

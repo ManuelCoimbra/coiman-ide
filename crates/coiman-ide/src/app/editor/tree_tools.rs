@@ -246,9 +246,16 @@ impl CodeApp {
                     tools.found.insert(path_key(&file.path), (file.path, diagnostics));
                 }
                 tools.scanned.clear();
-                let more = if capped { " (stopped early)" } else { "" };
-                let large = if skipped > 0 { format!(", {skipped} too large to read") } else { String::new() };
-                self.status = Some(format!("Rules found {count} in {in_files} file(s){more}{large}"));
+                let more = if capped { t!(" (stopped early)") } else { "" };
+                let large =
+                    if skipped > 0 { t!(", {skipped} too large to read", skipped = skipped) } else { String::new() };
+                self.status = Some(t!(
+                    "Rules found {count} in {in_files} file(s){more}{large}",
+                    count = count,
+                    in_files = in_files,
+                    more = more,
+                    large = large
+                ));
             }
         }
     }
@@ -303,10 +310,15 @@ impl CodeApp {
             self.active = i;
         }
         let skipped = match problems.first() {
-            Some(first) => format!(". Skipped {}: {first}", problems.len()),
+            Some(first) => t!(". Skipped {count}: {first}", count = problems.len(), first = first),
             None => String::new(),
         };
-        self.status = Some(format!("Replaced {count} in {changed} file(s), not saved yet{skipped}"));
+        self.status = Some(t!(
+            "Replaced {count} in {changed} file(s), not saved yet{skipped}",
+            count = count,
+            changed = changed,
+            skipped = skipped
+        ));
         self.tree_search_start(ctx);
     }
 
@@ -402,7 +414,7 @@ impl CodeApp {
     /// `Rules: Check Project`.
     pub(crate) fn rules_check_project(&mut self, ctx: &egui::Context) {
         let Some(root) = self.explorer.root.clone() else {
-            self.status = Some("Open a folder to check it".to_owned());
+            self.status = Some(t!("Open a folder to check it").to_owned());
             return;
         };
         if !self.allowed_to_run(&root) {
@@ -410,11 +422,11 @@ impl CodeApp {
         }
         let rules = self.tree_tools.rules.clone();
         if rules.is_empty() {
-            self.status = Some(format!("No rules yet: add them to {RULES_FILE}"));
+            self.status = Some(t!("No rules yet: add them to {rules_file}", rules_file = RULES_FILE));
             return;
         }
         let searches = rules.iter().map(|r| Search { lang: r.lang, query: r.query.clone() }).collect();
-        self.status = Some("Checking the project's rules…".to_owned());
+        self.status = Some(t!("Checking the project's rules…").to_owned());
         self.tree_tools_run(ctx, root, searches, Job::Rules(rules));
     }
 

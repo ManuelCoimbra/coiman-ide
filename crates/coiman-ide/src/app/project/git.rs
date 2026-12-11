@@ -632,8 +632,8 @@ impl CodeApp {
             git::hunks_in_lines(self.active_hunks(), doc.buffer.char_to_line(sel.start())..end)
         };
         if hunks.is_empty() {
-            let place = if sel.is_empty() { "at the cursor" } else { "in the selection" };
-            self.status = Some(format!("No change {place}"));
+            let none = if sel.is_empty() { t!("No change at the cursor") } else { t!("No change in the selection") };
+            self.status = Some(none.to_owned());
             return;
         }
         let Some(base) = self.base_text(&path).map(str::to_owned) else { return };
@@ -650,7 +650,7 @@ impl CodeApp {
         let hunks = self.active_hunks().to_vec();
         let Some(doc) = self.docs.get_mut(self.active) else { return };
         if hunks.is_empty() {
-            self.status = Some("No changes in this file".to_owned());
+            self.status = Some(t!("No changes in this file").to_owned());
             return;
         }
         let line = doc.buffer.char_to_line(doc.buffer.primary().head);
@@ -682,7 +682,7 @@ impl CodeApp {
     /// Loads and shows the diff of `path`: index ↔ working tree, or HEAD ↔ index.
     pub(crate) fn open_diff(&mut self, ctx: &egui::Context, path: &Path, staged: bool) {
         let Some(rel) = self.git.repo.as_ref().and_then(|r| r.rel(path)) else {
-            self.status = Some("The file isn't in a Git repository".to_owned());
+            self.status = Some(t!("The file isn't in a Git repository").to_owned());
             return;
         };
         let open = self.docs.iter().any(|d| d.path.as_deref().is_some_and(|p| same_path(p, path)));
@@ -1024,7 +1024,7 @@ impl CodeApp {
                     ui.label(&c.text);
                     ui.label(RichText::new(t!("This can't be undone.")).color(theme::colors().text_dim));
                     ui.horizontal(|ui| {
-                        if ui.button(if c.stash.is_some() { "Drop" } else { "Discard" }).clicked() {
+                        if ui.button(if c.stash.is_some() { t!("Drop") } else { t!("Discard") }).clicked() {
                             confirmed = Some(true);
                         }
                         if ui.button(t!("Cancel")).clicked() {
@@ -1079,10 +1079,11 @@ impl CodeApp {
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.set_max_width(640.0);
-                ui.label(match found.len() {
-                    1 => "One line looks left from debugging. Click it to see it.".to_owned(),
-                    n => format!("{n} lines look left from debugging. Click one to see it."),
-                });
+                ui.label(tn!(
+                    "One line looks left from debugging. Click it to see it.",
+                    "{n} lines look left from debugging. Click one to see it.",
+                    found.len()
+                ));
                 egui::ScrollArea::both().max_height(260.0).show(ui, |ui| {
                     for l in found {
                         if ui.add(egui::Link::new(format!("{}:{}", l.path, l.line))).clicked() {
@@ -1135,12 +1136,12 @@ impl CodeApp {
             return;
         }
         if message.is_empty() {
-            self.status = Some("Type a commit message first".to_owned());
+            self.status = Some(t!("Type a commit message first").to_owned());
             return;
         }
         let stage_all = status.staged.is_empty();
         if stage_all && status.unstaged.is_empty() {
-            self.status = Some("There are no changes to commit".to_owned());
+            self.status = Some(t!("There are no changes to commit").to_owned());
             return;
         }
         self.git.message.clear();
@@ -1152,7 +1153,7 @@ impl CodeApp {
 
     pub(crate) fn git_stash(&mut self, ctx: &egui::Context) {
         if self.git.repo.is_none() {
-            self.status = Some("Open a folder in a Git repository first".to_owned());
+            self.status = Some(t!("Open a folder in a Git repository first").to_owned());
         } else if self.git.busy.is_none() {
             self.git_job(ctx, Some("Stashing…".to_owned()), |repo| Msg::Done {
                 result: repo
@@ -1192,7 +1193,7 @@ impl CodeApp {
     /// Push, pull or fetch, in the background. Nothing else reaches the network.
     pub(crate) fn git_remote(&mut self, ctx: &egui::Context, command: Command) {
         if self.git.repo.is_none() {
-            self.status = Some("Open a folder in a Git repository first".to_owned());
+            self.status = Some(t!("Open a folder in a Git repository first").to_owned());
             return;
         }
         if self.git.busy.is_some() {
@@ -1215,7 +1216,7 @@ impl CodeApp {
 
     pub(crate) fn git_checkout(&mut self, ctx: &egui::Context) {
         if self.git.repo.is_none() {
-            self.status = Some("Open a folder in a Git repository first".to_owned());
+            self.status = Some(t!("Open a folder in a Git repository first").to_owned());
             return;
         }
         self.git_job(ctx, None, |repo| Msg::Branches(repo.branches()));
@@ -1388,7 +1389,7 @@ impl CodeApp {
         let mut resolve_conflicts = false;
         if !status.conflicts.is_empty()
             && ui
-                .button(format!("Resolve {} Merge Conflicts…", status.conflicts.len()))
+                .button(t!("Resolve {count} Merge Conflicts…", count = status.conflicts.len()))
                 .on_hover_text(t!("Settle each conflict by taking a side, or both"))
                 .clicked()
         {
@@ -1459,7 +1460,7 @@ impl CodeApp {
             }
             ui.add_space(8.0);
             if !self.git.stashes.is_empty() {
-                ui.label(RichText::new(format!("Stashes  {}", self.git.stashes.len())).small().strong());
+                ui.label(RichText::new(t!("Stashes  {count}", count = self.git.stashes.len())).small().strong());
                 for stash in &self.git.stashes {
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {

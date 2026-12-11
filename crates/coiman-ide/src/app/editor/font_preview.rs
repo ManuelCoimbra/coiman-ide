@@ -323,7 +323,7 @@ impl CodeApp {
                     .map_or(egui::pos2(200.0, 120.0), |r| r.left_bottom() + egui::vec2(0.0, 4.0));
                 self.open_font_card(ctx, list, at, true);
             }
-            None => self.status = Some("Put the cursor in a font-family list to preview its fonts".to_owned()),
+            None => self.status = Some(t!("Put the cursor in a font-family list to preview its fonts").to_owned()),
         }
     }
 
@@ -407,9 +407,9 @@ impl CodeApp {
                             let color = if row.installed { pal.text_dim } else { pal.modified };
                             ui.label(RichText::new(state).small().color(color));
                             if used == Some(i) {
-                                ui.label(RichText::new(t!("used")).small().color(pal.accent)).on_hover_text(
-                                    "A browser on this computer would use this one: the first that's there",
-                                );
+                                ui.label(RichText::new(t!("used")).small().color(pal.accent)).on_hover_text(t!(
+                                    "A browser on this computer would use this one: the first that's there"
+                                ));
                             }
                         });
                         match texture {

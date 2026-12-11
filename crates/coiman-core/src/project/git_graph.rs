@@ -24,6 +24,16 @@ impl Operation {
             Operation::Rebase => "rebase",
         }
     }
+
+    /// What it is called in the interface, before translating.
+    pub fn title(self) -> &'static str {
+        match self {
+            Operation::Merge => crate::tx!("Merge"),
+            Operation::CherryPick => crate::tx!("Cherry-pick"),
+            Operation::Revert => crate::tx!("Revert"),
+            Operation::Rebase => crate::tx!("Rebase"),
+        }
+    }
 }
 
 /// One conflict in a file: what the two sides (and, with diff3, their common base) have.

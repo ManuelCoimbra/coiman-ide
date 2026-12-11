@@ -33,7 +33,7 @@ impl CodeApp {
                 self.settings.packs.installed = ids.to_vec();
                 self.settings_reload = true;
             }
-            Err(e) => self.status = Some(format!("Couldn't save the packs: {e}")),
+            Err(e) => self.status = Some(t!("Couldn't save the packs: {e}", e = e)),
         }
     }
 
@@ -73,7 +73,7 @@ impl CodeApp {
     /// Asks to install an extension that comes with Coiman (the usual consent prompt).
     pub(super) fn offer_shipped(&mut self, id: &str) {
         let Some(folder) = self.shipped_folder(id) else {
-            self.status = Some(format!("{id} isn't beside this copy of Coiman"));
+            self.status = Some(t!("{id} isn't beside this copy of Coiman", id = id));
             return;
         };
         match registry::read_folder(&folder) {
@@ -92,7 +92,7 @@ impl CodeApp {
                     diff: None,
                 });
             }
-            Err(e) => self.status = Some(format!("Could not read {}: {e}", folder.display())),
+            Err(e) => self.status = Some(t!("Could not read {folder}: {e}", folder = folder.display(), e = e)),
         }
     }
 
@@ -106,7 +106,7 @@ impl CodeApp {
         if let Some(ext) = pack.extensions.iter().find(|e| self.plugins.lock.get(e).is_none()) {
             self.offer_shipped(ext);
         }
-        self.status = Some(format!("Installed the {} pack", pack.name));
+        self.status = Some(t!("Installed the {name} pack", name = pack.name));
     }
 
     fn remove_pack(&mut self, pack: &Pack) {
@@ -117,7 +117,7 @@ impl CodeApp {
                 self.uninstall_plugin(ext);
             }
         }
-        self.status = Some(format!("Removed the {} pack", pack.name));
+        self.status = Some(t!("Removed the {name} pack", name = pack.name));
     }
 
     /// The packs, each with what it brings and Install or Remove.

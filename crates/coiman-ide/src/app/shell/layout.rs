@@ -102,7 +102,7 @@ impl CodeApp {
         match cmd {
             Command::ToggleSidebarPosition => {
                 if rails_layout() {
-                    self.status = Some("In the Islands layout, drag a tool's icon to the other rail.".to_owned());
+                    self.status = Some(t!("In the Islands layout, drag a tool's icon to the other rail.").to_owned());
                     return;
                 }
                 self.layout.saved.side_right = !self.layout.saved.side_right;
@@ -116,7 +116,7 @@ impl CodeApp {
                 self.layout.generation += 1;
                 self.sheet_pinned = false;
                 self.rails.panel_right = false;
-                self.status = Some("Layout reset".to_owned());
+                self.status = Some(t!("Layout reset").to_owned());
             }
             _ => {}
         }

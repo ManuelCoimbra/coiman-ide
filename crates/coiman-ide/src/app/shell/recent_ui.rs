@@ -60,7 +60,7 @@ impl CodeApp {
     pub(crate) fn dialog_chose(&mut self, kind: &str, chosen: &Path) {
         self.dialog_dirs.remember(kind, chosen);
         if let Err(e) = coiman_core::project::dialog_dirs::save(&self.dialog_dirs) {
-            self.status = Some(format!("Could not save dialog folders: {e}"));
+            self.status = Some(t!("Could not save dialog folders: {e}", e = e));
         }
     }
 
@@ -84,7 +84,7 @@ impl CodeApp {
     /// Saves the recent list, saying so if it can't be.
     pub(crate) fn remember_recent(&mut self) {
         if let Err(e) = recent::save(&self.recent) {
-            self.status = Some(format!("Could not save the recent list: {e}"));
+            self.status = Some(t!("Could not save the recent list: {e}", e = e));
         }
     }
 
@@ -109,7 +109,7 @@ impl CodeApp {
     /// Opens the Open Recent picker.
     pub(crate) fn show_recent(&mut self) {
         if self.recent.is_empty() {
-            self.status = Some("Nothing has been opened recently".to_owned());
+            self.status = Some(t!("Nothing has been opened recently").to_owned());
             return;
         }
         let (items, details) = self.recent_rows();
@@ -134,9 +134,9 @@ impl CodeApp {
         } else if path.is_file() {
             self.open_file(&path);
         } else {
-            self.status = Some(format!(
-                "{} isn't there: moved, deleted or on a drive that isn't connected. Its × in Open Recent removes it.",
-                path.display()
+            self.status = Some(t!(
+                "{path} isn't there: moved, deleted or on a drive that isn't connected. Its × in Open Recent removes it.",
+                path = path.display()
             ));
         }
     }
@@ -145,7 +145,7 @@ impl CodeApp {
     pub(crate) fn remove_recent(&mut self, path: &Path) {
         if self.recent.remove(path) {
             self.remember_recent();
-            self.status = Some(format!("Removed {} from Recent", path.display()));
+            self.status = Some(t!("Removed {path} from Recent", path = path.display()));
         }
         if self.palette.picker_kind() == Some(PickerKind::Recent) {
             if self.recent.is_empty() {
@@ -160,7 +160,7 @@ impl CodeApp {
     /// Asks before forgetting every recent folder and file.
     pub(crate) fn ask_clear_recent(&mut self) {
         if self.recent.is_empty() {
-            self.status = Some("Nothing has been opened recently".to_owned());
+            self.status = Some(t!("Nothing has been opened recently").to_owned());
             return;
         }
         let count = self.recent.projects.len() + self.recent.files.len();
@@ -176,7 +176,7 @@ impl CodeApp {
     pub(crate) fn clear_recent(&mut self) {
         self.recent.clear();
         self.remember_recent();
-        self.status = Some("Cleared Recently Opened".to_owned());
+        self.status = Some(t!("Cleared Recently Opened").to_owned());
     }
 
     /// Forgets the folders and files that are gone.
@@ -204,7 +204,8 @@ impl CodeApp {
                 let label = if entry.exists() {
                     RichText::new(format!("{}   {where_}", entry.name()))
                 } else {
-                    RichText::new(format!("{}   not found · {where_}", entry.name())).color(theme::colors().text_dim)
+                    RichText::new(t!("{name}   not found · {place}", name = entry.name(), place = where_))
+                        .color(theme::colors().text_dim)
                 };
                 if ui.button(label).on_hover_text(entry.path.display().to_string()).clicked() {
                     click = Some(RecentClick::Open(entry.path.clone()));

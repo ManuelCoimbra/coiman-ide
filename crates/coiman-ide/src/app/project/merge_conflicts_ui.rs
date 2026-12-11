@@ -87,7 +87,7 @@ impl CodeApp {
             .show(ctx, |ui| {
                 if let Some(op) = op {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("A {} is in progress.", op.name())).strong());
+                        ui.label(RichText::new(t!("In progress: {op}.", op = t!(op.title()))).strong());
                         if ui
                             .add_enabled(files.is_empty(), egui::Button::new(t!("Continue")))
                             .on_disabled_hover_text(t!("Resolve every file first"))
@@ -95,7 +95,7 @@ impl CodeApp {
                         {
                             op_ask = Some(OpAsk::Continue(op));
                         }
-                        if ui.button(t!("Abort")).on_hover_text(format!("Give the {} up", op.name())).clicked() {
+                        if ui.button(t!("Abort")).on_hover_text(t!("Give it up: {op}", op = t!(op.title()))).clicked() {
                             op_ask = Some(OpAsk::Abort(op));
                         }
                     });
@@ -141,7 +141,7 @@ impl CodeApp {
                     for (i, c) in found.iter().enumerate() {
                         ui.add_space(6.0);
                         ui.label(
-                            RichText::new(format!("Conflict {} at line {}", i + 1, c.start + 1))
+                            RichText::new(t!("Conflict {number} at line {line}", number = i + 1, line = c.start + 1))
                                 .small()
                                 .color(pal.text_dim),
                         );
@@ -201,7 +201,9 @@ impl CodeApp {
                         }
                         if let Some(base) = &c.base {
                             ui.label(
-                                RichText::new(format!("Before both: {}", base.join(" ⏎ "))).small().color(pal.text_dim),
+                                RichText::new(t!("Before both: {base}", base = base.join(" ⏎ ")))
+                                    .small()
+                                    .color(pal.text_dim),
                             );
                         }
                     }
@@ -216,7 +218,7 @@ impl CodeApp {
             if let Some(new) = git_graph::resolve(&text, index, choice) {
                 match coiman_core::editor::safe_save::write(&path, new) {
                     Ok(()) => self.reload_open_file(&path),
-                    Err(e) => self.status = Some(format!("Couldn't write {rel}: {e}")),
+                    Err(e) => self.status = Some(t!("Couldn't write {rel}: {e}", rel = rel, e = e)),
                 }
             }
         }
@@ -228,7 +230,7 @@ impl CodeApp {
             if let Some(new) = git_graph::resolve_with(&text, index, &lines) {
                 match coiman_core::editor::safe_save::write(&path, new) {
                     Ok(()) => self.reload_open_file(&path),
-                    Err(e) => self.status = Some(format!("Couldn't write {rel}: {e}")),
+                    Err(e) => self.status = Some(t!("Couldn't write {rel}: {e}", rel = rel, e = e)),
                 }
             }
             // The rest move up a place: their results are written afresh.
@@ -247,13 +249,13 @@ impl CodeApp {
         match op_ask {
             Some(OpAsk::Continue(op)) => self.git_run(
                 ctx,
-                format!("Continuing the {}…", op.name()),
-                Box::new(move |repo| repo.continue_operation(op).map(|()| format!("The {} went on", op.name()))),
+                t!("Continuing: {op}…", op = t!(op.title())),
+                Box::new(move |repo| repo.continue_operation(op).map(|()| t!("Went on: {op}", op = t!(op.title())))),
             ),
             Some(OpAsk::Abort(op)) => self.git_run(
                 ctx,
-                format!("Stopping the {}…", op.name()),
-                Box::new(move |repo| repo.abort_operation(op).map(|()| format!("The {} was given up", op.name()))),
+                t!("Stopping: {op}…", op = t!(op.title())),
+                Box::new(move |repo| repo.abort_operation(op).map(|()| t!("Given up: {op}", op = t!(op.title())))),
             ),
             None => {}
         }

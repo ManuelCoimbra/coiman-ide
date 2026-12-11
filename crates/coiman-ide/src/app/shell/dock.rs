@@ -510,8 +510,11 @@ impl CodeApp {
             .fixed_pos(center - egui::vec2(12.0, 12.0))
             .show(ctx, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), Sense::click());
-                let resp =
-                    resp.on_hover_text(if pinned { "Let it float over the code" } else { "Pin beside the code" });
+                let resp = resp.on_hover_text(if pinned {
+                    t!("Let it float over the code")
+                } else {
+                    t!("Pin beside the code")
+                });
                 let fill = if resp.hovered() { pal.hover_bg } else { pal.widget_bg };
                 ui.painter().circle_filled(rect.center(), 12.0, fill);
                 ui.painter().circle_stroke(rect.center(), 12.0, egui::Stroke::new(1.0, pal.border));

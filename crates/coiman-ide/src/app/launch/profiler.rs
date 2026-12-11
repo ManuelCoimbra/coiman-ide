@@ -53,7 +53,7 @@ impl CodeApp {
         }
         let Some((file, source)) = self.docs.get(self.active).and_then(|d| d.path.clone().map(|p| (p, d.text())))
         else {
-            self.status = Some("Open a saved file to profile".to_owned());
+            self.status = Some(t!("Open a saved file to profile").to_owned());
             return;
         };
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -80,7 +80,7 @@ impl CodeApp {
         self.profiler.running = Some(rx);
         self.profiler.error = None;
         self.profiler.base = Some(dir);
-        self.status = Some("Profiling… the program runs to its end".to_owned());
+        self.status = Some(t!("Profiling… the program runs to its end").to_owned());
         self.show_profile_panel();
     }
 
@@ -132,15 +132,18 @@ impl CodeApp {
                         profile.samples()
                     )
                 });
-                self.status =
-                    Some(format!("Profiled {label}: {} samples (its output is in Output)", profile.samples()));
+                self.status = Some(t!(
+                    "Profiled {label}: {samples} samples (its output is in Output)",
+                    label = label,
+                    samples = profile.samples()
+                ));
                 self.keep_previous_profile();
                 self.profiler.profile = Some(profile);
                 self.profiler.label = label;
                 self.profiler.zoom.clear();
             }
             Err(e) => {
-                self.status = Some(format!("Profiling failed: {e}"));
+                self.status = Some(t!("Profiling failed: {e}", e = e));
                 self.profiler.error = Some(e);
             }
         }
@@ -352,7 +355,7 @@ impl CodeApp {
                     let at = lt::Position::new(line.saturating_sub(1), 0);
                     self.jump_to(&path, lt::Range::new(at, at), false);
                 }
-                None => self.status = Some(format!("{file} isn't a file here")),
+                None => self.status = Some(t!("{file} isn't a file here", file = file)),
             }
         }
         self.profile_buttons(ui.ctx());

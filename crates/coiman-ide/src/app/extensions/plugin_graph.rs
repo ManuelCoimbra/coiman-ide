@@ -123,11 +123,11 @@ impl CodeApp {
             }
             Some(Action::Mermaid) => {
                 ctx.copy_text(uml::to_mermaid(&shown.graph, shown.members));
-                self.status = Some("Copied the diagram as Mermaid".to_owned());
+                self.status = Some(t!("Copied the diagram as Mermaid").to_owned());
             }
             Some(Action::PlantUml) => {
                 ctx.copy_text(uml::to_plantuml(&shown.graph, shown.members));
-                self.status = Some("Copied the diagram as PlantUML".to_owned());
+                self.status = Some(t!("Copied the diagram as PlantUML").to_owned());
             }
             Some(Action::Preview) => {
                 let text = uml::to_mermaid(&shown.graph, shown.members);

@@ -85,7 +85,7 @@ impl CodeApp {
         self.preview.next_sync = 0.0;
         self.sync_preview(ctx);
         let url = self.preview.server.as_ref().and_then(|s| s.url_of(&page))?;
-        self.status = Some(format!("Live preview: {url}"));
+        self.status = Some(t!("Live preview: {url}", url = url));
         Some(url)
     }
 

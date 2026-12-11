@@ -183,9 +183,12 @@ impl SearchPanel {
         let matches: usize = self.results.iter().map(|f| f.matches.len()).sum();
         let files = self.results.len();
         if self.confirming {
-            let more = if self.truncated { "at least " } else { "" };
-            ui.label(format!(
-                "Replace {more}{matches} occurrences in {files} files? Files that aren't open change on disk."
+            let more = if self.truncated { t!("at least ") } else { "" };
+            ui.label(t!(
+                "Replace {more}{matches} occurrences in {files} files? Files that aren't open change on disk.",
+                more = more,
+                matches = matches,
+                files = files
             ));
             ui.horizontal(|ui| {
                 if ui.button(t!("Replace All")).clicked() {
@@ -286,7 +289,11 @@ impl SearchPanel {
                 }
                 for m in &file.matches {
                     let job = highlighted(m, &pal);
-                    if ui.add(egui::Button::new(job).frame(false)).on_hover_text(format!("Line {}", m.line)).clicked() {
+                    if ui
+                        .add(egui::Button::new(job).frame(false))
+                        .on_hover_text(t!("Line {line}", line = m.line))
+                        .clicked()
+                    {
                         jump = Some(Jump { path: file.path.clone(), line: m.line, cols: m.cols });
                     }
                 }

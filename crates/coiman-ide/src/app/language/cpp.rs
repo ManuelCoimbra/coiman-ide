@@ -101,7 +101,7 @@ impl CodeApp {
 
     pub(crate) fn show_compile_info(&mut self) {
         if self.cpp_file().is_none() {
-            self.status = Some("Open a saved C or C++ file to see how it's compiled".to_owned());
+            self.status = Some(t!("Open a saved C or C++ file to see how it's compiled").to_owned());
             return;
         }
         self.cpp.open = true;
@@ -124,7 +124,7 @@ impl CodeApp {
             Ok(Some(dir)) => vec![format!("--compile-commands-dir={}", dir.display())],
             Ok(None) => Vec::new(),
             Err(why) => {
-                self.status = Some(format!("Compile database: {why}"));
+                self.status = Some(t!("Compile database: {why}", why = why));
                 Vec::new()
             }
         }
@@ -161,7 +161,7 @@ impl CodeApp {
         let scrollback = self.settings.terminal.scrollback;
         let task = Task { title: TITLE, program: &program, args: &args, env: &env, cwd, scan: None };
         if let Err(e) = self.terminal.run_task(ctx, task, scrollback) {
-            self.status = Some(format!("Could not start it: {e}"));
+            self.status = Some(t!("Could not start it: {e}", e = e));
         }
         self.panel_tab = crate::app::PanelTab::Terminal;
         self.panel_visible = true;
@@ -303,7 +303,7 @@ impl CodeApp {
     /// Alt+O: clangd knows best, and names on disk do when it doesn't.
     pub(crate) fn switch_header_source(&mut self) {
         let Some(path) = self.cpp_file() else {
-            self.status = Some("Open a saved C or C++ file to switch".to_owned());
+            self.status = Some(t!("Open a saved C or C++ file to switch").to_owned());
             return;
         };
         if self.server_ready_for(self.active) {
@@ -322,7 +322,7 @@ impl CodeApp {
     pub(crate) fn switch_by_name(&mut self, path: &Path) {
         match compile_db::counterpart(path, self.explorer.root.as_deref()) {
             Some(other) => self.open_file(&other),
-            None => self.status = Some("No matching header or source file".to_owned()),
+            None => self.status = Some(t!("No matching header or source file").to_owned()),
         }
     }
 

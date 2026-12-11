@@ -356,7 +356,7 @@ impl CodeApp {
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let last = at + 1 == STEPS.len();
-                                next |= ui.button(if last { "Done" } else { "Next" }).clicked();
+                                next |= ui.button(if last { t!("Done") } else { t!("Next") }).clicked();
                                 if at > 0 {
                                     back |= ui.button(t!("Back")).clicked();
                                 }

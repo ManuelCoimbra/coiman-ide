@@ -67,15 +67,15 @@ fn advance(player: &mut Player, b: &mut Buffer, until: Instant) -> Option<Turn> 
 impl CodeApp {
     pub(crate) fn macro_start(&mut self) {
         if self.vim.is_some() {
-            self.status = Some("Vim and Helix modes record macros of their own (q and Q)".to_owned());
+            self.status = Some(t!("Vim and Helix modes record macros of their own (q and Q)").to_owned());
             return;
         }
         if self.macros.recorder.is_some() || self.macros.replay.is_some() {
-            self.status = Some("A macro is being recorded or replayed already".to_owned());
+            self.status = Some(t!("A macro is being recorded or replayed already").to_owned());
             return;
         }
         let Some(doc) = self.docs.get_mut(self.active) else {
-            self.status = Some("Open a file to record a macro in it".to_owned());
+            self.status = Some(t!("Open a file to record a macro in it").to_owned());
             return;
         };
         self.macros.recorder = Some(Recorder::start(&mut doc.buffer));
@@ -83,7 +83,7 @@ impl CodeApp {
         doc.request_focus = true;
         // An unfinished snippet's places aren't part of the macro.
         self.snippet_stops = None;
-        self.status = Some("Recording a macro: Macro: Stop Recording ends it".to_owned());
+        self.status = Some(t!("Recording a macro: Macro: Stop Recording ends it").to_owned());
     }
 
     /// Ends the recording, or the replay.
@@ -93,7 +93,7 @@ impl CodeApp {
             return;
         }
         let Some(recorder) = self.macros.recorder.take() else {
-            self.status = Some("No macro is being recorded".to_owned());
+            self.status = Some(t!("No macro is being recorded").to_owned());
             return;
         };
         let (steps, said) = recorder.finish();
@@ -105,7 +105,7 @@ impl CodeApp {
 
     pub(crate) fn macro_replay(&mut self, ctx: &egui::Context, times: Times) {
         if self.macros.last.is_empty() {
-            self.status = Some("No macro has been recorded yet".to_owned());
+            self.status = Some(t!("No macro has been recorded yet").to_owned());
             return;
         }
         let steps = std::mem::take(&mut self.macros.last);
@@ -115,24 +115,24 @@ impl CodeApp {
 
     fn macro_run(&mut self, ctx: &egui::Context, steps: &[Step], times: Times) {
         if self.vim.is_some() {
-            self.status = Some("Macros are for the plain editor: Vim and Helix modes have their own".to_owned());
+            self.status = Some(t!("Macros are for the plain editor: Vim and Helix modes have their own").to_owned());
             return;
         }
         if self.macros.recorder.is_some() {
-            self.status = Some("Stop recording before replaying a macro".to_owned());
+            self.status = Some(t!("Stop recording before replaying a macro").to_owned());
             return;
         }
         if self.macros.replay.is_some() {
-            self.status = Some("A macro is being replayed already".to_owned());
+            self.status = Some(t!("A macro is being replayed already").to_owned());
             return;
         }
         self.close_completion();
         let Some(doc) = self.docs.get_mut(self.active) else {
-            self.status = Some("Open a file to replay a macro in it".to_owned());
+            self.status = Some(t!("Open a file to replay a macro in it").to_owned());
             return;
         };
         if doc.buffer.read_only {
-            self.status = Some("This document is read-only".to_owned());
+            self.status = Some(t!("This document is read-only").to_owned());
             return;
         }
         doc.request_focus = true;
@@ -272,7 +272,7 @@ impl CodeApp {
 
     pub(crate) fn macro_ask_times(&mut self) {
         if self.macros.last.is_empty() {
-            self.status = Some("No macro has been recorded yet".to_owned());
+            self.status = Some(t!("No macro has been recorded yet").to_owned());
             return;
         }
         self.palette.show_input(
@@ -291,7 +291,7 @@ impl CodeApp {
 
     pub(crate) fn macro_ask_name(&mut self) {
         if self.macros.last.is_empty() {
-            self.status = Some("No macro has been recorded yet".to_owned());
+            self.status = Some(t!("No macro has been recorded yet").to_owned());
             return;
         }
         self.palette.show_input(
@@ -303,7 +303,7 @@ impl CodeApp {
 
     pub(crate) fn macro_save_as(&mut self, name: &str) {
         let Some(path) = macro_file::file_path() else {
-            self.status = Some("No config directory available".to_owned());
+            self.status = Some(t!("No config directory available").to_owned());
             return;
         };
         self.status = Some(match macro_file::save(&path, name, &self.macros.last) {
@@ -327,7 +327,7 @@ impl CodeApp {
         let list = self.saved_macros();
         if list.is_empty() {
             if self.macro_file_fine() {
-                self.status = Some("No macros saved yet: record one, then Macro: Save...".to_owned());
+                self.status = Some(t!("No macros saved yet: record one, then Macro: Save...").to_owned());
             }
             return;
         }
@@ -355,7 +355,7 @@ impl CodeApp {
             Some(found) => self.macro_run_found(ctx, found),
             None => {
                 let why = self.status.take().map(|e| format!(" ({e})")).unwrap_or_default();
-                self.status = Some(format!("No saved macro is called {name}{why}"));
+                self.status = Some(t!("No saved macro is called {name}{why}", name = name, why = why));
             }
         }
     }

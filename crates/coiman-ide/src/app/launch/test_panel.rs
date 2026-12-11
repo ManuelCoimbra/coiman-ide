@@ -269,7 +269,7 @@ impl CodeApp {
         let Ok(saved) = serde_json::from_str::<Vec<Vec<TestResult>>>(&text) else { return };
         if saved.len() == self.tests.adapters.len() && saved.iter().any(|r| !r.is_empty()) {
             self.tests.results = saved;
-            self.tests.notice = Some("Results from the last run, in an earlier session".to_owned());
+            self.tests.notice = Some(t!("Results from the last run, in an earlier session").to_owned());
             self.rebuild_test_problems();
         }
     }
@@ -342,7 +342,7 @@ impl CodeApp {
         }
         for i in 0..self.docs.len() {
             if self.docs[i].is_dirty() && self.docs[i].path.is_some() && !self.save_doc(i) {
-                self.status = Some(format!("Nothing was run: {} couldn't be saved", self.docs[i].title()));
+                self.status = Some(t!("Nothing was run: {file} couldn't be saved", file = self.docs[i].title()));
                 return;
             }
         }
@@ -352,7 +352,7 @@ impl CodeApp {
         let command = match &one {
             Some((file, id, line)) => {
                 let Some(command) = spec.command_for_one(&report, &root, file, id, *line) else {
-                    self.status = Some(format!("{} can't run a single test", spec.name));
+                    self.status = Some(t!("{name} can't run a single test", name = spec.name));
                     return;
                 };
                 command
@@ -361,7 +361,7 @@ impl CodeApp {
                 Some(file) => match spec.command_for_file(&report, file) {
                     Some(command) => command,
                     None => {
-                        self.status = Some(format!("{} can't run one file's tests", spec.name));
+                        self.status = Some(t!("{name} can't run one file's tests", name = spec.name));
                         return;
                     }
                 },
@@ -378,7 +378,7 @@ impl CodeApp {
         // Coiman fetched), looked for now: it may have been fetched since the tests were found.
         let command = if spec.kind == testing::Kind::Maven {
             let Some(mvn) = self.mvn_for(&spec.cwd) else {
-                self.status = Some("Maven isn't installed: get it from the offer, or put mvn on PATH".to_owned());
+                self.status = Some(t!("Maven isn't installed: get it from the offer, or put mvn on PATH").to_owned());
                 return;
             };
             testing::with_maven(&command, &mvn.command(""))
@@ -398,7 +398,7 @@ impl CodeApp {
         let mut child = match spawned {
             Ok(child) => child,
             Err(e) => {
-                self.status = Some(format!("Could not start {}: {e}", spec.name));
+                self.status = Some(t!("Could not start {name}: {e}", name = spec.name, e = e));
                 return;
             }
         };
@@ -499,7 +499,7 @@ impl CodeApp {
         if found.is_empty() {
             // A run that can't start or build still has exit codes to say so with.
             let code = code.map_or("no exit code".to_owned(), |c| format!("exit {c}"));
-            self.tests.notice = Some(format!("{name} reported no results ({code}): see Output."));
+            self.tests.notice = Some(t!("{name} reported no results ({code}): see Output.", name = name, code = code));
         } else if let Some(slot) = self.tests.results.get_mut(run.adapter) {
             if run.single {
                 slot.retain(|old| !found.iter().any(|new| new.name == old.name && new.suite == old.suite));
@@ -516,7 +516,12 @@ impl CodeApp {
         self.rebuild_test_problems();
         self.save_test_results();
         let (passed, failed, skipped) = self.tests.counts();
-        self.status = Some(format!("Tests: {passed} passed, {failed} failed, {skipped} skipped"));
+        self.status = Some(t!(
+            "Tests: {passed} passed, {failed} failed, {skipped} skipped",
+            passed = passed,
+            failed = failed,
+            skipped = skipped
+        ));
         if !self.tests.queue.is_empty() {
             let next = self.tests.queue.remove(0);
             self.start_test_run(ctx, next, None);
@@ -528,7 +533,7 @@ impl CodeApp {
             kill_tree(&mut run.child);
             let _ = std::fs::remove_file(&run.report);
             self.tests.queue.clear();
-            self.tests.notice = Some("Test run stopped".to_owned());
+            self.tests.notice = Some(t!("Test run stopped").to_owned());
         }
     }
 
@@ -572,7 +577,7 @@ impl CodeApp {
         if picked != now {
             let ctx = ui.ctx().clone();
             match self.write_user_setting(&ctx, "testing", "parallel", &picked.to_string()) {
-                Ok(()) => self.status = Some(format!("Tests at once: {}", name(picked))),
+                Ok(()) => self.status = Some(t!("Tests at once: {name}", name = name(picked))),
                 Err(e) => self.status = Some(e),
             }
         }
@@ -872,12 +877,23 @@ fn timeline_ui(
     let slowest = spans.iter().max_by_key(|s| s.millis).copied();
     let name_of = |s: &testing::Span| results[s.adapter][s.result].name.clone();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("{} tests, {} in all", spans.len(), duration(Some(total)))).small());
+        ui.label(
+            RichText::new(t!(
+                "{spans} tests, {duration} in all",
+                spans = spans.len(),
+                duration = duration(Some(total))
+            ))
+            .small(),
+        );
         if let Some(s) = slowest {
             ui.label(
-                RichText::new(format!("slowest: {} ({})", name_of(&s), duration(Some(s.millis))))
-                    .small()
-                    .color(pal.text_dim),
+                RichText::new(t!(
+                    "slowest: {name} ({duration})",
+                    name = name_of(&s),
+                    duration = duration(Some(s.millis))
+                ))
+                .small()
+                .color(pal.text_dim),
             );
         }
     });
@@ -911,12 +927,12 @@ fn timeline_ui(
                     egui::vec2((s.millis as f32 * scale).max(2.0), row_h - 6.0),
                 );
                 painter.rect_filled(bar, 2.0, color);
-                let resp = resp.on_hover_text(format!(
-                    "{}\n{} · from {} to {}",
-                    r.name,
-                    duration(Some(s.millis)),
-                    duration(Some(s.start)),
-                    duration(Some(s.start + s.millis))
+                let resp = resp.on_hover_text(t!(
+                    "{name}\n{duration} · from {from} to {to}",
+                    name = r.name,
+                    duration = duration(Some(s.millis)),
+                    from = duration(Some(s.start)),
+                    to = duration(Some(s.start + s.millis))
                 ));
                 if resp.clicked() {
                     clicked = Some((s.adapter, s.result));

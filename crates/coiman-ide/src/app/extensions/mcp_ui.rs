@@ -378,9 +378,9 @@ impl CodeApp {
             match c.save(&f) {
                 Ok(()) => {
                     self.mcp.dirty = false;
-                    self.status = Some(format!("Saved the MCP servers in {}", f.display()));
+                    self.status = Some(t!("Saved the MCP servers in {f}", f = f.display()));
                 }
-                Err(e) => self.status = Some(format!("Couldn't save: {e}")),
+                Err(e) => self.status = Some(t!("Couldn't save: {e}", e = e)),
             }
         }
         if let Some(scope) = reload {

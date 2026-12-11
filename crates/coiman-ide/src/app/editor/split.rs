@@ -31,7 +31,7 @@ impl CodeApp {
     /// Splits the editor, showing the active document in both panes.
     pub(crate) fn split_editor(&mut self) {
         if self.split.is_some() {
-            self.status = Some("The editor is already split".to_owned());
+            self.status = Some(t!("The editor is already split").to_owned());
         } else if let Some(uid) = self.docs.get(self.active).map(|d| d.uid) {
             self.open_beside(uid);
         }

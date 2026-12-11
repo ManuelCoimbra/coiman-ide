@@ -52,7 +52,7 @@ impl CodeApp {
                     self.shared.clip_number = None;
                     let text: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
                     ctx.copy_text(text.join("\n"));
-                    self.status = Some(format!("Other programs can't paste them: {e}"));
+                    self.status = Some(t!("Other programs can't paste them: {e}", e = e));
                 }
             }
         }
@@ -91,7 +91,7 @@ impl CodeApp {
         // Until they're let go.
         let dropped = os_files::drag_out(window, &files);
         if dropped {
-            self.status = Some(format!("Dragged {} out", count(files.len())));
+            self.status = Some(t!("Dragged {count} out", count = count(files.len())));
         }
         self.shared.dragged_out = Some((files, 3));
         ctx.request_repaint();
@@ -140,7 +140,7 @@ impl CodeApp {
 
     fn paste_picture(&mut self, dir: &Path) {
         let Some(png) = os_files::clipboard_picture() else {
-            self.status = Some("Nothing on the clipboard to paste as a file".to_owned());
+            self.status = Some(t!("Nothing on the clipboard to paste as a file").to_owned());
             return;
         };
         let to = coiman_core::project::file_ops::free_copy_name(dir, "image.png");
@@ -156,7 +156,7 @@ impl CodeApp {
     pub(crate) fn copy_here(&mut self, ctx: &egui::Context, files: Vec<PathBuf>, dir: PathBuf, done: &'static str) {
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ctx);
-        self.status = Some(format!("Copying {} to {}…", count(files.len()), name_of(&dir)));
+        self.status = Some(t!("Copying {count} to {folder}…", count = count(files.len()), folder = name_of(&dir)));
         std::thread::spawn(move || {
             let failed = CodeApp::copy_into_paths(&files, &dir);
             let copied = files.len().saturating_sub(failed.len());
@@ -226,7 +226,7 @@ impl CodeApp {
     pub(crate) fn type_paths(&mut self, tab: u64, paths: &[PathBuf]) {
         let words: Vec<String> = paths.iter().filter_map(|p| os_files::shell_word(p)).collect();
         if words.len() < paths.len() {
-            self.status = Some("A name with control characters in it isn't typed into a terminal".to_owned());
+            self.status = Some(t!("A name with control characters in it isn't typed into a terminal").to_owned());
         }
         if !words.is_empty() {
             self.terminal.type_into(tab, &format!("{} ", words.join(" ")));
@@ -238,7 +238,11 @@ impl CodeApp {
     fn open_dropped(&mut self, dropped: Vec<PathBuf>) {
         let (dirs, files): (Vec<PathBuf>, Vec<PathBuf>) = dropped.into_iter().partition(|p| p.is_dir());
         if files.len() > MAX_OPENED {
-            self.status = Some(format!("The first {MAX_OPENED} of {} files opened", files.len()));
+            self.status = Some(t!(
+                "The first {max_opened} of {files} files opened",
+                max_opened = MAX_OPENED,
+                files = files.len()
+            ));
         }
         for file in files.iter().take(MAX_OPENED) {
             self.open_file(file);

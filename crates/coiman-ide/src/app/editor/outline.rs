@@ -142,7 +142,15 @@ impl CodeApp {
                 ui.painter().text(egui::pos2(x, center.y), egui::Align2::LEFT_CENTER, badge, font.clone(), color);
                 let name_pos = egui::pos2(x + font.size, center.y);
                 ui.painter().text(name_pos, egui::Align2::LEFT_CENTER, &s.name, font.clone(), pal.text);
-                if resp.on_hover_text(format!("{} {} (line {})", s.kind.word(), s.name, s.line + 1)).clicked() {
+                if resp
+                    .on_hover_text(t!(
+                        "{kind} {name} (line {line})",
+                        kind = s.kind.word(),
+                        name = s.name,
+                        line = s.line + 1
+                    ))
+                    .clicked()
+                {
                     jump = Some(s.line);
                 }
             }
@@ -179,7 +187,7 @@ impl CodeApp {
         let Some(doc) = self.docs.get_mut(self.active) else { return };
         let symbols = doc.structure().symbols.clone();
         if symbols.is_empty() {
-            self.status = Some("No symbols in this file".to_owned());
+            self.status = Some(t!("No symbols in this file").to_owned());
             return;
         }
         self.symbol_pick = symbols
@@ -202,7 +210,8 @@ impl CodeApp {
     pub(crate) fn expand_selection(&mut self) {
         let Some(doc) = self.docs.get_mut(self.active) else { return };
         let Some(tree) = doc.fresh_tree() else {
-            self.status = Some("Expand Selection needs a syntax tree (Rust, JSON, TOML, YAML, Markdown)".to_owned());
+            self.status =
+                Some(t!("Expand Selection needs a syntax tree (Rust, JSON, TOML, YAML, Markdown)").to_owned());
             return;
         };
         let rope = doc.buffer.rope();
@@ -248,7 +257,7 @@ impl CodeApp {
             .and_then(|tree| structure::text_object(&tree, doc.buffer.rope(), doc.buffer.primary().head, object));
         match found {
             Some((a, b)) => doc.select(a, b),
-            None => self.status = Some("Nothing to select here".to_owned()),
+            None => self.status = Some(t!("Nothing to select here").to_owned()),
         }
     }
 
@@ -259,7 +268,10 @@ impl CodeApp {
         });
         match found {
             Some(pos) => doc.select(pos, pos),
-            None => self.status = Some(format!("No {} function", if forward { "next" } else { "previous" })),
+            None => {
+                self.status =
+                    Some((if forward { t!("No next function") } else { t!("No previous function") }).to_owned())
+            }
         }
     }
 }

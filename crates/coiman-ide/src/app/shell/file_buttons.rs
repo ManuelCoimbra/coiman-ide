@@ -154,7 +154,7 @@ fn node_rows(ui: &mut egui::Ui, nodes: &[DataNode], depth: usize, jump: &mut Opt
             job.append(&node.key, 0.0, format(pal.text));
             job.append(&node.value, 12.0, format(pal.text_dim));
             let row = ui.add(egui::Label::new(job).sense(Sense::click()).selectable(false));
-            if row.on_hover_text(format!("Line {}", node.line + 1)).clicked() {
+            if row.on_hover_text(t!("Line {line}", line = node.line + 1)).clicked() {
                 *jump = Some(node.line);
             }
         } else {

@@ -164,7 +164,7 @@ impl CodeApp {
                 if repl.kind == Kind::Python {
                     match repl::python_setup() {
                         Ok(keys) => self.terminal.type_into(tab, &keys),
-                        Err(e) => self.status = Some(format!("Could not set up the REPL: {e}")),
+                        Err(e) => self.status = Some(t!("Could not set up the REPL: {e}", e = e)),
                     }
                 }
                 tab
@@ -208,7 +208,7 @@ impl CodeApp {
     pub(crate) fn restart_repl(&mut self) {
         let Some(doc) = self.docs.get(self.active) else { return };
         let Some(repl) = repl::for_extension(&doc.extension()) else {
-            self.status = Some("No REPL for this file".to_owned());
+            self.status = Some(t!("No REPL for this file").to_owned());
             return;
         };
         self.repls.waiting = None;

@@ -35,7 +35,7 @@ impl CodeApp {
                 if !deleted && ui.button(t!("Reload (discard my changes)")).clicked() {
                     action = Some(true);
                 }
-                if ui.button(if deleted { "Close" } else { "Keep mine" }).clicked() {
+                if ui.button(if deleted { t!("Close") } else { t!("Keep mine") }).clicked() {
                     action = Some(false);
                 }
             });
@@ -44,7 +44,7 @@ impl CodeApp {
             (Some(true), _) => {
                 let doc = &mut self.docs[self.active];
                 if let Err(e) = doc.reload_from_disk() {
-                    self.status = Some(format!("Reload failed: {e}"));
+                    self.status = Some(t!("Reload failed: {e}", e = e));
                 }
             }
             (Some(false), true) => self.close_tab(self.active),
@@ -1974,7 +1974,7 @@ impl CodeApp {
                         (n, _) => format!(" ({n} selections)"),
                     };
                     if fit.contains(&Fit::Cursor) {
-                        ui.label(white(format!("Ln {line}, Col {col}{sel}")));
+                        ui.label(white(t!("Ln {line}, Col {col}{sel}", line = line, col = col, sel = sel)));
                     }
                 }
                 if fit.contains(&Fit::Zoom) {

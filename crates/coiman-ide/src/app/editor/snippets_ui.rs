@@ -148,7 +148,7 @@ impl CodeApp {
     /// A picker over the snippets for this language.
     pub(crate) fn pick_snippet(&mut self) {
         let Some(doc) = self.docs.get(self.active) else {
-            self.status = Some("Open a file to insert a snippet".to_owned());
+            self.status = Some(t!("Open a file to insert a snippet").to_owned());
             return;
         };
         let list = match snippets::load() {
@@ -161,7 +161,7 @@ impl CodeApp {
         let language = doc.language_name();
         let items: Vec<String> = list.iter().filter(|s| s.applies_to(language)).map(|s| s.name.clone()).collect();
         if items.is_empty() {
-            self.status = Some("No snippets for this language. Add some with Snippets: Manage.".to_owned());
+            self.status = Some(t!("No snippets for this language. Add some with Snippets: Manage.").to_owned());
             return;
         }
         self.palette.show_picker(PickerKind::Snippet, items, "", t!("Insert a snippet"));
@@ -269,7 +269,7 @@ impl CodeApp {
             Some(Action::Save) => match snippets::save(&self.snippets_ui.list) {
                 Ok(()) => {
                     self.snippets_ui.dirty = false;
-                    self.status = Some("Saved snippets".to_owned());
+                    self.status = Some(t!("Saved snippets").to_owned());
                 }
                 Err(e) => self.status = Some(e),
             },

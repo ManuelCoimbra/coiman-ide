@@ -479,7 +479,7 @@ impl CodeApp {
             .filter_map(|l| l.command.clone())
             .collect();
         if commands.is_empty() {
-            self.status = Some("No code lens on this line".to_owned());
+            self.status = Some(t!("No code lens on this line").to_owned());
             return;
         }
         let titles = commands.iter().map(|c| c.title.clone()).collect();
@@ -569,7 +569,11 @@ impl CodeApp {
                 .is_some_and(|p| p.commands.contains(&command.command))
         });
         if !runs_on_server {
-            self.status = Some(format!("'{title}' needs the server's VS Code extension ({})", command.command));
+            self.status = Some(t!(
+                "'{title}' needs the server's VS Code extension ({command})",
+                title = title,
+                command = command.command
+            ));
             return;
         }
         let args = command.arguments.unwrap_or_default();
@@ -593,7 +597,8 @@ impl CodeApp {
 
     pub(crate) fn on_hierarchy_prepared(&mut self, hierarchy: Hierarchy, word: String, value: Value) {
         let Some(item) = value.as_array().and_then(|items| items.first()) else {
-            self.status = Some(format!("No {} found for '{word}'", hierarchy.title().to_lowercase()));
+            self.status =
+                Some(t!("{hierarchy}: nothing found for '{word}'", hierarchy = hierarchy.title(), word = word));
             return;
         };
         self.status = None;
@@ -688,7 +693,9 @@ impl CodeApp {
     /// Shows the hierarchy in the References panel, if that's what's there.
     pub(crate) fn hierarchy_panel(&mut self, ui: &mut egui::Ui) -> bool {
         let Some(tree) = &self.lsp.extra.tree else { return false };
-        ui.label(RichText::new(format!("{} of '{}'", tree.hierarchy.title(), tree.word)).strong());
+        ui.label(
+            RichText::new(t!("{hierarchy} of '{word}'", hierarchy = tree.hierarchy.title(), word = tree.word)).strong(),
+        );
         let (mut toggle, mut jump) = (None, None);
         egui::ScrollArea::both().id_salt("hierarchy").auto_shrink([false, false]).show(ui, |ui| {
             Self::hierarchy_rows(ui, tree, &tree.roots, 0, &mut toggle, &mut jump);
@@ -739,7 +746,7 @@ impl CodeApp {
             self.request_virtual_document(url, range);
             return true;
         }
-        self.status = Some(format!("{} asked to open {url}; not opened", kind.name()));
+        self.status = Some(t!("{kind} asked to open {url}; not opened", kind = kind.name(), url = url));
         false
     }
 
@@ -754,7 +761,7 @@ impl CodeApp {
     /// Keeps the text in a file of its own and shows it, read-only.
     pub(crate) fn on_virtual_document(&mut self, uri: &lt::Url, range: lt::Range, value: &Value) {
         let Some(text) = value.as_str().or_else(|| value["text"].as_str()) else {
-            self.status = Some(format!("The language server has no text for {uri}"));
+            self.status = Some(t!("The language server has no text for {uri}", uri = uri));
             return;
         };
         let Some(path) = convert::virtual_path(uri) else { return };
@@ -770,12 +777,12 @@ impl CodeApp {
                     let reloaded = self.docs[i].reload_from_disk();
                     self.docs[i].buffer.read_only = true;
                     if let Err(e) = reloaded {
-                        self.status = Some(format!("Could not refresh {uri}: {e}"));
+                        self.status = Some(t!("Could not refresh {uri}: {e}", uri = uri, e = e));
                     }
                 }
                 self.jump_to(&path, range, false);
             }
-            Err(e) => self.status = Some(format!("Could not keep {uri}: {e}")),
+            Err(e) => self.status = Some(t!("Could not keep {uri}: {e}", uri = uri, e = e)),
         }
     }
 

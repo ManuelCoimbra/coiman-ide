@@ -57,7 +57,7 @@ impl CodeApp {
             && !self.settings.pack_on(id)
         {
             let name = coiman_core::packs::pack(id).map_or(id, |p| p.name);
-            self.status = Some(format!("That comes with the {name} pack: install it in the Extensions view"));
+            self.status = Some(t!("That comes with the {name} pack: install it in the Extensions view", name = name));
             self.show_extensions();
             return;
         }
@@ -79,7 +79,7 @@ impl CodeApp {
                 if path.exists() {
                     self.open_file(&path);
                 } else {
-                    self.status = Some("Nothing has been written there yet: no crash so far".to_owned());
+                    self.status = Some(t!("Nothing has been written there yet: no crash so far").to_owned());
                 }
             }
             Command::CommandPalette => self.open_palette(">"),
@@ -130,7 +130,8 @@ impl CodeApp {
                 {
                     self.save_doc(self.active);
                     if let Some(owner) = owner {
-                        self.status = Some(format!("Saved without formatting: this project formats with {owner}"));
+                        self.status =
+                            Some(t!("Saved without formatting: this project formats with {owner}", owner = owner));
                     }
                 }
             }
@@ -213,7 +214,7 @@ impl CodeApp {
                     && !self.request_format(ctx, self.active, false)
                     && !self.format_json_active()
                 {
-                    self.status = Some("No formatter available for this file".to_owned());
+                    self.status = Some(t!("No formatter available for this file").to_owned());
                 }
             }
             Command::NextProblem | Command::PreviousProblem => self.next_problem(cmd == Command::NextProblem),
@@ -246,12 +247,12 @@ impl CodeApp {
             Command::StopPluginDevMode => self.stop_plugin_dev(),
             Command::DebugTestAtCursor => match self.test_item_at_cursor() {
                 Some((target, item)) => self.debug_test(ctx, target, item),
-                None => self.status = Some("No test at the cursor".to_owned()),
+                None => self.status = Some(t!("No test at the cursor").to_owned()),
             },
             Command::ToggleVimMode => {
                 let next = if self.settings.editor.keyboard_mode == "vim" { "default" } else { "vim" };
                 match self.write_user_setting(ctx, "editor", "keyboard_mode", &format!("\"{next}\"")) {
-                    Ok(()) => self.status = Some(format!("Keyboard mode: {next}")),
+                    Ok(()) => self.status = Some(t!("Keyboard mode: {mode}", mode = next)),
                     Err(e) => self.status = Some(e),
                 }
             }
@@ -359,7 +360,7 @@ impl CodeApp {
             }
             Command::RestartLanguageServer => {
                 self.restart_lsp();
-                self.status = Some("Restarting language servers…".to_owned());
+                self.status = Some(t!("Restarting language servers…").to_owned());
             }
             Command::ToggleSidebarPosition
             | Command::PanelBottom
@@ -376,9 +377,9 @@ impl CodeApp {
                 if self.agents_available() {
                     self.agents.toggle();
                 } else if !self.settings.workbench.agents_enabled {
-                    self.status = Some("The Agents window is hidden in Settings".to_owned());
+                    self.status = Some(t!("The Agents window is hidden in Settings").to_owned());
                 } else {
-                    self.status = Some("Agents needs the Agents pack, from the Extensions view".to_owned());
+                    self.status = Some(t!("Agents needs the Agents pack, from the Extensions view").to_owned());
                 }
             }
             Command::ShowSearch => {
@@ -431,7 +432,7 @@ impl CodeApp {
                 let ext = self.docs.get(self.active).map(Document::extension).unwrap_or_default();
                 match edit_ops::comment_token(&ext) {
                     Some(token) => self.apply_edit(|t, s| Some(edit_ops::toggle_line_comment(t, s, token))),
-                    None => self.status = Some("No line comment syntax for this language".to_owned()),
+                    None => self.status = Some(t!("No line comment syntax for this language").to_owned()),
                 }
             }
             Command::MoveLinesUp => self.apply_edit(|t, s| edit_ops::move_lines(t, s, false)),
@@ -476,7 +477,7 @@ impl CodeApp {
                 let open = self.docs.get(self.active).and_then(|d| d.path.clone());
                 match picked.or(open) {
                     Some(path) => self.reveal_in_file_manager(&path),
-                    None => self.status = Some("Open or pick a file first".to_owned()),
+                    None => self.status = Some(t!("Open or pick a file first").to_owned()),
                 }
             }
             Command::ExplorerSelectAll => self.explorer.select_all(),
@@ -552,7 +553,7 @@ impl CodeApp {
                     self.settings_ui.tab = self.settings.workbench.settings_in_tab;
                     self.settings_ui.open = true;
                 } else {
-                    self.status = Some("Open a folder to use workspace settings".to_owned());
+                    self.status = Some(t!("Open a folder to use workspace settings").to_owned());
                 }
             }
             Command::OpenKeybindings => self.keys_ui.open = true,
@@ -680,7 +681,7 @@ impl CodeApp {
             Command::ManageSnippets => self.snippets_ui.show(),
             Command::TerminalFind => {
                 if self.terminal.is_empty() {
-                    self.status = Some("No terminal is running".to_owned());
+                    self.status = Some(t!("No terminal is running").to_owned());
                 } else {
                     self.panel_visible = true;
                     self.panel_tab = PanelTab::Terminal;

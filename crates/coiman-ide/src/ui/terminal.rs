@@ -597,8 +597,11 @@ impl Terminals {
             .show(ctx, |ui| {
                 ui.set_max_width(640.0);
                 if risk.lines > 0 {
-                    let lines = if risk.lines == 1 { "line runs" } else { "lines run" };
-                    ui.label(format!("{} {lines} as soon as it is pasted.", risk.lines));
+                    ui.label(tn!(
+                        "{n} line runs as soon as it is pasted.",
+                        "{n} lines run as soon as it is pasted.",
+                        risk.lines
+                    ));
                 }
                 if risk.hidden > 0 {
                     let what = if risk.hidden == 1 { "character doesn't" } else { "characters don't" };

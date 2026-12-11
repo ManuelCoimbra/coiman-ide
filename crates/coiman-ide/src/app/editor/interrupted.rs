@@ -226,13 +226,13 @@ to {}", to.display()));
         match choice {
             Choice::Restore => match save.restore() {
                 Ok(()) => {
-                    self.status = Some(format!("Restored {}", save.path.display()));
+                    self.status = Some(t!("Restored {path}", path = save.path.display()));
                     for doc in self.docs.iter_mut().filter(|d| d.path.as_ref() == Some(&save.path)) {
                         doc.check_disk();
                     }
                     self.interrupted_saves.remove(i);
                 }
-                Err(e) => self.status = Some(format!("Could not restore it: {e}")),
+                Err(e) => self.status = Some(t!("Could not restore it: {e}", e = e)),
             },
             Choice::Show => match std::fs::read(&save.text) {
                 Ok(bytes) => {
@@ -240,7 +240,7 @@ to {}", to.display()));
                     let text = encoding::detect_and_decode(bytes).text;
                     self.add_doc(Document::untitled_with(self.untitled_counter, &text));
                 }
-                Err(e) => self.status = Some(format!("Could not read the kept text: {e}")),
+                Err(e) => self.status = Some(t!("Could not read the kept text: {e}", e = e)),
             },
             Choice::Discard => {
                 save.forget();

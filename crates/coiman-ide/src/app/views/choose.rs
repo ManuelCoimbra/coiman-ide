@@ -149,7 +149,7 @@ impl CodeApp {
                 if let Some(index) = self.docs.iter().position(|d| d.uid == uid) {
                     self.save_doc_to(index, path);
                 } else {
-                    self.status = Some("Not saved: the file was closed meanwhile".to_owned());
+                    self.status = Some(t!("Not saved: the file was closed meanwhile").to_owned());
                 }
             }
             Then::GraphSvg(svg) => {

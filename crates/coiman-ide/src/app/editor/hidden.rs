@@ -116,7 +116,7 @@ impl CodeApp {
         let found = self.hidden.scans.get(&doc.uid).map(|s| s.found.as_slice()).unwrap_or_default();
         let head = doc.buffer.primary().end();
         let Some(&(pos, c, kind)) = found.iter().find(|f| f.0 >= head).or(found.first()) else {
-            self.status = Some("No hidden characters in this file".to_owned());
+            self.status = Some(t!("No hidden characters in this file").to_owned());
             return;
         };
         doc.buffer.set_single(Selection::new(pos, pos + 1));

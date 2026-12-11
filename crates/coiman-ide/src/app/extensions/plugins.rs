@@ -465,7 +465,7 @@ impl CodeApp {
                     self.plugins.host = Some(host);
                 }
                 Err(e) => {
-                    self.status = Some(format!("Plugins could not start: {e}"));
+                    self.status = Some(t!("Plugins could not start: {e}", e = e));
                     return;
                 }
             }
@@ -776,7 +776,7 @@ impl CodeApp {
                         self.panel_visible = true;
                         self.panel_tab = PanelTab::Terminal;
                     }
-                    Err(e) => self.status = Some(format!("Couldn't start {program}: {e}")),
+                    Err(e) => self.status = Some(t!("Couldn't start {program}: {e}", program = program, e = e)),
                 }
             }
             Update::TerminalType { terminal, text, .. } => {
@@ -888,7 +888,7 @@ impl CodeApp {
                 host.run_command(plugin, command, argument);
                 self.plugins.last_run.insert(plugin.to_owned(), (command.to_owned(), std::time::Instant::now()));
             }
-            _ => self.status = Some(format!("{} isn't running", self.plugin_name(plugin))),
+            _ => self.status = Some(t!("{name} isn't running", name = self.plugin_name(plugin))),
         }
     }
 
@@ -972,7 +972,7 @@ impl CodeApp {
                     self.show_extensions();
                 }
                 Job::Downloaded { entry, result: Err(e), .. } => {
-                    self.status = Some(format!("Could not download {}: {e}", entry.name));
+                    self.status = Some(t!("Could not download {name}: {e}", name = entry.name, e = e));
                     self.plugins.registry_error = Some(e);
                 }
                 Job::DevBuilt(built) => self.on_dev_built(ctx, *built),
@@ -1066,7 +1066,7 @@ impl CodeApp {
                 });
                 self.show_extensions();
             }
-            Err(e) => self.status = Some(format!("Not a plugin folder: {e}")),
+            Err(e) => self.status = Some(t!("Not a plugin folder: {e}", e = e)),
         }
     }
 
@@ -1109,7 +1109,7 @@ impl CodeApp {
         let new = self.plugins.lock.get(&id).is_none();
         self.unload_plugin(&id);
         if let Err(e) = store::install(&dir, &mut self.plugins.lock, &c.pkg, &c.source, &c.key, c.granted, c.programs) {
-            self.status = Some(format!("Could not install {}: {e}", c.pkg.manifest.name));
+            self.status = Some(t!("Could not install {name}: {e}", name = c.pkg.manifest.name, e = e));
             return;
         }
         if !c.key.is_empty() && !c.trusted {
@@ -1119,7 +1119,8 @@ impl CodeApp {
         self.plugins.updates.retain(|u| u.id != id);
         self.refresh_infos();
         self.load_plugin(ctx, &id);
-        self.status = Some(format!("Installed {} {}", c.pkg.manifest.name, c.pkg.manifest.version));
+        self.status =
+            Some(t!("Installed {name} {version}", name = c.pkg.manifest.name, version = c.pkg.manifest.version));
         if new {
             self.offer_next_in_pack(&id);
         }
@@ -1155,9 +1156,10 @@ impl CodeApp {
         match store::rollback(&dir, &mut self.plugins.lock, id) {
             Ok(version) => {
                 self.save_lock();
-                self.status = Some(format!("Rolled {} back to {version}", self.plugin_name(id)));
+                self.status =
+                    Some(t!("Rolled {name} back to {version}", name = self.plugin_name(id), version = version));
             }
-            Err(e) => self.status = Some(format!("Could not roll back: {e}")),
+            Err(e) => self.status = Some(t!("Could not roll back: {e}", e = e)),
         }
         self.refresh_infos();
         self.load_plugin(ctx, id);
@@ -1168,7 +1170,7 @@ impl CodeApp {
         if let Some(dir) = self.plugins.dir.clone()
             && let Err(e) = store::uninstall(&dir, &mut self.plugins.lock, id)
         {
-            self.status = Some(format!("Could not uninstall: {e}"));
+            self.status = Some(t!("Could not uninstall: {e}", e = e));
         }
         self.save_lock();
         self.refresh_infos();
@@ -1183,7 +1185,7 @@ impl CodeApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("EXTENSIONS")).small().strong());
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if icons::button(ui, Icon::Refresh, "Check the registry for plugins and updates").clicked() {
+                if icons::button(ui, Icon::Refresh, t!("Check the registry for plugins and updates")).clicked() {
                     self.check_registry(&ctx);
                 }
                 if icons::button(ui, Icon::FolderOpen, t!("Install from Folder…")).clicked() {
@@ -1239,19 +1241,16 @@ impl CodeApp {
                                     .color(WARNING),
                             );
                         } else if c.trusted {
-                            ui.label(format!("Signed by a trusted publisher ({})", registry::fingerprint(&c.key)));
+                            ui.label(t!("Signed by a trusted publisher ({fingerprint})", fingerprint = registry::fingerprint(&c.key)));
                         } else {
                             ui.label(
-                        RichText::new(format!(
-                            "Signed by a publisher you haven't trusted yet. Key fingerprint: {}. Installing trusts it.",
-                            registry::fingerprint(&c.key)
-                        ))
+                        RichText::new(t!("Signed by a publisher you haven't trusted yet. Key fingerprint: {fingerprint}. Installing trusts it.", fingerprint = registry::fingerprint(&c.key)))
                         .color(WARNING),
                     );
                         }
                         if let Some(d) = &c.diff {
                             ui.add_space(4.0);
-                            ui.label(RichText::new(format!("Changes from {} to {}", d.from, d.to)).strong());
+                            ui.label(RichText::new(t!("Changes from {from} to {to}", from = d.from, to = d.to)).strong());
                             if d.key_changed {
                                 ui.label(
                                     RichText::new(t!("Warning: signed by a different key than the installed version."))
@@ -1259,7 +1258,7 @@ impl CodeApp {
                                 );
                             }
                             for p in &d.manifest.removed_permissions {
-                                ui.label(format!("- no longer asks: {}", p.describe()));
+                                ui.label(t!("- no longer asks: {p}", p = p.describe()));
                             }
                             for a in &d.manifest.added {
                                 ui.label(format!("+ {a}"));
@@ -1269,7 +1268,7 @@ impl CodeApp {
                             }
                             let kb = |b: u64| b.div_ceil(1024);
                             ui.label(
-                                RichText::new(format!("plugin.wasm: {} KB, was {} KB", kb(d.size.1), kb(d.size.0)))
+                                RichText::new(t!("plugin.wasm: {size} KB, was {size2} KB", size = kb(d.size.1), size2 = kb(d.size.0)))
                                     .color(pal.text_dim),
                             );
                             if !d.changelog.is_empty() {
@@ -1469,7 +1468,7 @@ impl CodeApp {
                         diff: None,
                     });
                 }
-                Err(e) => self.status = Some(format!("Could not read {}: {e}", folder.display())),
+                Err(e) => self.status = Some(t!("Could not read {folder}: {e}", folder = folder.display(), e = e)),
             }
         }
     }
@@ -1554,9 +1553,9 @@ impl CodeApp {
             if let Some(prev) = locked.previous.as_ref().filter(|_| locked.source != BUILT_IN_SOURCE)
                 && ui
                     .small_button(if prev.version == locked.version {
-                        format!("Roll back to the earlier {} build", prev.version)
+                        t!("Roll back to the earlier {version} build", version = prev.version)
                     } else {
-                        format!("Roll back to {}", prev.version)
+                        t!("Roll back to {version}", version = prev.version)
                     })
                     .on_hover_text(t!("Put back the version this update replaced, with what was granted to it"))
                     .clicked()

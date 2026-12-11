@@ -227,7 +227,9 @@ fn capture_bar(
             })
             .collect();
         if !others.is_empty() {
-            ui.label(RichText::new(format!("Also used by: {}", others.join(", "))).color(theme::colors().modified));
+            ui.label(
+                RichText::new(t!("Also used by: {others}", others = others.join(", "))).color(theme::colors().modified),
+            );
         }
         // What is saved must read back as the same keys.
         let valid = parse_keys(&keys).is_ok_and(|k| k == strokes);

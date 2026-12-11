@@ -223,7 +223,7 @@ impl CodeApp {
         if !cfg!(windows) {
             self.open_live_preview(ctx);
             self.status =
-                Some("The page preview in the editor is for Windows for now: opened in your browser".to_owned());
+                Some(t!("The page preview in the editor is for Windows for now: opened in your browser").to_owned());
             return;
         }
         let Some(url) = self.live_preview_url(ctx) else { return };
@@ -283,7 +283,7 @@ impl CodeApp {
                 ui.horizontal(|ui| {
                     ui.add_space(8.0);
                     let title = &self.page_preview.title;
-                    ui.label(RichText::new(if title.is_empty() { "Page" } else { title }).strong())
+                    ui.label(RichText::new(if title.is_empty() { t!("Page") } else { title }).strong())
                         .on_hover_text(&self.page_preview.url);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(6.0);

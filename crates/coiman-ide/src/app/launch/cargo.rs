@@ -333,7 +333,8 @@ impl CodeApp {
                     });
                     if let Some(name) = removed.cloned() {
                         self.cargo.run_pins.remove(&root);
-                        self.status = Some(format!("{name} no longer exists: Run follows the current file again"));
+                        self.status =
+                            Some(t!("{name} no longer exists: Run follows the current file again", name = name));
                     }
                     if pick {
                         self.pick_run_config();
@@ -496,7 +497,7 @@ impl CodeApp {
         let mut child = match spawned {
             Ok(child) => child,
             Err(e) => {
-                self.status = Some(format!("Could not run cargo: {e}"));
+                self.status = Some(t!("Could not run cargo: {e}", e = e));
                 return;
             }
         };
@@ -660,7 +661,7 @@ impl CodeApp {
     /// Runs the Cargo tests named (paths like `module::tests::name`) again, on their own.
     pub(crate) fn rerun_cargo_tests(&mut self, ctx: &egui::Context, paths: Vec<String>) {
         let Some(root) = self.cargo_root() else {
-            self.status = Some("Open the Cargo project first".to_owned());
+            self.status = Some(t!("Open the Cargo project first").to_owned());
             return;
         };
         if paths.is_empty() {
@@ -688,7 +689,7 @@ impl CodeApp {
 
     pub(crate) fn run_cargo_check(&mut self, ctx: &egui::Context, tool: &'static str) {
         let Some(root) = self.cargo_root() else {
-            self.status = Some("Open a Cargo project first".to_owned());
+            self.status = Some(t!("Open a Cargo project first").to_owned());
             return;
         };
         let args = [tool, "--workspace", "--all-targets", "--message-format=json"].map(str::to_owned).to_vec();
@@ -796,13 +797,13 @@ impl CodeApp {
     pub(crate) fn test_at_cursor(&mut self, ctx: &egui::Context) {
         match self.test_item_at_cursor() {
             Some((target, item)) => self.run_item(ctx, target, item),
-            None => self.status = Some("No test at the cursor".to_owned()),
+            None => self.status = Some(t!("No test at the cursor").to_owned()),
         }
     }
 
     pub(crate) fn test_current_file(&mut self, ctx: &egui::Context) {
         let Some(f) = self.active_tests() else {
-            self.status = Some("No tests in this file".to_owned());
+            self.status = Some(t!("No tests in this file").to_owned());
             return;
         };
         let (target, path) = (f.target.clone(), f.target.modules.join("::"));
@@ -816,7 +817,7 @@ impl CodeApp {
             return;
         }
         let Some(root) = self.cargo_root() else {
-            self.status = Some("Open a Cargo project first".to_owned());
+            self.status = Some(t!("Open a Cargo project first").to_owned());
             return;
         };
         self.run_tests(ctx, TestScope::Workspace, root);
@@ -924,7 +925,7 @@ impl CodeApp {
 
     pub(crate) fn show_testing(&mut self, ctx: &egui::Context) {
         if !self.testing_available() {
-            self.status = Some("No tests or test runner found in this folder".to_owned());
+            self.status = Some(t!("No tests or test runner found in this folder").to_owned());
             return;
         }
         self.sidebar_visible = true;
@@ -1104,7 +1105,7 @@ impl CodeApp {
     /// what Cargo implies), then opens the picker if `pick`.
     fn load_run_configs(&mut self, ctx: &egui::Context, pick: bool) {
         let Some(root) = self.run_scope() else {
-            self.status = Some("Open a folder first".to_owned());
+            self.status = Some(t!("Open a folder first").to_owned());
             return;
         };
         self.cargo.configs_for = Some(configs_key(&root));
@@ -1160,7 +1161,7 @@ impl CodeApp {
     /// Lets the user set what Run starts, without starting it.
     pub(crate) fn choose_run_target(&mut self) {
         if self.cargo.configs.is_empty() {
-            self.status = Some("No run configurations (Run: Open Configurations to add some)".to_owned());
+            self.status = Some(t!("No run configurations (Run: Open Configurations to add some)").to_owned());
             return;
         }
         let mut names = vec![CURRENT_FILE.to_owned()];
@@ -1173,16 +1174,16 @@ impl CodeApp {
         let Some(root) = self.run_scope() else { return };
         if name == CURRENT_FILE {
             self.cargo.run_pins.remove(&root);
-            self.status = Some("Run now starts the active file".to_owned());
+            self.status = Some(t!("Run now starts the active file").to_owned());
         } else {
             self.cargo.run_pins.insert(root, name.to_owned());
-            self.status = Some(format!("Run now starts {name}"));
+            self.status = Some(t!("Run now starts {name}", name = name));
         }
     }
 
     fn pick_run_config(&mut self) {
         if self.cargo.configs.is_empty() {
-            self.status = Some("No run configurations (Run: Open Configurations to add some)".to_owned());
+            self.status = Some(t!("No run configurations (Run: Open Configurations to add some)").to_owned());
             return;
         }
         let names = self.cargo.configs.iter().map(|c| c.name.clone()).collect();
@@ -1406,7 +1407,7 @@ impl CodeApp {
             self.cargo.tool_install = None;
             match result {
                 Ok(()) => {
-                    self.status = Some(format!("{name} is ready"));
+                    self.status = Some(t!("{name} is ready", name = name));
                     if tool == BuildTool::JsDebug {
                         self.start_debugging(ctx);
                     } else if tool == BuildTool::Maven {
@@ -1415,7 +1416,7 @@ impl CodeApp {
                         self.run_program(ctx);
                     }
                 }
-                Err(why) => self.status = Some(format!("Could not get {name}: {why}")),
+                Err(why) => self.status = Some(t!("Could not get {name}: {why}", name = name, why = why)),
             }
         }
         if let Some((tool, _)) = &self.cargo.tool_install {
@@ -1454,12 +1455,12 @@ impl CodeApp {
         if later {
             self.cargo.tool_offer = None;
             if tool == BuildTool::JsDebug {
-                self.status = Some("Not fetched: JavaScript can still run, without debugging".to_owned());
+                self.status = Some(t!("Not fetched: JavaScript can still run, without debugging").to_owned());
             } else if tool == BuildTool::Maven {
-                self.status = Some("Not fetched: Maven goals need mvn (or the project's mvnw)".to_owned());
+                self.status = Some(t!("Not fetched: Maven goals need mvn (or the project's mvnw)").to_owned());
             } else {
                 self.cargo.tool_declined = true;
-                self.status = Some("Run again to try without it: CMake will say what it can't find".to_owned());
+                self.status = Some(t!("Run again to try without it: CMake will say what it can't find").to_owned());
             }
         }
         if download {
@@ -1602,7 +1603,7 @@ impl CodeApp {
                 self.panel_tab = PanelTab::Terminal;
                 self.terminal.detached = false;
             }
-            Err(e) => self.status = Some(format!("Could not run {}: {e}", plan.title)),
+            Err(e) => self.status = Some(t!("Could not run {title}: {e}", title = plan.title, e = e)),
         }
     }
 
@@ -1627,9 +1628,9 @@ impl CodeApp {
         if let Some(root) = self.run_scope() {
             self.cargo.run_pins.insert(root, config.name.clone());
             // Run follows it from now on, which would be a surprise if unsaid.
-            self.status = Some(format!(
-                "Run now starts {}. Run: Run Current File (Ctrl+Shift+F10) runs the file, and the title bar's choice changes it back",
-                config.name
+            self.status = Some(t!(
+                "Run now starts {name}. Run: Run Current File (Ctrl+Shift+F10) runs the file, and the title bar's choice changes it back",
+                name = config.name
             ));
         }
         if self.save_before_run(ctx) {
@@ -1666,14 +1667,14 @@ impl CodeApp {
                 self.panel_tab = PanelTab::Terminal;
                 self.terminal.detached = false;
             }
-            Err(e) => self.status = Some(format!("Could not run {}: {e}", config.name)),
+            Err(e) => self.status = Some(t!("Could not run {name}: {e}", name = config.name, e = e)),
         }
     }
 
     /// Run: Open Configurations — creates the launch file from the defaults if needed.
     pub(crate) fn open_run_configs(&mut self) {
         let Some(root) = self.run_scope() else {
-            self.status = Some("Open a folder first".to_owned());
+            self.status = Some(t!("Open a folder first").to_owned());
             return;
         };
         let path = cargo::launch_file(&root);
@@ -1682,7 +1683,7 @@ impl CodeApp {
             let written =
                 path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, contents));
             if let Err(e) = written {
-                self.status = Some(format!("Could not create {}: {e}", path.display()));
+                self.status = Some(t!("Could not create {path}: {e}", path = path.display(), e = e));
                 return;
             }
         }

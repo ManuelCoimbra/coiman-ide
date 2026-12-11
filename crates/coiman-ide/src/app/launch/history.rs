@@ -76,7 +76,7 @@ impl CodeApp {
         if let Some((root, history)) = &self.run_history.loaded
             && let Err(e) = history.save(root)
         {
-            self.status = Some(format!("Could not save the run history: {e}"));
+            self.status = Some(t!("Could not save the run history: {e}", e = e));
         }
     }
 
@@ -98,7 +98,7 @@ impl CodeApp {
 
     pub(crate) fn show_run_history(&mut self) {
         if self.history_mut().is_none() {
-            self.status = Some("Open a folder to see its run history".to_owned());
+            self.status = Some(t!("Open a folder to see its run history").to_owned());
             return;
         }
         self.run_history.open = true;
@@ -229,7 +229,7 @@ impl CodeApp {
                         return;
                     }
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("Failed ({})", failed.len())).color(red()).strong());
+                        ui.label(RichText::new(t!("Failed ({failed})", failed = failed.len())).color(red()).strong());
                         let cargo = run.runner.starts_with("cargo");
                         let rerun = ui
                             .add_enabled(cargo, egui::Button::new(t!("Run the failed ones again")))
@@ -254,9 +254,9 @@ impl CodeApp {
             }
             Tab::Flaky => {
                 if flaky.is_empty() {
-                    ui.label(format!(
-                        "No flaky tests: none both passed and failed in its last {} runs.",
-                        run_history::FLAKY_WINDOW
+                    ui.label(t!(
+                        "No flaky tests: none both passed and failed in its last {runs} runs.",
+                        runs = run_history::FLAKY_WINDOW
                     ));
                     return;
                 }
@@ -275,7 +275,7 @@ impl CodeApp {
                                 ui.label(RichText::new("●").color(outcome_color(*o)));
                             }
                         });
-                        ui.label(dim(format!("{} passed, {} failed", f.passed, f.failed)));
+                        ui.label(dim(t!("{passed} passed, {failed} failed", passed = f.passed, failed = f.failed)));
                         ui.end_row();
                     }
                 });
@@ -288,7 +288,11 @@ impl CodeApp {
                     return;
                 }
                 let failed = history.builds.iter().filter(|b| !b.success).count();
-                ui.label(dim(format!("{} kept, {failed} failed. Newest first.", history.builds.len())));
+                ui.label(dim(t!(
+                    "{builds} kept, {failed} failed. Newest first.",
+                    builds = history.builds.len(),
+                    failed = failed
+                )));
                 ui.add_space(6.0);
                 egui::Grid::new("build_history").striped(true).num_columns(5).show(ui, |ui| {
                     for b in history.builds.iter().rev() {

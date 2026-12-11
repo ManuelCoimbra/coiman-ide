@@ -51,7 +51,7 @@ fn relative(root: &Path, path: &Path) -> String {
 impl CodeApp {
     pub(crate) fn show_snapshots(&mut self) {
         let Some(root) = self.explorer.root.clone() else {
-            self.status = Some("Open a folder to review its snapshots".to_owned());
+            self.status = Some(t!("Open a folder to review its snapshots").to_owned());
             return;
         };
         self.snapshots.root = Some(root);
@@ -137,9 +137,9 @@ impl CodeApp {
             Ok(()) => {
                 self.panel_visible = true;
                 self.panel_tab = crate::app::PanelTab::Terminal;
-                self.status = Some(format!("Updating snapshots: {}", args.join(" ")));
+                self.status = Some(t!("Updating snapshots: {args}", args = args.join(" ")));
             }
-            Err(e) => self.status = Some(format!("Couldn't start {program}: {e}")),
+            Err(e) => self.status = Some(t!("Couldn't start {program}: {e}", program = program, e = e)),
         }
     }
 
@@ -154,7 +154,7 @@ impl CodeApp {
                 action = Some(Action::Refresh);
             }
             if !state.pending.is_empty() {
-                if ui.button(format!("Accept all {}", state.pending.len())).clicked() {
+                if ui.button(t!("Accept all {count}", count = state.pending.len())).clicked() {
                     action = Some(Action::Accept(state.pending.clone()));
                 }
                 if ui.button(t!("Reject all")).clicked() {

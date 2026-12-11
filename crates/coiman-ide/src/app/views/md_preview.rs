@@ -717,7 +717,7 @@ fn code_block(ui: &mut egui::Ui, d: &mut Draw, lang: &str, text: &str, salt: usi
                 let id = ui.scope_id().with(("md_copied", salt));
                 let now = ui.input(|i| i.time);
                 let copied = ui.data(|data| data.get_temp::<f64>(id)).is_some_and(|at| now - at < 1.5);
-                let label = egui::RichText::new(if copied { "Copied" } else { "Copy" }).font(small);
+                let label = egui::RichText::new(if copied { t!("Copied") } else { t!("Copy") }).font(small);
                 if ui.add(egui::Button::new(label).small()).on_hover_text(t!("Copy the code")).clicked() {
                     ui.ctx().copy_text(text.to_owned());
                     ui.data_mut(|data| data.insert_temp(id, now));
@@ -1220,7 +1220,7 @@ impl CodeApp {
         if self.active_is_markdown() {
             self.md_preview.open = !self.md_preview.open;
         } else {
-            self.status = Some("Open a Markdown, Mermaid or PlantUML file to preview it".to_owned());
+            self.status = Some(t!("Open a Markdown, Mermaid or PlantUML file to preview it").to_owned());
         }
     }
 
@@ -1345,15 +1345,15 @@ impl CodeApp {
             if path.is_file() {
                 self.open_file(&path);
                 if outside {
-                    self.status = Some(format!("{} is outside the open folder", path.display()));
+                    self.status = Some(t!("{path} is outside the open folder", path = path.display()));
                 }
             } else if path.is_dir() {
-                self.status = Some(format!("{} is a folder", path.display()));
+                self.status = Some(t!("{path} is a folder", path = path.display()));
             } else {
-                self.status = Some(format!("No file at {}", path.display()));
+                self.status = Some(t!("No file at {path}", path = path.display()));
             }
         } else {
-            self.status = Some(format!("Can't open {url}"));
+            self.status = Some(t!("Can't open {url}", url = url));
         }
     }
 }

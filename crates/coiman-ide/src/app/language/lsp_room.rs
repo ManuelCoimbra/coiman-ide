@@ -151,7 +151,7 @@ impl CodeApp {
         let before = self.settings.lsp.clone();
         match self.write_user_setting(ctx, "lsp", key, value) {
             Ok(()) if self.settings.lsp == before => {
-                self.status = Some("Saved, but workspace settings override it".to_owned());
+                self.status = Some(t!("Saved, but workspace settings override it").to_owned());
             }
             Ok(()) => {}
             Err(e) => self.status = Some(e),
@@ -261,7 +261,11 @@ impl CodeApp {
                     if let Some((total, own)) = self.lsp.room.sizes.get(&client.root).filter(|s| s.0 > 0) {
                         ui.label(RichText::new(t!("Build folder")).color(dim));
                         ui.label(if *own > 0 {
-                            format!("{}, of which rust-analyzer's own {}", format_bytes(*total), format_bytes(*own))
+                            t!(
+                                "{total}, of which rust-analyzer's own {own}",
+                                total = format_bytes(*total),
+                                own = format_bytes(*own)
+                            )
                         } else {
                             format_bytes(*total)
                         });
@@ -334,13 +338,13 @@ impl CodeApp {
             Some(Action::Request(i, method)) => {
                 if let Some(client) = self.lsp.clients.get_mut(i) {
                     client.request(method, Value::Null);
-                    self.status = Some(format!("Sent {method}"));
+                    self.status = Some(t!("Sent {method}", method = method));
                 }
             }
             Some(Action::Notify(i, method, params)) => {
                 if let Some(client) = self.lsp.clients.get_mut(i) {
                     client.notify(method, params);
-                    self.status = Some(format!("Sent {method}"));
+                    self.status = Some(t!("Sent {method}", method = method));
                 }
             }
             Some(Action::Memory(value)) => {
@@ -364,6 +368,6 @@ impl CodeApp {
         self.lsp.synced.clear();
         self.lsp.progress.clear();
         self.lsp.setups.remove(&kind);
-        self.status = Some(format!("Restarting {}", kind.name()));
+        self.status = Some(t!("Restarting {kind}", kind = kind.name()));
     }
 }

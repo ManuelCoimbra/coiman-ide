@@ -386,7 +386,9 @@ impl CodeApp {
             ui.label(RichText::new(text).small().color(pal.text_dim));
             if scanned < size {
                 let done = scanned as f64 / size.max(1) as f64 * 100.0;
-                ui.label(RichText::new(format!("indexing {done:.0}%")).small().color(pal.text_dim));
+                ui.label(
+                    RichText::new(t!("indexing {done}%", done = format!("{:.0}", done))).small().color(pal.text_dim),
+                );
             } else if view.filter.is_some() && !caught_up {
                 ui.label(RichText::new(t!("filtering…")).small().color(pal.text_dim));
             }

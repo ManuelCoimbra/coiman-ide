@@ -109,7 +109,7 @@ impl CodeApp {
     /// Offers the Pythons this project could use.
     pub(crate) fn choose_python(&mut self) {
         let Some(start) = self.environment_start() else {
-            self.status = Some("Open a file or folder first".to_owned());
+            self.status = Some(t!("Open a file or folder first").to_owned());
             return;
         };
         let found = environment::candidates(&start, self.explorer.root.as_deref());
