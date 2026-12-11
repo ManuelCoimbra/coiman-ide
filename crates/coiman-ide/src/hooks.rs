@@ -80,8 +80,19 @@ pub(crate) fn status_bar_item(ui: &mut egui::Ui) {
 
 /// Tells the port the text was clicked to type in.
 pub(crate) fn text_tapped() {
+    #[cfg(test)]
+    taps::HERE.with(|n| n.set(n.get() + 1));
     if let Some(notify) = TEXT_TAPPED.get() {
         notify();
+    }
+}
+
+/// [`text_tapped`] calls on this thread, for tests that run beside each other.
+#[cfg(test)]
+#[allow(clippy::missing_const_for_thread_local, reason = "it is const: the lint misfires on it")]
+pub(crate) mod taps {
+    thread_local! {
+        pub(crate) static HERE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 }
 

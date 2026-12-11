@@ -798,11 +798,11 @@ impl CodeApp {
         let header = |ui: &mut egui::Ui| {
             let mut tabs = vec![
                 (PanelTab::Problems, self.problems_tab_label()),
-                (PanelTab::References, "REFERENCES".to_owned()),
-                (PanelTab::Output, "OUTPUT".to_owned()),
-                (PanelTab::DebugConsole, "DEBUG CONSOLE".to_owned()),
+                (PanelTab::References, t!("References").to_owned()),
+                (PanelTab::Output, t!("Output").to_owned()),
+                (PanelTab::DebugConsole, t!("Debug console").to_owned()),
                 (PanelTab::Prints, self.prints_tab_label()),
-                (PanelTab::Terminal, "TERMINAL".to_owned()),
+                (PanelTab::Terminal, t!("Terminal").to_owned()),
             ];
             let can_debug = self.can_debug();
             tabs.retain(|t| match t.0 {
@@ -812,43 +812,39 @@ impl CodeApp {
             });
             let analysis = self.settings.pack_on(coiman_core::packs::ANALYSIS);
             if self.preview_running() {
-                tabs.push((PanelTab::PageConsole, "PAGE".to_owned()));
+                tabs.push((PanelTab::PageConsole, t!("Page").to_owned()));
             }
             if self.at_cursor_tab_shown() {
-                tabs.push((PanelTab::AtCursor, "AT CURSOR".to_owned()));
+                tabs.push((PanelTab::AtCursor, t!("At cursor").to_owned()));
             }
             if analysis && self.tree_search_tab_shown() {
-                tabs.push((PanelTab::TreeSearch, "TREE SEARCH".to_owned()));
+                tabs.push((PanelTab::TreeSearch, t!("Tree search").to_owned()));
             }
             if self.live_tab_shown() {
-                tabs.push((PanelTab::Live, "LIVE".to_owned()));
+                tabs.push((PanelTab::Live, t!("Live").to_owned()));
             }
             if self.constant_tab_shown() {
-                tabs.push((PanelTab::Constant, "PREVIEW".to_owned()));
+                tabs.push((PanelTab::Constant, t!("Preview").to_owned()));
             }
             if analysis && self.has_coverage() {
-                tabs.push((PanelTab::Coverage, "COVERAGE".to_owned()));
+                tabs.push((PanelTab::Coverage, t!("Coverage").to_owned()));
             }
             if analysis && self.traces.used {
-                tabs.push((PanelTab::StackTrace, "STACK TRACE".to_owned()));
+                tabs.push((PanelTab::StackTrace, t!("Stack trace").to_owned()));
             }
             if analysis && self.profiler.used {
-                tabs.push((PanelTab::Profile, "PROFILE".to_owned()));
+                tabs.push((PanelTab::Profile, t!("Profile").to_owned()));
             }
             for (i, p) in self.plugins.panels.iter().enumerate() {
-                tabs.push((PanelTab::Plugin(i), p.title.to_uppercase()));
+                tabs.push((PanelTab::Plugin(i), p.title.clone()));
             }
             let pills = theme::dock();
             for (tab, label) in tabs {
                 let active = self.panel_tab == tab;
                 let color = if active { theme::colors().tab_active_fg } else { theme::colors().text_dim };
                 let resp = if pills {
-                    // Sentence case, in a pill that's lit when chosen.
-                    // A plugin's title as it wrote it: "HTTP Client", not "Http client".
-                    let label = match tab {
-                        PanelTab::Plugin(i) => self.plugins.panels.get(i).map_or(label, |p| p.title.clone()),
-                        _ => crate::app::dock::sentence_case(&label),
-                    };
+                    // In a pill that's lit when chosen, as written: sentence case, and a plugin's
+                    // title as it wrote it ("HTTP Client").
                     let fill = if active { theme::colors().accent.gamma_multiply(0.18) } else { Color32::TRANSPARENT };
                     egui::Frame::new()
                         .fill(fill)
@@ -858,6 +854,8 @@ impl CodeApp {
                         .response
                         .interact(Sense::click())
                 } else {
+                    // The flat style's tabs are in capitals, in any language.
+                    let label = label.to_uppercase();
                     ui.add(egui::Label::new(RichText::new(label).small().color(color)).sense(Sense::click()))
                 };
                 if active && !pills {

@@ -1925,3 +1925,12 @@
 "This Maven project needs Maven, and it wasn't found (no mvnw, no mvn on PATH). Download Apache Maven 3.9.16 from repo.maven.apache.org (9 MB) into Coiman IDE's config folder? It needs Java." = "此 Maven 项目需要 Maven，但未找到（没有 mvnw，PATH 中也没有 mvn）。要从 repo.maven.apache.org 下载 Apache Maven 3.9.16（9 MB）到 Coiman IDE 的配置文件夹吗？它需要 Java。"
 "The {name} pack is on: approve each of its extensions to install it" = "{name} 扩展包已开启：逐个批准其中的扩展以安装"
 "The {name} pack: {installed} of {total} extensions installed" = "{name} 扩展包：已安装 {total} 个扩展中的 {installed} 个"
+
+# Bottom panel tabs
+"Debug console" = "调试控制台"
+"At cursor" = "光标处"
+"Tree search" = "树搜索"
+"Live" = "实时"
+"Preview" = "预览"
+"Profile" = "性能分析"
+"REMOTES" = "远程仓库"

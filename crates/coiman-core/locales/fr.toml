@@ -1927,3 +1927,12 @@
 "This Maven project needs Maven, and it wasn't found (no mvnw, no mvn on PATH). Download Apache Maven 3.9.16 from repo.maven.apache.org (9 MB) into Coiman IDE's config folder? It needs Java." = "Ce projet Maven a besoin de Maven, qui n'a pas été trouvé (ni mvnw, ni mvn dans le PATH). Télécharger Apache Maven 3.9.16 depuis repo.maven.apache.org (9 Mo) dans le dossier de configuration de Coiman IDE ? Il demande Java."
 "The {name} pack is on: approve each of its extensions to install it" = "Le pack {name} est activé : approuvez chacune de ses extensions pour l'installer"
 "The {name} pack: {installed} of {total} extensions installed" = "Pack {name} : {installed} extensions installées sur {total}"
+
+# Bottom panel tabs
+"Debug console" = "Console de débogage"
+"At cursor" = "Au curseur"
+"Tree search" = "Recherche dans l'arbre"
+"Live" = "En direct"
+"Preview" = "Aperçu"
+"Profile" = "Profil"
+"REMOTES" = "DÉPÔTS DISTANTS"

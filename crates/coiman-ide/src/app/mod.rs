@@ -8,6 +8,8 @@ mod language;
 mod launch;
 mod project;
 mod shell;
+#[cfg(test)]
+mod soak;
 mod views;
 
 // Each file stays reachable as `crate::app::<file>`.

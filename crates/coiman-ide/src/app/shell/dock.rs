@@ -37,13 +37,6 @@ const PANELS: [(PanelTab, Icon, &str, Command); 3] = [
     (PanelTab::Output, Icon::Lines, tx!("Output"), Command::ShowOutput),
 ];
 
-/// "DEBUG CONSOLE" as "Debug console", and "PROBLEMS 3" as "Problems 3".
-pub(crate) fn sentence_case(label: &str) -> String {
-    let lower = label.to_lowercase();
-    let mut chars = lower.chars();
-    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
-}
-
 /// The bottom panel's card: it floats above the dock, rounded, with room around it.
 pub(crate) fn panel_frame() -> egui::Frame {
     let pal = theme::colors();

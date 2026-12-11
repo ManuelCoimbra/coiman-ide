@@ -114,6 +114,9 @@ pub fn install(
     programs: BTreeSet<String>,
 ) -> Result<(), String> {
     let id = &pkg.manifest.id;
+    if let Some(why) = pkg.manifest.misfit() {
+        return Err(format!("{} can't be installed here: {why}", pkg.manifest.name));
+    }
     let target = plugin_dir(dir, id);
     std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
     let wasm_sha256 = registry::sha256_hex(&pkg.wasm);
@@ -211,6 +214,9 @@ pub fn load(dir: &Path, locked: &Locked) -> Result<Package, String> {
     if manifest.id != locked.id || manifest.version != locked.version {
         return Err("plugin.toml doesn't match the lockfile".to_owned());
     }
+    if let Some(why) = manifest.misfit() {
+        return Err(format!("not loaded: {why}"));
+    }
     Ok(Package { manifest, manifest_bytes, wasm })
 }
 
@@ -289,6 +295,38 @@ mod tests {
         assert!(rollback(&dir, &mut lock, "me.tool").unwrap_err().contains("changed"));
         uninstall(&dir, &mut lock, "me.tool").unwrap();
         assert!(!dir.join("me.tool").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An extension for a newer Coiman, or another system, isn't installed, and one already
+    /// installed isn't loaded: each says why.
+    #[test]
+    fn one_that_does_not_fit_is_refused() {
+        let dir = std::env::temp_dir().join(format!("coiman-store-fit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let package = |extra: &str| {
+            let toml = format!("id = \"me.fit\"\nname = \"Fit\"\nversion = \"1.0.0\"\n{extra}");
+            Package { manifest: manifest::parse(&toml).unwrap(), manifest_bytes: toml.into(), wasm: b"w".to_vec() }
+        };
+        let mut lock = Lockfile::default();
+        let install_it =
+            |lock: &mut Lockfile, pkg: &Package| install(&dir, lock, pkg, "C:/x", "", BTreeSet::new(), BTreeSet::new());
+        let newer = install_it(&mut lock, &package("coiman = \"99.0.0\"\n")).unwrap_err();
+        assert!(newer.contains("Fit can't be installed here: it needs Coiman 99.0.0 or later"), "{newer}");
+        let elsewhere = if cfg!(windows) { "linux" } else { "windows" };
+        let other = install_it(&mut lock, &package(&format!("platforms = [\"{elsewhere}\"]\n"))).unwrap_err();
+        assert!(other.contains("it works on"), "{other}");
+        assert!(lock.plugins.is_empty());
+
+        let fits = package(&format!("coiman = \"{}\"\n", manifest::COIMAN_VERSION));
+        install_it(&mut lock, &fits).unwrap();
+        assert!(load(&dir, lock.get("me.fit").unwrap()).is_ok());
+        // The same files, once Coiman is older than they need (a downgrade): not loaded.
+        let toml = "id = \"me.fit\"\nname = \"Fit\"\nversion = \"1.0.0\"\ncoiman = \"99.0.0\"\n";
+        std::fs::write(dir.join("me.fit").join("plugin.toml"), toml).unwrap();
+        lock.get_mut("me.fit").unwrap().manifest_sha256 = registry::sha256_hex(toml.as_bytes());
+        let err = load(&dir, lock.get("me.fit").unwrap()).err().unwrap();
+        assert!(err.starts_with("not loaded: it needs Coiman 99.0.0"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

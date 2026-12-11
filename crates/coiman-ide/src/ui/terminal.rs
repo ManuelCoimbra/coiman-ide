@@ -1814,6 +1814,39 @@ mod tests {
         assert!(t.held_paste.is_none(), "not asked when turned off");
     }
 
+    /// Issue #2: after Run, the phone's keyboard types into the program, so the port is told
+    /// once, as for a tap; a shell opened by hand isn't, and nor are later frames.
+    #[test]
+    fn run_brings_up_the_keyboard_once() {
+        let taps = || crate::hooks::taps::HERE.with(std::cell::Cell::get);
+        let ctx = egui::Context::default();
+        let mut t = Terminals::new(std::env::temp_dir());
+        let frame = |t: &mut Terminals| {
+            let screen = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 600.0)));
+            let input = egui::RawInput { screen_rect: screen, focused: true, ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| t.body(ui, 14.0));
+            output.textures_delta.clear();
+        };
+        let shell = if cfg!(windows) { "cmd.exe" } else { "/bin/sh" };
+        t.new_tab(&ctx, shell, &[], 100, None).unwrap();
+        t.focus_requested = true;
+        frame(&mut t);
+        assert_eq!(taps(), 0, "a shell opened by hand waits for a tap");
+
+        let args: Vec<String> =
+            if cfg!(windows) { vec!["/c".into(), "pause".into()] } else { vec!["-c".into(), "read x".into()] };
+        let cwd = std::env::temp_dir();
+        let task = Task { title: "Run", program: shell, args: &args, env: &[], cwd: &cwd, scan: None };
+        t.run_task(&ctx, task, 100).unwrap();
+        t.focus_requested = true;
+        frame(&mut t);
+        assert_eq!(taps(), 1, "Run tells the port, as a tap would");
+        t.focus_requested = true;
+        frame(&mut t);
+        frame(&mut t);
+        assert_eq!(taps(), 1, "once");
+    }
+
     #[test]
     fn keys_map_to_terminal_sequences() {
         let none = Modifiers::NONE;

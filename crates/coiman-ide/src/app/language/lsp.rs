@@ -2925,7 +2925,7 @@ impl CodeApp {
 
     pub(crate) fn problems_tab_label(&self) -> String {
         let (e, w) = self.problem_counts();
-        if e + w == 0 { "PROBLEMS".to_owned() } else { format!("PROBLEMS {}", e + w) }
+        if e + w == 0 { t!("Problems").to_owned() } else { format!("{} {}", t!("Problems"), e + w) }
     }
 }
 

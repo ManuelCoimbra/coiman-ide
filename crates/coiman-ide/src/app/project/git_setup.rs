@@ -428,15 +428,11 @@ impl CodeApp {
     pub(crate) fn git_remotes_section(&mut self, ui: &mut egui::Ui) {
         let pal = theme::colors();
         let Some(info) = self.git_setup.info.clone() else { return };
-        let header = format!("REMOTES  {}", info.remotes.len());
+        let header = format!("{}  {}", t!("REMOTES"), info.remotes.len());
         let open = self.git_setup.remotes_open;
         let chevron = if open { "▾" } else { "▸" };
-        let resp = ui.add(
-            egui::Label::new(
-                RichText::new(t!("{chevron} {header}", chevron = chevron, header = header)).small().strong(),
-            )
-            .sense(Sense::click()),
-        );
+        let resp = ui
+            .add(egui::Label::new(RichText::new(format!("{chevron} {header}")).small().strong()).sense(Sense::click()));
         if resp.clicked() {
             self.git_setup.remotes_open = !open;
         }

@@ -7,6 +7,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Checksums for every release file**: each release has `SHA256SUMS-windows.txt`,
+  `SHA256SUMS-linux.txt` and `SHA256SUMS-macos.txt`; the README says how to check a download.
+- **What each platform can't do**: [docs/PLATFORMS.md](docs/PLATFORMS.md), for Windows, Linux,
+  macOS and Android.
+- **Extensions say where they work**: `coiman = "0.11.0"` (the oldest Coiman) and
+  `platforms = [...]` in `plugin.toml`. One that doesn't fit isn't installed or loaded, and the
+  Extensions view says why.
+- **A soak test**: `scripts/soak.ps1 -Minutes 120` draws the whole window for that long while
+  files are opened, edited, searched, saved and closed, and records memory, handles and threads.
+- **The Android terminal's system** is built by a workflow of its own (Android bootstrap), from
+  termux-packages for Coiman's folder.
 - **Android, a test APK**: 0.10.0's release has `coiman-ide-0.10.0-android-arm64-test.apk`, the
   first Android app (step 1 of docs/ANDROID-APP.md), signed with a test key.
 - **The interface in French**, chosen in **Settings > Look > Language**, or taken from the computer
@@ -28,6 +39,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Bottom panel tabs and the Run button** were in English in a translated interface (Problems,
+  References, Output, Debug console, Terminal and the rest; "Current File"; REMOTES in Git).
 - **Scrolling the editor with a finger** (phone app, touch screens): a finger dragged over the
   text started a selection, so only the scroll bar scrolled. Now a finger drags the text, which
   glides on when let go; a long press (half a second, still) selects the word and the finger

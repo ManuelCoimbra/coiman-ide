@@ -111,8 +111,9 @@ impl CodeApp {
 
     pub(crate) fn prints_tab_label(&self) -> String {
         match self.prints.hits.len() {
-            0 => "DBG".to_owned(),
-            n => format!("DBG ({n})"),
+            // Named after Rust's dbg! macro, the same in every language.
+            0 => "Dbg".to_owned(),
+            n => format!("Dbg ({n})"),
         }
     }
 

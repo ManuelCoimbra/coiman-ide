@@ -1,0 +1,65 @@
+# The Android app's built-in terminal (docs/ANDROID-APP.md, step 4): a small Linux system built
+# from termux-packages for Coiman's own folder, /data/data/io.github.manuelcoimbra.coimanide/files/usr.
+# Termux's own packages can't be used: their paths name Termux's folder. Run by hand; the zip,
+# its SHA-256 and the packages' licences are kept as this run's artifact.
+name: Android bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      add:
+        description: Packages to add to the base system (comma-separated)
+        default: python,git
+
+permissions:
+  contents: read
+
+env:
+  # termux-packages at a known commit, so the same run builds the same system.
+  TERMUX_PACKAGES_COMMIT: 50bbf2772525568076e229083a1d3f085e3975ca
+  PACKAGE_NAME: io.github.manuelcoimbra.coimanide
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Room on the disk (the build needs about 30 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: ${{ env.TERMUX_PACKAGES_COMMIT }}
+      - name: Coiman's package name instead of Termux's
+        run: |
+          sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"/" scripts/properties.sh
+          grep -n '^TERMUX_APP__PACKAGE_NAME=' scripts/properties.sh
+          grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
+      - name: Build the bootstrap (aarch64)
+        run: |
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "${{ inputs.add }}" 2>&1 | tee build.log | tail -n 200
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Checksum and licences
+        run: |
+          mkdir -p out
+          mv bootstrap-aarch64.zip out/
+          (cd out && sha256sum bootstrap-aarch64.zip > SHA256SUMS.txt)
+          {
+            echo "Built from termux-packages $TERMUX_PACKAGES_COMMIT for $PACKAGE_NAME."
+            echo
+            echo "package version licence"
+            for deb in output/*.deb; do
+              dpkg-deb -f "$deb" Package Version License | paste -sd' '
+            done | sort -u
+          } > out/PACKAGES.txt
+          cp build.log out/
+          ls -l out
+          cat out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-aarch64
+          path: out
+          retention-days: 30

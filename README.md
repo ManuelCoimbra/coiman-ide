@@ -69,6 +69,13 @@ starting with 0.10.0. It edits and saves files in the app's own folder; there is
 It is signed with a test key, so the first APK signed with the project's key will need this one
 uninstalled first. [docs/ANDROID-APP.md](docs/ANDROID-APP.md) says what comes next.
 
+To check a download (from 0.11 on), compare it with the release's `SHA256SUMS-windows.txt`,
+`SHA256SUMS-linux.txt` or `SHA256SUMS-macos.txt`. In PowerShell:
+`(Get-FileHash coiman-ide-<version>-windows-x64-setup.exe).Hash` gives the value to find in it; on
+Linux, `sha256sum -c --ignore-missing SHA256SUMS-linux.txt` in the download folder; on macOS,
+`shasum -a 256 -c --ignore-missing SHA256SUMS-macos.txt`. The Windows setup isn't signed by a
+publisher yet, so this is how to know it is the one the release built.
+
 ## Settings
 
 Settings (`Ctrl+,`) and keyboard shortcuts (`Ctrl+K Ctrl+S`) each have a window; **Edit as File** opens the TOML

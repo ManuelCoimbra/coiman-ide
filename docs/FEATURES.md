@@ -774,6 +774,10 @@ Plugins are WebAssembly components written against `crates/coiman-core/wit/plugi
   folder. Each call has a 2-second time limit and each plugin a 64 MB memory limit (up to
   1024 MB when its `plugin.toml` says `memory = <MB>`). A plugin
   that crashes or runs too long is stopped, and the Extensions view shows why.
+- **Where it works**: `coiman = "0.11.0"` in `plugin.toml` is the oldest Coiman it works with,
+  and `platforms = ["windows", "linux", "macos", "android"]` the systems it works on (left out:
+  any version, every system). One that doesn't fit isn't installed, and one installed earlier
+  isn't loaded; the Extensions view says why ([PLATFORMS.md](PLATFORMS.md)).
 - **Programs**: `programs = ["git"]` in `plugin.toml` asks to start programs by name. They
   run outside the sandbox with your rights, so each starts unapproved until you tick it, only
   in trusted folders, and each start is logged. `start-job` has no time limit and reports back

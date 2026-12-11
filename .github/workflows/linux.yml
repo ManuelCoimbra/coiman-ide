@@ -466,7 +466,9 @@ jobs:
             gh release view "$TAG" >/dev/null 2>&1 && break
             sleep 30
           done
-          gh release upload "$TAG" artifacts/* arch/* --clobber
+          # Each download's SHA-256, in the form `sha256sum -c` reads.
+          (cd artifacts && find . -maxdepth 1 -type f ! -name 'SHA256SUMS-*' -printf '%f\n' | sort | xargs sha256sum) > SHA256SUMS-linux.txt
+          gh release upload "$TAG" artifacts/* arch/* SHA256SUMS-linux.txt --clobber
 
   # GitHub Pages serves the signed repositories. Settings > Pages > Source must be "GitHub
   # Actions" (docs/PUBLISHING.md).

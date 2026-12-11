@@ -123,4 +123,6 @@ jobs:
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
             sleep 30
           done
-          gh release upload "$TAG" artifacts/* --clobber --repo "$GITHUB_REPOSITORY"
+          # Each download's SHA-256, in the form `shasum -a 256 -c` reads.
+          (cd artifacts && find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum) > SHA256SUMS-macos.txt
+          gh release upload "$TAG" artifacts/* SHA256SUMS-macos.txt --clobber --repo "$GITHUB_REPOSITORY"

@@ -237,7 +237,7 @@ pub(crate) fn shell(command: &str) -> (String, Vec<String>) {
 type GutterColors = (u64, u64, Vec<(usize, Color32)>);
 
 /// The choice that makes Run follow the active file.
-const CURRENT_FILE: &str = "Current File";
+const CURRENT_FILE: &str = tx!("Current File");
 /// Seconds between looks at whether the configurations changed on disk.
 const CONFIGS_CHECK_SECONDS: f64 = 2.0;
 
@@ -1155,7 +1155,7 @@ impl CodeApp {
         if self.cargo.configs.is_empty() {
             return None;
         }
-        Some(self.pinned_config().map_or_else(|| CURRENT_FILE.to_owned(), |c| c.name.clone()))
+        Some(self.pinned_config().map_or_else(|| t!(CURRENT_FILE).to_owned(), |c| c.name.clone()))
     }
 
     /// Lets the user set what Run starts, without starting it.
@@ -1164,7 +1164,7 @@ impl CodeApp {
             self.status = Some(t!("No run configurations (Run: Open Configurations to add some)").to_owned());
             return;
         }
-        let mut names = vec![CURRENT_FILE.to_owned()];
+        let mut names = vec![t!(CURRENT_FILE).to_owned()];
         names.extend(self.cargo.configs.iter().map(|c| c.name.clone()));
         let current = self.run_target_label().unwrap_or_default();
         self.palette.show_picker(PickerKind::RunMode, names, &current, t!("Choose what Run starts"));
@@ -1172,7 +1172,7 @@ impl CodeApp {
 
     pub(crate) fn picked_run_mode(&mut self, name: &str) {
         let Some(root) = self.run_scope() else { return };
-        if name == CURRENT_FILE {
+        if name == t!(CURRENT_FILE) {
             self.cargo.run_pins.remove(&root);
             self.status = Some(t!("Run now starts the active file").to_owned());
         } else {

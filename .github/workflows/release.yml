@@ -88,8 +88,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:TAG.TrimStart('v')
-          gh release create $env:TAG "dist/coiman-ide-$version-windows-x64.zip" `
-            "dist/coiman-ide-$version-windows-x64-setup.exe" dist/coiman-ide.json `
+          $files = "dist/coiman-ide-$version-windows-x64.zip", "dist/coiman-ide-$version-windows-x64-setup.exe", 'dist/coiman-ide.json'
+          # Each download's SHA-256, in the form `sha256sum -c` reads (README, Install).
+          # LF line ends: `sha256sum -c` takes a CR for part of the file name.
+          $sums = $files | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $(Split-Path $_ -Leaf)" }
+          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS-windows.txt", ($sums -join "`n") + "`n")
+          gh release create $env:TAG @files dist/SHA256SUMS-windows.txt `
             --title "Coiman IDE $version" --notes-file notes.md
       # Once the package is in winget-pkgs (the first version goes in by hand, see
       # docs/PUBLISHING.md), wingetcreate opens the pull request for each new version.

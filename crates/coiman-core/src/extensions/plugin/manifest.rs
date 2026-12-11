@@ -118,6 +118,41 @@ pub struct ViewDecl {
     pub command: Option<String>,
 }
 
+/// A system an extension works on, as `platforms` names it in `plugin.toml`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform {
+    Windows,
+    Linux,
+    Macos,
+    Android,
+}
+
+impl Platform {
+    /// The system Coiman runs on, if it's one of the four.
+    pub fn here() -> Option<Self> {
+        match std::env::consts::OS {
+            "windows" => Some(Self::Windows),
+            "linux" => Some(Self::Linux),
+            "macos" => Some(Self::Macos),
+            "android" => Some(Self::Android),
+            _ => None,
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Windows => "Windows",
+            Self::Linux => "Linux",
+            Self::Macos => "macOS",
+            Self::Android => "Android",
+        }
+    }
+}
+
+/// This Coiman's version, for an extension's `coiman` field.
+pub const COIMAN_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     /// `<publisher>.<name>`, lowercase letters, digits and `-`.
@@ -152,6 +187,12 @@ pub struct Manifest {
     /// files, like programs to measure.
     #[serde(default)]
     pub memory: Option<u32>,
+    /// The oldest Coiman it works with, `major.minor.patch`. Not said: any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coiman: Option<String>,
+    /// The systems it works on. Not said: all of them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub platforms: BTreeSet<Platform>,
 }
 
 /// Files a plugin opens: a file with one of `extensions` (without the dot, any case) that starts
@@ -192,6 +233,26 @@ fn valid_local_id(s: &str) -> bool {
 }
 
 impl Manifest {
+    /// Why it can't run in this Coiman, on this system: `None` when it can.
+    pub fn misfit(&self) -> Option<String> {
+        self.misfit_for(COIMAN_VERSION, Platform::here())
+    }
+
+    pub fn misfit_for(&self, coiman: &str, here: Option<Platform>) -> Option<String> {
+        if let Some(needs) = &self.coiman
+            && let (Some(a), Some(b)) = (parse_version(needs), parse_version(coiman))
+            && a > b
+        {
+            return Some(format!("it needs Coiman {needs} or later; this is {coiman}"));
+        }
+        if !self.platforms.is_empty() && !here.is_some_and(|p| self.platforms.contains(&p)) {
+            let on: Vec<&str> = self.platforms.iter().map(|p| p.title()).collect();
+            let here = here.map_or(std::env::consts::OS, Platform::title);
+            return Some(format!("it works on {}, not {here}", on.join(", ")));
+        }
+        None
+    }
+
     pub fn publisher(&self) -> &str {
         self.id.split('.').next().unwrap_or("")
     }
@@ -206,6 +267,11 @@ impl Manifest {
         }
         if parse_version(&self.version).is_none() {
             return Err(format!("version \"{}\" must look like 1.2.3", self.version));
+        }
+        if let Some(coiman) = &self.coiman
+            && parse_version(coiman).is_none()
+        {
+            return Err(format!("coiman = \"{coiman}\" must look like 0.11.0"));
         }
         // A bare name, found on PATH: approving `git` can't mean some other file.
         for program in &self.programs {
@@ -344,6 +410,29 @@ command = "report"
         for bad in ["/bin/sh", "C:/x.exe", "..", ".hidden", "git status", "a/b", ""] {
             assert!(with(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn says_where_it_fits() {
+        let base = "id = \"a.b\"\nname = \"x\"\nversion = \"1.0.0\"\n";
+        let any = parse(base).unwrap();
+        assert_eq!(any.misfit_for("0.11.0", Some(Platform::Android)), None, "not said: anywhere");
+        assert_eq!(any.misfit_for("0.11.0", None), None);
+
+        let m = parse(&format!("{base}coiman = \"0.12.0\"\nplatforms = [\"windows\", \"linux\"]\n")).unwrap();
+        assert_eq!(m.misfit_for("0.12.0", Some(Platform::Linux)), None);
+        assert_eq!(m.misfit_for("1.0.0", Some(Platform::Windows)), None);
+        assert_eq!(
+            m.misfit_for("0.11.3", Some(Platform::Windows)).as_deref(),
+            Some("it needs Coiman 0.12.0 or later; this is 0.11.3")
+        );
+        assert_eq!(
+            m.misfit_for("0.12.0", Some(Platform::Macos)).as_deref(),
+            Some("it works on Windows, Linux, not macOS")
+        );
+
+        assert!(parse(&format!("{base}coiman = \"0.12\"\n")).is_err(), "a whole version");
+        assert!(parse(&format!("{base}platforms = [\"beos\"]\n")).is_err(), "a system it knows");
     }
 
     #[test]
