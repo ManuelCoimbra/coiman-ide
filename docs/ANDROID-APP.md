@@ -95,6 +95,10 @@ APK has no terminal yet.
 Checked on the phone (2201116SG, Android 13): the app opens from its icon, the phone's keyboard
 types into the editor, and **File > Save** saves a new file through Coiman's own File Manager.
 
+Checked on the owner's phone on 2026-12-11, with the test APK built that day: a finger dragged
+over the code scrolls it, holding still for half a second selects the word and then drags the
+selection, and a tap places the cursor (reported in a Discord video: dragging used to select).
+
 Found, for step 2:
 
 - `Ctrl` shortcuts from a hardware keyboard arrive without `Ctrl` (winit's NativeActivity sends
