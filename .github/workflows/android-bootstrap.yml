@@ -38,10 +38,23 @@ jobs:
           sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"/" scripts/properties.sh
           grep -n '^TERMUX_APP__PACKAGE_NAME=' scripts/properties.sh
           grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
+      # Sources come from many servers, and some refuse a shared runner now and then (timeouts,
+      # 429 Too Many Requests). The container keeps what was built, so a retry goes on from there.
       - name: Build the bootstrap (aarch64)
         run: |
-          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "${{ inputs.add }}" 2>&1 | tee build.log | tail -n 200
-          test "${PIPESTATUS[0]}" -eq 0
+          set +e
+          for attempt in 1 2 3 4; do
+            echo "::group::attempt $attempt"
+            ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 --add "${{ inputs.add }}" > "build-$attempt.log" 2>&1
+            status=$?
+            tail -n 60 "build-$attempt.log"
+            echo "::endgroup::"
+            cat "build-$attempt.log" >> build.log
+            [ "$status" -eq 0 ] && exit 0
+            echo "attempt $attempt failed ($status); waiting before the next"
+            sleep $((attempt * 120))
+          done
+          exit 1
       - name: Checksum and licences
         run: |
           mkdir -p out
