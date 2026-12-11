@@ -5,6 +5,11 @@ Thanks for helping. A few rules keep the editor fast, private and easy to change
 Not writing code? [docs/HELP-WANTED.md](docs/HELP-WANTED.md) lists what needs trying on hardware,
 systems and programs the project doesn't have.
 
+Found a bug? Open an [issue](https://github.com/ManuelCoimbra/coiman-ide/issues/new/choose): the
+form asks for what helps. Questions and ideas to talk over go to
+[Discussions](https://github.com/ManuelCoimbra/coiman-ide/discussions). How bugs are ordered and
+when a change counts as done: [docs/STABILITY.md](docs/STABILITY.md).
+
 ## Setup
 
 Rust stable (edition 2024). On Windows the GNU toolchain (`stable-x86_64-pc-windows-gnu`) is
@@ -13,6 +18,9 @@ what the project is built and tested with; MinGW's `windres` puts the icon into 
 ```
 cargo run --release -- [folder-or-file]
 ```
+
+The page preview (Live Preview of HTML) is a program of its own, built with
+`cargo build --release -p coiman-preview`; it goes beside `coiman-ide`.
 
 ## Before a pull request
 

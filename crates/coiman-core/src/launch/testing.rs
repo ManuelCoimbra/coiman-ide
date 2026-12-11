@@ -314,7 +314,8 @@ pub fn detect(root: &Path, files: &[PathBuf]) -> Result<Vec<Adapter>, String> {
     if at_root("pom.xml") {
         let program = if at_root(if cfg!(windows) { "mvnw.cmd" } else { "mvnw" }) { "./mvnw" } else { "mvn" };
         let command = format!("{program} -q test");
-        let single = format!("{command} -Dtest={{class}}#{{id}}");
+        // Quoted: PowerShell would split an argument that starts with `-` at a dot.
+        let single = format!("{command} '-Dtest={{class}}#{{id}}'");
         add(
             &mut found,
             "Maven",
@@ -349,6 +350,16 @@ pub fn detect(root: &Path, files: &[PathBuf]) -> Result<Vec<Adapter>, String> {
     Ok(found)
 }
 
+/// A Maven command line with its first word, `mvn` or `./mvnw`, replaced by `program`: the
+/// call [`crate::build::maven::Mvn::command`] makes for the Maven found when the tests run
+/// (the project's wrapper, `mvn` on PATH, or the Maven Coiman fetched), so `mvn` needn't be
+/// on PATH.
+pub fn with_maven(command: &str, program: &str) -> String {
+    let rest = command.trim_start();
+    let rest = rest.find(char::is_whitespace).map_or("", |at| &rest[at..]);
+    format!("{program}{rest}")
+}
+
 /// A report file for this run.
 pub fn report_file(format: Format) -> PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -373,6 +384,19 @@ impl Adapter {
     /// The command for everything, sending reports to `report`.
     pub fn command_for_all(&self, report: &Path) -> String {
         self.command.replace("{report}", &self.report_text(report))
+    }
+
+    /// The command for the tests of one file, for runners that pick tests by class: Maven,
+    /// Gradle and dotnet. None for the rest, which run a file another way.
+    pub fn command_for_file(&self, report: &Path, file: &Path) -> Option<String> {
+        let class = file.file_stem()?.to_string_lossy();
+        let all = self.command_for_all(report);
+        match self.kind {
+            Kind::Maven => Some(format!("{all} '-Dtest={class}'")),
+            Kind::Gradle => Some(format!("{all} --tests *{class}")),
+            Kind::Dotnet => Some(format!("{all} --filter FullyQualifiedName~{class}")),
+            _ => None,
+        }
     }
 
     /// The command for everything with coverage written into `folder`, for runners
@@ -901,9 +925,50 @@ pub fn parse_jest(text: &str) -> Vec<TestResult> {
 
 // ----- finding tests in the text --------------------------------------------------------
 
-/// The name of the method a test attribute sits above.
+/// A line with its leading annotations (`@Test`, `@Timeout(5)`) and attributes (`[Fact]`)
+/// taken off.
+fn past_annotations(line: &str) -> &str {
+    let mut rest = line.trim_start();
+    loop {
+        if let Some(after) = rest.strip_prefix('@') {
+            let name = after.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).unwrap_or(after.len());
+            rest = after[name..].trim_start();
+            if rest.starts_with('(') {
+                rest = past_group(rest, '(', ')');
+            }
+        } else if rest.starts_with('[') {
+            rest = past_group(rest, '[', ']');
+        } else {
+            return rest;
+        }
+    }
+}
+
+/// What follows a bracketed group, brackets inside it counted; empty when it doesn't close.
+fn past_group(text: &str, open: char, close: char) -> &str {
+    let mut depth = 0;
+    for (i, c) in text.char_indices() {
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            depth -= 1;
+            if depth == 0 {
+                return text[i + 1..].trim_start();
+            }
+        }
+    }
+    ""
+}
+
+/// The name of the method a test attribute sits above, or beside on its own line.
 fn method_after(lines: &[&str], from: usize) -> Option<(usize, String)> {
     let call = Regex::new(r"(\w+)\s*\(").expect("the pattern is valid");
+    if let Some(line) = from.checked_sub(1).and_then(|at| lines.get(at)) {
+        let rest = past_annotations(line);
+        if let Some(c) = call.captures(rest) {
+            return Some((from - 1, c[1].to_owned()));
+        }
+    }
     for (at, line) in lines.iter().enumerate().skip(from).take(4) {
         let t = line.trim();
         if t.is_empty() || t.starts_with('[') || t.starts_with('@') {
@@ -1315,10 +1380,10 @@ Ran 4 tests in 0.001s
         let one = go.command_for_one(r, root, file, "TestA", 3).unwrap();
         assert!(one.contains("^TestA$") && one.contains("./pkg"), "{one}");
         let maven =
-            Adapter { kind: Kind::Maven, single: Some("mvn test -Dtest={class}#{id}".to_owned()), ..go.clone() };
+            Adapter { kind: Kind::Maven, single: Some("mvn test '-Dtest={class}#{id}'".to_owned()), ..go.clone() };
         assert_eq!(
             maven.command_for_one(r, root, Path::new("/w/s/CartTest.java"), "adds", 0).unwrap(),
-            "mvn test -Dtest=CartTest#adds"
+            "mvn test '-Dtest=CartTest#adds'"
         );
         let unit =
             Adapter { kind: Kind::Unittest, single: Some("py -m unittest -v {module}.{id}".to_owned()), ..go.clone() };
@@ -1380,6 +1445,39 @@ Ran 4 tests in 0.001s
     }
 
     #[test]
+    fn a_file_runs_by_its_class() {
+        let base = Adapter {
+            name: "Maven".to_owned(),
+            kind: Kind::Maven,
+            command: "mvn -q test".to_owned(),
+            single: None,
+            format: Format::JUnit,
+            report_dir: None,
+            cwd: PathBuf::from("."),
+            extensions: vec!["java".to_owned()],
+            workers: None,
+        };
+        let file = Path::new("src/test/java/CartTest.java");
+        let report = Path::new("r.xml");
+        assert_eq!(base.command_for_file(report, file).as_deref(), Some("mvn -q test '-Dtest=CartTest'"));
+        let gradle = Adapter { kind: Kind::Gradle, command: "gradle test".to_owned(), ..base.clone() };
+        assert_eq!(gradle.command_for_file(report, file).as_deref(), Some("gradle test --tests *CartTest"));
+        let go = Adapter { kind: Kind::Go, ..base };
+        assert_eq!(go.command_for_file(report, file), None);
+    }
+
+    #[test]
+    fn finds_tests_on_the_annotation_line() {
+        let java = "class T {\n    @Test void adds() { assertEquals(2, 1 + 1); }\n    @Test @Timeout(5) public void other() {}\n    @Test(expected = X.class)\n    void third() {}\n}";
+        assert_eq!(
+            discover_in_file(Path::new("T.java"), java),
+            [(1, "adds".to_owned()), (2, "other".to_owned()), (4, "third".to_owned())]
+        );
+        let cs = "class T {\n  [Fact] public void Adds() {}\n  [InlineData(1)]\n}";
+        assert_eq!(discover_in_file(Path::new("T.cs"), cs), [(1, "Adds".to_owned())]);
+    }
+
+    #[test]
     fn matches_results_to_tests() {
         let mut r = TestResult::new("test_m.Case", "test_a", Outcome::Passed);
         assert!(matches(&r, Path::new("/w/test_m.py"), "Case.test_a"));
@@ -1414,5 +1512,16 @@ Ran 4 tests in 0.001s
         let none = TestResult::new("s", "t", Outcome::Failed);
         assert_eq!(failure_place(&none, &root, &files), None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn maven_runs_with_the_maven_found() {
+        let one = "mvn -q test '-Dtest=AdicionarGeradorCommandTest#testExecutarAdicionaGerador'";
+        assert_eq!(
+            with_maven(one, r"& 'C:\tools\mvn.cmd'"),
+            r"& 'C:\tools\mvn.cmd' -q test '-Dtest=AdicionarGeradorCommandTest#testExecutarAdicionaGerador'"
+        );
+        assert_eq!(with_maven("./mvnw -q test -DforkCount=4", "'/w/mvnw'"), "'/w/mvnw' -q test -DforkCount=4");
+        assert_eq!(with_maven("mvn", "mvn"), "mvn");
     }
 }

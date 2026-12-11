@@ -83,7 +83,16 @@ pub(crate) struct PluginPanel {
     asked: bool,
     /// Files changed since it was filled, and when: it fills again.
     stale_since: Option<std::time::Instant>,
+    /// What it showed before a click in it replaced it, the last at the end: **Back** shows it
+    /// again.
+    back: Vec<Vec<Block>>,
+    /// A button or form in it was clicked: what the extension shows next is a new view, and
+    /// the one before is kept for **Back**.
+    navigating: bool,
 }
+
+/// Views kept for **Back** in one panel.
+const PANEL_BACK_DEPTH: usize = 20;
 
 pub(crate) struct PluginTree {
     plugin: String,
@@ -481,6 +490,8 @@ impl CodeApp {
                 blocks: Vec::new(),
                 fill: p.command.clone().or_else(|| m.commands.iter().find(|c| c.id == "show").map(|c| c.id.clone())),
                 asked: false,
+                back: Vec::new(),
+                navigating: false,
                 stale_since: None,
             });
         }
@@ -675,7 +686,13 @@ impl CodeApp {
             }
             Update::Panel { plugin, panel, blocks } => {
                 if let Some(i) = self.plugins.panels.iter().position(|p| p.plugin == plugin && p.id == panel) {
-                    self.plugins.panels[i].blocks = blocks;
+                    let shown = &mut self.plugins.panels[i];
+                    let before = std::mem::replace(&mut shown.blocks, blocks);
+                    if std::mem::take(&mut shown.navigating) && !before.is_empty() {
+                        shown.back.push(before);
+                        let excess = shown.back.len().saturating_sub(PANEL_BACK_DEPTH);
+                        shown.back.drain(..excess);
+                    }
                     if self.plugins.reveal.as_deref() == Some(plugin.as_str()) {
                         self.plugins.reveal = None;
                         self.panel_visible = true;
@@ -1701,6 +1718,7 @@ impl CodeApp {
             let plugin = self.plugins.panels[index].plugin.clone();
             self.plugins.panels[index].asked = true;
             self.plugins.panels[index].stale_since = None;
+            self.plugins.panels[index].navigating = false;
             self.run_plugin(&plugin, &command, "");
             self.plugins.auto.insert(plugin);
         } else if self.plugins.panels.get(index).is_some_and(|p| p.stale_since.is_some()) {
@@ -1712,8 +1730,12 @@ impl CodeApp {
         let mut open_at: Option<(String, u32)> = None;
         let mut forms = std::mem::take(&mut self.plugins.forms);
         let mut submitted: Option<coiman_core::extensions::plugin::FormValues> = None;
+        let mut go_back = false;
         let rgb = |c: u32| egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            if !panel.back.is_empty() && ui.button(format!("← {}", t!("Back"))).clicked() {
+                go_back = true;
+            }
             if let Some((text, commands)) = &empty {
                 ui.label(RichText::new(text).color(pal.text_dim));
                 for (id, title) in commands {
@@ -1882,7 +1904,17 @@ impl CodeApp {
             }
         });
         let plugin = panel.plugin.clone();
+        let from_blocks = empty.is_none();
         self.plugins.forms = forms;
+        if go_back {
+            self.plugin_panel_back(index);
+        }
+        if from_blocks
+            && (submitted.is_some() || run.is_some())
+            && let Some(shown) = self.plugins.panels.get_mut(index)
+        {
+            shown.navigating = true;
+        }
         if let Some(values) = submitted
             && let Some(host) = &self.plugins.host
         {
@@ -1896,6 +1928,16 @@ impl CodeApp {
         {
             self.open_file(&root.join(path));
             self.jump_to_symbol_line(line.saturating_sub(1) as usize);
+        }
+    }
+
+    /// **Back** in a panel: what it showed before the last click in it replaced it.
+    fn plugin_panel_back(&mut self, index: usize) {
+        if let Some(shown) = self.plugins.panels.get_mut(index) {
+            if let Some(before) = shown.back.pop() {
+                shown.blocks = before;
+            }
+            shown.navigating = false;
         }
     }
 
@@ -2471,5 +2513,49 @@ mod tests {
         assert_eq!(offered(&app).as_deref(), Some("coiman.mongodb"));
         app.cancel_consent();
         assert_eq!(offered(&app), None, "the last one: nothing more");
+    }
+
+    /// A click in a panel that replaces it keeps the view before for **Back**; an update
+    /// the extension makes by itself (progress, a refresh) replaces it in place.
+    #[test]
+    fn a_panel_goes_back_to_the_view_before_a_click() {
+        let ctx = egui::Context::default();
+        let mut app = CodeApp::new(None, &ctx);
+        app.plugins.panels = vec![PluginPanel {
+            plugin: "coiman.architecture".into(),
+            id: "report".into(),
+            title: "Architecture".into(),
+            blocks: Vec::new(),
+            fill: Some("files".into()),
+            asked: true,
+            stale_since: None,
+            back: Vec::new(),
+            navigating: false,
+        }];
+        let show = |app: &mut CodeApp, text: &str| {
+            let update = Update::Panel {
+                plugin: "coiman.architecture".into(),
+                panel: "report".into(),
+                blocks: vec![Block::Heading(text.into())],
+            };
+            app.on_plugin_update(&ctx, update);
+        };
+        let heading = |app: &CodeApp| match app.plugins.panels[0].blocks.first() {
+            Some(Block::Heading(t)) => t.clone(),
+            _ => String::new(),
+        };
+        show(&mut app, "Graph");
+        show(&mut app, "Graph, refreshed");
+        assert!(app.plugins.panels[0].back.is_empty(), "updates by itself aren't views to go back to");
+        // A button in the panel ("Compare") and what it shows.
+        app.plugins.panels[0].navigating = true;
+        show(&mut app, "Changes since HEAD~1");
+        show(&mut app, "Changes since HEAD~1, done");
+        assert_eq!(app.plugins.panels[0].back.len(), 1);
+        app.plugin_panel_back(0);
+        assert_eq!(heading(&app), "Graph, refreshed");
+        assert!(app.plugins.panels[0].back.is_empty());
+        app.plugin_panel_back(0);
+        assert_eq!(heading(&app), "Graph, refreshed", "nothing further back");
     }
 }

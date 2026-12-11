@@ -1,0 +1,20 @@
+name: An idea
+description: Something Coiman could do, or do better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you'd like
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What it would help with
+      description: The task you were doing when you missed it.
+  - type: textarea
+    id: elsewhere
+    attributes:
+      label: Seen elsewhere?
+      description: Another editor or tool that does it, if any.

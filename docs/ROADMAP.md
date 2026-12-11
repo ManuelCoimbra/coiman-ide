@@ -9,7 +9,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Now
 
-- Picking up from "Next" below.
+- 0.11, stability: see "Next, on the way to 1.0" below.
 
 ## Done lately
 
@@ -118,15 +118,57 @@ The specification is frozen at 864 items (2026-11-29): new ideas wait for after 
 The one exception is converting code between languages, put ahead of section 50's other kinds of
 work because more people would use it.
 
-| Version | What | Expected |
-|---|---|---|
-| 0.10.0 | Safety: undo of moves, renames and deletes, what a project can run before it's trusted, interrupted operations recovered. The interface in its first other languages: Portuguese (Brazil and Portugal), Spanish, Simplified Chinese | Released 2026-12-06 |
-| 0.11 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow. Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote. Interface in Hebrew, Arabic (Darija, Masri, Levantine), French, Hindi, Urdu, with right-to-left text and the scripts they need. Support for the HolyC and CURSED programming languages | February 2027 |
-| 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file. Interface in Japanese, Korean, Russian | March 2027 |
-| 0.13 | Access: larger targets, spacing, less motion, colour vision. Interface in Indonesian, Turkish, German | April 2027 |
-| 0.14 | Code converted between languages: research first, then both sides shown and checked to behave the same. C and C++ to Assembly, then Python to C or C++ | May 2027 |
-| 0.15 | From sections 34 to 50: scripts, versions and API changes, translation files, decisions, assembly, regular expressions | June 2027 |
-| 1.0.0 | Sections 22 to 33 done or left out by name, no known loss of data, tried on real Linux machines | July 2027 (April to November) |
+Decided 2026-12-11: **stabilise first**. Making what is there work every time comes before new
+features ([STABILITY.md](STABILITY.md) has the plan). The roadmap has three horizons: the next
+release in detail, the ones after it as milestones in order, and 1.0 by what it must meet.
+
+### Next release: 0.11, stability
+
+Indicative window: January 2027. It ships when its checks pass, not on a date.
+
+| | |
+|---|---|
+| Goal | Installing, opening a project, working, running code and coming back to it, without surprises. |
+| Included | Every open issue sorted by how bad it is, and the blocking ones fixed. A regression test for each bug fixed. Clean install, update and uninstall checked on Windows and Linux. The 14-step journey of [STABILITY.md](STABILITY.md) run on Windows and Linux, and what it finds fixed. Issue forms for bugs and ideas. A page of what each platform can't do. Extensions saying which Coiman versions and platforms they work with. Already in: the page preview tells how to get it when it's missing, Maven tests run with the Maven Coiman fetched, extension panels have **Back**, French, right-to-left text in order. |
+| Depends on | Nothing. |
+| Done when | No known bug that stops Coiman starting, loses data or stops opening, editing or running code; the journey passes on Windows and Linux; each fix has its test. |
+| Tested on | Windows 11 and a Linux machine by hand; macOS and Linux packages by CI. |
+| Left out | New features, new interface languages, new programming languages. |
+
+### After it, in order (milestones, no fixed dates)
+
+1. **Language services**: one interface for what a language gets (completion, errors, go to
+   definition), chosen per platform from the language servers found, with Coiman's own where
+   none fits; the first languages through it on Windows, Linux, macOS and Android. Then the
+   HolyC and CURSED programming languages on it.
+2. **Right-to-left interface**: the window mirrored, then the interface in Hebrew, Arabic
+   (Darija, Masri, Levantine), Hindi and Urdu ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)).
+3. **Environment and changes**: health and drift, missing settings, saving to slow, locked or
+   full drives, why it was slow; order of a review, what is reviewed kept, moved code, tests that
+   reach changed lines, lines an agent wrote.
+4. **The editor**: tab groups, undo as a tree, settings per project, mouse shortcuts, spelling,
+   problems in every file. Interface in Japanese, Korean, Russian.
+5. **Access**: larger targets, spacing, less motion, colour vision. Interface in Indonesian,
+   Turkish, German.
+6. **Converting code** between languages: research first, then both sides shown and checked to
+   behave the same. C and C++ to Assembly, then Python to C or C++.
+7. **Sections 34 to 50**: scripts, versions and API changes, translation files, decisions,
+   assembly, regular expressions.
+
+Each gets a version number when its scope is clear, and the same fields as 0.11 above. Version
+0.10.0 was released on 2026-12-06 (safety, and the first interface languages).
+
+### 1.0.0, by what it must meet
+
+Released when these hold, not on a date (the earlier guess was July 2027):
+
+- Sections 22 to 33 done or left out by name.
+- The main journeys work every time, with no known critical bug and no known loss of data.
+- Every platform said to be supported was tested on it, real Linux machines included.
+- Installers and files named and documented; updating checked.
+- Documentation for users complete, and the known limits written down.
+- The extension interface has written rules for compatibility.
+- A way to report problems that everyone can find.
 
 The Android app ([ANDROID-APP.md](ANDROID-APP.md)) has no release of its own: its steps go on beside the work above, a step when there's room, and never take a release's place.
 

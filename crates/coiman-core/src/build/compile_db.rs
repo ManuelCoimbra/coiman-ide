@@ -624,12 +624,12 @@ impl Report {
         match self.standing {
             Standing::Flags if self.uses_flags_file => "compile_flags.txt".to_owned(),
             Standing::Flags if self.uses_clangd_file => ".clangd".to_owned(),
-            Standing::Flags => self.config.clone().unwrap_or_else(|| "compile flags found".to_owned()),
-            Standing::Borrowed => "flags borrowed".to_owned(),
-            Standing::NotListed => "not in database".to_owned(),
-            Standing::OutOfReach => "choose a database".to_owned(),
-            Standing::Nothing => "no compile flags".to_owned(),
-            Standing::Broken => "database broken".to_owned(),
+            Standing::Flags => self.config.clone().unwrap_or_else(|| crate::t!("compile flags found").to_owned()),
+            Standing::Borrowed => crate::t!("flags borrowed").to_owned(),
+            Standing::NotListed => crate::t!("not in database").to_owned(),
+            Standing::OutOfReach => crate::t!("choose a database").to_owned(),
+            Standing::Nothing => crate::t!("no compile flags").to_owned(),
+            Standing::Broken => crate::t!("database broken").to_owned(),
         }
     }
 
@@ -637,26 +637,30 @@ impl Report {
     pub fn headline(&self) -> String {
         match self.standing {
             Standing::Flags if self.uses_flags_file => {
-                "clangd gives every file the flags in compile_flags.txt.".to_owned()
+                crate::t!("clangd gives every file the flags in compile_flags.txt.").to_owned()
             }
             Standing::Flags if self.uses_clangd_file => {
-                "There's no database, so clangd guesses, and adds the flags in .clangd.".to_owned()
+                crate::t!("There's no database, so clangd guesses, and adds the flags in .clangd.").to_owned()
             }
-            Standing::Flags => "clangd compiles this file with these flags.".to_owned(),
+            Standing::Flags => crate::t!("clangd compiles this file with these flags.").to_owned(),
             Standing::Borrowed => {
-                "This header has no entry of its own, so clangd borrows the flags of a similar file.".to_owned()
-            }
-            Standing::NotListed => {
-                format!("The database has {} entries, but none for this file: clangd guesses its flags.", self.entries)
-            }
-            Standing::OutOfReach => {
-                "There's a database, but clangd won't look there by itself. Choose it below.".to_owned()
-            }
-            Standing::Nothing => {
-                "clangd has no compile flags for this file: it guesses, so includes and defines may be wrong."
+                crate::t!("This header has no entry of its own, so clangd borrows the flags of a similar file.")
                     .to_owned()
             }
-            Standing::Broken => "clangd can't use this database.".to_owned(),
+            Standing::NotListed => {
+                crate::t!(
+                    "The database has {n} entries, but none for this file: clangd guesses its flags.",
+                    n = self.entries
+                )
+            }
+            Standing::OutOfReach => {
+                crate::t!("There's a database, but clangd won't look there by itself. Choose it below.").to_owned()
+            }
+            Standing::Nothing => crate::t!(
+                "clangd has no compile flags for this file: it guesses, so includes and defines may be wrong."
+            )
+            .to_owned(),
+            Standing::Broken => crate::t!("clangd can't use this database.").to_owned(),
         }
     }
 

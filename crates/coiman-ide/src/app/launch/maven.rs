@@ -252,7 +252,7 @@ impl CodeApp {
     }
 
     /// Maven for a folder, or the offer to fetch it.
-    fn mvn_for(&mut self, dir: &Path) -> Option<Mvn> {
+    pub(crate) fn mvn_for(&mut self, dir: &Path) -> Option<Mvn> {
         let found = maven::find_mvn(dir, self.explorer.root.as_deref());
         if found.is_none() {
             self.offer_build_tool(BuildTool::Maven);

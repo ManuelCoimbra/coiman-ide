@@ -73,6 +73,22 @@ fn program() -> Option<PathBuf> {
     here.is_file().then_some(here)
 }
 
+/// What to say when `coiman-preview` isn't beside this program. Built from source, only the
+/// workspace's default member (the IDE) is built, so it says how to build the preview too.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn missing_note() -> String {
+    let built_here = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent()?.parent().map(|p| p.ends_with("target")))
+        .unwrap_or(false);
+    if built_here {
+        let profile = if cfg!(debug_assertions) { "" } else { " --release" };
+        format!("The page preview isn't built: run `cargo build{profile} -p coiman-preview`, then Try again")
+    } else {
+        "The page preview isn't beside Coiman IDE (coiman-preview.exe): reinstalling Coiman puts it back".to_owned()
+    }
+}
+
 impl PagePreview {
     #[cfg(windows)]
     fn start(&mut self, ctx: &egui::Context) {
@@ -80,7 +96,7 @@ impl PagePreview {
         self.shown = false;
         self.told = None;
         let Some(exe) = program() else {
-            self.note = Some("The page preview isn't beside Coiman IDE (coiman-preview.exe)".to_owned());
+            self.note = Some(missing_note());
             return;
         };
         let mut command = coiman_core::language::lsp::discovery::quiet_command(&exe);

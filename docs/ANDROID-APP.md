@@ -20,7 +20,8 @@ repository.
 
 Coiman runs programs all the time: git, cargo, compilers, language servers, the terminal's
 shell. An Android app can't run programs it writes to its own storage (Android 10 and later
-refuse it). So the app keeps editing to itself and hands every program to Termux:
+refuse it). The first plan, kept here for reference, handed every program to Termux; it was
+replaced on 2026-12-11 by a terminal of the app's own (below):
 
 - A small helper, `coiman-bridge`, runs inside Termux. The app reaches it through a local
   socket and asks it to start a program or a terminal. The bridge answers with the output, the
@@ -34,16 +35,51 @@ refuse it). So the app keeps editing to itself and hands every program to Termux
 To check first, on the phone: which socket works between two apps (a local TCP port needs the
 network permission; an abstract Unix socket may be refused by Android's security rules).
 
+## A terminal of its own instead of Termux
+
+Asked for on 2026-12-09 (users of the APK port, comparing with AndroidIDE and similar apps):
+a terminal in the app, without installing Termux. How such apps do it, and what it would cost:
+
+- They carry a small Linux system (a "bootstrap": a shell, core tools and a package manager)
+  and unpack it into the app's own folder on the first start. Packages beyond it (git,
+  compilers, language servers) are downloaded when asked for.
+- Termux's own packages can't be used as they are: their paths name Termux's folder
+  (`/data/data/com.termux/files/usr`). They have to be built again for Coiman's folder, or the
+  terminal runs them through a translation layer, which is slower.
+- Android 10 and later refuse to start programs from an app's own storage when the app says it
+  was made for Android 10 or later (target SDK 29+). These apps say they were made for Android 9
+  (target SDK 28). Google Play refuses such apps, so this works only for an APK from the
+  releases page, F-Droid or similar.
+- The bootstrap adds tens of MB to the APK, or is a download on the first start (with an okay).
+
+**Decided 2026-12-11: a terminal of its own.** Not being on Google Play is accepted, for more
+freedom for the user: the APK comes from the releases page (and F-Droid later). Step 4 below is
+now the built-in terminal, not the Termux bridge:
+
+- The manifest's target SDK goes to 28 with that step (not before: it changes how the app behaves
+  and has to be tested with it). The lowest Android stays 8.0.
+- A bootstrap built for Coiman's folder (`/data/data/<Coiman's package>/files/usr`), from the
+  termux-packages build scripts. Its source, licences and size are listed, and the download
+  asked for, before anything is fetched. It is unpacked on the first start, with an okay.
+- Packages beyond it (git, python, clang, language servers) come from a package repository
+  built the same way, installed when the user asks, as in Termux.
+- `set_terminal_starter` and `set_command_router` start programs in it, so the rest of Coiman is
+  the same as on the desktop. Termux, if installed, isn't needed.
+
+The error some users saw, `coiman-<n>-<hex>.pty.sh: No such file or directory` under
+`/data/data/com.termux/files/usr/tmp`, comes from the APK port, not from this repository: this
+APK has no terminal yet.
+
 ## Steps
 
 | Step | What | Done when |
 |---|---|---|
 | 1. Try it | Download the SDK pieces (with an okay). Build an APK that only opens Coiman (no Termux). Install it on the phone with `adb`. | Coiman opens on the phone from its own icon, a file can be edited and saved. |
 | 2. The app shell | A Gradle project in `android/` around `libcoiman_ide.so`, built with `cargo-ndk`. GameActivity in place of NativeActivity: the phone's own keyboard (and its input methods) and screen readers come with it. Back button, rotation, screen insets (notch, bars), pausing and resuming without losing work. | Typing with the phone's keyboard, turning the phone, leaving and coming back all work. |
-| 3. Files | Folders on the phone's storage (the "all files" permission, asked for with an explanation) and the app's own folder. A folder shared with Termux, so the bridge sees the same files. | Open a folder, edit, and find the change from Termux. |
-| 4. The bridge | `coiman-bridge` in this repository, built for Termux. Programs, terminals, stopping, resizing. | git, cargo and a language server run from the app, the terminal works. |
+| 3. Files | Folders on the phone's storage (the "all files" permission, asked for with an explanation) and the app's own folder. | Open a folder on the phone's storage, edit, and find the change from another app. |
+| 4. Its own terminal | Target SDK 28. The bootstrap for Coiman's folder, unpacked on the first start; packages on request. Programs, terminals, stopping, resizing (see "A terminal of its own" above). | git, python and a language server run from the app, the terminal works, with no Termux. |
 | 5. Extensions | Extensions run as on the desktop (wasmtime compiles them in memory, which Android allows; to be checked). | The Extensions view installs and runs one. |
-| 6. Release | APK signed with your key (kept as a CI secret), built in CI and attached to each GitHub release. F-Droid later; Google Play only if its rules on running programs and "all files" allow it. | A release has an APK that installs over the last one. |
+| 6. Release | APK signed with your key (kept as a CI secret), built in CI and attached to each GitHub release. F-Droid later; not Google Play (target SDK 28, decided 2026-12-11). | A release has an APK that installs over the last one. |
 
 ## Step 1: what was built
 
@@ -81,6 +117,6 @@ Decided 2026-12-05: no release of its own. The steps go on beside the releases i
 is noted in the CHANGELOG of the release it lands in.
 
 Until step 6, the step 1 APK is attached to releases by hand as a test, from 0.10.0 on
-(`coiman-ide-<version>-android-arm64-test.apk`, built with `scriptsndroid-apk.ps1 -Release`
+(`coiman-ide-<version>-android-arm64-test.apk`, built with `scripts/android-apk.ps1 -Release`
 at the release's tag). It is signed with the debug key, so the first APK signed with the
 project's key won't install over it.

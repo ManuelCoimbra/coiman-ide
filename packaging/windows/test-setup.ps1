@@ -40,6 +40,7 @@ try {
     Install-Setup $Setup
     Assert (Test-Path "$dir\coiman-ide.exe") 'program installed'
     Assert (Test-Path "$dir\extensions") 'extensions installed beside it'
+    Assert ((Test-Path "$dir\coiman-preview.exe") -and (Test-Path "$dir\WebView2Loader.dll")) 'page preview installed beside it'
     Assert (Test-Path $link) 'Start menu entry made'
     $entry = Get-ItemProperty $key
     Assert ($entry.DisplayVersion -eq $Version) "Apps list shows version $Version"

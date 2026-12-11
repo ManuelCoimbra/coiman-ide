@@ -248,7 +248,7 @@ impl CodeApp {
                 let _ = coiman_core::project::trust::trust(&dir);
                 self.open_folder(dir);
                 self.open_file(&main);
-                self.status = Some("Sample project made: Ctrl+Shift+F10 runs it".to_owned());
+                self.status = Some(t!("Sample project made: Ctrl+Shift+F10 runs it").to_owned());
                 if self.tour.step.is_some() {
                     self.tour.step = Some(STEPS.len() - 1);
                 }

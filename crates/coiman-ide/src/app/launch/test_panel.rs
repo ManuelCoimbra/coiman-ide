@@ -323,10 +323,17 @@ impl CodeApp {
 
     /// Runs a project's tests in full, or one of them.
     fn start_test_run(&mut self, ctx: &egui::Context, adapter: usize, one: Option<OneTest>) {
-        self.start_tests(ctx, adapter, one, false);
+        self.start_tests(ctx, adapter, one, None, false);
     }
 
-    fn start_tests(&mut self, ctx: &egui::Context, adapter: usize, one: Option<OneTest>, with_coverage: bool) {
+    fn start_tests(
+        &mut self,
+        ctx: &egui::Context,
+        adapter: usize,
+        one: Option<OneTest>,
+        file: Option<&Path>,
+        with_coverage: bool,
+    ) {
         self.cancel_test_run();
         self.cargo.stale_problems.clear();
         let Some(spec) = self.tests.adapters.get(adapter).cloned() else { return };
@@ -341,7 +348,7 @@ impl CodeApp {
         }
         let report = testing::report_file(spec.format);
         let root = self.tests.root.clone().unwrap_or_else(|| spec.cwd.clone());
-        let single = one.is_some();
+        let single = one.is_some() || file.is_some();
         let command = match &one {
             Some((file, id, line)) => {
                 let Some(command) = spec.command_for_one(&report, &root, file, id, *line) else {
@@ -350,7 +357,16 @@ impl CodeApp {
                 };
                 command
             }
-            None => spec.command_for_all(&report),
+            None => match file {
+                Some(file) => match spec.command_for_file(&report, file) {
+                    Some(command) => command,
+                    None => {
+                        self.status = Some(format!("{} can't run one file's tests", spec.name));
+                        return;
+                    }
+                },
+                None => spec.command_for_all(&report),
+            },
         };
         let folder = with_coverage.then(CodeApp::coverage_folder);
         let command = match &folder {
@@ -358,6 +374,17 @@ impl CodeApp {
             None => command,
         };
         let command = spec.with_parallel(&command, self.settings.testing.parallel);
+        // Maven as the Maven panel finds it (the project's wrapper, `mvn` on PATH or the one
+        // Coiman fetched), looked for now: it may have been fetched since the tests were found.
+        let command = if spec.kind == testing::Kind::Maven {
+            let Some(mvn) = self.mvn_for(&spec.cwd) else {
+                self.status = Some("Maven isn't installed: get it from the offer, or put mvn on PATH".to_owned());
+                return;
+            };
+            testing::with_maven(&command, &mvn.command(""))
+        } else {
+            command
+        };
         let (program, args) = shell(&command);
         let spawned = quiet_command(Path::new(&program))
             .args(&args)
@@ -559,6 +586,20 @@ impl CodeApp {
         self.start_test_run(ctx, 0, None);
         // Each runner in turn, so "all" means all of them.
         self.tests.queue = (1..self.tests.adapters.len()).collect();
+        true
+    }
+
+    /// `Test: Run Tests in File` for a file whose runner picks tests by class (Java, Kotlin,
+    /// C#): false when no runner here takes it.
+    pub(crate) fn run_file_tests(&mut self, ctx: &egui::Context, file: &Path) -> bool {
+        let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let report = Path::new("");
+        let Some(adapter) = self.tests.adapters.iter().position(|a| {
+            a.extensions.contains(&ext) && file.starts_with(&a.cwd) && a.command_for_file(report, file).is_some()
+        }) else {
+            return false;
+        };
+        self.start_tests(ctx, adapter, None, Some(file), false);
         true
     }
 
@@ -797,7 +838,7 @@ impl CodeApp {
             self.start_test_run(&ctx, adapter, one);
         }
         if let Some(adapter) = cover {
-            self.start_tests(&ctx, adapter, None, true);
+            self.start_tests(&ctx, adapter, None, None, true);
         }
         if let Some((path, line)) = jump {
             let at = lt::Position::new(line.saturating_sub(1), 0);

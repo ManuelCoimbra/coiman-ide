@@ -28,6 +28,7 @@ English
 Português (Portugal)
 Português (Brasil)
 Español
+Français
 Vim
 Helix
 Emmet

@@ -152,6 +152,9 @@ pub struct Terminals {
     next_id: u64,
     cwd: PathBuf,
     pub focus_requested: bool,
+    /// A program was started to run (Run, a task): when its tab takes the focus, the port is
+    /// told as if it was tapped, so a phone's keyboard types into it and not into the editor.
+    keyboard_for_run: bool,
     /// The terminal shown beside the active one, by id.
     split: Option<u64>,
     /// Shells offered by the ▾ beside +: found and the user's.
@@ -213,6 +216,7 @@ impl Terminals {
             next_id: 1,
             cwd,
             focus_requested: false,
+            keyboard_for_run: false,
             split: None,
             profiles: Vec::new(),
             open_request: None,
@@ -293,6 +297,7 @@ impl Terminals {
         if let Some(tab) = self.tabs.last_mut() {
             tab.scan = scan;
         }
+        self.keyboard_for_run = true;
         Ok(())
     }
 
@@ -638,12 +643,13 @@ impl Terminals {
         focus_requested: bool,
         split: bool,
     ) {
+        let keyboard_for_run = focus_requested && std::mem::take(&mut self.keyboard_for_run);
         let Some(tab) = self.tabs.get_mut(index) else { return };
         let id = tab.focus_id();
         let response = ui.interact(rect, id, Sense::click_and_drag());
         if focus_requested || response.clicked() || response.drag_started() {
             response.request_focus();
-            if !focus_requested {
+            if !focus_requested || keyboard_for_run {
                 crate::hooks::text_tapped();
             }
         }

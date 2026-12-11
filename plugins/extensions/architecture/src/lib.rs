@@ -39,8 +39,16 @@ const MAX_FILES: u32 = 20_000;
 /// Text read per step, and files per step at most.
 const STEP_BYTES: usize = 1 << 20;
 const STEP: usize = 200;
-/// Files whose imports are resolved per step.
-const RESOLVE_STEP: usize = 40;
+/// Files whose imports are resolved at a time, checking the clock between.
+const RESOLVE_STEP: usize = 8;
+/// How long one step may take: well inside the editor's limit for a call (2 s), on a slow or
+/// busy machine too, which counts files would not be.
+const STEP_MILLIS: i64 = 400;
+
+/// Milliseconds since `started`, by the editor's clock.
+fn since_ms(started: i64) -> i64 {
+    host::now().unix_millis - started
+}
 /// Only a file's start is read: imports are at the top.
 const MAX_READ: usize = 512 * 1024;
 /// Rows listed in the panel's tables.
@@ -128,7 +136,8 @@ fn step() {
     let Some(scan) = guard.as_mut() else { return };
     if scan.next < scan.files.len() {
         let (mut bytes, mut count) = (0, 0);
-        while scan.next < scan.files.len() && count < STEP && bytes < STEP_BYTES {
+        let started = host::now().unix_millis;
+        while scan.next < scan.files.len() && count < STEP && bytes < STEP_BYTES && since_ms(started) < STEP_MILLIS {
             let mut text = read(&scan.files[scan.next].0).unwrap_or_default();
             if text.len() > MAX_READ {
                 let mut end = MAX_READ;
@@ -148,10 +157,13 @@ fn step() {
         return;
     }
     if scan.resolved < scan.files.len() {
-        let end = (scan.resolved + RESOLVE_STEP).min(scan.files.len());
-        let found = deps::edges(Path::new("/"), &scan.files, &scan.texts, &read, scan.resolved..end);
-        scan.edges.extend(found);
-        scan.resolved = end;
+        let started = host::now().unix_millis;
+        while scan.resolved < scan.files.len() && since_ms(started) < STEP_MILLIS {
+            let end = (scan.resolved + RESOLVE_STEP).min(scan.files.len());
+            let found = deps::edges(Path::new("/"), &scan.files, &scan.texts, &read, scan.resolved..end);
+            scan.edges.extend(found);
+            scan.resolved = end;
+        }
         host::show_message(&format!("Following the imports: {} of {} files", scan.resolved, scan.files.len()));
         host::continue_later("scan");
         return;
@@ -296,10 +308,13 @@ fn since_step() {
     let mut guard = SINCE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = guard.as_mut() else { return };
     if s.resolved < s.old_files.len() {
-        let end = (s.resolved + RESOLVE_STEP).min(s.old_files.len());
-        let found = deps::edges(Path::new("/"), &s.old_files, &s.old_texts, &read, s.resolved..end);
-        s.old_edges.extend(found);
-        s.resolved = end;
+        let started = host::now().unix_millis;
+        while s.resolved < s.old_files.len() && since_ms(started) < STEP_MILLIS {
+            let end = (s.resolved + RESOLVE_STEP).min(s.old_files.len());
+            let found = deps::edges(Path::new("/"), &s.old_files, &s.old_texts, &read, s.resolved..end);
+            s.old_edges.extend(found);
+            s.resolved = end;
+        }
         host::show_message(&format!("Making the graph at {}: {} of {} files", s.rev, s.resolved, s.old_files.len()));
         host::continue_later("since");
         return;

@@ -5,7 +5,8 @@ A whole IDE written in Rust, without Electron. It opens no connection unless you
 <p align="center"><a href="https://manuelcoimbra.github.io/coiman-ide/">Website</a> ·
 <a href="https://github.com/ManuelCoimbra/coiman-ide/releases/latest">Download</a> ·
 <a href="docs/FEATURES.md">Every feature</a> · <a href="docs/ROADMAP.md">Roadmap</a> ·
-<a href="https://github.com/ManuelCoimbra/coiman-ide/issues">Problems and ideas</a></p>
+<a href="https://github.com/ManuelCoimbra/coiman-ide/issues">Problems</a> ·
+<a href="https://github.com/ManuelCoimbra/coiman-ide/discussions">Questions and ideas</a></p>
 
 ![Coiman IDE with a Rust file open](assets/screenshots/main.png)
 
@@ -97,6 +98,9 @@ program; without it the program builds without its icon in the file.
 ```
 cargo run --release -- [folder-or-file]
 ```
+
+The page preview (Live Preview of HTML) is a program of its own, built with
+`cargo build --release -p coiman-preview`; it goes beside `coiman-ide`.
 
 On Linux, the build needs a C compiler, `pkg-config` and the Wayland, xkbcommon, X11 and
 OpenGL development files (Debian and Ubuntu: `build-essential pkg-config libwayland-dev

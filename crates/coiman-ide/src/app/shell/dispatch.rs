@@ -307,7 +307,17 @@ impl CodeApp {
                         }
                         self.start_run(ctx, &plan);
                     }
-                    None => self.test_current_file(ctx),
+                    None => {
+                        // Java, Kotlin and C# go through their build tool's runner, by class.
+                        let file = self
+                            .docs
+                            .get(self.active)
+                            .and_then(|d| d.path.clone())
+                            .filter(|p| p.extension().is_some_and(|e| e != "rs"));
+                        if !file.is_some_and(|f| self.run_file_tests(ctx, &f)) {
+                            self.test_current_file(ctx);
+                        }
+                    }
                 }
             }
             Command::TestAll => self.test_all(ctx),

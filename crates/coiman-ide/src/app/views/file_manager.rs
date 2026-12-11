@@ -293,7 +293,7 @@ fn choice_bar(ui: &mut egui::Ui, c: &mut Choice, dir: &Path, picked: &[PathBuf])
                 [one] if one.is_dir() => one.clone(),
                 _ => dir.to_path_buf(),
             };
-            ui.button(RichText::new(format!("Choose \"{}\"", name_of(&target))).strong())
+            ui.button(RichText::new(t!("Choose \"{name}\"", name = name_of(&target))).strong())
                 .on_hover_text(target.display().to_string())
                 .clicked()
                 .then_some(Do::Chosen(target))
@@ -304,7 +304,8 @@ fn choice_bar(ui: &mut egui::Ui, c: &mut Choice, dir: &Path, picked: &[PathBuf])
                 _ => None,
             };
             let fits = file.as_ref().is_some_and(|f| c.fits(f));
-            let label = file.as_ref().map_or_else(|| "Choose".to_owned(), |f| format!("Choose \"{}\"", name_of(f)));
+            let label =
+                file.as_ref().map_or_else(|| t!("Choose").to_owned(), |f| t!("Choose \"{name}\"", name = name_of(f)));
             let mut button = ui.add_enabled(fits, strong(label));
             if file.is_some() && !fits {
                 button = button.on_disabled_hover_text(c.wants());
@@ -332,13 +333,13 @@ fn choice_bar(ui: &mut egui::Ui, c: &mut Choice, dir: &Path, picked: &[PathBuf])
                     RichText::new(if choose::valid_name(name) {
                         c.wants()
                     } else {
-                        "Not a name a file can have".to_owned()
+                        t!("Not a name a file can have").to_owned()
                     })
                     .color(theme::colors().modified),
                 );
             }
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            let label = if exists { "Replace" } else { "Save here" };
+            let label = if exists { t!("Replace") } else { t!("Save here") };
             let clicked = ui.add_enabled(ok, strong(label.to_owned())).clicked();
             ((clicked || enter) && ok).then_some(Do::Chosen(target))
         }
@@ -417,14 +418,10 @@ fn name_of(path: &Path) -> String {
 }
 
 fn count(n: usize) -> String {
-    plural(n, "item")
+    tn!("{n} item", "{n} items", n)
 }
 
 /// "1 file", "2 files".
-fn plural(n: usize, what: &str) -> String {
-    if n == 1 { format!("1 {what}") } else { format!("{n} {what}s") }
-}
-
 fn preview_of(entry: &Entry) -> Preview {
     if entry.is_dir {
         return match std::fs::read_dir(&entry.path) {
@@ -521,7 +518,7 @@ impl View {
     fn send_to_other(&mut self, out: &mut Vec<Do>, moving: bool) {
         let picked = self.focused().picked();
         match self.other_dir() {
-            None => out.push(Do::Note("Copy and Move go to the other pane: show two panes first".to_owned())),
+            None => out.push(Do::Note(t!("Copy and Move go to the other pane: show two panes first").to_owned())),
             Some(_) if picked.is_empty() => {}
             Some(to) if moving => out.push(Do::Move(picked, to)),
             Some(to) => out.push(Do::Copy(picked, to)),
@@ -750,7 +747,7 @@ impl View {
                             let files: Vec<PathBuf> = picked.iter().filter(|p| !p.is_dir()).cloned().collect();
                             ui.label(t!("Choose files to open (double-click one, or pick several)."));
                             let label = match files.as_slice() {
-                                [] => "Open".to_owned(),
+                                [] => t!("Open").to_owned(),
                                 [one] => format!("Open \"{}\"", name_of(one)),
                                 many => format!("Open {} files", many.len()),
                             };
@@ -842,7 +839,7 @@ impl View {
                         } else {
                             ui.label(t!("Move {what} to the Recycle Bin?", what = what));
                         }
-                        let yes = if *permanent { "Delete" } else { "Move to Recycle Bin" };
+                        let yes = if *permanent { t!("Delete") } else { t!("Move to Recycle Bin") };
                         if ui.button(yes).clicked() {
                             done = Some(true);
                         }
@@ -907,14 +904,14 @@ impl View {
                 resp
             };
             if let Some(root) = project {
-                heading(ui, "PROJECT");
+                heading(ui, t!("PROJECT"));
                 place(ui, &name_of(root), root, Icon::FolderOpen);
             }
-            heading(ui, "PLACES");
+            heading(ui, t!("PLACES"));
             for (name, dir) in dir_listing::places() {
                 place(ui, &name, &dir, Icon::Folder);
             }
-            heading(ui, "BOOKMARKS");
+            heading(ui, t!("BOOKMARKS"));
             if self.bookmarks.is_empty() {
                 ui.label(RichText::new(t!("None yet: Bookmark keeps the folder showing.")).small().color(pal.text_dim));
             }
@@ -1100,8 +1097,11 @@ impl View {
         let area = egui::ScrollArea::vertical().id_salt(("fm_list", which)).auto_shrink([false, false]);
         let list = area.show(ui, |ui| {
             if shown.is_empty() {
-                let note =
-                    if folder.entries.is_empty() { "This folder is empty." } else { "Nothing matches the filter." };
+                let note = if folder.entries.is_empty() {
+                    t!("This folder is empty.")
+                } else {
+                    t!("Nothing matches the filter.")
+                };
                 ui.label(RichText::new(note).color(pal.text_dim));
             }
             for entry in &shown {
@@ -1142,7 +1142,7 @@ impl View {
                     let (text, w, right) = match by {
                         SortBy::Size => (size.clone(), *w, true),
                         SortBy::Modified => (date.clone(), *w, false),
-                        _ => (dir_listing::kind(entry), *w, false),
+                        _ => (t!(&dir_listing::kind(entry)).to_owned(), *w, false),
                     };
                     let (pos, align) = if right {
                         (egui::pos2(x + w - 12.0, rect.center().y), egui::Align2::RIGHT_CENTER)
@@ -1175,7 +1175,7 @@ impl View {
                         folder.pick_only(&entry.path);
                     }
                     let picked = folder.picked();
-                    if ui.button(if entry.is_dir { "Open" } else { "Open in editor" }).clicked() {
+                    if ui.button(if entry.is_dir { t!("Open") } else { t!("Open in editor") }).clicked() {
                         opened = Some(entry.clone());
                         ui.close();
                     }
@@ -1260,8 +1260,8 @@ impl View {
                     ui.label(
                         RichText::new(format!(
                             "{}, {}, {}",
-                            plural(dirs, "folder"),
-                            plural(files, "file"),
+                            tn!("{n} folder", "{n} folders", dirs),
+                            tn!("{n} file", "{n} files", files),
                             dir_listing::human_size(bytes)
                         ))
                         .color(pal.text_dim),
@@ -1280,9 +1280,9 @@ impl View {
                             ui.label(value);
                         });
                     };
-                    row(ui, t!("Type"), dir_listing::kind(&entry));
+                    row(ui, t!("Type"), t!(&dir_listing::kind(&entry)).to_owned());
                     if !entry.is_dir {
-                        row(ui, "Size", format!("{} ({} bytes)", dir_listing::human_size(entry.size), entry.size));
+                        row(ui, t!("Size"), format!("{} ({} bytes)", dir_listing::human_size(entry.size), entry.size));
                     }
                     if let Some(m) = entry.modified {
                         row(ui, t!("Modified"), dir_listing::date_text(m));
@@ -1370,7 +1370,7 @@ impl CodeApp {
 
     pub(crate) fn file_manager_tab(&self) -> Option<(String, bool)> {
         let view = self.file_manager.view.as_ref()?;
-        Some((format!("Files: {}", view.focused().title()), view.showing))
+        Some((t!("Files: {name}", name = view.focused().title()), view.showing))
     }
 
     pub(crate) fn hide_file_manager(&mut self) {
@@ -1541,10 +1541,11 @@ impl CodeApp {
                 Do::Clip(files, cut) => {
                     let what = count(files.len());
                     self.explorer.set_clipboard(files, cut);
-                    self.status = Some(format!(
-                        "{} {what}: paste in a folder here, in the Explorer or in another program",
-                        if cut { "Cut" } else { "Copied" }
-                    ));
+                    self.status = Some(if cut {
+                        t!("Cut {what}: paste in a folder here, in the Explorer or in another program", what = what)
+                    } else {
+                        t!("Copied {what}: paste in a folder here, in the Explorer or in another program", what = what)
+                    });
                 }
                 Do::Paste(dir) => self.paste_into(ctx, &dir),
                 Do::OpenOutside(path) => {

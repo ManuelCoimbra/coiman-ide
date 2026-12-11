@@ -181,11 +181,11 @@ pub fn contents(dir: &Path, limit: u64) -> Contents {
 /// What kind of file a name is, as a column shows it: "Folder", the extension ("RS"), or "File".
 pub fn kind(entry: &Entry) -> String {
     if entry.is_dir {
-        return "Folder".to_owned();
+        return crate::tx!("Folder").to_owned();
     }
     match entry.name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => ext.to_uppercase(),
-        _ => "File".to_owned(),
+        _ => crate::tx!("File").to_owned(),
     }
 }
 
@@ -300,7 +300,7 @@ pub fn places() -> Vec<(String, PathBuf)> {
     let mut out = crate::mobile::phone().places();
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
     if let Some(home) = home.filter(|h| h.is_dir()) {
-        out.push(("Home".to_owned(), home.clone()));
+        out.push((crate::t!("Home").to_owned(), home.clone()));
         for name in ["Desktop", "Documents", "Downloads", "Pictures"] {
             let dir = home.join(name);
             if dir.is_dir() {

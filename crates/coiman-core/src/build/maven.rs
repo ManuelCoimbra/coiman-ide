@@ -627,6 +627,12 @@ pub fn wrapper_name() -> &'static str {
 }
 
 pub fn find_mvn(dir: &Path, root: Option<&Path>) -> Option<Mvn> {
+    find_mvn_in(dir, root, which("mvn"), crate::build::build_tools::maven_program())
+}
+
+/// [`find_mvn`] with `mvn` on PATH and the Maven Coiman fetched given: the project's wrapper
+/// first (looked for from `dir` up to `root`), then the one on PATH, then the fetched one.
+pub fn find_mvn_in(dir: &Path, root: Option<&Path>, on_path: Option<PathBuf>, fetched: Option<PathBuf>) -> Option<Mvn> {
     let mut here = Some(dir);
     while let Some(d) = here {
         let w = d.join(wrapper_name());
@@ -638,7 +644,7 @@ pub fn find_mvn(dir: &Path, root: Option<&Path>) -> Option<Mvn> {
         }
         here = d.parent();
     }
-    which("mvn").or_else(crate::build::build_tools::maven_program).map(|program| Mvn { program, wrapper: false })
+    on_path.or(fetched).map(|program| Mvn { program, wrapper: false })
 }
 
 impl Mvn {
@@ -646,7 +652,9 @@ impl Mvn {
     pub fn command(&self, args: &str) -> String {
         let program = self.program.display().to_string();
         let name = self.program.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let call = if !self.wrapper && which(&name).as_deref() == Some(self.program.as_path()) {
+        // Called by name only when the shell will find it there: `which` also looks in
+        // Coiman's own tools folder, which a terminal's PATH doesn't have.
+        let call = if !self.wrapper && on_path(&name).as_deref() == Some(self.program.as_path()) {
             "mvn".to_owned()
         } else if cfg!(windows) {
             format!("& '{}'", program.replace('\'', "''"))
@@ -655,6 +663,14 @@ impl Mvn {
         };
         if args.is_empty() { call } else { format!("{call} {args}") }
     }
+}
+
+/// Where a program is on PATH itself, nowhere else.
+fn on_path(name: &str) -> Option<PathBuf> {
+    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}"))))
+        .find(|p| p.is_file())
 }
 
 /// A goal line typed by someone, made safe to put after `mvn`: one line, no shell
@@ -1751,5 +1767,37 @@ mod tests {
         assert_eq!(new_project_blocked(&dir), None);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(error_summary("boom\n"), "boom");
+    }
+
+    #[test]
+    fn maven_is_the_wrapper_then_path_then_fetched() {
+        let root = std::env::temp_dir().join(format!("rc-maven-find-{}", std::process::id()));
+        let module = root.join("app");
+        std::fs::create_dir_all(&module).unwrap();
+        let on_path = PathBuf::from("/usr/bin/mvn");
+        let fetched = PathBuf::from("/tools/maven/apache-maven/bin/mvn");
+        // No Maven at all.
+        assert!(find_mvn_in(&module, Some(&root), None, None).is_none());
+        // Only the fetched one: what Coiman downloaded, with nothing on PATH.
+        let m = find_mvn_in(&module, Some(&root), None, Some(fetched.clone())).unwrap();
+        assert_eq!((m.program.as_path(), m.wrapper), (fetched.as_path(), false));
+        // One on PATH (the user's own) wins over the fetched one.
+        let m = find_mvn_in(&module, Some(&root), Some(on_path.clone()), Some(fetched.clone())).unwrap();
+        assert_eq!(m.program, on_path);
+        // The project's wrapper wins over both, found from a module up to the root.
+        std::fs::write(root.join(wrapper_name()), "").unwrap();
+        let m = find_mvn_in(&module, Some(&root), Some(on_path), Some(fetched)).unwrap();
+        assert_eq!((m.program, m.wrapper), (root.join(wrapper_name()), true));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_maven_not_on_path_is_called_by_its_path() {
+        let m = Mvn { program: PathBuf::from(r"C:\Users\O'Neil\tools\mvn.cmd"), wrapper: false };
+        if cfg!(windows) {
+            assert_eq!(m.command("-q test"), r"& 'C:\Users\O''Neil\tools\mvn.cmd' -q test");
+        } else {
+            assert_eq!(m.command("-q test"), r"'C:\Users\O'\''Neil\tools\mvn.cmd' -q test");
+        }
     }
 }

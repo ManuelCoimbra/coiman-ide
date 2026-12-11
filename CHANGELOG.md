@@ -11,10 +11,42 @@ and versions follow [Semantic Versioning](https://semver.org/).
   first Android app (step 1 of docs/ANDROID-APP.md), signed with a test key.
 - **The interface in French**, chosen in **Settings > Look > Language**, or taken from the computer
   when it is set to French.
+- **Back** in extension panels: when a button or form in a panel (Architecture's Changes since,
+  for one) replaces what it showed, **Back** shows the view before.
+- **Issue forms** on GitHub for bugs and ideas, asking for the version, system and steps, and
+  **Discussions** for questions and ideas to talk over.
 - **Hebrew, Arabic, Urdu and Hindi text** shows, with the system's fonts (Segoe UI and Nirmala UI on
   Windows, the Noto fonts on Linux, the system's own on macOS), in the right order when right-to-left
   and left-to-right text are mixed, with brackets mirrored. In the editor, Arabic and Urdu letters
   join and Hindi's vowel signs sit on their letters; the cursor on such lines still goes by columns.
+
+### Changed
+
+- **Stability first**: 0.11 is about making what exists work every time, before new features.
+  The plan is in docs/STABILITY.md; the roadmap now has the next release in detail, the ones
+  after it in order, and 1.0 by what it must meet rather than a date.
+
+### Fixed
+
+- **Maven tests ran only with `mvn` on PATH**: the Test panel now uses the Maven the Maven panel
+  finds (the project's wrapper, `mvn` on PATH, or the one Coiman fetched), and offers to fetch it
+  when there is none. The fetched Maven is called by its path: Coiman found it in its own
+  tools folder but wrote a bare `mvn`, which the shell couldn't find. `-Dtest=` is quoted, so
+  PowerShell passes it whole.
+- **Run Tests said "No tests in this file" in Java, Kotlin and C#**: it now runs the file's
+  class through Maven, Gradle or dotnet, and finds tests written on the annotation's line
+  (`@Test void adds() {…}`, `[Fact] public void Adds()`).
+- **The page preview, missing beside a build from source**, now says the command that builds it.
+- **English left in a translated interface**: the File Manager (places, counts, empty folder,
+  Choose), the clangd status and the sample project message now follow the interface language.
+- **Architecture stopped on large projects on a busy computer** ("took longer than 2 s"): it now
+  reads and follows imports in steps of a fixed time, not a fixed number of files (Architecture
+  1.5.1).
+- **Python through the Microsoft Store shortcut**: when PATH has Windows' `python.exe` shortcut to
+  the Store before a real Python, Coiman passed it to extensions and tools, and they ended with
+  exit code 9009. The shortcut is now passed over when a real one is found.
+- **Typing after Run on a phone** went to the editor, not the program: the Run terminal now tells
+  the Android port to bring up the keyboard for it, as a tap does (issue #2).
 
 ## [0.10.0] - 2026-12-06
 

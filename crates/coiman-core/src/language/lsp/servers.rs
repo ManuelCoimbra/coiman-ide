@@ -439,7 +439,23 @@ pub fn which(name: &str) -> Option<PathBuf> {
         dirs.push(home.join("go").join("bin"));
         dirs.push(home.join(".cargo").join("bin"));
     }
-    dirs.iter().flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}")))).find(|p| p.is_file())
+    first_real(dirs.iter().flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}")))).filter(|p| p.is_file()))
+}
+
+/// The first of the programs found, passing over Windows' app shortcuts
+/// (`%LOCALAPPDATA%\Microsoft\WindowsApps`) when a program of that name is found elsewhere
+/// too: `python.exe` there is often only a shortcut to the Microsoft Store, which exits with
+/// 9009 and a message instead of running Python.
+fn first_real(mut found: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    let is_shortcut = |p: &Path| {
+        let mut parts = p.components().rev().skip(1).map(|c| c.as_os_str().to_ascii_lowercase());
+        parts.next().is_some_and(|d| d == "windowsapps") && parts.next().is_some_and(|d| d == "microsoft")
+    };
+    let first = found.next()?;
+    if !is_shortcut(&first) {
+        return Some(first);
+    }
+    Some(found.find(|p| !is_shortcut(p)).unwrap_or(first))
 }
 
 fn home() -> Option<PathBuf> {
@@ -807,6 +823,18 @@ pub fn root_for(kind: ServerKind, path: &Path, open_folder: Option<&Path>) -> Pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_store_shortcut_comes_last() {
+        // Forward slashes, so the test reads the same on Linux and macOS.
+        let stub = PathBuf::from("C:/Users/u/AppData/Local/Microsoft/WindowsApps/python.exe");
+        let real = PathBuf::from("C:/Program Files/PyManager/python.exe");
+        assert_eq!(first_real([stub.clone(), real.clone()].into_iter()), Some(real.clone()));
+        assert_eq!(first_real([real.clone(), stub.clone()].into_iter()), Some(real));
+        // Only the shortcut: it may be a real Store Python, so it is kept.
+        assert_eq!(first_real([stub.clone()].into_iter()), Some(stub));
+        assert_eq!(first_real(std::iter::empty()), None);
+    }
 
     #[test]
     fn rust_analyzer_options_follow_the_settings() {
