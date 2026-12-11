@@ -81,6 +81,23 @@ APK has no terminal yet.
 | 5. Extensions | Extensions run as on the desktop (wasmtime compiles them in memory, which Android allows; to be checked). | The Extensions view installs and runs one. |
 | 6. Release | APK signed with your key (kept as a CI secret), built in CI and attached to each GitHub release. F-Droid later; not Google Play (target SDK 28, decided 2026-12-11). | A release has an APK that installs over the last one. |
 
+## Step 4: the terminal, so far
+
+- `.github/workflows/android-bootstrap.yml` (run by hand) builds the Linux system from
+  termux-packages at a fixed commit, with Coiman's package name, for 64-bit ARM: the base
+  system (bash, coreutils, apt and the rest) plus python and git. Its artifact has the zip, its
+  SHA-256 and each package's version and licence (`PACKAGES.txt`).
+- `scripts/android-apk.ps1` puts the zip in the APK when it is in
+  `target\android\assets\bootstrap-aarch64.zip`.
+- On the first start the app unpacks it into `files/usr` (`coiman_core::terminal::bootstrap`):
+  beside it first, moved into place only when complete; links from `SYMLINKS.txt`; every file
+  runnable by the app only. Then the terminal and Run use its bash and programs (`PREFIX`,
+  `PATH`, `TMPDIR` set before anything else starts). An APK without it uses `/system/bin/sh`.
+- Target SDK 28, so Android 10 and later start programs from the app's folder.
+
+Still to do for step 4: packages beyond the zip (`pkg install`, from a package repository built
+the same way), and the check on the phone.
+
 ## Step 1: what was built
 
 - `crates/coiman-android`: the library Android loads, `libcoiman_android.so`. It points Coiman's

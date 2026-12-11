@@ -1934,3 +1934,10 @@
 "Preview" = "Vista previa"
 "Profile" = "Perfil"
 "REMOTES" = "REMOTOS"
+
+# Interface direction
+"Direction" = "Dirección"
+"Right to left puts the side bar, rails and panels on the other side, as Arabic and Hebrew read. Automatic follows the language." = "De derecha a izquierda pone la barra lateral, los rieles y los paneles al otro lado, como se lee en árabe y hebreo. Automática sigue el idioma."
+"Automatic" = "Automática"
+"Left to right" = "De izquierda a derecha"
+"Right to left" = "De derecha a izquierda"

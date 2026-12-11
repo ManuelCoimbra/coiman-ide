@@ -136,12 +136,12 @@ impl CodeApp {
                 } else if resp.hovered() {
                     ui.painter().rect_filled(rect, 0.0, pal.hover_bg);
                 }
-                let x = rect.left() + 6.0 + s.depth as f32 * 12.0;
+                let inset = 6.0 + s.depth as f32 * 12.0;
                 let (badge, color) = kind_badge(s.kind);
-                let center = rect.left_center();
-                ui.painter().text(egui::pos2(x, center.y), egui::Align2::LEFT_CENTER, badge, font.clone(), color);
-                let name_pos = egui::pos2(x + font.size, center.y);
-                ui.painter().text(name_pos, egui::Align2::LEFT_CENTER, &s.name, font.clone(), pal.text);
+                let (at, align) = theme::row_start(rect, inset);
+                ui.painter().text(at, align, badge, font.clone(), color);
+                let (at, align) = theme::row_start(rect, inset + font.size + 4.0);
+                ui.painter().text(at, align, &s.name, font.clone(), pal.text);
                 if resp
                     .on_hover_text(t!(
                         "{kind} {name} (line {line})",

@@ -356,6 +356,9 @@ pub struct WorkbenchSettings {
     /// The interface's language: "system" (the computer's), "en", "pt-PT", "pt-BR", "es" or
     /// "zh-Hans". Text not translated yet shows in English.
     pub language: String,
+    /// The interface's direction: "auto" (from the language: mirrored for Arabic, Hebrew,
+    /// Persian, Urdu), "left_to_right" or "right_to_left".
+    pub interface_direction: String,
     /// Explorer: show a chain of packages holding only each other as one row, `org.example`.
     pub compact_folders: bool,
     /// Explorer: show `a.test.ts`, `a.js` and `a.css` under `a.ts`.
@@ -663,6 +666,7 @@ impl Default for WorkbenchSettings {
             scrollbars: "default".to_owned(),
             density: "normal".to_owned(),
             language: "system".to_owned(),
+            interface_direction: "auto".to_owned(),
             compact_folders: true,
             explorer_sort_order: "default".to_owned(),
             touch: "off".to_owned(),

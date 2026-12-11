@@ -693,23 +693,29 @@ impl CodeApp {
 
             let rail_frame = egui::Frame::new().fill(theme::colors().activity_bg);
             if theme::islands() {
-                egui::Panel::left("tool_rail_left").exact_size(44.0).resizable(false).frame(rail_frame).show(
-                    ui,
-                    |ui| {
+                shell::layout::edge_panel(false, "tool_rail_left")
+                    .exact_size(44.0)
+                    .resizable(false)
+                    .frame(rail_frame)
+                    .show(ui, |ui| {
                         cmd = cmd.or(self.tool_rail(ui, false));
-                    },
-                );
+                    });
                 let right_w = if self.right_rail_used() { 44.0 } else { 10.0 };
-                egui::Panel::right("tool_rail_right").exact_size(right_w).resizable(false).frame(rail_frame).show(
-                    ui,
-                    |ui| {
+                shell::layout::edge_panel(true, "tool_rail_right")
+                    .exact_size(right_w)
+                    .resizable(false)
+                    .frame(rail_frame)
+                    .show(ui, |ui| {
                         cmd = cmd.or(self.tool_rail(ui, true));
-                    },
-                );
+                    });
             } else {
-                egui::Panel::left("activity_bar").exact_size(48.0).resizable(false).frame(rail_frame).show(ui, |ui| {
-                    cmd = cmd.or(self.activity_bar(ui));
-                });
+                shell::layout::edge_panel(false, "activity_bar")
+                    .exact_size(48.0)
+                    .resizable(false)
+                    .frame(rail_frame)
+                    .show(ui, |ui| {
+                        cmd = cmd.or(self.activity_bar(ui));
+                    });
             }
         }
 
@@ -778,7 +784,7 @@ impl CodeApp {
         if agents_right {
             let agents_id = self.layout.id("agents_panel");
             let agents_maximized = self.agents.maximized;
-            let mut agents_panel = egui::Panel::right(agents_id)
+            let mut agents_panel = shell::layout::edge_panel(true, agents_id)
                 .default_size(430.0)
                 .size_range(360.0..=980.0)
                 .resizable(!agents_maximized);
@@ -819,7 +825,7 @@ impl CodeApp {
             let gaps = theme::island_gaps(false, false, false, gap_below);
             let max_side = (ui.available_width() * 0.5).max(200.0);
             let shown = std::mem::replace(&mut self.sidebar_view, view);
-            let side = egui::Panel::right("right_bar")
+            let side = shell::layout::edge_panel(true, "right_bar")
                 .default_size(300.0)
                 .size_range(160.0..=max_side)
                 .resizable(true)
@@ -856,7 +862,7 @@ impl CodeApp {
             } else {
                 theme::island_frame(theme::colors().editor_bg, egui::Margin::symmetric(12, 6), gaps)
             };
-            let panel = egui::Panel::right(self.layout.id("panel_right"))
+            let panel = shell::layout::edge_panel(true, self.layout.id("panel_right"))
                 .default_size(self.layout.panel_width())
                 .size_range(200.0..=max_side)
                 .resizable(true)

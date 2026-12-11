@@ -51,7 +51,11 @@ $aapt2 = Join-Path $tools.FullName 'aapt2.exe'
 if ($LASTEXITCODE) { throw 'aapt2 compile failed' }
 $flats = Get-ChildItem (Join-Path $work 'res-compiled') -Filter *.flat | ForEach-Object { $_.FullName }
 $base = Join-Path $work 'base.apk'
-& $aapt2 link -o $base -I (Join-Path $platform.FullName 'android.jar') --manifest (Join-Path $work 'AndroidManifest.xml') $flats
+# The terminal's Linux system (made by the Android bootstrap workflow), when it is in
+# target\android\assets\bootstrap-aarch64.zip: the app unpacks it on its first start.
+$assets = Join-Path $work 'assets'
+$withAssets = if (Test-Path (Join-Path $assets 'bootstrap-aarch64.zip')) { @('-A', $assets) } else { @() }
+& $aapt2 link -o $base -I (Join-Path $platform.FullName 'android.jar') --manifest (Join-Path $work 'AndroidManifest.xml') @withAssets $flats
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 
 # The library goes in as it is, uncompressed, then the whole is aligned and signed.

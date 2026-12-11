@@ -138,9 +138,14 @@ only when they can't be avoided, with how to move over written down.
 Looked at on 2026-12-11: DotCraft (a .NET IDE in Rust and egui) and CodeCraft (TypeScript and
 Python, in Rust).
 
-- **A soak test**: a script that drives an hour of mixed use (opening, editing, searching,
-  running, switching projects) and checks memory and errors at the end. Coiman has short benchmarks,
-  no long run yet.
+- **A soak test**: `scripts/soak.ps1 -Minutes 120` drives the window off screen through 151
+  files in turn (typing and undoing, scrolling, Find, panels, saving, closing tabs) and samples
+  its memory, handles and threads every 30 seconds. Each minute it reports frame times, how much
+  the files changed (they must not), and egui's layers and stored values.
+  - First two hours (2026-12-11): 3,135 rounds, no failure, files unchanged, handles flat at 166,
+    memory 89 MB to 108 MB. Frames grew slower over time: each tab drew on a layer named after
+    its file, egui keeps every layer it is given, and a file opened again got a new one, so a
+    layer was added each round. Tab layers are now named by place, and stay at about 13.
 - **Window snapshot tests** drawn off screen, kept out of the normal test run (`#[ignore]`) and
   run on their own, so the look of a panel is checked without slowing every build.
 - **Integration tests against the real tools** (an SDK, a language server, a debugger) on fixture

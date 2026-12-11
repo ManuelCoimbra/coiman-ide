@@ -455,3 +455,10 @@ _base = "pt-PT"
 # Bottom panel tabs
 "Debug console" = "Console de depuração"
 "Tree search" = "Busca na árvore"
+
+# Interface direction
+"Direction" = "Direção"
+"Right to left puts the side bar, rails and panels on the other side, as Arabic and Hebrew read. Automatic follows the language." = "Da direita para a esquerda coloca a barra lateral, as faixas e os painéis do outro lado, como se lê em árabe e hebraico. Automática segue o idioma."
+"Automatic" = "Automática"
+"Left to right" = "Da esquerda para a direita"
+"Right to left" = "Da direita para a esquerda"

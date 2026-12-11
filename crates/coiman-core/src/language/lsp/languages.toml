@@ -195,6 +195,20 @@ include_paths = ["copybook", "copybooks", "copy", "cpy"]
 include_extensions = ["cpy", "cbl", "cob"]
 
 [[language]]
+name = "HolyC"
+extensions = ["hc", "hh"]
+comment = "//"
+hint = "No language server exists for HolyC: Coiman's own service gives completion and Go to Definition"
+include_pattern = '''^\s*#include\s+"([^"]+)"'''
+include_extensions = ["hc", "hh"]
+
+[[language]]
+name = "CURSED"
+extensions = ["💀"]
+comment = "fr fr"
+hint = "No language server exists for CURSED: Coiman's own service gives completion and Go to Definition"
+
+[[language]]
 name = "Coq"
 extensions = ["v"]
 server = "coq-lsp"

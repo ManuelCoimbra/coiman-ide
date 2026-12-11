@@ -48,8 +48,10 @@ impl Settle {
 
 impl Layout {
     /// The side bar is on the right. The Islands layout places each tool on a rail instead.
+    /// Whether the side bar is on the right as drawn: where it was put, mirrored when the
+    /// interface reads from the right.
     pub(crate) fn side_right(&self) -> bool {
-        self.saved.side_right && !rails_layout()
+        (self.saved.side_right && !rails_layout()) != coiman_core::i18n::right_to_left()
     }
 
     pub(crate) fn side_width(&self) -> f32 {
@@ -147,7 +149,7 @@ impl CodeApp {
             ui.separator();
             if !rails_layout() {
                 let side =
-                    if self.layout.saved.side_right { t!("Side bar to the left") } else { t!("Side bar to the right") };
+                    if self.layout.side_right() { t!("Side bar to the left") } else { t!("Side bar to the right") };
                 item(ui, false, side, Command::ToggleSidebarPosition);
             }
             item(ui, false, t!("Reset layout"), Command::ResetLayout);
@@ -232,6 +234,12 @@ impl CodeApp {
 
 /// The Islands layout, where each tool has a place on a rail instead of in one side bar.
 /// (The Dock layout draws islands too, but has a side bar of its own.)
+/// A panel on the window's `right` edge, or its left: swapped when the interface reads from the
+/// right, so what sits at the start of a line in the language sits at the start of the window.
+pub(crate) fn edge_panel(right: bool, id: impl egui::AsIdSalt) -> egui::Panel {
+    if right != coiman_core::i18n::right_to_left() { egui::Panel::right(id) } else { egui::Panel::left(id) }
+}
+
 fn rails_layout() -> bool {
     theme::islands() && !theme::dock()
 }

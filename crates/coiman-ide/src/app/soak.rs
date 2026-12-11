@@ -66,6 +66,9 @@ fn soak() {
     let mut files = Vec::new();
     rust_files(&root, &mut files);
     files.sort();
+    let bytes =
+        |files: &[PathBuf]| files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum::<u64>();
+    let bytes_at_start = bytes(&files);
 
     let ctx = egui::Context::default();
     let mut app = CodeApp::new(Some(root.clone()), &ctx);
@@ -140,11 +143,14 @@ fn soak() {
         if Instant::now() >= next_report {
             let average = window.0.checked_div(window.1).unwrap_or_default();
             println!(
-                "soak {:>6.1} min: {round} rounds, {frames} frames, {} open, frame {:.1} ms on average, slowest {:.0} ms",
+                "soak {:>6.1} min: {round} rounds, {frames} frames, {} open, frame {:.1} ms on average, slowest {:.0} ms, files {:+} bytes, {} layers, {} stored",
                 begun.elapsed().as_secs_f64() / 60.0,
                 app.docs.len(),
                 average.as_secs_f64() * 1000.0,
                 slowest.as_secs_f64() * 1000.0,
+                bytes(&files) as i64 - bytes_at_start as i64,
+                ctx.memory(|m| m.layer_ids().count()),
+                ctx.data(|d| d.len()),
             );
             window = (Duration::ZERO, 0);
             next_report = Instant::now() + Duration::from_secs(60);
@@ -152,5 +158,8 @@ fn soak() {
     }
     println!("soak done: {round} rounds, {frames} frames in {minutes} min");
     assert!(round > 0);
+    // Each round takes back what it typed, so what was saved is what was there.
+    let grown = bytes(&files) as i64 - bytes_at_start as i64;
+    println!("soak files: {grown:+} bytes against the start");
     let _ = std::fs::remove_dir_all(&root);
 }

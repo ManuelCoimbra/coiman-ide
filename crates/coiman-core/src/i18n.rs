@@ -164,6 +164,55 @@ pub fn language() -> &'static str {
     *CURRENT.read().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Languages written from the right: the interface is mirrored for them.
+const RIGHT_TO_LEFT: &[&str] = &["ar", "he", "fa", "ur", "yi", "ps", "sd", "ug", "dv"];
+
+/// 0: follow the language, 1: left to right, 2: right to left.
+static DIRECTION: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// The interface's direction, from settings: "auto" (the language's), "left_to_right" or
+/// "right_to_left" (to try the mirrored layout in any language).
+pub fn set_direction(setting: &str) {
+    let value = match setting {
+        "left_to_right" => 1,
+        "right_to_left" => 2,
+        _ => 0,
+    };
+    DIRECTION.store(value, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[allow(clippy::missing_const_for_thread_local, reason = "it is const: the lint misfires on it")]
+mod here {
+    thread_local! {
+        pub(super) static HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    }
+}
+use here::HERE;
+
+/// For tests: the direction on this thread only, so tests running beside it keep theirs.
+#[doc(hidden)]
+pub fn set_direction_on_this_thread(right_to_left: Option<bool>) {
+    HERE.with(|here| here.set(right_to_left));
+}
+
+/// Whether the interface reads from the right, so its layout is mirrored.
+pub fn right_to_left() -> bool {
+    if let Some(here) = HERE.with(std::cell::Cell::get) {
+        return here;
+    }
+    match DIRECTION.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => false,
+        2 => true,
+        _ => written_from_the_right(language()),
+    }
+}
+
+/// Whether a language tag (`ar`, `he-IL`) is one written from the right.
+pub fn written_from_the_right(tag: &str) -> bool {
+    let base = tag.split(['-', '_']).next().unwrap_or(tag);
+    RIGHT_TO_LEFT.iter().any(|code| code.eq_ignore_ascii_case(base))
+}
+
 /// The catalog that serves a language tag: `pt-PT` itself, `pt_BR.UTF-8` as `pt-BR`, `zh-CN`
 /// and `zh-SG` as `zh-Hans`, a bare `pt` as Portugal's, `es-MX` as `es`.
 pub fn closest(tag: &str) -> Option<&'static str> {
@@ -345,6 +394,12 @@ macro_rules! tn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_languages_written_from_the_right() {
+        assert!(written_from_the_right("ar") && written_from_the_right("he-IL") && written_from_the_right("ur_PK"));
+        assert!(!written_from_the_right("pt-PT") && !written_from_the_right("en") && !written_from_the_right("hi"));
+    }
 
     #[test]
     fn every_catalog_reads_and_keeps_the_values() {

@@ -6,7 +6,10 @@
     android:versionCode="@VERSION_CODE@"
     android:versionName="@VERSION@">
 
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <!-- Made for Android 9 (28): Android 10 and later start programs from the app's own folder
+         only for such apps, and the terminal's Linux system lives there. Not for Google Play,
+         which refuses them (docs/ANDROID-APP.md). -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
 
     <application
         android:label="Coiman IDE"

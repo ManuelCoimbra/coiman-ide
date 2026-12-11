@@ -274,6 +274,12 @@ pub(crate) struct LspState {
 const SERVER_CRASH_LIMIT: u32 = 3;
 const SERVER_CRASH_WINDOW: f64 = 60.0;
 
+/// Text written to be read, not run: words aren't suggested while typing it (Ctrl+Space still
+/// offers them).
+fn is_prose(doc: &Document) -> bool {
+    matches!(doc.extension().as_str(), "" | "txt" | "text" | "md" | "markdown" | "rst" | "adoc" | "log" | "csv" | "tsv")
+}
+
 /// Path, LSP language id and server of a document a server should handle.
 pub(crate) fn lsp_target(doc: &Document) -> Option<(PathBuf, &'static str, ServerKind)> {
     let lang = language_id(&doc.extension())?;
@@ -1271,6 +1277,10 @@ impl CodeApp {
             },
         );
         if !sent {
+            // No server: the words of the file, as an editor without one would offer.
+            if lsp_target(&self.docs[i]).is_none() || trigger.is_none() {
+                self.own_completion();
+            }
             return;
         }
         match &mut self.lsp.completion {
@@ -1363,6 +1373,50 @@ impl CodeApp {
                     ..Default::default()
                 };
                 CompletionEntry { label: s.label, detail: s.detail.to_owned(), item, resolved: true, companion: false }
+            })
+            .collect();
+        self.lsp.completion = Some(Completion {
+            uid,
+            start,
+            entries,
+            shown: Vec::new(),
+            selected: 0,
+            incomplete: false,
+            waiting: false,
+            filtered_for: (u64::MAX, 0),
+            scroll_to_selected: true,
+            docs_asked: None,
+            selected_label: None,
+            requested: None,
+            triggered: false,
+            resolved: HashMap::new(),
+        });
+        self.refilter_completion();
+    }
+
+    /// Completion without a language server: the words the file uses that start like the one
+    /// being typed, the most used first (`coiman_core::language::own_service`).
+    fn own_completion(&mut self) {
+        let Some(doc) = self.docs.get(self.active) else { return };
+        let (uid, head) = (doc.uid, doc.buffer.primary().head);
+        let start = word_start(doc, head);
+        let prefix = doc.buffer.slice_string(start, head);
+        let words = coiman_core::language::own_service::completions(&doc.buffer.rope().to_string(), &prefix, 60);
+        if words.is_empty() {
+            self.lsp.completion = None;
+            return;
+        }
+        let entries = words
+            .into_iter()
+            .enumerate()
+            .map(|(n, w)| {
+                let item = lt::CompletionItem {
+                    label: w.clone(),
+                    kind: Some(lt::CompletionItemKind::TEXT),
+                    sort_text: Some(format!("{n:05}")),
+                    ..Default::default()
+                };
+                CompletionEntry { label: w, detail: String::new(), item, resolved: true, companion: false }
             })
             .collect();
         self.lsp.completion = Some(Completion {
@@ -1863,6 +1917,16 @@ impl CodeApp {
             }
             return;
         }
+        // A language no server knows: the file's own words, from the third letter of a word.
+        if focused && lsp_target(doc).is_none() && !is_prose(doc) && self.settings.lsp.completion {
+            let head = doc.buffer.primary().head;
+            match typed.chars().last() {
+                Some(ch) if is_word_char(ch) && head - word_start(doc, head) >= 3 => self.own_completion(),
+                Some(_) => self.lsp.completion = None,
+                None => self.refilter_completion(),
+            }
+            return;
+        }
         let main = lsp_target(doc).and_then(|(p, _, k)| {
             self.lsp.clients.iter().position(|c| serves(c, k, &p) && c.is_ready()).map(|ci| (ci, p))
         });
@@ -2055,13 +2119,42 @@ impl CodeApp {
         let pos = pos.unwrap_or(doc.buffer.primary().head);
         let word = doc.buffer.word_at(pos).map(|(a, b)| doc.buffer.slice_string(a, b)).unwrap_or_default();
         let references = title == t!("References");
-        self.request_for(i, method, Pending::Locations { title, word }, |doc, td| {
+        let definition = method == "textDocument/definition";
+        // No server knows this language: Coiman's own reading of the text answers.
+        if definition && lsp_target(doc).is_none() {
+            self.own_definitions(title, &word);
+            return;
+        }
+        let sent = self.request_for(i, method, Pending::Locations { title, word: word.clone() }, |doc, td| {
             let mut p = Self::position_params(doc, td, pos);
             if references {
                 p["context"] = json!({ "includeDeclaration": true });
             }
             p
         });
+        if !sent && definition {
+            self.own_definitions(title, &word);
+        }
+    }
+
+    /// Go to Definition without a language server: the lines that declare the word, in this
+    /// file and the project's files of its kind (`coiman_core::language::own_service`).
+    fn own_definitions(&mut self, title: &'static str, word: &str) {
+        let Some(doc) = self.docs.get(self.active) else { return };
+        if word.is_empty() {
+            return;
+        }
+        let path = doc.path.clone().unwrap_or_default();
+        let text = doc.buffer.rope().to_string();
+        let found = coiman_core::language::own_service::definitions(self.explorer.root.as_deref(), &path, &text, word);
+        let at = |line: usize, column: usize| lt::Position { line: line as u32, character: column as u32 };
+        let found = found
+            .into_iter()
+            .map(|d| {
+                (d.path, lt::Range { start: at(d.line, d.column), end: at(d.line, d.column + word.chars().count()) })
+            })
+            .collect();
+        self.show_locations(title, word, found);
     }
 
     pub(crate) fn on_locations(&mut self, title: &'static str, word: &str, value: Value) {
@@ -2085,6 +2178,10 @@ impl CodeApp {
             };
             found.extend(path.map(|p| (p, l.range)));
         }
+        self.show_locations(title, word, found);
+    }
+
+    fn show_locations(&mut self, title: &'static str, word: &str, mut found: Vec<(PathBuf, lt::Range)>) {
         if found.is_empty() {
             self.status = Some(t!("{title}: nothing found for '{word}'", title = t!(title), word = word));
             return;
@@ -2952,6 +3049,43 @@ fn csharp_nullable(path: &Path, source: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A language no server knows (HolyC): completion from the file's words, and Go to
+    /// Definition to the line in another file of the project that declares the name.
+    #[test]
+    fn a_language_without_a_server_gets_coimans_own_service() {
+        let ctx = egui::Context::default();
+        let root = std::env::temp_dir().join(format!("coiman-own-service-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("shapes.hc"), "U0 Draw()\n{\n}\nF64 AreaOf(F64 r)\n{\n}\n").unwrap();
+        let main = root.join("main.hc");
+        std::fs::write(&main, "U0 Main()\n{\n  F64 total = AreaOf(2.0) + AreaOf(3.0);\n  Ar\n}\n").unwrap();
+        let mut app = CodeApp::new(None, &ctx);
+        app.explorer.root = Some(root.clone());
+        app.docs.clear();
+        app.docs.push(Document::open(&main).unwrap());
+        app.active = 0;
+        let text = app.docs[0].buffer.rope().to_string();
+        let after_ar = text.find("  Ar").unwrap() + 4;
+        app.docs[0].buffer.set_selections(vec![coiman_core::editor::buffer::Selection::cursor(after_ar)], 0);
+
+        app.request_completion(None);
+        let labels: Vec<String> = app
+            .lsp
+            .completion
+            .as_ref()
+            .map(|c| c.entries.iter().map(|e| e.label.clone()).collect())
+            .unwrap_or_default();
+        assert_eq!(labels, ["AreaOf"], "the file's own words");
+
+        let on_call = text.find("AreaOf").unwrap() + 2;
+        app.request_locations("textDocument/definition", t!("Definitions"), Some(on_call));
+        let open = app.docs[app.active].path.clone().unwrap();
+        assert_eq!(open.file_name().unwrap(), "shapes.hc", "{:?}", app.status);
+        assert_eq!(app.docs[app.active].buffer.primary().head, app.docs[app.active].buffer.rope().line_to_char(3) + 4);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn twelve_rows_show_at_once_and_the_rest_stay_scrollable() {

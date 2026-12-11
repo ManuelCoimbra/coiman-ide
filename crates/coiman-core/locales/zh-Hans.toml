@@ -1934,3 +1934,10 @@
 "Preview" = "预览"
 "Profile" = "性能分析"
 "REMOTES" = "远程仓库"
+
+# Interface direction
+"Direction" = "方向"
+"Right to left puts the side bar, rails and panels on the other side, as Arabic and Hebrew read. Automatic follows the language." = "从右到左会把侧边栏、工具栏和面板放到另一侧，与阿拉伯语和希伯来语的阅读方向一致。自动则跟随语言。"
+"Automatic" = "自动"
+"Left to right" = "从左到右"
+"Right to left" = "从右到左"

@@ -7,6 +7,9 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   on macOS the first preferred language, elsewhere `LANG`); **Settings > Look > Language**
   (`workbench.language`) changes it at once. The Command Palette finds a command by its name in
   either language. Text not translated yet shows in English. Chinese uses the system's fonts.
+- **Right to left**: **Settings > Look > Direction** (`workbench.interface_direction`) mirrors
+  the window, with the activity bar, side bar and side panels on the right. Automatic does it for
+  languages written from the right; the inside of panels is next (see RIGHT-TO-LEFT.md).
   See [TRANSLATING.md](TRANSLATING.md).
 - Integrated title bar, as in VS Code: menus, the window title and the window buttons share
   one bar. Drag it to move the window, double-click it to maximize, resize from any edge.
@@ -1065,6 +1068,25 @@ coiman-plugin publish plugins/examples/word-count <registry-folder> --key my.key
   is an example.
 - The Extensions view shows each running plugin's **call times**: how many calls, their
   average and the slowest (in amber from 200 ms), so a plugin that slows the editor is seen.
+
+## Without a language server
+
+A file in a language no server knows (HolyC, a language of your own, a config format) still gets
+Coiman's own service, which reads only the text and works on every platform:
+
+- **Go to Definition** (F12) finds the lines that declare the word (`fn`, `def`, `class`,
+  `function`, `name = function`, a C-like `type name(...)` at the start of a line), in the file
+  and in the project's files with the same extension. One goes there; more are listed in
+  References.
+- **Completion**: the words the file uses that start like the one being typed, the most used
+  first, from the third letter (Ctrl+Space at any time). Not while typing prose (`.txt`, `.md`).
+
+- **HolyC** (`.HC`, `.HH`, TempleOS's C) and **CURSED** (`.💀`, Go with Gen Z keywords:
+  `slay`, `sus`, `fr fr` comments, `no cap` … `on god` blocks) are colored, comment with
+  Ctrl+/, and get both of the above.
+
+It is a guess from the text, not an understanding of the language: when a server is there, the
+server answers instead.
 
 ## Language servers
 

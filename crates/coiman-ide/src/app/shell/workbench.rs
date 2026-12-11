@@ -1024,6 +1024,16 @@ impl CodeApp {
     }
 
     pub(crate) fn sidebar(&mut self, ui: &mut egui::Ui) {
+        // Read from the right, what stands alone on its line (headings, notes, buttons) starts
+        // at the right edge.
+        if coiman_core::i18n::right_to_left() {
+            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| self.sidebar_contents(ui));
+        } else {
+            self.sidebar_contents(ui);
+        }
+    }
+
+    fn sidebar_contents(&mut self, ui: &mut egui::Ui) {
         // A picture showing in place of the editor is what the explorer marks.
         let active_path = self
             .shown_image()
@@ -1252,7 +1262,8 @@ impl CodeApp {
             .auto_shrink([false, true])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                // Read from the right, the first tab is at the right.
+                theme::reading_row(ui, |ui| {
                     // The Tabs setting picks the shape; "layout" keeps each layout's own.
                     let shape = theme::chrome().tabs;
                     let cards = match shape {
@@ -1287,7 +1298,9 @@ impl CodeApp {
                     for (i, doc) in self.docs.iter().enumerate() {
                         let dragged = self.tab_drag == Some(doc.uid);
                         let order = if dragged { egui::Order::Foreground } else { parent.order };
-                        let layer = egui::LayerId::new(order, egui::Id::unique(("tab_layer", doc.uid)));
+                        // By place, not by file: egui keeps every layer it was given, so one per
+                        // file opened would pile up over a long session and slow each frame.
+                        let layer = egui::LayerId::new(order, egui::Id::unique(("tab_layer", i)));
                         let active = i == self.active && !view_showing;
                         let pal = theme::colors();
                         let frame = if cards {
@@ -2551,6 +2564,123 @@ mod tests {
         // With the Agents extension filling the panel, and with none (its notice instead).
         separator_lengths(true);
         separator_lengths(false);
+    }
+
+    /// Right to left puts the activity bar on the right edge, and the side bar beside it.
+    #[test]
+    fn right_to_left_mirrors_the_window() {
+        let bar_x = |right_to_left: bool| {
+            coiman_core::i18n::set_direction_on_this_thread(Some(right_to_left));
+            let ctx = egui::Context::default();
+            let mut app = CodeApp::new(None, &ctx);
+            crate::ui::theme::set_islands(&ctx, false);
+            crate::ui::theme::set_dock(false);
+            app.sidebar_visible = true;
+            app.welcome_sidebar = true;
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))),
+                ..Default::default()
+            };
+            let fill = crate::ui::theme::colors().activity_bg;
+            let mut bar = None;
+            for frame in 0..2 {
+                let mut output = ctx.run_ui(raw.clone(), |ui| app.draw_frame(ui));
+                if frame == 1 {
+                    for clipped in &output.shapes {
+                        if let egui::epaint::Shape::Rect(r) = &clipped.shape
+                            && r.fill == fill
+                            && r.rect.height() > 500.0
+                            && r.rect.width() < 60.0
+                        {
+                            bar = Some(r.rect.center().x);
+                        }
+                    }
+                }
+                output.textures_delta.clear();
+            }
+            let side_right = app.layout.side_right();
+            coiman_core::i18n::set_direction_on_this_thread(None);
+            (bar.expect("the activity bar is drawn"), side_right)
+        };
+        let (ltr, ltr_side) = bar_x(false);
+        let (rtl, rtl_side) = bar_x(true);
+        assert!(ltr < 100.0 && !ltr_side, "left to right: bar at {ltr}");
+        assert!(rtl > 1100.0 && rtl_side, "right to left: bar at {rtl}");
+    }
+
+    /// Right to left, the first tab is the rightmost, and the explorer's names end at the right.
+    #[test]
+    fn right_to_left_orders_tabs_and_rows_from_the_right() {
+        let places = |right_to_left: bool| {
+            coiman_core::i18n::set_direction_on_this_thread(Some(right_to_left));
+            let root = std::env::temp_dir().join(format!("coiman-rtl-{}-{right_to_left}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            for name in ["first.rs", "second.rs"] {
+                std::fs::write(root.join(name), "fn main() {}\n").unwrap();
+            }
+            let ctx = egui::Context::default();
+            let mut app = CodeApp::new(None, &ctx);
+            crate::ui::theme::set_islands(&ctx, false);
+            crate::ui::theme::set_dock(false);
+            app.explorer.root = Some(root.clone());
+            app.sidebar_visible = true;
+            app.sidebar_view = SidebarView::Explorer;
+            app.docs.clear();
+            app.open_file(&root.join("first.rs"));
+            app.open_file(&root.join("second.rs"));
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))),
+                ..Default::default()
+            };
+            // Each name's painted spans: (left, right, y).
+            let mut spans: Vec<(String, f32, f32, f32)> = Vec::new();
+            for _frame in 0..6 {
+                let mut output = ctx.run_ui(raw.clone(), |ui| app.draw_frame(ui));
+                if !output.shapes.is_empty() {
+                    spans.clear();
+                    for clipped in &output.shapes {
+                        if let egui::epaint::Shape::Text(text) = &clipped.shape {
+                            let rect = text.visual_bounding_rect();
+                            spans.push((text.galley.text().to_owned(), rect.left(), rect.right(), rect.center().y));
+                        }
+                    }
+                }
+                output.textures_delta.clear();
+            }
+            coiman_core::i18n::set_direction_on_this_thread(None);
+            let _ = std::fs::remove_dir_all(&root);
+            spans
+        };
+        // The tabs: the row where both names are painted.
+        let tabs = |spans: &[(String, f32, f32, f32)]| {
+            let first = spans.iter().filter(|s| s.0 == "first.rs");
+            first
+                .filter_map(|a| {
+                    spans.iter().find(|b| b.0 == "second.rs" && (b.3 - a.3).abs() < 2.0).map(|b| (a.1, b.1))
+                })
+                .next()
+                .unwrap_or_else(|| panic!("both tabs drawn: {spans:?}"))
+        };
+        // The explorer's root row: the folder's name alone.
+        let root_row = |spans: &[(String, f32, f32, f32)], right_to_left: bool| {
+            let name = format!("coiman-rtl-{}-{right_to_left}", std::process::id());
+            spans
+                .iter()
+                .filter(|s| s.0 == name && s.3 > 100.0 && s.3 < 700.0)
+                .map(|s| (s.1, s.2))
+                .next()
+                .unwrap_or_else(|| panic!("the root row drawn: {spans:?}"))
+        };
+        // The first app made on a thread paints no text (its fonts come later): one to warm up.
+        let _ = places(false);
+        let (ltr, rtl) = (places(false), places(true));
+        let (a, b) = tabs(&ltr);
+        assert!(a < b, "left to right, the first tab is at the left: {a} {b}");
+        let (a, b) = tabs(&rtl);
+        assert!(a > b, "right to left, the first tab is at the right: {a} {b}");
+        assert!(root_row(&ltr, false).0 < 300.0);
+        assert!(root_row(&rtl, true).1 > 900.0, "the side bar is at the right, its rows end there");
     }
 
     fn separator_lengths(filled: bool) {

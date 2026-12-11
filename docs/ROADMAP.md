@@ -118,9 +118,10 @@ The specification is frozen at 864 items (2026-11-29): new ideas wait for after 
 The one exception is converting code between languages, put ahead of section 50's other kinds of
 work because more people would use it.
 
-Decided 2026-12-11: **stabilise first**. Making what is there work every time comes before new
-features ([STABILITY.md](STABILITY.md) has the plan). The roadmap has three horizons: the next
-release in detail, the ones after it as milestones in order, and 1.0 by what it must meet.
+Decided 2026-12-11: **stable, with new features beside it**. Making what is there work every
+time is 0.11's goal ([STABILITY.md](STABILITY.md) has the plan), and new features go on at the
+same time, each meeting the same bar. The roadmap has three horizons: the next release in
+detail, the milestones in order, and 1.0 by what it must meet.
 
 ### Next release: 0.11, stability
 
@@ -133,9 +134,9 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
 | Depends on | Nothing. |
 | Done when | No known bug that stops Coiman starting, loses data or stops opening, editing or running code; the journey passes on Windows and Linux; each fix has its test. |
 | Tested on | Windows 11 and a Linux machine by hand; macOS and Linux packages by CI. |
-| Left out | New features, new interface languages, new programming languages. |
+| Alongside | New features don't wait for it (decided 2026-12-11): the Android terminal and the milestones below go on beside it, each with the same bar (tests, docs, working on its platforms). |
 
-### After it, in order (milestones, no fixed dates)
+### Milestones, in order (no fixed dates; started beside 0.11)
 
 1. **Language services**: one interface for what a language gets (completion, errors, go to
    definition), chosen per platform from the language servers found, with Coiman's own where

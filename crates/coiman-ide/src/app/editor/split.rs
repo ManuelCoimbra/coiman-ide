@@ -204,11 +204,17 @@ impl CodeApp {
         }
         // The tab swaps with a neighbour once its edge passes that neighbour's middle,
         // so the neighbour is pushed aside before the pointer gets there.
-        let Some(width) = tabs.get(from).map(|r| r.width()) else { return };
+        // Neighbours by place, not by number: read from the right, the next tab is to the left.
+        let Some(own) = tabs.get(from).copied() else { return };
         let left = p.x - self.tab_grab;
-        let to = if tabs.get(from + 1).is_some_and(|r| left + width > r.center().x) {
+        let right = left + own.width();
+        let passes = |n: usize| {
+            tabs.get(n)
+                .is_some_and(|r| if r.center().x > own.center().x { right > r.center().x } else { left < r.center().x })
+        };
+        let to = if passes(from + 1) {
             from + 1
-        } else if from > 0 && tabs.get(from - 1).is_some_and(|r| left < r.center().x) {
+        } else if from > 0 && passes(from - 1) {
             from - 1
         } else {
             return;

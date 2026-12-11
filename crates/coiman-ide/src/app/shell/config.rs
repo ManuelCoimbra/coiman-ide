@@ -296,6 +296,7 @@ impl CodeApp {
         // Unit tests expect English, whatever the computer's language.
         if !cfg!(test) {
             coiman_core::i18n::set_language(&new.workbench.language);
+            coiman_core::i18n::set_direction(&new.workbench.interface_direction);
         }
         if coiman_core::i18n::language() != language && !self.fallback_fonts.is_empty() {
             self.install_fonts(ctx);

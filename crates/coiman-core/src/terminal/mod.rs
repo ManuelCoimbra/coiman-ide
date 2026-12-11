@@ -1,5 +1,6 @@
 //! The terminal: pseudo-terminals, search in their text, and what extensions hear of it.
 
+pub mod bootstrap;
 pub mod cooked;
 pub mod highlight;
 pub mod history;

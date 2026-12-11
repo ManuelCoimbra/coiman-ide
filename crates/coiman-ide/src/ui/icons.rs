@@ -22,6 +22,8 @@ pub enum Icon {
     CollapseAll,
     Locate,
     ChevronRight,
+    /// A closed folder's chevron when the interface reads from the right.
+    ChevronLeft,
     ChevronDown,
     Refresh,
     ArrowUp,
@@ -111,6 +113,11 @@ impl Pen<'_> {
 }
 
 /// Paints `icon` inside `rect` in `color`.
+/// The chevron of something closed: pointing the way the interface reads.
+pub fn chevron_closed() -> Icon {
+    if coiman_core::i18n::right_to_left() { Icon::ChevronLeft } else { Icon::ChevronRight }
+}
+
 pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
     let width = (rect.width() / 14.0).clamp(1.0, 2.0);
     let pen = Pen { painter, rect, stroke: Stroke::new(width, color) };
@@ -193,6 +200,7 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
             pen.line(&[(0.7, 0.5), (0.94, 0.5)]);
         }
         Icon::ChevronRight => pen.line(&[(0.38, 0.24), (0.64, 0.5), (0.38, 0.76)]),
+        Icon::ChevronLeft => pen.line(&[(0.62, 0.24), (0.36, 0.5), (0.62, 0.76)]),
         Icon::ChevronDown => pen.line(&[(0.24, 0.38), (0.5, 0.64), (0.76, 0.38)]),
         Icon::Refresh => {
             let end = pen.arc(0.5, 0.52, 0.32, -0.35 * PI, 1.35 * PI);

@@ -37,20 +37,24 @@ $csv = Join-Path $Out 'memory.csv'
 $started = Get-Date
 while (-not $proc.HasExited) {
     $proc.Refresh()
-    $line = '{0:F1},{1:F1},{2:F1},{3},{4}' -f ((Get-Date) - $started).TotalMinutes,
-        ($proc.PrivateMemorySize64 / 1MB), ($proc.WorkingSet64 / 1MB), $proc.HandleCount, $proc.Threads.Count
+    # Dots for decimals whatever the system's language, so the columns stay columns.
+    $line = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:F1},{1:F1},{2:F1},{3},{4}',
+        ((Get-Date) - $started).TotalMinutes, ($proc.PrivateMemorySize64 / 1MB), ($proc.WorkingSet64 / 1MB),
+        $proc.HandleCount, $proc.Threads.Count)
     Add-Content -Encoding ascii $csv $line
     Start-Sleep -Seconds 30
 }
 $read.Result | Set-Content -Encoding utf8 $log
 Get-Content $log | Select-String '^soak|test result|panicked'
 
-$rows = Import-Csv $csv | ForEach-Object { [pscustomobject]@{ m = [double]$_.minutes; mb = [double]$_.private_mb; h = [int]$_.handles } }
+$rows = Import-Csv $csv | ForEach-Object { [pscustomobject]@{ m = [double]::Parse($_.minutes, [Globalization.CultureInfo]::InvariantCulture); mb = [double]::Parse($_.private_mb, [Globalization.CultureInfo]::InvariantCulture); h = [int]$_.handles } }
 if ($rows.Count -ge 8) {
     $settled = $rows | Where-Object { $_.m -ge $rows[-1].m / 4 }
     $first = $settled[0]; $last = $rows[-1]
     $perHour = ($last.mb - $first.mb) / [math]::Max(($last.m - $first.m) / 60, 0.01)
-    'Memory after the first quarter: {0:F0} MB, at the end {1:F0} MB ({2:+0;-0} MB an hour). Handles {3} then {4}.' -f $first.mb, $last.mb, $perHour, $first.h, $last.h
+    [string]::Format([Globalization.CultureInfo]::InvariantCulture,
+        'Memory after the first quarter: {0:F0} MB, at the end {1:F0} MB ({2:+0;-0} MB an hour). Handles {3} then {4}.',
+        $first.mb, $last.mb, $perHour, $first.h, $last.h)
 }
 "CSV: $csv"
 exit $proc.ExitCode

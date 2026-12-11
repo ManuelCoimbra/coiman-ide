@@ -21,6 +21,47 @@ const MOTION_SECONDS: f32 = 0.14;
 
 static ISLANDS: AtomicBool = AtomicBool::new(true);
 
+/// A row laid out in reading order: from the left, or from the right when the interface reads
+/// from the right.
+pub fn reading_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    if !coiman_core::i18n::right_to_left() {
+        return ui.horizontal(add);
+    }
+    // As `horizontal` does: one row's height to start with, not all that is left, or the row is
+    // centred in the whole panel.
+    let start = egui::vec2(ui.available_size_before_wrap().x, ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(start, reading_order(), add)
+}
+
+/// The layout of a row in reading order.
+pub fn reading_order() -> egui::Layout {
+    if coiman_core::i18n::right_to_left() {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    }
+}
+
+/// The layout of a row filled from its end: buttons that take their width before a box that
+/// fills the rest.
+pub fn from_the_end() -> egui::Layout {
+    if coiman_core::i18n::right_to_left() {
+        egui::Layout::left_to_right(egui::Align::Center)
+    } else {
+        egui::Layout::right_to_left(egui::Align::Center)
+    }
+}
+
+/// Where text starts in a row, `inset` from its start: from the left, or from the right when
+/// the interface reads from the right; with the alignment to draw it with.
+pub fn row_start(rect: egui::Rect, inset: f32) -> (egui::Pos2, egui::Align2) {
+    if coiman_core::i18n::right_to_left() {
+        (egui::pos2(rect.right() - inset, rect.center().y), egui::Align2::RIGHT_CENTER)
+    } else {
+        (egui::pos2(rect.left() + inset, rect.center().y), egui::Align2::LEFT_CENTER)
+    }
+}
+
 pub fn islands() -> bool {
     ISLANDS.load(Ordering::Relaxed)
 }

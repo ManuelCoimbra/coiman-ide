@@ -89,7 +89,7 @@ impl SearchPanel {
         // search box only fills what is left; asking for more than that makes
         // the side panel grow every frame and crush the editor area.
         let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-        ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.allocate_ui_with_layout(row, theme::from_the_end(), |ui| {
             let toggle = |ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str| {
                 if ui.selectable_label(*on, RichText::new(text).monospace()).on_hover_text(tip).clicked() {
                     *on = !*on;
@@ -117,9 +117,9 @@ impl SearchPanel {
                 run_now = true;
             }
         });
-        let globs = ui.horizontal(|ui| {
+        let globs = theme::reading_row(ui, |ui| {
             let size = ui.text_style_height(&egui::TextStyle::Small);
-            let arrow = if self.show_globs { Icon::ChevronDown } else { Icon::ChevronRight };
+            let arrow = if self.show_globs { Icon::ChevronDown } else { icons::chevron_closed() };
             let icon = icons::show(ui, arrow, size, theme::colors().text_dim).interact(egui::Sense::click()).clicked();
             icon || ui.small_button(t!("files to include/exclude")).clicked()
         });
@@ -162,9 +162,9 @@ impl SearchPanel {
     }
 
     fn replace_ui(&mut self, ui: &mut egui::Ui) {
-        let arrow = if self.show_replace { Icon::ChevronDown } else { Icon::ChevronRight };
+        let arrow = if self.show_replace { Icon::ChevronDown } else { icons::chevron_closed() };
         let size = ui.text_style_height(&egui::TextStyle::Small);
-        let toggled = ui.horizontal(|ui| {
+        let toggled = theme::reading_row(ui, |ui| {
             let icon = icons::show(ui, arrow, size, theme::colors().text_dim).interact(egui::Sense::click()).clicked();
             icon || ui.small_button(t!("replace")).clicked()
         });
@@ -190,7 +190,7 @@ impl SearchPanel {
                 matches = matches,
                 files = files
             ));
-            ui.horizontal(|ui| {
+            theme::reading_row(ui, |ui| {
                 if ui.button(t!("Replace All")).clicked() {
                     self.confirming = false;
                     self.replace_requested = true;
@@ -273,14 +273,13 @@ impl SearchPanel {
                 };
                 let collapsed = self.collapsed.contains(&file.path);
                 let header = format!("{rel}  ({})", file.matches.len());
-                let clicked = ui
-                    .horizontal(|ui| {
-                        let size = ui.text_style_height(&egui::TextStyle::Body);
-                        let arrow = if collapsed { Icon::ChevronRight } else { Icon::ChevronDown };
-                        let icon = icons::show(ui, arrow, size, pal.text_dim).interact(egui::Sense::click()).clicked();
-                        icon || ui.add(egui::Button::new(RichText::new(header).strong()).frame(false)).clicked()
-                    })
-                    .inner;
+                let clicked = theme::reading_row(ui, |ui| {
+                    let size = ui.text_style_height(&egui::TextStyle::Body);
+                    let arrow = if collapsed { icons::chevron_closed() } else { Icon::ChevronDown };
+                    let icon = icons::show(ui, arrow, size, pal.text_dim).interact(egui::Sense::click()).clicked();
+                    icon || ui.add(egui::Button::new(RichText::new(header).strong()).frame(false)).clicked()
+                })
+                .inner;
                 if clicked {
                     toggle = Some(file.path.clone());
                 }

@@ -52,10 +52,21 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 1. Fonts, so the letters show at all. **Done.**
 2. Bidi in `epaint`: labels, menus and wrapped text first, then the cursor and selection in the
    editor. **Order done**: the cursor and selection are next.
-3. Mirroring, area by area.
+3. Mirroring, area by area. **The window's edges done**: the rest is next.
 4. The translations: French needs none of the above and is done first. **French done.**
 
 ## What was done
+
+- **Settings → Look → Direction** (`workbench.interface_direction`): Automatic mirrors the window
+  when the interface language is written from the right (Arabic, Hebrew, Persian, Urdu and a
+  few more); Right to left does it in any language, to try it before those translations exist.
+  Mirrored now: the activity bar and the Islands rails, the side bar, the Agents panel and the
+  panel docked at the side. Inside the side bar, the explorer's rows start at the right (indents,
+  chevrons pointing left, names), and headings and notes align right. The first tab is the
+  rightmost, and dragging a tab swaps it with the neighbour it passes on either side. Outline,
+  Search (its box, toggles and results) and Source Control follow. Checked in the window on
+  2026-12-11. Still left to right: the title bar and its menus, the folding section headings
+  (Outline, Timeline), other rows of buttons, Settings and the editor.
 
 - `patches/epaint` (see [patches/README.md](../patches/README.md)) puts each row in display order
   with the `unicode-bidi` crate, after wrapping, and shapes each run in its own direction, so

@@ -289,6 +289,121 @@ const COBOL: Rules = Rules {
     word_extra: "-_",
 };
 
+/// HolyC, TempleOS's language: C with its own types (`U0`, `I64`, `F64`), `class`, and
+/// `#exe` blocks; `.HC` files and `.HH` headers.
+const HOLYC: Rules = Rules {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    quotes: &['"', '\''],
+    backslash: true,
+    keywords: &[
+        "U0",
+        "I8",
+        "U8",
+        "I16",
+        "U16",
+        "I32",
+        "U32",
+        "I64",
+        "U64",
+        "F64",
+        "Bool",
+        "class",
+        "union",
+        "public",
+        "extern",
+        "_extern",
+        "import",
+        "_import",
+        "if",
+        "else",
+        "for",
+        "while",
+        "do",
+        "switch",
+        "case",
+        "default",
+        "break",
+        "return",
+        "goto",
+        "sizeof",
+        "offset",
+        "lastclass",
+        "asm",
+        "try",
+        "catch",
+        "throw",
+        "no_warn",
+        "reg",
+        "noreg",
+        "interrupt",
+        "haserrcode",
+        "argpop",
+        "noargpop",
+        "static",
+        "lock",
+        "start",
+        "end",
+        "TRUE",
+        "FALSE",
+        "NULL",
+        "define",
+        "include",
+        "ifdef",
+        "ifndef",
+        "ifaot",
+        "ifjit",
+        "endif",
+        "exe",
+        "help_index",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_",
+};
+
+/// CURSED (github.com/ghuntley/cursed): Go with Gen Z slang for keywords, in `.💀` files.
+const CURSED: Rules = Rules {
+    line_comments: &["fr fr", "#"],
+    block_comments: &[("no cap", "on god")],
+    quotes: &['"', '\''],
+    backslash: true,
+    keywords: &[
+        "vibe",
+        "yeet",
+        "slay",
+        "damn",
+        "yolo",
+        "sus",
+        "facts",
+        "ready",
+        "otherwise",
+        "bestie",
+        "periodt",
+        "vibe_check",
+        "mood",
+        "basic",
+        "ghosted",
+        "simp",
+        "be_like",
+        "squad",
+        "collab",
+        "map",
+        "dm",
+        "stan",
+        "flex",
+        "later",
+        "based",
+        "cringe",
+        "nah",
+        "shook",
+        "fam",
+    ],
+    ignore_case: false,
+    glyphs: "ඞ",
+    word_extra: "_",
+};
+
 fn rules_for(extension: &str) -> Option<&'static Rules> {
     Some(match extension {
         "lean" => &LEAN,
@@ -296,6 +411,8 @@ fn rules_for(extension: &str) -> Option<&'static Rules> {
         "v" => &COQ,
         "apl" | "dyalog" | "aplf" | "apln" => &APL,
         "cbl" | "cob" | "cpy" => &COBOL,
+        "hc" | "hh" => &HOLYC,
+        "💀" => &CURSED,
         _ => return None,
     })
 }
@@ -423,6 +540,29 @@ mod tests {
                 (t.line, line.chars().skip(t.start).take(t.end - t.start).collect(), t.kind)
             })
             .collect()
+    }
+
+    #[test]
+    fn colors_holyc() {
+        let found = kinds("hc", "U0 Main() // entry\n{ I64 n = 42; \"Hi %d\\n\", n; /* x */ }");
+        assert!(found.contains(&(0, "U0".into(), Kind::Keyword)));
+        assert!(found.contains(&(0, "// entry".into(), Kind::Comment)));
+        assert!(found.contains(&(1, "I64".into(), Kind::Keyword)));
+        assert!(found.contains(&(1, "42".into(), Kind::Number)));
+        assert!(found.contains(&(1, "\"Hi %d\\n\"".into(), Kind::Text)));
+        assert!(found.contains(&(1, " x */".into(), Kind::Comment)), "{found:?}");
+        assert!(!found.iter().any(|t| t.1 == "Main"));
+    }
+
+    #[test]
+    fn colors_cursed() {
+        let found = kinds("💀", "slay main() { fr fr hi\n  sus x = based # note\nno cap\nblock\non god yolo x }");
+        assert!(found.contains(&(0, "slay".into(), Kind::Keyword)), "{found:?}");
+        assert!(found.contains(&(0, "fr fr hi".into(), Kind::Comment)));
+        assert!(found.contains(&(1, "based".into(), Kind::Keyword)));
+        assert!(found.contains(&(1, "# note".into(), Kind::Comment)));
+        assert!(found.contains(&(3, "block".into(), Kind::Comment)));
+        assert!(found.contains(&(4, "yolo".into(), Kind::Keyword)));
     }
 
     #[test]

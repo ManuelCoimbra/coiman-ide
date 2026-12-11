@@ -1068,11 +1068,13 @@ impl Explorer {
             let font = egui::TextStyle::Body.resolve(ui.style());
             let (rect, _) =
                 ui.allocate_exact_size(egui::vec2(ui.available_width(), (font.size * 1.7).round()), Sense::hover());
-            let at = egui::pos2(
-                rect.left() + 4.0 + depth as f32 * INDENT + (font.size * 1.1).round() * 2.0 + 6.0,
-                rect.center().y,
-            );
-            ui.painter().text(at, egui::Align2::LEFT_CENTER, t!("Loading..."), font, theme::colors().text_dim);
+            let inset = 4.0 + depth as f32 * INDENT + (font.size * 1.1).round() * 2.0 + 6.0;
+            let (at, align) = if coiman_core::i18n::right_to_left() {
+                (egui::pos2(rect.right() - inset, rect.center().y), egui::Align2::RIGHT_CENTER)
+            } else {
+                (egui::pos2(rect.left() + inset, rect.center().y), egui::Align2::LEFT_CENTER)
+            };
+            ui.painter().text(at, align, t!("Loading..."), font, theme::colors().text_dim);
             return;
         }
         let nested = self.nested_in(dir);
@@ -1152,7 +1154,12 @@ impl Explorer {
         let tip = look.and_then(|l| l.kind.label());
         let on_chevron = response.interact_pointer_pos().is_some_and(|at| {
             let font = egui::TextStyle::Body.resolve(ui.style());
-            at.x < response.rect.left() + 4.0 + depth as f32 * INDENT + (font.size * 1.1).round()
+            let reach = 4.0 + depth as f32 * INDENT + (font.size * 1.1).round();
+            if coiman_core::i18n::right_to_left() {
+                at.x > response.rect.right() - reach
+            } else {
+                at.x < response.rect.left() + reach
+            }
         });
         let response = match tip {
             Some(label) => response.on_hover_text(label),
@@ -1278,13 +1285,18 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
     }
     let size = (font.size * 1.1).round();
     let x = rect.left() + 4.0 + depth as f32 * INDENT;
-    let icon_box =
-        |x: f32| egui::Rect::from_center_size(egui::pos2(x + size / 2.0, rect.center().y), egui::vec2(size, size));
+    // Read from the right, the row is laid out from its right edge: the same distances, mirrored.
+    let rtl = coiman_core::i18n::right_to_left();
+    let flip = |x: f32| if rtl { rect.left() + rect.right() - x } else { x };
+    let closed = icons::chevron_closed();
+    let icon_box = |x: f32| {
+        egui::Rect::from_center_size(egui::pos2(flip(x + size / 2.0), rect.center().y), egui::vec2(size, size))
+    };
     let dim = theme::colors().text_dim;
     let mut color = theme::colors().text;
     match what {
         Row::Folder(look) => {
-            let chevron = if look.expanded { Icon::ChevronDown } else { Icon::ChevronRight };
+            let chevron = if look.expanded { Icon::ChevronDown } else { closed };
             icons::paint(&painter, icon_box(x).shrink(size * 0.1), chevron, dim);
             let place = icon_box(x + size);
             let at = |px: f32, py: f32| place.min + egui::vec2(px, py) * size;
@@ -1313,7 +1325,7 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
         }
         Row::File(place, role, parent) => {
             if let Some(open) = parent {
-                let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
+                let chevron = if open { Icon::ChevronDown } else { closed };
                 icons::paint(&painter, icon_box(x).shrink(size * 0.1), chevron, dim);
             }
             icons::paint_source(&painter, icon_box(x + size), place, role);
@@ -1322,11 +1334,12 @@ fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, wh
     if marks.cut {
         color = dim;
     }
-    let pos = egui::pos2(x + 2.0 * size + 6.0, rect.center().y);
-    let name = painter.text(pos, egui::Align2::LEFT_CENTER, text, font.clone(), color);
+    let pos = egui::pos2(flip(x + 2.0 * size + 6.0), rect.center().y);
+    let start = if rtl { egui::Align2::RIGHT_CENTER } else { egui::Align2::LEFT_CENTER };
+    let name = painter.text(pos, start, text, font.clone(), color);
     if !hint.is_empty() {
-        let pos = egui::pos2(name.right() + 8.0, rect.center().y);
-        painter.text(pos, egui::Align2::LEFT_CENTER, hint, font, dim);
+        let after = if rtl { name.left() - 8.0 } else { name.right() + 8.0 };
+        painter.text(egui::pos2(after, rect.center().y), start, hint, font, dim);
     }
     response
 }

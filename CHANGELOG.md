@@ -7,6 +7,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Languages without a language server** get Coiman's own Go to Definition (the lines that
+  declare the word, across the project) and completion from the file's words: the start of the
+  language services milestone. Works on Android too.
+- **Right to left, first part**: Settings > Look > Direction mirrors the window's edges (activity
+  bar, rails, side bar, side panels), the explorer's rows and the tab strip; Automatic follows the
+  interface language.
+- **HolyC and CURSED**: colors, comments and Coiman's own completion and Go to Definition for
+  `.HC`/`.HH` and `.💀` files.
+- **Android terminal**: the APK can carry its own Linux system (bash, python, git), unpacked into
+  `files/usr` on the first start; without it the terminal runs Android's `/system/bin/sh`.
+  Target SDK 28.
 - **Checksums for every release file**: each release has `SHA256SUMS-windows.txt`,
   `SHA256SUMS-linux.txt` and `SHA256SUMS-macos.txt`; the README says how to check a download.
 - **What each platform can't do**: [docs/PLATFORMS.md](docs/PLATFORMS.md), for Windows, Linux,
@@ -39,6 +50,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Long sessions slowed down**: every file opened left a drawing layer behind, so frames took
+  longer the more files had been opened. Found by the two-hour soak test.
 - **Bottom panel tabs and the Run button** were in English in a translated interface (Problems,
   References, Output, Debug console, Terminal and the rest; "Current File"; REMOTES in Git).
 - **Scrolling the editor with a finger** (phone app, touch screens): a finger dragged over the

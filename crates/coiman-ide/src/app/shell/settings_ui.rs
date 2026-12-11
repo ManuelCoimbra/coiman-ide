@@ -266,6 +266,17 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "The language of menus, buttons and messages. Text not translated yet shows in English.",
                 Kind::Choice(LANGUAGE_CHOICES),
             ),
+            row(
+                "workbench",
+                "interface_direction",
+                "Direction",
+                "Right to left puts the side bar, rails and panels on the other side, as Arabic and Hebrew read. Automatic follows the language.",
+                Kind::Choice(&[
+                    ("auto", "Automatic"),
+                    ("left_to_right", "Left to right"),
+                    ("right_to_left", "Right to left"),
+                ]),
+            ),
             row("workbench", "color_theme", "Color theme", "The colors of the whole window and the code.", Kind::Theme),
             row(
                 "workbench",
