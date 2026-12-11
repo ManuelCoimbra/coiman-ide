@@ -1156,12 +1156,12 @@ impl CodeApp {
                         for row in rows {
                             let value = lookup(&current, row.table, row.key);
                             let changed = value != lookup(&defaults, row.table, row.key);
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
+                            theme::reading_row(ui, |ui| {
+                                theme::reading_column(ui, |ui| {
                                     ui.label(RichText::new(t!(row.label)).strong());
                                     ui.label(RichText::new(t!(row.help)).small().color(pal.text_dim));
                                 });
-                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                ui.with_layout(theme::from_the_end(), |ui| {
                                     ui.add_space(12.0);
                                     control(ui, state, row, value, &mut action);
                                     if changed && ui.small_button(t!("Reset")).clicked() {
@@ -1400,20 +1400,20 @@ impl CodeApp {
                                 // so does the env editor, a list wider than a column.
                                 if narrow || env {
                                     words(ui);
-                                    ui.horizontal(|ui| {
+                                    theme::reading_row(ui, |ui| {
                                         control(ui, state, row, value, &mut action);
                                         if changed && ui.small_button(t!("Reset")).clicked() {
                                             action = Some(Action::Reset(row.table, row.key));
                                         }
                                     });
                                 } else {
-                                    ui.horizontal(|ui| {
-                                        ui.vertical(|ui| {
+                                    theme::reading_row(ui, |ui| {
+                                        theme::reading_column(ui, |ui| {
                                             ui.set_width((ui.available_width() - 320.0).max(200.0));
                                             words(ui);
                                         });
                                         // At the far edge, so options line up down the page.
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        ui.with_layout(theme::from_the_end(), |ui| {
                                             ui.add_space(12.0);
                                             control(ui, state, row, value, &mut action);
                                             if changed && ui.small_button(t!("Reset")).clicked() {

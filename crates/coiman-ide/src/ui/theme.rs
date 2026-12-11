@@ -42,6 +42,15 @@ pub fn reading_order() -> egui::Layout {
     }
 }
 
+/// A column whose lines start at the side the interface reads from.
+pub fn reading_column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    if coiman_core::i18n::right_to_left() {
+        ui.with_layout(egui::Layout::top_down(egui::Align::Max), add)
+    } else {
+        ui.vertical(add)
+    }
+}
+
 /// The layout of a row filled from its end: buttons that take their width before a box that
 /// fills the rest.
 pub fn from_the_end() -> egui::Layout {

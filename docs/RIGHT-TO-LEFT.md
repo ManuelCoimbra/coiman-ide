@@ -66,9 +66,10 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
   rightmost, and dragging a tab swaps it with the neighbour it passes on either side. Outline,
   Search (its box, toggles and results) and Source Control follow. Checked in the window on
   2026-12-11. The title bar too: the window's buttons at the left (close outermost), Run and
-  Settings beside them, the project at the right; and the side bar's section headings. Still
-  left to right: the menus' items, the Welcome page, the dock, other rows of buttons, Settings
-  and the editor.
+  Settings beside them, the project at the right; and the side bar's section headings.
+  Settings: each option's name and help at the right, its control at the left. Still left to
+  right: the menus' items, the Welcome page, the dock, Settings' search and category chips, and
+  the editor.
 
 - `patches/epaint` (see [patches/README.md](../patches/README.md)) puts each row in display order
   with the `unicode-bidi` crate, after wrapping, and shapes each run in its own direction, so
