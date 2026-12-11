@@ -11,8 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   declare the word, across the project) and completion from the file's words: the start of the
   language services milestone. Works on Android too.
 - **Right to left, first part**: Settings > Look > Direction mirrors the window's edges (activity
-  bar, rails, side bar, side panels), the explorer's rows and the tab strip; Automatic follows the
-  interface language.
+  bar, rails, side bar, side panels), the title bar and the window's buttons, the explorer and
+  the other side bar views, and the tab strip; Automatic follows the interface language.
 - **HolyC and CURSED**: colors, comments and Coiman's own completion and Go to Definition for
   `.HC`/`.HH` and `.💀` files.
 - **Android terminal**: the APK can carry its own Linux system (bash, python, git), unpacked into

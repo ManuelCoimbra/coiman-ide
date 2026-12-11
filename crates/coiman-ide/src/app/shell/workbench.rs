@@ -205,7 +205,7 @@ impl CodeApp {
         let (left_room, right_room) = window_buttons_room();
         let inside = bar.with_min_x(bar.min.x + left_room).with_max_x(bar.max.x - right_room);
         ui.scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| {
-            ui.horizontal_centered(|ui| {
+            ui.with_layout(theme::reading_order(), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.add_space(8.0);
                 let menu = if dockbar {
@@ -346,7 +346,7 @@ impl CodeApp {
                     }
                 }
 
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                ui.with_layout(theme::from_the_end(), |ui| {
                     ui.add_space(6.0);
                     let gear = tool_button(ui, Icon::Gear, pal.text, t!("Settings"));
                     self.tour_spot("settings", gear.rect);
@@ -1059,26 +1059,24 @@ impl CodeApp {
                         panel.exact_size(26.0)
                     };
                     panel.show(ui, |ui| {
-                        let header = ui
-                            .horizontal(|ui| {
-                                let size = ui.text_style_height(&egui::TextStyle::Body);
-                                let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-                                let a = icons::show(ui, chevron, size, theme::colors().text_dim)
-                                    .interact(Sense::click())
-                                    .clicked();
-                                let b = ui
-                                    .add(
-                                        egui::Label::new(RichText::new(t!("MAVEN")).small().strong())
-                                            .sense(Sense::click()),
-                                    )
-                                    .clicked();
-                                let ctx = ui.ctx().clone();
-                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                                    self.maven_header_buttons(ui, &ctx);
-                                });
-                                a || b
-                            })
-                            .inner;
+                        let header = theme::reading_row(ui, |ui| {
+                            let size = ui.text_style_height(&egui::TextStyle::Body);
+                            let chevron = if open { Icon::ChevronDown } else { icons::chevron_closed() };
+                            let a = icons::show(ui, chevron, size, theme::colors().text_dim)
+                                .interact(Sense::click())
+                                .clicked();
+                            let b = ui
+                                .add(
+                                    egui::Label::new(RichText::new(t!("MAVEN")).small().strong()).sense(Sense::click()),
+                                )
+                                .clicked();
+                            let ctx = ui.ctx().clone();
+                            ui.with_layout(theme::from_the_end(), |ui| {
+                                self.maven_header_buttons(ui, &ctx);
+                            });
+                            a || b
+                        })
+                        .inner;
                         if header {
                             self.maven.open = !self.maven.open;
                         }
@@ -1096,22 +1094,17 @@ impl CodeApp {
                     panel.exact_size(26.0)
                 };
                 panel.show(ui, |ui| {
-                    let header = ui
-                        .horizontal(|ui| {
-                            let size = ui.text_style_height(&egui::TextStyle::Body);
-                            let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-                            let a = icons::show(ui, chevron, size, theme::colors().text_dim)
-                                .interact(Sense::click())
-                                .clicked();
-                            let b = ui
-                                .add(
-                                    egui::Label::new(RichText::new(t!("TIMELINE")).small().strong())
-                                        .sense(Sense::click()),
-                                )
-                                .clicked();
-                            a || b
-                        })
-                        .inner;
+                    let header = theme::reading_row(ui, |ui| {
+                        let size = ui.text_style_height(&egui::TextStyle::Body);
+                        let chevron = if open { Icon::ChevronDown } else { icons::chevron_closed() };
+                        let a =
+                            icons::show(ui, chevron, size, theme::colors().text_dim).interact(Sense::click()).clicked();
+                        let b = ui
+                            .add(egui::Label::new(RichText::new(t!("TIMELINE")).small().strong()).sense(Sense::click()))
+                            .clicked();
+                        a || b
+                    })
+                    .inner;
                     if header {
                         self.timeline_open = !self.timeline_open;
                     }
@@ -1128,22 +1121,17 @@ impl CodeApp {
                     panel.exact_size(26.0)
                 };
                 panel.show(ui, |ui| {
-                    let header = ui
-                        .horizontal(|ui| {
-                            let size = ui.text_style_height(&egui::TextStyle::Body);
-                            let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-                            let a = icons::show(ui, chevron, size, theme::colors().text_dim)
-                                .interact(Sense::click())
-                                .clicked();
-                            let b = ui
-                                .add(
-                                    egui::Label::new(RichText::new(t!("OUTLINE")).small().strong())
-                                        .sense(Sense::click()),
-                                )
-                                .clicked();
-                            a || b
-                        })
-                        .inner;
+                    let header = theme::reading_row(ui, |ui| {
+                        let size = ui.text_style_height(&egui::TextStyle::Body);
+                        let chevron = if open { Icon::ChevronDown } else { icons::chevron_closed() };
+                        let a =
+                            icons::show(ui, chevron, size, theme::colors().text_dim).interact(Sense::click()).clicked();
+                        let b = ui
+                            .add(egui::Label::new(RichText::new(t!("OUTLINE")).small().strong()).sense(Sense::click()))
+                            .clicked();
+                        a || b
+                    })
+                    .inner;
                     if header {
                         self.outline_open = !self.outline_open;
                     }
@@ -1151,9 +1139,9 @@ impl CodeApp {
                         self.outline_view(ui);
                     }
                 });
-                ui.horizontal(|ui| {
+                theme::reading_row(ui, |ui| {
                     ui.label(RichText::new(t!("PROJECT")).small().strong());
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    ui.with_layout(theme::from_the_end(), |ui| {
                         if self.explorer.root.is_some() {
                             if icons::button(ui, Icon::CollapseAll, t!("Collapse All")).clicked() {
                                 self.explorer.collapse_all();
@@ -2277,7 +2265,13 @@ fn window_buttons_space() -> f32 {
 /// Room kept free at the bar's left and right for the caption buttons.
 fn window_buttons_room() -> (f32, f32) {
     let space = window_buttons_space();
-    if theme::chrome().buttons_left { (space, 0.0) } else { (0.0, space) }
+    if buttons_on_the_left() { (space, 0.0) } else { (0.0, space) }
+}
+
+/// Whether the caption buttons are at the bar's left: where settings put them, mirrored when the
+/// interface reads from the right.
+fn buttons_on_the_left() -> bool {
+    theme::chrome().buttons_left != coiman_core::i18n::right_to_left()
 }
 
 /// A color between `a` and `b`, `t` of the way.
@@ -2298,12 +2292,17 @@ fn window_buttons(ui: &mut egui::Ui, bar: egui::Rect, maximized: bool) {
     let chrome = theme::chrome();
     let look = chrome.button_look();
     let (width, pad) = window_button_size(look);
-    let buttons = if chrome.buttons_left {
+    let mut buttons = if chrome.buttons_left {
         [WindowButton::Close, WindowButton::Minimize, WindowButton::Maximize]
     } else {
         [WindowButton::Minimize, WindowButton::Maximize, WindowButton::Close]
     };
-    let start = if chrome.buttons_left { bar.min.x + pad } else { bar.max.x - pad - 3.0 * width };
+    // Mirrored, as the system does for a window that reads from the right: close stays outermost.
+    if coiman_core::i18n::right_to_left() {
+        buttons.reverse();
+    }
+    let left = buttons_on_the_left();
+    let start = if left { bar.min.x + pad } else { bar.max.x - pad - 3.0 * width };
     let group = egui::Rect::from_min_size(egui::pos2(start, bar.min.y), egui::vec2(3.0 * width, bar.height()));
     let group_hovered = ui.rect_contains_pointer(group);
     let painter = ui.painter().clone();
