@@ -32,6 +32,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   text started a selection, so only the scroll bar scrolled. Now a finger drags the text, which
   glides on when let go; a long press (half a second, still) selects the word and the finger
   then drags the selection; a tap places the cursor. A mouse selects by dragging as before.
+- **The window offering a missing tool was much taller than its text**, and its text was English
+  in every language.
+- **A pack said "Installed" before any of its extensions was approved**: it now says to approve
+  each, and at the end how many were installed. One extension missing from this copy no longer
+  stops the rest from being offered.
 - **Maven tests ran only with `mvn` on PATH**: the Test panel now uses the Maven the Maven panel
   finds (the project's wrapper, `mvn` on PATH, or the one Coiman fetched), and offers to fetch it
   when there is none. The fetched Maven is called by its path: Coiman found it in its own

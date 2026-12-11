@@ -1919,3 +1919,9 @@
 "{n} breakpoints" = { one = "{n} 个断点", other = "{n} 个断点" }
 "{n} lines look left from debugging. Click one to see it." = { one = "有一行像是调试时遗留的。点击查看。", other = "有 {n} 行像是调试时遗留的。点击其中一行查看。" }
 "{n} lines run as soon as it is pasted." = { one = "粘贴后会立即运行 {n} 行。", other = "粘贴后会立即运行 {n} 行。" }
+"This CMake project needs a build tool, and none was found. Download Ninja 1.13.2 from github.com/ninja-build (under 1 MB) into Coiman IDE's config folder?" = "此 CMake 项目需要构建工具，但未找到。要从 github.com/ninja-build 下载 Ninja 1.13.2（不到 1 MB）到 Coiman IDE 的配置文件夹吗？"
+"This CMake project needs a C++ compiler, and none was found. Download GCC 16.2 and its build tools (winlibs MinGW-w64) from github.com/brechtsanders (264 MB, about 900 MB unpacked) into Coiman IDE's config folder?" = "此 CMake 项目需要 C++ 编译器，但未找到。要从 github.com/brechtsanders 下载 GCC 16.2 及其构建工具（winlibs MinGW-w64）（264 MB，解压后约 900 MB）到 Coiman IDE 的配置文件夹吗？"
+"Debugging JavaScript needs js-debug, and it wasn't found. Download js-debug 1.140.0 from github.com/microsoft (about 1 MB) into Coiman IDE's config folder?" = "调试 JavaScript 需要 js-debug，但未找到。要从 github.com/microsoft 下载 js-debug 1.140.0（约 1 MB）到 Coiman IDE 的配置文件夹吗？"
+"This Maven project needs Maven, and it wasn't found (no mvnw, no mvn on PATH). Download Apache Maven 3.9.16 from repo.maven.apache.org (9 MB) into Coiman IDE's config folder? It needs Java." = "此 Maven 项目需要 Maven，但未找到（没有 mvnw，PATH 中也没有 mvn）。要从 repo.maven.apache.org 下载 Apache Maven 3.9.16（9 MB）到 Coiman IDE 的配置文件夹吗？它需要 Java。"
+"The {name} pack is on: approve each of its extensions to install it" = "{name} 扩展包已开启：逐个批准其中的扩展以安装"
+"The {name} pack: {installed} of {total} extensions installed" = "{name} 扩展包：已安装 {total} 个扩展中的 {installed} 个"

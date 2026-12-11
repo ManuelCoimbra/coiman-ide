@@ -1144,9 +1144,28 @@ impl CodeApp {
             return;
         }
         let after = pack.extensions.iter().position(|e| *e == id).map_or(0, |i| i + 1);
-        if let Some(next) = pack.extensions[after..].iter().find(|e| self.plugins.lock.get(e).is_none()) {
+        // One that can't be offered (not beside this copy) is passed over, not the end of the pack.
+        for next in &pack.extensions[after..] {
+            if self.plugins.lock.get(next).is_some() {
+                continue;
+            }
             self.offer_shipped(next);
+            if self.plugins.consent.is_some() {
+                return;
+            }
         }
+        // None left to offer: the pack is as installed as its approvals made it.
+        let installed = pack.extensions.iter().filter(|e| self.plugins.lock.get(e).is_some()).count();
+        self.status = Some(if installed == pack.extensions.len() {
+            t!("Installed the {name} pack", name = pack.name)
+        } else {
+            t!(
+                "The {name} pack: {installed} of {total} extensions installed",
+                name = pack.name,
+                installed = installed,
+                total = pack.extensions.len()
+            )
+        });
     }
 
     /// Puts back the version an update replaced (see `store::rollback`).
@@ -2512,6 +2531,33 @@ mod tests {
         assert_eq!(offered(&app).as_deref(), Some("coiman.mongodb"));
         app.cancel_consent();
         assert_eq!(offered(&app), None, "the last one: nothing more");
+        // Nothing was approved: the pack doesn't say it was installed.
+        let status = app.status.clone().unwrap_or_default();
+        assert!(status.contains(": 0 of "), "{status}");
+    }
+
+    /// Turning a pack on says it waits for approvals, not that it was installed.
+    #[test]
+    fn a_pack_is_installed_only_once_approved() {
+        let ctx = egui::Context::default();
+        let mut app = CodeApp::new(None, &ctx);
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/extensions");
+        app.plugins.shipped = Some(
+            ["sql", "redis", "mongodb"]
+                .iter()
+                .map(|n| {
+                    let folder = root.join(n);
+                    let text = std::fs::read_to_string(folder.join("plugin.toml")).unwrap();
+                    (folder, coiman_core::extensions::plugin::manifest::parse(&text).unwrap())
+                })
+                .collect(),
+        );
+        app.plugins.lock = Default::default();
+        let pack = coiman_core::packs::PACKS.iter().find(|p| p.id == coiman_core::packs::DATA).unwrap();
+        app.install_pack(pack);
+        let status = app.status.clone().unwrap_or_default();
+        assert!(status.contains("approve each"), "{status}");
+        assert!(app.plugins.consent.is_some(), "its first extension is offered");
     }
 
     /// A click in a panel that replaces it keeps the view before for **Back**; an update

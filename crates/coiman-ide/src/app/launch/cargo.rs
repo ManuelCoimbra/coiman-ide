@@ -1438,7 +1438,7 @@ impl CodeApp {
         egui::Window::new(t!("A tool is missing"))
             .collapsible(false)
             .resizable(false)
-            .vscroll(true)
+            // No .vscroll(): a window that scrolls takes all the height it can, however little it holds.
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
             .show(ctx, |ui| {
                 ui.set_max_width(460.0);

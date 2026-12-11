@@ -96,17 +96,21 @@ impl CodeApp {
         }
     }
 
-    fn install_pack(&mut self, pack: &Pack) {
+    pub(super) fn install_pack(&mut self, pack: &Pack) {
         let mut ids = self.packs_installed();
         if !ids.iter().any(|i| i == pack.id) {
             ids.push(pack.id.to_owned());
         }
         self.write_packs(&ids);
         // Its first extension not installed yet is offered; each accepted one offers the next.
+        // Installed only once each extension is approved: until then, it says what's left to do.
         if let Some(ext) = pack.extensions.iter().find(|e| self.plugins.lock.get(e).is_none()) {
             self.offer_shipped(ext);
+            self.status =
+                Some(t!("The {name} pack is on: approve each of its extensions to install it", name = pack.name));
+        } else {
+            self.status = Some(t!("Installed the {name} pack", name = pack.name));
         }
-        self.status = Some(t!("Installed the {name} pack", name = pack.name));
     }
 
     fn remove_pack(&mut self, pack: &Pack) {
