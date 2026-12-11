@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/coiman-android", "crates/coiman-core", "crates/coiman-ide", "crates/coiman-plugin", "crates/coiman-preview"]
 # Plugins build on their own, for WebAssembly (scripts/build-plugins.ps1).
-exclude = ["plugins", "crates/coiman-core/tests/fixtures"]
+exclude = ["plugins", "crates/coiman-core/tests/fixtures", "patches"]
 default-members = ["crates/coiman-ide"]
 
 [profile.release]
@@ -96,3 +96,7 @@ opt-level = 2
 
 [profile.test]
 debug = "line-tables-only"
+
+# egui's text layout with right-to-left text put in order (patches/README.md).
+[patch.crates-io]
+epaint = { path = "patches/epaint" }

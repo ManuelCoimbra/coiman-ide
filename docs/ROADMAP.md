@@ -121,7 +121,7 @@ work because more people would use it.
 | Version | What | Expected |
 |---|---|---|
 | 0.10.0 | Safety: undo of moves, renames and deletes, what a project can run before it's trusted, interrupted operations recovered. The interface in its first other languages: Portuguese (Brazil and Portugal), Spanish, Simplified Chinese | Released 2026-12-06 |
-| 0.11 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow. Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote. Interface in Hebrew, Arabic (Darija, Masri, Levantine), French, Hindi, Urdu, with right-to-left text and the scripts they need | February 2027 |
+| 0.11 | Environment: health and drift, missing settings, saving to slow, locked or full drives, why it was slow. Changes: order of a review, what is reviewed kept, moved code, tests that reach changed lines, lines an agent wrote. Interface in Hebrew, Arabic (Darija, Masri, Levantine), French, Hindi, Urdu, with right-to-left text and the scripts they need. Support for the HolyC and CURSED programming languages | February 2027 |
 | 0.12 | The editor: tab groups, undo as a tree, own settings per project, mouse shortcuts, spelling, problems in every file. Interface in Japanese, Korean, Russian | March 2027 |
 | 0.13 | Access: larger targets, spacing, less motion, colour vision. Interface in Indonesian, Turkish, German | April 2027 |
 | 0.14 | Code converted between languages: research first, then both sides shown and checked to behave the same. C and C++ to Assembly, then Python to C or C++ | May 2027 |

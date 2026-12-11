@@ -11,6 +11,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   first Android app (step 1 of docs/ANDROID-APP.md), signed with a test key.
 - **The interface in French**, chosen in **Settings > Look > Language**, or taken from the computer
   when it is set to French.
+- **Hebrew, Arabic, Urdu and Hindi text** shows, with the system's fonts (Segoe UI and Nirmala UI on
+  Windows, the Noto fonts on Linux, the system's own on macOS), in the right order when right-to-left
+  and left-to-right text are mixed, with brackets mirrored. In the editor, Arabic and Urdu letters
+  join and Hindi's vowel signs sit on their letters; the cursor on such lines still goes by columns.
 
 ## [0.10.0] - 2026-12-06
 

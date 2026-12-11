@@ -179,6 +179,45 @@ const FALLBACKS: &[(&str, &[&str])] = &[
     ),
     // Korean, which the Japanese fonts above don't have.
     ("hangul", &["%WINDIR%/Fonts/malgun.ttf", "/System/Library/Fonts/AppleSDGothicNeo.ttc"]),
+    // Arabic and Urdu (Naskh style), shaped by the text layout. Segoe UI has Hebrew too.
+    (
+        "arabic",
+        &[
+            "%WINDIR%/Fonts/segoeui.ttf",
+            "/System/Library/Fonts/SFArabic.ttf",
+            "/System/Library/Fonts/GeezaPro.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/google-noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/google-noto-vf/NotoSansArabic[wght].ttf",
+        ],
+    ),
+    (
+        "hebrew",
+        &[
+            "%WINDIR%/Fonts/segoeui.ttf",
+            "/System/Library/Fonts/SFHebrew.ttf",
+            "/System/Library/Fonts/ArialHB.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSansHebrew-Regular.ttf",
+            "/usr/share/fonts/google-noto/NotoSansHebrew-Regular.ttf",
+            "/usr/share/fonts/google-noto-vf/NotoSansHebrew[wght].ttf",
+        ],
+    ),
+    // Hindi and other languages written in Devanagari.
+    (
+        "devanagari",
+        &[
+            "%WINDIR%/Fonts/Nirmala.ttc",
+            "%WINDIR%/Fonts/Nirmala.ttf",
+            "/System/Library/Fonts/Kohinoor.ttc",
+            "/System/Library/Fonts/Supplemental/DevanagariMT.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSansDevanagari-Regular.ttf",
+            "/usr/share/fonts/google-noto/NotoSansDevanagari-Regular.ttf",
+            "/usr/share/fonts/google-noto-vf/NotoSansDevanagari[wght].ttf",
+        ],
+    ),
 ];
 
 /// A system font: what it covers, its bytes, and which face in its file.

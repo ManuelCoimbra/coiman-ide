@@ -2254,15 +2254,22 @@ fn overlay_runs(runs: &[(usize, Color32, Look)], highlights: &[Highlight], len: 
 /// Characters from a fallback font aren't as wide as the code font's. Columns are,
 /// so each such character gets spacing that makes it take up its cells, or all
 /// the text after it would drift from the cursor.
+///
+/// Scripts whose letters join or combine (Arabic, Hebrew with points, Devanagari and
+/// the other scripts of India, Thai...) are kept together so the font can shape them:
+/// a run of them is one piece, and the room it lacks, or takes too much, goes before
+/// the text after it.
 fn fit_to_cells(job: LayoutJob, char_w: f32, fonts: &mut egui::epaint::text::FontsView<'_>) -> LayoutJob {
     if job.text.is_ascii() {
         return job;
     }
     let mut sections = Vec::with_capacity(job.sections.len());
+    // Room owed by a shaped run at the end of a section, given to the next one.
+    let mut owed = 0.0;
     for section in &job.sections {
         let (start, end) = (section.byte_range.start.0, section.byte_range.end.0);
         let mut from = start;
-        let mut leading = section.leading_space;
+        let mut leading = section.leading_space + std::mem::take(&mut owed);
         let mut push = |range: std::ops::Range<usize>, format: TextFormat, leading: &mut f32| {
             if !range.is_empty() {
                 sections.push(egui::text::LayoutSection {
@@ -2272,12 +2279,34 @@ fn fit_to_cells(job: LayoutJob, char_w: f32, fonts: &mut egui::epaint::text::Fon
                 });
             }
         };
-        for (offset, c) in job.text[start..end].char_indices() {
-            if c.is_ascii() {
+        // The shaped run being read: where it starts and how many cells it takes.
+        let mut run: Option<(usize, usize)> = None;
+        let mut chars = job.text[start..end].char_indices().peekable();
+        while let Some((offset, c)) = chars.next() {
+            let at = start + offset;
+            let cells = if c.is_ascii() { 1 } else { crate::buffer::char_width(c, 0) };
+            if is_shaped_script(c) || (cells == 0 && run.is_some()) {
+                let (run_start, run_cells) = run.get_or_insert((at, 0));
+                *run_cells += cells;
+                let (run_start, run_cells) = (*run_start, *run_cells);
+                let joins = |n: char| is_shaped_script(n) || (!n.is_ascii() && crate::buffer::char_width(n, 0) == 0);
+                if chars.peek().is_some_and(|&(_, n)| joins(n)) {
+                    continue;
+                }
+                run = None;
+                let run_end = at + c.len_utf8();
+                push(from..run_start, section.format.clone(), &mut leading);
+                push(run_start..run_end, section.format.clone(), &mut leading);
+                let shaped = fonts.layout_no_wrap(
+                    job.text[run_start..run_end].to_owned(),
+                    section.format.font_id.clone(),
+                    Color32::WHITE,
+                );
+                leading = run_cells as f32 * char_w - shaped.size().x;
+                from = run_end;
                 continue;
             }
-            let cells = crate::buffer::char_width(c, 0);
-            if cells == 0 {
+            if c.is_ascii() || cells == 0 {
                 continue;
             }
             let advance = fonts.glyph_width(&section.format.font_id, c);
@@ -2285,15 +2314,37 @@ fn fit_to_cells(job: LayoutJob, char_w: f32, fonts: &mut egui::epaint::text::Fon
             if gap.abs() < 0.05 {
                 continue;
             }
-            let at = start + offset;
             push(from..at, section.format.clone(), &mut leading);
             let format = TextFormat { extra_letter_spacing: gap, ..section.format.clone() };
             push(at..at + c.len_utf8(), format, &mut leading);
             from = at + c.len_utf8();
         }
         push(from..end, section.format.clone(), &mut leading);
+        owed = leading;
     }
     LayoutJob { sections, ..job }
+}
+
+/// Whether `c` is in a script whose letters join or combine, so it is shaped as a run
+/// rather than drawn a letter at a time.
+fn is_shaped_script(c: char) -> bool {
+    matches!(c as u32,
+        // Hebrew, Arabic, Syriac, Thaana, N'Ko, Samaritan, Mandaic
+        0x0590..=0x08FF
+        // Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala
+        | 0x0900..=0x0DFF
+        // Thai, Lao, Tibetan, Myanmar
+        | 0x0E00..=0x109F
+        // Khmer
+        | 0x1780..=0x17FF
+        // Devanagari extended
+        | 0xA8E0..=0xA8FF
+        // Hebrew and Arabic presentation forms
+        | 0xFB1D..=0xFDFF
+        | 0xFE70..=0xFEFF
+        // Zero-width non-joiner and joiner
+        | 0x200C..=0x200D
+    )
 }
 
 /// Appends `text` to the row; `apart` keeps it a section of its own, which `append` merges

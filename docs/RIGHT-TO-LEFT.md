@@ -49,8 +49,23 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 
 ## Order of work
 
-1. Fonts, so the letters show at all.
+1. Fonts, so the letters show at all. **Done.**
 2. Bidi in `epaint`: labels, menus and wrapped text first, then the cursor and selection in the
-   editor.
+   editor. **Order done**: the cursor and selection are next.
 3. Mirroring, area by area.
-4. The translations: French needs none of the above and is done first.
+4. The translations: French needs none of the above and is done first. **French done.**
+
+## What was done
+
+- `patches/epaint` (see [patches/README.md](../patches/README.md)) puts each row in display order
+  with the `unicode-bidi` crate, after wrapping, and shapes each run in its own direction, so
+  brackets in right-to-left text are mirrored. The levels are worked out over the whole text, not
+  per section, because the editor splits a line into many sections.
+- A paragraph's direction comes from its first letter (rule P2): a tab named "ملاحظات (2).md"
+  reads from the right. When the interface is in a right-to-left language this is what it
+  should do; in an English interface a file name starting in Arabic still reads from the right.
+  The interface's own direction may decide this later, with mirroring.
+- The editor keeps letters that join or combine (Arabic, Hebrew points, Devanagari and the other
+  scripts of India, Thai) in one piece, so the font shapes them, and pads the piece to its
+  columns. The cursor and selection still go by columns from the left, so on a line with
+  right-to-left text they don't sit on the letter they belong to yet.
