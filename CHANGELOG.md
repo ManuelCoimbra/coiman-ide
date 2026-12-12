@@ -95,6 +95,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   both. In their scripts, the file's own words are suggested. Architecture follows their imports
   (Architecture 1.5.2). An apostrophe in a Svelte script's comment, which used to hide the braces
   after it from the checks, no longer does.
+- **Vue and Svelte files are colored**; they were plain text. The markup, the script (JavaScript, or
+  TypeScript with `lang="ts"`) and the style (CSS, Sass or Less) each have their own colors, and so
+  does the code in `{{ }}`, `@click`, `:prop`, `{#if}` and the like. The language Doctor now says a
+  file has colors whenever it does.
 
 ## [0.10.0] - 2026-12-06
 

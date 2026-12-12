@@ -168,6 +168,11 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   (for Python, JS/TS, Java, C/C++, C# and Go the Outline lists classes, interfaces,
   functions and methods).
 - Other languages: syntect highlighting with parser checkpoints every 32 lines
+- Vue and Svelte files: tags, `<script>` and `<style>` are each colored. A script reads as JavaScript,
+  or TypeScript with `lang="ts"`; a style as CSS, with Sass and Less's additions when `lang` names one.
+  Code in the markup is colored as code: `{{ }}`, `@click`, `:prop` and `v-` directives in Vue,
+  `{expressions}` and blocks such as `{#if}` in Svelte. One left open doesn't color the rest of the file
+  wrong. A `lang="pug"` template stays plain.
 - Rainbow brackets by nesting depth, in every highlighted language (by syntax tree where there
   is one, else by the grammar's scopes, so brackets in strings and comments are left alone). A
   closing bracket that closes nothing, or the wrong kind, is red. Themes' `editorBracketHighlight`
