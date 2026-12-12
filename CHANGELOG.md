@@ -122,6 +122,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   TypeScript with `lang="ts"`) and the style (CSS, Sass or Less) each have their own colors, and so
   does the code in `{{ }}`, `@click`, `:prop`, `{#if}` and the like. The language Doctor now says a
   file has colors whenever it does.
+- **Scripts and styles in HTML files are colored**; they were plain text. `<script>` reads as
+  JavaScript, or TypeScript with `lang="ts"`, JSON when it holds data, and `<style>` as CSS. Brackets in
+  them get rainbow colors, and bracket matching passes over those in their strings and comments.
 
 ## [0.10.0] - 2026-12-06
 

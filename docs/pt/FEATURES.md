@@ -476,7 +476,7 @@ Escrever, ler e encontrar texto.
   grupos `$1`. A vista Procurar substitui em todo o projeto depois de mostrar quantos são; os ficheiros abertos
   mudam com possibilidade de anular e ficam por guardar, os outros mudam no disco (só UTF-8)
 
-<!-- en: Syntax colors and guides | 36295034fd6f -->
+<!-- en: Syntax colors and guides | c335f4cebfdb -->
 ### Cores de sintaxe e guias
 
 - Cores por Tree-sitter em Rust, Python, JavaScript/JSX, TypeScript/TSX, Java, C, C++, C#, Go, HTML, CSS, Bash,
@@ -485,6 +485,10 @@ Escrever, ler e encontrar texto.
   Estrutura funcionam em todas (em Python, JS/TS, Java, C/C++, C# e Go a Estrutura lista classes, interfaces,
   funções e métodos).
 - Outras linguagens: cores por syntect, com pontos de retoma do analisador a cada 32 linhas
+- Nos ficheiros HTML, o `<script>` e o `<style>` têm as cores e os parênteses coloridos da sua própria
+  linguagem: JavaScript (TypeScript com `lang="ts"`, JSX com `type="text/babel"`) e CSS. Dados como
+  `application/json` ou um mapa de importações leem-se como JSON; um script com outra coisa, como um modelo
+  ou um shader, fica sem cores.
 - Ficheiros Vue e Svelte: as tags, o `<script>` e o `<style>` têm cada um as suas cores. Um script lê-se como
   JavaScript, ou TypeScript com `lang="ts"`; um estilo como CSS, com o que o Sass e o Less acrescentam quando
   `lang` os indica. O código na marcação tem cores de código: `{{ }}`, `@click`, `:prop` e as diretivas `v-`

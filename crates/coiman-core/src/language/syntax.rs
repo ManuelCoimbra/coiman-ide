@@ -5,6 +5,10 @@
 //! Highlight queries run on the UI thread, only over the visible lines, against
 //! the latest tree (adjusted for edits it hasn't seen yet). Brackets get rainbow
 //! colors by nesting depth in the syntax tree, like VS Code.
+//!
+//! HTML's own tree has the contents of `<script>` and `<style>` as one piece of text, so
+//! each block is parsed again in its language. Those trees hold positions in the whole
+//! document, so edits move them just as they move the document's.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -14,7 +18,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use crate::appearance::theme::Color;
 use ropey::Rope;
 use streaming_iterator::StreamingIterator;
-use tree_sitter::{Language, Node, Parser, Query, QueryCursor, Tree};
+use tree_sitter::{InputEdit, Language, Node, Parser, Query, QueryCursor, Range, Tree};
 
 use crate::editor::buffer::{Buffer, SyntaxEdit};
 use crate::language::highlight::Span;
@@ -184,6 +188,153 @@ fn config(lang: Lang) -> Option<&'static LangConfig> {
         .as_ref()
 }
 
+// ----- trees ----------------------------------------------------------------------
+
+/// A document's tree, and those of the blocks in other languages inside it.
+#[derive(Clone)]
+struct Trees {
+    main: Tree,
+    blocks: Vec<Block>,
+}
+
+/// A script or style in an HTML document.
+#[derive(Clone)]
+struct Block {
+    lang: Lang,
+    tree: Tree,
+}
+
+impl Block {
+    /// The bytes of the document it covers.
+    fn bytes(&self) -> std::ops::Range<usize> {
+        self.tree.included_ranges().first().map_or(0..0, |r| r.start_byte..r.end_byte)
+    }
+}
+
+impl Trees {
+    /// Parses `rope`, reusing what `old` (with its edits applied) still has right.
+    /// `parser` is set to `lang`.
+    fn parse(parser: &mut Parser, lang: Lang, rope: &Rope, old: Option<&Self>) -> Option<Self> {
+        let main = parse_rope(parser, rope, old.map(|o| &o.main))?;
+        let blocks = if lang == Lang::Html {
+            parse_blocks(&main, rope, old.map_or(&[], |o| o.blocks.as_slice()))
+        } else {
+            Vec::new()
+        };
+        Some(Self { main, blocks })
+    }
+
+    fn edit(&mut self, edit: &InputEdit) {
+        self.main.edit(edit);
+        for block in &mut self.blocks {
+            block.tree.edit(edit);
+        }
+    }
+}
+
+fn parse_rope(parser: &mut Parser, rope: &Rope, old: Option<&Tree>) -> Option<Tree> {
+    parser.parse_with_options(&mut |byte, _| chunk_at(rope, byte), old, None)
+}
+
+/// Parses each script and style of an HTML document whose language has colors.
+fn parse_blocks(html: &Tree, rope: &Rope, old: &[Block]) -> Vec<Block> {
+    static RAW_TEXT: OnceLock<Option<Query>> = OnceLock::new();
+    // Not the grammar's own injections query: it passes over a script that isn't closed yet.
+    let Some(query) = RAW_TEXT.get_or_init(|| Query::new(&Lang::Html.language(), "(raw_text) @text").ok()) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(Lang, Range)> = Vec::new();
+    let mut cursor = QueryCursor::new();
+    let text = |node: Node| rope.byte_slice(node.byte_range()).chunks().map(str::as_bytes);
+    let mut matches = cursor.matches(query, html.root_node(), text);
+    while let Some(m) = matches.next() {
+        for c in m.captures() {
+            if let Some(lang) = c.node.prev_named_sibling().and_then(|tag| block_lang(tag, rope)) {
+                found.push((lang, without_cdata(c.node.range(), rope)));
+            }
+        }
+    }
+
+    let mut parser = Parser::new();
+    let parse = |(lang, range): (Lang, Range)| {
+        // Compiles the language's query here, so the first paint doesn't wait for it.
+        config(lang)?;
+        parser.set_language(&lang.language()).ok()?;
+        parser.set_included_ranges(&[range]).ok()?;
+        let before = old.iter().find(|b| {
+            let bytes = b.bytes();
+            b.lang == lang && bytes.start <= range.end_byte && range.start_byte <= bytes.end
+        });
+        let tree = parse_rope(&mut parser, rope, before.map(|b| &b.tree))?;
+        Some(Block { lang, tree })
+    };
+    found.into_iter().filter_map(parse).collect()
+}
+
+/// `range` without the `<![CDATA[` and `]]>` that XHTML may have around a script or style.
+fn without_cdata(range: Range, rope: &Rope) -> Range {
+    let text = rope.byte_slice(range.start_byte..range.end_byte);
+    let space = |chars: ropey::iter::Chars| chars.take_while(|c| c.is_whitespace()).map(char::len_utf8).sum::<usize>();
+    let (open, close) = ("<![CDATA[", "]]>");
+    let start = space(text.chars());
+    if !text.byte_slice(start..).chars().take(open.len()).eq(open.chars()) {
+        return range;
+    }
+    let start_byte = range.start_byte + start + open.len();
+    let mut end_byte = range.end_byte - space(text.chars_at(text.len_chars()).reversed());
+    let before = rope.byte_slice(start_byte..end_byte.max(start_byte));
+    if before.chars_at(before.len_chars()).reversed().take(close.len()).eq(close.chars().rev()) {
+        end_byte -= close.len();
+    }
+    let point = |byte: usize| {
+        let row = rope.byte_to_line(byte);
+        tree_sitter::Point::new(row, byte - rope.line_to_byte(row))
+    };
+    let end_byte = end_byte.max(start_byte);
+    Range { start_byte, end_byte, start_point: point(start_byte), end_point: point(end_byte) }
+}
+
+/// The language of what follows `tag`, the opening tag of a script or style. `None` for
+/// one without colors, such as a template kept in a script.
+fn block_lang(tag: Node, rope: &Rope) -> Option<Lang> {
+    let text = |node: Node| rope.byte_slice(node.byte_range()).to_string().trim().to_ascii_lowercase();
+    let mut cursor = tag.walk();
+    let (mut name, mut kind, mut lang) = (String::new(), String::new(), String::new());
+    for child in tag.named_children(&mut cursor) {
+        match child.kind() {
+            "tag_name" => name = text(child),
+            "attribute" => {
+                let Some(attribute) = child.named_child(0) else { continue };
+                let target = match text(attribute).as_str() {
+                    "type" => &mut kind,
+                    "lang" => &mut lang,
+                    _ => continue,
+                };
+                let value = child.named_child(1).map(text).unwrap_or_default();
+                *target = value.trim_matches(['"', '\'']).trim().to_owned();
+            }
+            _ => {}
+        }
+    }
+    // `text/javascript; charset=utf-8` and `application/x-javascript` are both JavaScript.
+    let kind = if lang.is_empty() { kind } else { lang };
+    let kind = kind.split(';').next().unwrap_or_default().trim_end();
+    let short = kind.rsplit('/').next().unwrap_or_default();
+    let short = short.strip_prefix("x-").unwrap_or(short);
+    match (name.as_str(), short) {
+        ("style", "" | "css" | "postcss" | "tailwindcss" | "scss" | "less") => Some(Lang::Css),
+        ("script", "" | "module" | "js" | "ecmascript" | "jscript" | "livescript") => Some(Lang::JavaScript),
+        ("script", "jsx" | "babel") => Some(Lang::Jsx),
+        ("script", "ts" | "typescript") => Some(Lang::TypeScript),
+        ("script", "tsx") => Some(Lang::Tsx),
+        ("script", "json" | "importmap" | "speculationrules") => Some(Lang::Json),
+        ("script", s) if s.ends_with("+json") => Some(Lang::Json),
+        // Old pages name a version: `text/javascript1.5`.
+        ("script", s) if s.starts_with("javascript") => Some(Lang::JavaScript),
+        _ => None,
+    }
+}
+
 // ----- background parser ---------------------------------------------------------
 
 enum Msg {
@@ -194,7 +345,7 @@ enum Msg {
 pub struct Parsed {
     pub uid: u64,
     version: u64,
-    tree: Tree,
+    trees: Trees,
 }
 
 /// Handle to the background parsing thread.
@@ -226,7 +377,7 @@ impl SyntaxWorker {
 }
 
 fn worker_loop(jobs: &Receiver<Msg>, done: &Sender<Parsed>, notify: &dyn Fn()) {
-    let mut docs: HashMap<u64, (Parser, Option<Tree>, Lang)> = HashMap::new();
+    let mut docs: HashMap<u64, (Parser, Option<Trees>, Lang)> = HashMap::new();
     while let Ok(first) = jobs.recv() {
         // Coalesce everything queued: per document, concatenate the edits and
         // keep only the newest text, so a slow parse never falls further behind.
@@ -254,28 +405,27 @@ fn worker_loop(jobs: &Receiver<Msg>, done: &Sender<Parsed>, notify: &dyn Fn()) {
 
         for (uid, version, lang, rope, edits) in pending {
             let entry = docs.entry(uid).or_insert_with(|| (Parser::new(), None, lang));
-            let (parser, tree, current_lang) = entry;
+            let (parser, trees, current_lang) = entry;
             if *current_lang != lang || parser.language().is_none() {
                 if parser.set_language(&lang.language()).is_err() {
                     continue;
                 }
                 *current_lang = lang;
-                *tree = None;
+                *trees = None;
             }
             for edit in &edits {
                 match edit {
-                    SyntaxEdit::Reset => *tree = None,
+                    SyntaxEdit::Reset => *trees = None,
                     SyntaxEdit::Edit(e) => {
-                        if let Some(t) = tree.as_mut() {
+                        if let Some(t) = trees.as_mut() {
                             t.edit(e);
                         }
                     }
                 }
             }
-            let parsed = parser.parse_with_options(&mut |byte, _| chunk_at(&rope, byte), tree.as_ref(), None);
-            let Some(new_tree) = parsed else { continue };
-            *tree = Some(new_tree.clone());
-            if done.send(Parsed { uid, version, tree: new_tree }).is_err() {
+            let Some(new_trees) = Trees::parse(parser, lang, &rope, trees.as_ref()) else { continue };
+            *trees = Some(new_trees.clone());
+            if done.send(Parsed { uid, version, trees: new_trees }).is_err() {
                 return;
             }
             notify();
@@ -300,10 +450,10 @@ pub struct TsState {
     /// Last buffer version sent to the worker.
     sent_version: Option<u64>,
     /// Edits sent to the worker, tagged with the version they produce, that
-    /// `tree` doesn't include yet.
+    /// `trees` don't include yet.
     inflight: Vec<(u64, Vec<SyntaxEdit>)>,
-    /// Latest parsed tree and the buffer version it matches.
-    tree: Option<(u64, Tree)>,
+    /// Latest parsed trees and the buffer version they match.
+    trees: Option<(u64, Trees)>,
     /// (buffer version, tree version, first line, last line, theme generation,
     /// rainbow brackets) that `lines` was computed for.
     computed_for: Option<(u64, u64, usize, usize, u64, bool)>,
@@ -319,11 +469,13 @@ impl TsState {
     /// comment, but not in code interpolated into a string. `None` while the tree is
     /// behind the text, so positions in it can't be trusted.
     pub fn is_literal_at(&self, buf: &Buffer, pos: usize) -> Option<bool> {
-        let (version, tree) = self.tree.as_ref()?;
+        let (version, trees) = self.trees.as_ref()?;
         if *version != buf.version() || pos >= buf.len_chars() {
             return None;
         }
         let byte = buf.rope().char_to_byte(pos);
+        let block = trees.blocks.iter().find(|b| b.bytes().contains(&byte));
+        let tree = block.map_or(&trees.main, |b| &b.tree);
         let mut node = tree.root_node().descendant_for_byte_range(byte, byte + 1);
         while let Some(n) = node {
             let kind = n.kind();
@@ -352,7 +504,7 @@ impl TsState {
             lang,
             sent_version: None,
             inflight: Vec::new(),
-            tree: None,
+            trees: None,
             computed_for: None,
             lines: HashMap::new(),
             minimap_for: None,
@@ -377,10 +529,10 @@ impl TsState {
     /// Parses on the calling thread instead of the worker (benchmarks, tools).
     /// Applies the buffer's pending edits so the reparse is incremental.
     pub fn parse_sync(&mut self, buf: &mut Buffer) {
-        let mut tree = self.tree.take().map(|(_, t)| t);
+        let mut trees = self.trees.take().map(|(_, t)| t);
         for edit in self.inflight.drain(..).flat_map(|(_, e)| e).chain(buf.take_syntax_edits()) {
-            match (edit, tree.as_mut()) {
-                (SyntaxEdit::Reset, _) => tree = None,
+            match (edit, trees.as_mut()) {
+                (SyntaxEdit::Reset, _) => trees = None,
                 (SyntaxEdit::Edit(e), Some(t)) => t.edit(&e),
                 (SyntaxEdit::Edit(_), None) => {}
             }
@@ -389,9 +541,8 @@ impl TsState {
         if parser.set_language(&self.lang.language()).is_err() {
             return;
         }
-        let rope = buf.rope();
-        if let Some(t) = parser.parse_with_options(&mut |byte, _| chunk_at(rope, byte), tree.as_ref(), None) {
-            self.tree = Some((buf.version(), t));
+        if let Some(t) = Trees::parse(&mut parser, self.lang, buf.rope(), trees.as_ref()) {
+            self.trees = Some((buf.version(), t));
             self.sent_version = Some(buf.version());
         }
     }
@@ -401,20 +552,20 @@ impl TsState {
         // by position in the in-flight list rather than by comparing numbers.
         let Some(idx) = self.inflight.iter().position(|(v, _)| *v == parsed.version) else { return };
         self.inflight.drain(..=idx);
-        self.tree = Some((parsed.version, parsed.tree));
+        self.trees = Some((parsed.version, parsed.trees));
     }
 
     /// Version of the latest parsed tree.
     pub fn tree_version(&self) -> Option<u64> {
-        self.tree.as_ref().map(|(v, _)| *v)
+        self.trees.as_ref().map(|(v, _)| *v)
     }
 
     /// The latest tree with edits it hasn't seen applied, so node positions
     /// match the buffer (new text may not be reflected in its structure yet).
     pub fn current_tree(&self, buf: &Buffer) -> Option<Tree> {
-        let (_, tree) = self.tree.as_ref()?;
-        let mut tree = tree.clone();
-        for e in self.inflight.iter().flat_map(|(_, e)| e.iter()).chain(buf.peek_syntax_edits()) {
+        let (_, trees) = self.trees.as_ref()?;
+        let mut tree = trees.main.clone();
+        for e in self.unseen_edits(buf) {
             match e {
                 SyntaxEdit::Reset => return None,
                 SyntaxEdit::Edit(e) => tree.edit(e),
@@ -423,19 +574,23 @@ impl TsState {
         Some(tree)
     }
 
+    /// The edits made since the latest trees were parsed.
+    fn unseen_edits<'a>(&'a self, buf: &'a Buffer) -> impl Iterator<Item = &'a SyntaxEdit> {
+        self.inflight.iter().flat_map(|(_, e)| e.iter()).chain(buf.peek_syntax_edits())
+    }
+
     /// A tree exactly matching the buffer, reparsed incrementally on this
     /// thread without disturbing the background worker.
     pub fn fresh_tree(&self, buf: &Buffer) -> Option<Tree> {
         let old = self.current_tree(buf);
         let mut parser = Parser::new();
         parser.set_language(&self.lang.language()).ok()?;
-        let rope = buf.rope();
-        parser.parse_with_options(&mut |byte, _| chunk_at(rope, byte), old.as_ref(), None)
+        parse_rope(&mut parser, buf.rope(), old.as_ref())
     }
 
     /// Computes highlighted spans for `first..=last` (char-based, per line).
     pub fn prepare(&mut self, buf: &Buffer, first: usize, last: usize, rainbow: bool) {
-        let Some((tree_version, tree)) = &self.tree else {
+        let Some((tree_version, _)) = &self.trees else {
             self.lines.clear();
             return;
         };
@@ -444,13 +599,12 @@ impl TsState {
             return;
         }
         self.computed_for = Some(key);
-        let _ = tree;
         self.lines = self.compute(buf, first, last, rainbow).unwrap_or_default();
     }
 
     /// Spans for `first..=last` kept apart from the view's, for the minimap.
     pub fn prepare_minimap(&mut self, buf: &Buffer, first: usize, last: usize) {
-        let Some((tree_version, _)) = &self.tree else {
+        let Some((tree_version, _)) = &self.trees else {
             self.minimap_lines.clear();
             return;
         };
@@ -463,34 +617,35 @@ impl TsState {
     }
 
     fn compute(&self, buf: &Buffer, first: usize, last: usize, rainbow: bool) -> Option<HashMap<usize, Vec<Span>>> {
-        let (_, tree) = self.tree.as_ref()?;
-        let cfg = config(self.lang)?;
+        let (_, trees) = self.trees.as_ref()?;
         let mut out = HashMap::new();
 
-        // Bring the tree up to date with edits it hasn't seen, so unchanged
+        // Bring the trees up to date with edits they haven't seen, so unchanged
         // regions keep the right positions until the worker catches up.
-        let pending: Vec<&SyntaxEdit> =
-            self.inflight.iter().flat_map(|(_, e)| e.iter()).chain(buf.peek_syntax_edits()).collect();
-        if pending.iter().any(|e| matches!(e, SyntaxEdit::Reset)) {
-            return None;
-        }
-        let tree: Cow<Tree> = if pending.is_empty() {
-            Cow::Borrowed(tree)
-        } else {
-            let mut t = tree.clone();
-            for e in pending {
-                if let SyntaxEdit::Edit(e) = e {
-                    t.edit(e);
-                }
+        let mut trees = Cow::Borrowed(trees);
+        for e in self.unseen_edits(buf) {
+            match e {
+                SyntaxEdit::Reset => return None,
+                SyntaxEdit::Edit(e) => trees.to_mut().edit(e),
             }
-            Cow::Owned(t)
-        };
+        }
 
         let rope = buf.rope();
         let last = last.min(buf.len_lines() - 1);
         let start = rope.line_to_byte(first);
         let end = if last + 1 < rope.len_lines() { rope.line_to_byte(last + 1) } else { rope.len_bytes() };
-        let styles = highlight_bytes(cfg, &tree, rope, start, end, rainbow);
+        let plain = Style { color: crate::appearance::theme::current().palette.editor_fg, italic: false };
+        let mut styles = vec![plain; end - start];
+        highlight_bytes(config(self.lang)?, &trees.main, rope, start, &mut styles, rainbow);
+        for block in &trees.blocks {
+            let bytes = block.bytes();
+            let (from, to) = (bytes.start.max(start), bytes.end.min(end));
+            if from < to
+                && let Some(cfg) = config(block.lang)
+            {
+                highlight_bytes(cfg, &block.tree, rope, from, &mut styles[from - start..to - start], rainbow);
+            }
+        }
 
         for line in first..=last {
             let line_start = rope.line_to_byte(line);
@@ -510,8 +665,8 @@ impl TsState {
     }
 }
 
-/// Style of every byte in `[start, end)`.
-fn highlight_bytes(cfg: &LangConfig, tree: &Tree, rope: &Rope, start: usize, end: usize, rainbow: bool) -> Vec<Style> {
+/// Paints `tree`'s colors over `styles`, one for each byte from `start`.
+fn highlight_bytes(cfg: &LangConfig, tree: &Tree, rope: &Rope, start: usize, styles: &mut [Style], rainbow: bool) {
     let theme = crate::appearance::theme::current();
     let capture_styles: Vec<Option<Style>> = cfg
         .query
@@ -519,9 +674,8 @@ fn highlight_bytes(cfg: &LangConfig, tree: &Tree, rope: &Rope, start: usize, end
         .iter()
         .map(|n| crate::appearance::theme::capture_style(&theme, n).map(|(color, italic)| Style { color, italic }))
         .collect();
-    let len = end - start;
-    let mut styles = vec![Style { color: theme.palette.editor_fg, italic: false }; len];
-    let mut literal = vec![false; len];
+    let end = start + styles.len();
+    let mut literal = vec![false; styles.len()];
 
     // Collect captures, then paint larger nodes first so inner nodes win;
     // for the same node the earlier pattern wins (tree-sitter convention).
@@ -557,12 +711,11 @@ fn highlight_bytes(cfg: &LangConfig, tree: &Tree, rope: &Rope, start: usize, end
             0,
             start,
             end,
-            &mut styles,
+            styles,
             &literal,
             (palette.rainbow, palette.bracket_unexpected),
         );
     }
-    styles
 }
 
 /// Rainbow brackets in one walk over the nodes overlapping `[start, end)`.
@@ -628,13 +781,7 @@ mod tests {
     use super::*;
 
     fn colors(lang: Lang, src: &str, line: usize) -> Vec<(String, Color)> {
-        let mut buf = Buffer::new(src);
-        let mut ts = TsState::new(lang).expect("query compiles");
-        let mut parser = Parser::new();
-        parser.set_language(&lang.language()).unwrap();
-        let tree = parser.parse(src, None).unwrap();
-        buf.take_syntax_edits();
-        ts.tree = Some((buf.version(), tree));
+        let (buf, mut ts) = parsed(lang, src);
         ts.prepare(&buf, 0, buf.len_lines() - 1, true);
         let text: Vec<char> = buf.line_text(line).chars().collect();
         let mut out = Vec::new();
@@ -650,10 +797,7 @@ mod tests {
     fn parsed(lang: Lang, src: &str) -> (Buffer, TsState) {
         let mut buf = Buffer::new(src);
         let mut ts = TsState::new(lang).expect("query compiles");
-        let mut parser = Parser::new();
-        parser.set_language(&lang.language()).unwrap();
-        buf.take_syntax_edits();
-        ts.tree = Some((buf.version(), parser.parse(src, None).unwrap()));
+        ts.parse_sync(&mut buf);
         (buf, ts)
     }
 
@@ -738,10 +882,7 @@ mod tests {
         let mut buf = Buffer::new(src);
         buf.track_syntax_edits();
         let mut ts = TsState::new(Lang::Rust).unwrap();
-        let mut parser = Parser::new();
-        parser.set_language(&Lang::Rust.language()).unwrap();
-        buf.take_syntax_edits();
-        ts.tree = Some((buf.version(), parser.parse(src, None).unwrap()));
+        ts.parse_sync(&mut buf);
         // Insert at the top; the tree is now stale but `prepare` applies the edit.
         buf.set_single(crate::editor::buffer::Selection::cursor(0));
         buf.insert("// x\n");
@@ -750,5 +891,214 @@ mod tests {
         assert_eq!(line2, buf.line_text(2).chars().count());
         // "fn" on the shifted line is still a keyword.
         assert_eq!(ts.lines[&2][0].color, Color::from_rgb(0x56, 0x9c, 0xd6));
+    }
+
+    /// The color where `needle` first appears.
+    fn color_at(ts: &TsState, buf: &Buffer, needle: &str) -> Color {
+        let text = buf.rope().to_string();
+        let byte = text.find(needle).unwrap_or_else(|| panic!("no {needle} in {text}"));
+        let at = text[..byte].chars().count();
+        let line = buf.rope().char_to_line(at);
+        let mut col = at - buf.line_start(line);
+        for s in &ts.lines[&line] {
+            if col < s.len {
+                return s.color;
+            }
+            col -= s.len;
+        }
+        panic!("no color at {needle}");
+    }
+
+    const KEYWORD: Color = Color::from_rgb(0x56, 0x9c, 0xd6);
+    const STRING: Color = Color::from_rgb(0xce, 0x91, 0x78);
+    const NUMBER: Color = Color::from_rgb(0xb5, 0xce, 0xa8);
+
+    fn html(src: &str) -> (Buffer, TsState) {
+        let (buf, mut ts) = parsed(Lang::Html, src);
+        ts.prepare(&buf, 0, buf.len_lines() - 1, true);
+        (buf, ts)
+    }
+
+    #[test]
+    fn scripts_and_styles_in_html_are_colored() {
+        let src = "<p title=\"t\">const é</p>\n<style>\n.a { width: 12px; }\n</style>\n\
+                   <script>\nconst é = 'hi';\n</script>\n<b>let 34</b>\n";
+        let (buf, ts) = html(src);
+        let fg = crate::appearance::theme::current().palette.editor_fg;
+        let of = |needle: &str| color_at(&ts, &buf, needle);
+        assert_eq!(of("const é</p>"), fg, "text in the page");
+        assert_eq!(of("let 34"), fg, "text after the script");
+        assert_eq!(of("const é ="), KEYWORD);
+        assert_eq!(of("'hi'"), STRING);
+        assert_eq!(of("12px"), NUMBER);
+        assert_eq!(of("style>"), of("p title"), "tags keep their color");
+        assert_eq!(of("/script>"), of("/p>"));
+        // Only part of a block in view.
+        let (buf, mut ts) = parsed(Lang::Html, src);
+        ts.prepare(&buf, 5, 5, true);
+        assert_eq!(ts.lines[&5][0].color, KEYWORD);
+        ts.prepare_minimap(&buf, 2, 5);
+        assert_eq!(ts.minimap_lines[&5][0].color, KEYWORD);
+        // A script not closed yet.
+        let (buf, ts) = html("<p>a</p>\n<script>\nlet a = 'hi';\n");
+        assert_eq!(color_at(&ts, &buf, "let a"), KEYWORD);
+        // XHTML's way of keeping `<` in a script.
+        let (buf, ts) = html("<script>//<![CDATA[\nlet a = 'hi';\n//]]></script>");
+        assert_eq!(color_at(&ts, &buf, "'hi'"), STRING);
+        let (buf, ts) = html("<script><![CDATA[\nlet a = 'hi';\n]]></script>");
+        assert_eq!(color_at(&ts, &buf, "let a"), KEYWORD);
+        assert_eq!(color_at(&ts, &buf, "'hi'"), STRING);
+        for text in ["<![CDATA[", " \n<![CDATA[]]>\n", "<![CDATA[é]]", "<![CDATA[ ]]> x", "]]>"] {
+            html(&format!("<script>{text}</script>"));
+        }
+    }
+
+    #[test]
+    fn a_script_says_its_language() {
+        let lang = |tag: &str| {
+            let name = tag.split(' ').next().unwrap();
+            let (_, ts) = parsed(Lang::Html, &format!("<{tag}>\nx\n</{name}>"));
+            ts.trees.unwrap().1.blocks.first().map(|b| b.lang)
+        };
+        for tag in [
+            "script",
+            "SCRIPT",
+            "script src=a.js defer",
+            "script type",
+            "script type=\"\"",
+            "script type=\"module\"",
+            "script type='text/javascript'",
+            "script type=text/javascript",
+            "script TYPE=\"Text/JavaScript; charset=utf-8\"",
+            "script type=\"application/x-javascript\"",
+            "script type=\"text/javascript1.5\"",
+        ] {
+            assert_eq!(lang(tag), Some(Lang::JavaScript), "{tag}");
+        }
+        for (tag, expected) in [
+            ("script lang=\"ts\"", Some(Lang::TypeScript)),
+            ("script type=\"module\" lang=\"ts\"", Some(Lang::TypeScript)),
+            ("script type=\"text/typescript\"", Some(Lang::TypeScript)),
+            ("script lang=\"tsx\"", Some(Lang::Tsx)),
+            ("script type=\"text/babel\"", Some(Lang::Jsx)),
+            ("script type=\"application/json\"", Some(Lang::Json)),
+            ("script type=\"application/ld+json\"", Some(Lang::Json)),
+            ("script type=\"importmap\"", Some(Lang::Json)),
+            ("script type=\"text/x-template\"", None),
+            ("script type=\"x-shader/x-vertex\"", None),
+            ("style", Some(Lang::Css)),
+            ("style type=\"text/css\" media=\"print\"", Some(Lang::Css)),
+            ("style lang=\"stylus\"", None),
+        ] {
+            assert_eq!(lang(tag), expected, "{tag}");
+        }
+        // TypeScript's own words, JSON, and a template left plain.
+        let (buf, ts) = html(
+            "<script lang=\"ts\">interface A { b: string }</script>\n\
+             <script type=\"application/json\">{\"k\": 12}</script>\n\
+             <script type=\"text/x-template\">let q = 5</script>",
+        );
+        assert_eq!(color_at(&ts, &buf, "interface"), KEYWORD);
+        assert_eq!(color_at(&ts, &buf, "12}"), NUMBER);
+        assert_eq!(color_at(&ts, &buf, "let q"), crate::appearance::theme::current().palette.editor_fg);
+    }
+
+    #[test]
+    fn brackets_in_html_scripts() {
+        let src = "<p>(</p><script>f({a: \"(\"}); // )\n</script><style>/* { */ a { b: url(\"(\") }</style>";
+        let (buf, ts) = html(src);
+        let literal = |needle: &str, skip: usize| ts.is_literal_at(&buf, src.find(needle).unwrap() + skip);
+        assert_eq!(literal("f({", 1), Some(false));
+        assert_eq!(literal("\"(\"})", 1), Some(true), "in a script's string");
+        assert_eq!(literal("// )", 3), Some(true), "in a script's comment");
+        assert_eq!(literal("/* {", 3), Some(true), "in a style's comment");
+        assert_eq!(literal("a { b", 2), Some(false));
+        assert_eq!(literal("(</p>", 0), Some(false));
+        let open = src.find("f({").unwrap() + 1;
+        let close = src.find("); //").unwrap();
+        let code = &mut |p| !ts.is_literal_at(&buf, p).unwrap_or(false);
+        assert_eq!(buf.matching_bracket_where(open, 1000, code), Some((open, close)));
+
+        let rainbow = crate::appearance::theme::current().palette.rainbow;
+        assert_eq!(color_at(&ts, &buf, "({a"), rainbow[0]);
+        assert_eq!(color_at(&ts, &buf, "{a"), rainbow[1]);
+        assert_eq!(color_at(&ts, &buf, "}); //"), rainbow[1]);
+        assert_eq!(color_at(&ts, &buf, "); //"), rainbow[0]);
+        assert_eq!(color_at(&ts, &buf, "(\"})"), STRING);
+        assert_eq!(color_at(&ts, &buf, "{ b"), rainbow[0], "each block starts from depth one");
+    }
+
+    #[test]
+    fn stale_script_trees_are_adjusted_for_unparsed_edits() {
+        let mut buf = Buffer::new("<p>a</p>\n<script>\nlet a = 1;\nlet b = 'x';\n</script>\n");
+        buf.track_syntax_edits();
+        let mut ts = TsState::new(Lang::Html).unwrap();
+        ts.parse_sync(&mut buf);
+        // At the top, then right where the script's text starts.
+        for (before, new) in [("<p>", "<i>é</i>\n"), ("\nlet a", "let c = 2;")] {
+            let text = buf.rope().to_string();
+            let at = text[..text.find(before).unwrap()].chars().count();
+            buf.set_single(crate::editor::buffer::Selection::cursor(at));
+            buf.insert(new);
+            ts.prepare(&buf, 0, buf.len_lines() - 1, true);
+            assert_eq!(color_at(&ts, &buf, "let b"), KEYWORD, "after {new:?}");
+            assert_eq!(color_at(&ts, &buf, "'x'"), STRING, "after {new:?}");
+        }
+    }
+
+    /// Typing reuses the trees from before each edit: they must come out as a first parse would.
+    #[test]
+    fn reparsed_scripts_match_a_first_parse() {
+        let start = "<script>\nlet a = `x${1}`;\nf(a);\n</script>\n<p>b</p>\n<style>\n.a { b: c }\n</style>\n\
+                     <script lang=\"ts\">let d: number = 1</script>\n";
+        let open = |text: &str| {
+            let mut buf = Buffer::new(text);
+            buf.track_syntax_edits();
+            let mut ts = TsState::new(Lang::Html).unwrap();
+            ts.parse_sync(&mut buf);
+            (buf, ts)
+        };
+        let shape = |ts: &TsState| {
+            let blocks = &ts.trees.as_ref().unwrap().1.blocks;
+            blocks.iter().map(|b| (b.lang, b.bytes(), b.tree.root_node().to_sexp())).collect::<Vec<_>>()
+        };
+        let pieces = [
+            "(",
+            "}",
+            "`",
+            "</script>",
+            "<script>",
+            "<style>",
+            "<![CDATA[",
+            "]]>",
+            "\n",
+            "x",
+            "/*",
+            "'",
+            " = 1;",
+            "é",
+            "",
+        ];
+        let mut seed = 7u64;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % n
+        };
+        let (mut buf, mut ts) = open(start);
+        for step in 0..600 {
+            if step % 20 == 0 {
+                (buf, ts) = open(start);
+            }
+            // Sometimes two edits before the parse, as when typing is faster than it.
+            for _ in 0..=next(2) {
+                let at = next(buf.len_chars() + 1);
+                let to = (at + next(4)).min(buf.len_chars());
+                buf.set_single(crate::editor::buffer::Selection::new(at, to));
+                buf.insert(pieces[next(pieces.len())]);
+            }
+            ts.parse_sync(&mut buf);
+            let text = buf.rope().to_string();
+            assert_eq!(shape(&ts), shape(&open(&text).1), "step {step}: {text}");
+        }
     }
 }

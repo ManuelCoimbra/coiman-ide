@@ -533,6 +533,10 @@ Writing, reading and finding text.
   (for Python, JS/TS, Java, C/C++, C# and Go the Outline lists classes, interfaces,
   functions and methods).
 - Other languages: syntect highlighting with parser checkpoints every 32 lines
+- In HTML files, `<script>` and `<style>` have the colors and rainbow brackets of their own language:
+  JavaScript (TypeScript with `lang="ts"`, JSX with `type="text/babel"`) and CSS. Data such as
+  `application/json` or an import map reads as JSON; a script that holds something else, such as a
+  template or a shader, stays plain.
 - Vue and Svelte files: tags, `<script>` and `<style>` are each colored. A script reads as JavaScript,
   or TypeScript with `lang="ts"`; a style as CSS, with Sass and Less's additions when `lang` names one.
   Code in the markup is colored as code: `{{ }}`, `@click`, `:prop` and `v-` directives in Vue,
