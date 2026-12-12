@@ -91,10 +91,11 @@ impl CodeApp {
 
     pub(crate) fn stop_live_preview(&mut self) {
         self.close_page_preview();
+        let shown = t!("Live preview: {url}", url = "");
         self.preview.server = None;
         self.preview.problems.clear();
         self.preview.sent.clear();
-        if self.status.as_deref().is_some_and(|s| s.starts_with("Live preview:")) {
+        if self.status.as_deref().is_some_and(|s| s.starts_with(shown.trim_end())) {
             self.status = None;
         }
         if self.panel_tab == PanelTab::PageConsole {

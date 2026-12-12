@@ -116,7 +116,7 @@ impl CodeApp {
                         ui.label(dim(t!("Creates {folder} (id dev.{slug})", folder = folder.display(), slug = slug)));
                     }
                     ui.label(dim(
-                        "Building needs Rust's wasm32 target: rustup target add wasm32-unknown-unknown".to_owned()
+                        t!("Building needs Rust's wasm32 target: rustup target add wasm32-unknown-unknown").to_owned()
                     ));
                     ui.add_space(4.0);
                     let ready = !slug.is_empty() && !form.parent.trim().is_empty();
@@ -175,7 +175,7 @@ impl CodeApp {
         let Some(d) = &self.plugins.dev else { return };
         let pal = theme::colors();
         let name = d.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let state = if d.building { "building…" } else { "reloads on save" };
+        let state = if d.building { t!("building…") } else { t!("reloads on save") };
         let mut stop = false;
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("Dev mode: {name}", name = name)).strong());

@@ -1693,7 +1693,7 @@ impl CodeApp {
             .unwrap_or_default();
         self.debug.editing = Some((path, line));
         let (kind, hint) = if log {
-            (InputKind::Logpoint, "Log message, e.g. x is {x} (Enter; empty removes it)")
+            (InputKind::Logpoint, t!("Log message, e.g. x is {x} (Enter; empty removes it)"))
         } else {
             (InputKind::BreakpointCondition, t!("Break when this expression is true, e.g. i == 3 (Enter)"))
         };
@@ -1861,7 +1861,7 @@ impl CodeApp {
                 let text = match st {
                     RunState::Starting => "starting…".to_owned(),
                     RunState::Running => "running".to_owned(),
-                    RunState::Stopped { reason, .. } => format!("paused ({reason})"),
+                    RunState::Stopped { reason, .. } => t!("paused ({reason})", reason = reason),
                     RunState::Ended => String::new(),
                 };
                 ui.label(RichText::new(text).small().color(pal.text_dim));
@@ -2299,7 +2299,8 @@ impl CodeApp {
                 }
             });
         let paused = self.stopped_thread().is_some();
-        let hint = if paused { "Evaluate an expression (Enter)" } else { "Pause the program to evaluate expressions" };
+        let hint =
+            if paused { t!("Evaluate an expression (Enter)") } else { t!("Pause the program to evaluate expressions") };
         let edit = ui.add_enabled(
             paused,
             egui::TextEdit::singleline(&mut self.debug.console_input)
@@ -2326,9 +2327,9 @@ impl CodeApp {
     pub(crate) fn debug_status(&self) -> Option<String> {
         let s = self.debug.session.as_ref()?;
         Some(match &s.state {
-            RunState::Starting => format!("Debugging {} (starting)", s.launch.name),
-            RunState::Running => format!("Debugging {}", s.launch.name),
-            RunState::Stopped { .. } => format!("Debugging {} (paused)", s.launch.name),
+            RunState::Starting => t!("Debugging {name} (starting)", name = s.launch.name),
+            RunState::Running => t!("Debugging {name}", name = s.launch.name),
+            RunState::Stopped { .. } => t!("Debugging {name} (paused)", name = s.launch.name),
             RunState::Ended => return None,
         })
     }

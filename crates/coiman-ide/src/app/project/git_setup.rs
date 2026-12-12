@@ -112,8 +112,8 @@ impl CodeApp {
             self.git_setup.publishing = None;
             self.git_setup.publish_name = None;
             self.status = Some(match result {
-                Ok(url) if !url.is_empty() => format!("Published to {url}"),
-                Ok(_) => "Published to GitHub".to_owned(),
+                Ok(url) if !url.is_empty() => t!("Published to {url}", url = url),
+                Ok(_) => t!("Published to GitHub").to_owned(),
                 Err(e) => format!("Publishing failed: {}", git::explain(&e)),
             });
             self.git_setup_stale();
@@ -285,7 +285,7 @@ impl CodeApp {
         if self.git_repo().is_none() {
             ui.add_space(6.0);
             let open = self.explorer.root.is_some();
-            let text = if open { "The open folder isn't in a Git repository." } else { "No folder is open." };
+            let text = if open { t!("The open folder isn't in a Git repository.") } else { t!("No folder is open.") };
             ui.label(RichText::new(text).color(pal.text_dim));
             ui.add_space(4.0);
             if open
@@ -407,19 +407,19 @@ impl CodeApp {
         let pal = theme::colors();
         let has_remote = self.git_setup.info.as_ref().is_some_and(|i| !i.remotes.is_empty());
         let text = match upstream {
-            Some(up) if ahead == 0 && behind == 0 => format!("{branch} is up to date with {up}"),
+            Some(up) if ahead == 0 && behind == 0 => t!("{branch} is up to date with {up}", branch = branch, up = up),
             Some(up) => {
                 let mut parts = Vec::new();
                 if ahead > 0 {
-                    parts.push(format!("{ahead} to push"));
+                    parts.push(t!("{ahead} to push", ahead = ahead));
                 }
                 if behind > 0 {
                     parts.push(format!("{behind} to pull"));
                 }
-                format!("{branch} follows {up}: {}", parts.join(", "))
+                t!("{branch} follows {up}: {parts}", parts = parts.join(", "), branch = branch, up = up)
             }
             None if has_remote => format!("{branch} isn't on the remote yet: Push publishes it"),
-            None => "No remote yet: add one under Remotes, or publish to GitHub".to_owned(),
+            None => t!("No remote yet: add one under Remotes, or publish to GitHub").to_owned(),
         };
         ui.label(RichText::new(text).small().color(pal.text_dim));
     }

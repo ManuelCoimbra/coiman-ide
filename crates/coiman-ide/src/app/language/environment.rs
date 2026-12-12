@@ -101,7 +101,7 @@ impl CodeApp {
             return None;
         }
         let Some(env) = self.python_env() else {
-            return Some(("Python: none found".to_owned(), "No Python on PATH or in this project".to_owned()));
+            return Some((t!("Python: none found").to_owned(), t!("No Python on PATH or in this project").to_owned()));
         };
         Some((format!("Python: {}", env.label()), format!("{}\n{}", env.reason, env.python.display())))
     }

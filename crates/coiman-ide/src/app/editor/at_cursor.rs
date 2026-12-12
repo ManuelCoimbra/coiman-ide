@@ -418,8 +418,11 @@ impl CodeApp {
             }
         }
         if view.sections.is_empty() && problems.is_empty() && view.waiting == 0 {
-            let note =
-                if view.has_server { "Nothing known here." } else { "No language server here: only problems show." };
+            let note = if view.has_server {
+                t!("Nothing known here.")
+            } else {
+                t!("No language server here: only problems show.")
+            };
             ui.label(RichText::new(note).color(pal.text_dim));
         }
     }
@@ -464,7 +467,7 @@ impl CodeApp {
             for (at, (id, view)) in state.pins.iter().enumerate() {
                 ui.separator();
                 ui.horizontal(|ui| {
-                    let title = RichText::new(format!("Pinned: {}", view.label)).strong();
+                    let title = RichText::new(t!("Pinned: {name}", name = view.label)).strong();
                     let link = egui::Label::new(title).sense(egui::Sense::click()).selectable(false);
                     if ui.add(link).on_hover_text(t!("Go there")).clicked() {
                         go = Some((view.uid, view.pos));

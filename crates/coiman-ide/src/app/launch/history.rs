@@ -151,9 +151,9 @@ impl CodeApp {
         let flaky = history.flaky();
         ui.horizontal(|ui| {
             let tabs = [
-                (Tab::Tests, format!("Test runs  {}", history.tests.len())),
-                (Tab::Flaky, if flaky.is_empty() { "Flaky".to_owned() } else { format!("Flaky  {}", flaky.len()) }),
-                (Tab::Builds, format!("Builds  {}", history.builds.len())),
+                (Tab::Tests, t!("Test runs  {n}", n = history.tests.len())),
+                (Tab::Flaky, if flaky.is_empty() { t!("Flaky").to_owned() } else { t!("Flaky  {n}", n = flaky.len()) }),
+                (Tab::Builds, t!("Builds  {n}", n = history.builds.len())),
             ];
             for (tab, label) in tabs {
                 if ui.selectable_label(state.tab == tab, label).clicked() {
@@ -172,7 +172,7 @@ impl CodeApp {
                 let picked = state.picked.unwrap_or(history.tests.len() - 1).min(history.tests.len() - 1);
                 ui.columns(2, |cols| {
                     let ui = &mut cols[0];
-                    ui.label(dim("Runs, newest first".to_owned()));
+                    ui.label(dim(t!("Runs, newest first").to_owned()));
                     for (i, run) in history.tests.iter().enumerate().rev() {
                         let (p, f, s) =
                             (run.count(Outcome::Passed), run.count(Outcome::Failed), run.count(Outcome::Skipped));
@@ -210,7 +210,7 @@ impl CodeApp {
                                 ui.label(RichText::new(t!("    {id}", id = id)).monospace().size(12.0));
                             }
                         };
-                        ui.label(dim("Since the run before".to_owned()));
+                        ui.label(dim(t!("Since the run before").to_owned()));
                         list(ui, t!("Broke"), &c.broke, red());
                         list(ui, t!("Fixed"), &c.fixed, green());
                         let slower: Vec<String> =
@@ -243,8 +243,11 @@ impl CodeApp {
                     for t in failed {
                         let past = history.results_of(&t.id);
                         let streak = past.iter().rev().take_while(|o| **o == Outcome::Failed).count();
-                        let note =
-                            if streak > 1 { format!("  (failing {streak} runs in a row)") } else { String::new() };
+                        let note = if streak > 1 {
+                            t!("  (failing {streak} runs in a row)", streak = streak)
+                        } else {
+                            String::new()
+                        };
                         ui.label(RichText::new(format!("{}{note}", t.id)).monospace().size(12.0));
                         if !t.message.is_empty() {
                             ui.label(dim(format!("    {}", t.message)));

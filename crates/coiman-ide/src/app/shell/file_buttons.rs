@@ -55,7 +55,9 @@ impl CodeApp {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let width: f32 = actions
             .iter()
-            .map(|a| ui.painter().layout_no_wrap(a.label.to_owned(), font.clone(), pal.text).size().x + PADDING + GAP)
+            .map(|a| {
+                ui.painter().layout_no_wrap(t!(a.label).to_owned(), font.clone(), pal.text).size().x + PADDING + GAP
+            })
             .sum();
         let top = ui.cursor().top();
         let right = ui.max_rect().right();
@@ -64,7 +66,7 @@ impl CodeApp {
         for button in &actions {
             let on = self.file_button_on(button.command);
             let color = if on { pal.tab_active_fg } else { pal.text_dim };
-            let galley = ui.painter().layout_no_wrap(button.label.to_owned(), font.clone(), color);
+            let galley = ui.painter().layout_no_wrap(t!(button.label).to_owned(), font.clone(), color);
             let size = egui::vec2(galley.size().x + PADDING, (height - 10.0).max(18.0));
             let rect = egui::Rect::from_min_size(egui::pos2(x, top + (height - size.y) / 2.0), size);
             let rect = theme::placed(ui.max_rect(), rect);
@@ -76,7 +78,7 @@ impl CodeApp {
             }
             let at = rect.center() - galley.size() / 2.0;
             ui.painter().galley(at, galley, color);
-            if response.on_hover_text(button.tip).clicked() {
+            if response.on_hover_text(t!(button.tip)).clicked() {
                 chosen = Some(button.command);
             }
             x += size.x + GAP;

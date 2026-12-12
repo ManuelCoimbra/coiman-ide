@@ -66,6 +66,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   shows the page at once. While the engine starts, the panel says it's loading.
 - **Code with Hebrew or Arabic in it** always reads from the left, in the editor, the search results
   and the notebook: a comment that began in Hebrew had its `<!--` and `-->` swapped.
+- **About 250 labels and messages** stayed in English in a translated interface: the buttons beside
+  the tabs (Hex, Table, Tree), the status bar (Read-only, Spaces), Git, the language server and
+  debugger states, and more.
+- **Live preview** left its address in the status bar after it stopped, in a translated interface.
 - **Japanese text** stood higher than the rest of its line (with Windows' Yu Gothic font).
 - **Long sessions slowed down**: every file opened left a drawing layer behind, so frames took
   longer the more files had been opened. Found by the two-hour soak test.

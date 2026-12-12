@@ -740,7 +740,7 @@ impl View {
                                 _ => dir.clone(),
                             };
                             ui.label(t!("Choose a folder to open as the project."));
-                            let label = format!("Open \"{}\"", name_of(&target));
+                            let label = t!("Open \"{name}\"", name = name_of(&target));
                             ui.button(RichText::new(label).strong()).clicked().then_some(Do::OpenProject(target))
                         }
                         PickFor::Files => {
@@ -748,8 +748,8 @@ impl View {
                             ui.label(t!("Choose files to open (double-click one, or pick several)."));
                             let label = match files.as_slice() {
                                 [] => t!("Open").to_owned(),
-                                [one] => format!("Open \"{}\"", name_of(one)),
-                                many => format!("Open {} files", many.len()),
+                                [one] => t!("Open \"{name}\"", name = name_of(one)),
+                                many => t!("Open {n} files", n = many.len()),
                             };
                             let button = egui::Button::new(RichText::new(label).strong());
                             ui.add_enabled(!files.is_empty(), button).clicked().then_some(Do::OpenFiles(files))
@@ -1017,7 +1017,7 @@ impl View {
                     if typed.is_dir() {
                         folder.go(typed);
                     } else {
-                        out.push(Do::Note(format!("No folder at {}", typed.display())));
+                        out.push(Do::Note(t!("No folder at {path}", path = typed.display())));
                         folder.path_text = folder.dir.display().to_string();
                     }
                 } else {
@@ -1524,9 +1524,9 @@ impl CodeApp {
                     self.explorer.refresh();
                     self.finder.mark_stale();
                     self.status = Some(if failed.is_empty() {
-                        format!("Copied {} to {}", count(files.len()), name_of(&dir))
+                        t!("Copied {what} to {to}", what = count(files.len()), to = name_of(&dir))
                     } else {
-                        format!("Could not copy {}", failed.join("; "))
+                        t!("Could not copy {what}", what = failed.join("; "))
                     });
                 }
                 Do::Delete(paths, permanent) => self.start_delete(ctx, paths, permanent),

@@ -178,7 +178,7 @@ impl SearchPanel {
         if !self.show_replace {
             return;
         }
-        let hint = if self.query.regex { "Replace ($1 for groups)" } else { "Replace" };
+        let hint = if self.query.regex { t!("Replace ($1 for groups)") } else { t!("Replace") };
         let edit = ui.add(
             egui::TextEdit::singleline(&mut self.replacement).hint_text(hint).align(crate::ui::theme::reading_start()),
         );
@@ -244,13 +244,13 @@ impl SearchPanel {
             return;
         }
         let matches: usize = self.results.iter().map(|f| f.matches.len()).sum();
-        let mut text = format!("{matches} results in {} files", self.results.len());
+        let mut text = t!("{matches} results in {files} files", files = self.results.len(), matches = matches);
         if self.running {
             text.push_str(" — searching…");
         } else if self.truncated {
-            text.push_str(&format!(" (stopped at {MAX_MATCHES}; refine the search)"));
+            text.push_str(&t!(" (stopped at {max_matches}; refine the search)", max_matches = MAX_MATCHES));
         } else {
-            text.push_str(&format!(" ({} files searched)", self.files_searched));
+            text.push_str(&t!(" ({n} files searched)", n = self.files_searched));
         }
         ui.label(RichText::new(text).small().color(dim));
     }

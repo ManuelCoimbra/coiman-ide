@@ -96,8 +96,12 @@ impl CodeApp {
         let list = &mut self.file_undo.list;
         let Some(action) = (if redo { list.take_redo() } else { list.take_undo() }) else {
             self.status = Some(
-                if redo { "No move, rename or delete to do again" } else { "No move, rename or delete to undo" }
-                    .to_owned(),
+                if redo {
+                    t!("No move, rename or delete to do again")
+                } else {
+                    t!("No move, rename or delete to undo")
+                }
+                .to_owned(),
             );
             return;
         };
@@ -132,7 +136,7 @@ impl CodeApp {
                     wake();
                 });
                 self.file_undo.busy = Some(rx);
-                self.status = Some(if redo { "Deleting again…" } else { "Putting back…" }.to_owned());
+                self.status = Some(if redo { t!("Deleting again…") } else { t!("Putting back…") }.to_owned());
             }
         }
     }

@@ -323,9 +323,9 @@ impl CodeApp {
                             let cross_color = if on_cross { pal.text } else { pal.text_dim };
                             painter.text(cross.center(), egui::Align2::CENTER_CENTER, "×", font.clone(), cross_color);
                             let tip = match (there, on_cross) {
-                                (_, true) => "Remove from Recent".to_owned(),
+                                (_, true) => t!("Remove from Recent").to_owned(),
                                 (true, false) => folder.display().to_string(),
-                                (false, false) => format!("{} (not found)", folder.display()),
+                                (false, false) => t!("{folder} (not found)", folder = folder.display()),
                             };
                             let row = row.on_hover_text(tip);
                             if row.clicked() && on_cross {
@@ -1720,10 +1720,10 @@ impl CodeApp {
                                 } else if let Some(e) = &error {
                                     e.clone()
                                 } else if matches.is_empty() {
-                                    "No results".to_owned()
+                                    t!("No results").to_owned()
                                 } else {
                                     let shown = current.map_or(matches.len(), |c| c + 1);
-                                    format!("{shown} of {}", matches.len())
+                                    t!("{shown} of {total}", total = matches.len(), shown = shown)
                                 };
                                 ui.add(
                                     egui::Label::new(RichText::new(count).small().color(if error.is_some() {
@@ -1781,8 +1781,11 @@ impl CodeApp {
                                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                                     replace_all = ui.button(t!("Replace All")).clicked();
                                     replace_one = ui.button(t!("Replace")).clicked();
-                                    let hint =
-                                        if self.find.options.regex { "Replace ($1 for groups)" } else { "Replace" };
+                                    let hint = if self.find.options.regex {
+                                        t!("Replace ($1 for groups)")
+                                    } else {
+                                        t!("Replace")
+                                    };
                                     let edit = ui.add(
                                         egui::TextEdit::singleline(&mut self.find.replacement)
                                             .hint_text(hint)
@@ -1970,15 +1973,15 @@ impl CodeApp {
                 // useful first.
                 let fit = self.status_fit(ui, size);
                 if self.shown_image().is_some() {
-                    ui.label(white("Image".to_owned()));
+                    ui.label(white(t!("Image").to_owned()));
                 } else if let Some(doc) = self.docs.get(self.active) {
                     ui.label(white(doc.language_name().to_owned()));
                     if doc.buffer.read_only {
-                        ui.label(white("Read-only".to_owned()))
+                        ui.label(white(t!("Read-only").to_owned()))
                             .on_hover_text(t!("Supplied by the language server; changes aren't possible"));
                     }
                     if doc.large {
-                        ui.label(white("Large file mode".to_owned()))
+                        ui.label(white(t!("Large file mode").to_owned()))
                             .on_hover_text(t!("Syntax highlighting and word wrap are off for very large files"));
                     }
                     let clickable = |ui: &mut egui::Ui, text: String, tip: &str| {
@@ -1991,24 +1994,24 @@ impl CodeApp {
                     {
                         status_cmd = Some(Command::ChangeLineEnding);
                     }
-                    if fit.contains(&Fit::Encoding) && clickable(ui, doc.encoding_name(), "Select Encoding") {
+                    if fit.contains(&Fit::Encoding) && clickable(ui, doc.encoding_name(), t!("Select Encoding")) {
                         status_cmd = Some(Command::ChangeEncoding);
                     }
                     let indent = doc.buffer.indent;
                     let label = if indent.use_tabs {
-                        format!("Tabs: {}", crate::buffer::tab_width())
+                        t!("Tabs: {size}", size = crate::buffer::tab_width())
                     } else {
-                        format!("Spaces: {}", indent.size)
+                        t!("Spaces: {size}", size = indent.size)
                     };
-                    if fit.contains(&Fit::Indent) && clickable(ui, label, "Select Indentation") {
+                    if fit.contains(&Fit::Indent) && clickable(ui, label, t!("Select Indentation")) {
                         status_cmd = Some(Command::ChangeIndentation);
                     }
                     let (line, col) = doc.cursor();
                     let count = doc.buffer.selections().len();
                     let sel = match (count, doc.selection_len()) {
                         (1, 0) => String::new(),
-                        (1, n) => format!(" ({n} selected)"),
-                        (n, _) => format!(" ({n} selections)"),
+                        (1, n) => t!(" ({n} selected)", n = n),
+                        (n, _) => t!(" ({n} selections)", n = n),
                     };
                     if fit.contains(&Fit::Cursor) {
                         ui.label(white(t!("Ln {line}, Col {col}{sel}", line = line, col = col, sel = sel)));
@@ -2043,7 +2046,11 @@ impl CodeApp {
                 }
                 if let Some(url) = self.dev_url().filter(|_| fit.contains(&Fit::DevUrl))
                     && ui
-                        .add(egui::Label::new(white(format!("Open {url}"))).sense(Sense::click()).selectable(false))
+                        .add(
+                            egui::Label::new(white(t!("Open {url}", url = url)))
+                                .sense(Sense::click())
+                                .selectable(false),
+                        )
                         .on_hover_text(t!("Open the dev server in your browser"))
                         .clicked()
                 {
@@ -2052,7 +2059,11 @@ impl CodeApp {
                 if self.preview_running()
                     && fit.contains(&Fit::Preview)
                     && ui
-                        .add(egui::Label::new(white("Live Preview".to_owned())).sense(Sense::click()).selectable(false))
+                        .add(
+                            egui::Label::new(white(t!("Live Preview").to_owned()))
+                                .sense(Sense::click())
+                                .selectable(false),
+                        )
                         .on_hover_text(t!("Open the page's console"))
                         .clicked()
                 {
@@ -2076,20 +2087,20 @@ impl CodeApp {
         if let Some(doc) = self.docs.get(self.active).filter(|_| self.shown_image().is_none()) {
             used += width(doc.language_name().to_owned()) + gap;
             if doc.buffer.read_only {
-                used += width("Read-only".to_owned()) + gap;
+                used += width(t!("Read-only").to_owned()) + gap;
             }
             if doc.large {
-                used += width("Large file mode".to_owned()) + gap;
+                used += width(t!("Large file mode").to_owned()) + gap;
             }
             let (line, col) = doc.cursor();
             let sel = match (doc.buffer.selections().len(), doc.selection_len()) {
                 (1, 0) => String::new(),
-                (1, n) => format!(" ({n} selected)"),
-                (n, _) => format!(" ({n} selections)"),
+                (1, n) => t!(" ({n} selected)", n = n),
+                (n, _) => t!(" ({n} selections)", n = n),
             };
-            items.push((Fit::Cursor, width(format!("Ln {line}, Col {col}{sel}"))));
+            items.push((Fit::Cursor, width(t!("Ln {line}, Col {col}{sel}", line = line, col = col, sel = sel))));
             let indent = doc.buffer.indent;
-            items.push((Fit::Indent, width(format!("Spaces: {}", indent.size))));
+            items.push((Fit::Indent, width(t!("Spaces: {size}", size = indent.size))));
             items.push((Fit::Encoding, width(doc.encoding_name())));
             items.push((Fit::LineEnding, width(doc.line_ending().to_owned())));
         }
@@ -2098,10 +2109,10 @@ impl CodeApp {
         }
         items.push((Fit::Zoom, width(format!("{:.0}%", self.zoom * 100.0)) + 4.0 + size));
         if let Some(url) = self.dev_url() {
-            items.push((Fit::DevUrl, width(format!("Open {url}"))));
+            items.push((Fit::DevUrl, width(t!("Open {url}", url = url))));
         }
         if self.preview_running() {
-            items.push((Fit::Preview, width("Live Preview".to_owned())));
+            items.push((Fit::Preview, width(t!("Live Preview").to_owned())));
         }
         let room = ui.available_width() - 8.0;
         let mut kept = Vec::new();

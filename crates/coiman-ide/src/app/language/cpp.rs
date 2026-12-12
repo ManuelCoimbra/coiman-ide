@@ -90,7 +90,10 @@ impl CodeApp {
     /// The status bar's label: (text, more about it).
     pub(crate) fn cpp_label(&self) -> Option<(String, String)> {
         let report = self.cpp_report()?;
-        Some((format!("C/C++: {}", report.short()), "What clangd reads for this file. Click for details.".to_owned()))
+        Some((
+            format!("C/C++: {}", report.short()),
+            t!("What clangd reads for this file. Click for details.").to_owned(),
+        ))
     }
 
     /// One line for the doctor, with whether all is well.
@@ -213,9 +216,9 @@ impl CodeApp {
                     egui::Grid::new("cpp_state").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
                         ui.label(t!("clangd"));
                         let doing = match (running, &state) {
-                            (false, _) => "Not running".to_owned(),
+                            (false, _) => t!("Not running").to_owned(),
                             (true, Some(s)) => s.clone(),
-                            (true, None) => "Running".to_owned(),
+                            (true, None) => t!("Running").to_owned(),
                         };
                         ui.label(doing);
                         ui.end_row();
@@ -225,7 +228,7 @@ impl CodeApp {
                             ui.end_row();
                         }
                         ui.label(t!("Database"));
-                        let shown = report.database.as_ref().map_or("None".to_owned(), |d| d.display().to_string());
+                        let shown = report.database.as_ref().map_or(t!("None").to_owned(), |d| d.display().to_string());
                         ui.add(egui::Label::new(shown).wrap());
                         ui.end_row();
                         if !report.candidates.is_empty() || !chosen.is_empty() {
@@ -268,9 +271,9 @@ impl CodeApp {
                             row(ui, t!("Compiler"), flags.compiler.clone().unwrap_or_default());
                             row(ui, t!("Standard"), flags.standard.clone().unwrap_or_default());
                             row(ui, t!("Target"), flags.target.clone().unwrap_or_default());
-                            row(ui, "Defines", flags.defines.join("\n"));
-                            row(ui, "Includes", flags.includes.join("\n"));
-                            row(ui, "Other", flags.other.join(" "));
+                            row(ui, t!("Defines"), flags.defines.join("\n"));
+                            row(ui, t!("Includes"), flags.includes.join("\n"));
+                            row(ui, t!("Other"), flags.other.join(" "));
                         });
                     }
                     if let Some(fix) = &report.fix {

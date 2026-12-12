@@ -134,7 +134,7 @@ impl CodeApp {
             wake2();
         });
         self.notebook.connecting = Some(rx);
-        self.notebook.kernel = "Starting the kernel…".to_owned();
+        self.notebook.kernel = t!("Starting the kernel…").to_owned();
     }
 
     /// Takes in the kernel's news, and starts the next cell when it's free.
@@ -146,7 +146,7 @@ impl CodeApp {
             match result {
                 Ok(s) => self.notebook.session = Some(s),
                 Err(e) => {
-                    self.notebook.kernel = format!("No kernel: {e}");
+                    self.notebook.kernel = t!("No kernel: {e}", e = e);
                     self.notebook.queue.clear();
                 }
             }
@@ -188,7 +188,7 @@ impl CodeApp {
                     }
                 }
                 LiveEvent::Closed(why) => {
-                    self.notebook.kernel = format!("The kernel stopped: {why}");
+                    self.notebook.kernel = t!("The kernel stopped: {why}", why = why);
                     self.notebook.session = None;
                     self.notebook.running = None;
                     self.notebook.queue.clear();

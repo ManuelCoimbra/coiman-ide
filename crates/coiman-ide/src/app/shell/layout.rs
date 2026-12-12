@@ -217,7 +217,7 @@ impl CodeApp {
                     ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("dock_zone")));
                 painter.rect_filled(zone, 12.0, pal.accent.gamma_multiply(0.12));
                 painter.rect_stroke(zone, 12.0, egui::Stroke::new(1.5, pal.accent), egui::StrokeKind::Inside);
-                let text = if right { "Dock at the right" } else { "Dock at the bottom" };
+                let text = if right { t!("Dock at the right") } else { t!("Dock at the bottom") };
                 painter.text(
                     zone.center(),
                     egui::Align2::CENTER_CENTER,

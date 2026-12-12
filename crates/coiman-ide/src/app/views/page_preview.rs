@@ -127,7 +127,7 @@ impl PagePreview {
                 self.helper = Some(Helper { child: Some(child), input, lines });
                 self.note = None;
             }
-            Err(e) => self.note = Some(format!("Could not start the page preview: {e}")),
+            Err(e) => self.note = Some(t!("Could not start the page preview: {e}", e = e)),
         }
     }
 
@@ -172,7 +172,7 @@ impl PagePreview {
             self.shown = false;
             self.told = None;
             if self.open && self.note.is_none() {
-                self.note = Some("The page preview ended".to_owned());
+                self.note = Some(t!("The page preview ended").to_owned());
             }
         }
     }

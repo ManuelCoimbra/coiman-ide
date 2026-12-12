@@ -178,7 +178,7 @@ impl Tests {
             for (i, result) in results.iter().enumerate().filter(|(i, _)| !used[*i]) {
                 if last_suite != Some(result.suite.as_str()) {
                     last_suite = Some(result.suite.as_str());
-                    let title = if result.suite.is_empty() { "Other results" } else { result.suite.as_str() };
+                    let title = if result.suite.is_empty() { t!("Other results") } else { result.suite.as_str() };
                     self.rows.push(Row::Group(title.to_owned()));
                 }
                 self.rows.push(Row::Test {
@@ -542,9 +542,9 @@ impl CodeApp {
         let now = self.settings.testing.parallel;
         let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
         let name = |n: usize| match n {
-            0 => "the runner's choice".to_owned(),
-            1 => "1 (one at a time)".to_owned(),
-            n if n == cpus => format!("{n} (one per CPU)"),
+            0 => t!("the runner's choice").to_owned(),
+            1 => t!("1 (one at a time)").to_owned(),
+            n if n == cpus => t!("{n} (one per CPU)", n = n),
             n => n.to_string(),
         };
         let mut options = vec![0, 1, 2, 4, 8, cpus];
@@ -680,9 +680,9 @@ impl CodeApp {
             let total = self.tests.queue.len() + 1;
             let name = self.tests.adapters.get(run.adapter).map_or("", |a| a.name.as_str());
             let text = if total > 1 {
-                format!("Running {name}; then {} more", self.tests.queue.len())
+                t!("Running {name}; then {n} more", n = self.tests.queue.len(), name = name)
             } else {
-                format!("Running {name}")
+                t!("Running {name}", name = name)
             };
             ui.label(RichText::new(text).small().color(pal.text_dim));
         }
@@ -705,8 +705,11 @@ impl CodeApp {
             ui.add(egui::Label::new(RichText::new(line).color(warn)).wrap());
         }
         if self.tests.adapters.is_empty() {
-            let text =
-                if self.tests.scanning.is_some() { "Looking for tests…" } else { "No test runner found here." };
+            let text = if self.tests.scanning.is_some() {
+                t!("Looking for tests…")
+            } else {
+                t!("No test runner found here.")
+            };
             ui.label(RichText::new(text).color(pal.text_dim));
         }
         // A floating bar would cover the Run buttons when it widens.
@@ -807,7 +810,7 @@ impl CodeApp {
                     }
                 }
                 egui::ScrollArea::vertical().id_salt("test_message").max_height(120.0).show(ui, |ui| {
-                    let text = if result.message.is_empty() { "No message." } else { result.message.trim_end() };
+                    let text = if result.message.is_empty() { t!("No message.") } else { result.message.trim_end() };
                     for line in text.lines() {
                         let framed = stacktrace::parse_frame(line).and_then(|f| {
                             match stacktrace::locate(&f, &root, &self.tests.files) {

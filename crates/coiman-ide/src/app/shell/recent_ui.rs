@@ -30,7 +30,7 @@ fn detail(kind: &str, entry: &Entry, now: u64) -> String {
         parts.push(when);
     }
     if !entry.exists() {
-        parts.push("not found".to_owned());
+        parts.push(t!("not found").to_owned());
     }
     parts.join(" · ")
 }
@@ -184,9 +184,9 @@ impl CodeApp {
         let gone = self.recent.remove_missing();
         self.remember_recent();
         self.status = Some(match gone {
-            0 => "Every recent folder and file is still there".to_owned(),
-            1 => "Removed 1 missing entry from Recent".to_owned(),
-            n => format!("Removed {n} missing entries from Recent"),
+            0 => t!("Every recent folder and file is still there").to_owned(),
+            1 => t!("Removed 1 missing entry from Recent").to_owned(),
+            n => t!("Removed {n} missing entries from Recent", n = n),
         });
     }
 

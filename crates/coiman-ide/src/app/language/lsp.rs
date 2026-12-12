@@ -914,18 +914,18 @@ impl CodeApp {
 
     fn unavailable_reason(&self) -> String {
         let Some((_, _, kind)) = self.docs.get(self.active).and_then(lsp_target) else {
-            return "No language server for this file".to_owned();
+            return t!("No language server for this file").to_owned();
         };
         if self.restricted_folder().is_some() {
-            return "Language servers are off in Restricted Mode".to_owned();
+            return t!("Language servers are off in Restricted Mode").to_owned();
         }
         let name = kind.name();
         match self.lsp.setups.get(&kind) {
-            _ if !self.settings.lsp.enabled => "Language servers are turned off (lsp.enabled)".to_owned(),
-            None | Some(Setup::Probing(_) | Setup::Idle | Setup::Ready(_)) => format!("{name} is starting…"),
-            Some(Setup::Missing { .. }) => format!("{name} is not installed"),
-            Some(Setup::Installing(_)) => format!("{name} is being installed…"),
-            Some(Setup::Off) => format!("{name} is stopped (run \"Language Servers: Restart\")"),
+            _ if !self.settings.lsp.enabled => t!("Language servers are turned off (lsp.enabled)").to_owned(),
+            None | Some(Setup::Probing(_) | Setup::Idle | Setup::Ready(_)) => t!("{name} is starting…", name = name),
+            Some(Setup::Missing { .. }) => t!("{name} is not installed", name = name),
+            Some(Setup::Installing(_)) => t!("{name} is being installed…", name = name),
+            Some(Setup::Off) => t!("{name} is stopped (run \"Language Servers: Restart\")", name = name),
         }
     }
 
@@ -2211,11 +2211,13 @@ impl CodeApp {
                         .unwrap_or_default(),
                 };
                 let held = self.lsp.virtual_docs.contains_key(&path_key(&path));
-                let preview = if preview.is_empty() && held { "(held by the language server)" } else { preview.trim() };
+                let preview =
+                    if preview.is_empty() && held { t!("(held by the language server)") } else { preview.trim() };
                 LocationItem { path, range, preview: preview.to_owned() }
             })
             .collect();
-        self.lsp.locations_title = format!("{title} of '{word}': {}", self.lsp.locations.len());
+        self.lsp.locations_title =
+            t!("{title} of '{word}': {n}", n = self.lsp.locations.len(), title = title, word = word);
         self.panel_tab = PanelTab::References;
         self.panel_visible = true;
     }
@@ -2616,11 +2618,11 @@ impl CodeApp {
             return None;
         }
         let name = kind.name();
-        let starting = || format!("{name}: starting");
+        let starting = || t!("{name}: starting", name = name);
         Some(match self.lsp.setups.get(&kind) {
             Some(Setup::Installing(_)) => format!("Installing {name}…"),
             Some(Setup::Missing { .. }) => format!("{name}: not installed"),
-            Some(Setup::Off) => format!("{name}: stopped"),
+            Some(Setup::Off) => t!("{name}: stopped", name = name),
             None | Some(Setup::Idle | Setup::Probing(_)) => starting(),
             Some(Setup::Ready(_)) => match self.lsp.progress.values().next() {
                 Some((title, msg, _)) => {

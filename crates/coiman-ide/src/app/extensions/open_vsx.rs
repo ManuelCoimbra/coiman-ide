@@ -177,10 +177,14 @@ impl CodeApp {
                                             title = RichText::new(item.id()).strong();
                                         }
                                         ui.label(title);
-                                        let mut by =
-                                            format!("{} · {} · {} downloads", item.id(), item.version, item.downloads);
+                                        let mut by = t!(
+                                            "{id} · {version} · {n} downloads",
+                                            id = item.id(),
+                                            version = item.version,
+                                            n = item.downloads
+                                        );
                                         if item.verified {
-                                            by.push_str(" · verified publisher");
+                                            by.push_str(t!(" · verified publisher"));
                                         }
                                         ui.label(RichText::new(by).small().color(pal.text_dim));
                                         if !item.description.is_empty() {

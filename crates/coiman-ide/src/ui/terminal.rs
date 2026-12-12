@@ -1100,7 +1100,7 @@ fn search_bar(ui: &mut egui::Ui, tab: &Tab, search: &mut Search, grid: &Grid, re
             ui.toggle_value(&mut search.match_case, t!("Aa")).on_hover_text(t!("Match case"));
             let count = match search.matches.len() {
                 0 if search.query.is_empty() => String::new(),
-                0 => "No results".to_owned(),
+                0 => t!("No results").to_owned(),
                 n => format!("{}/{n}", search.current + 1),
             };
             ui.label(egui::RichText::new(count).small().color(pal.text_dim));

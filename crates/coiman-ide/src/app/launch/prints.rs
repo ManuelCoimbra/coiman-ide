@@ -180,7 +180,7 @@ impl CodeApp {
         }
         if planned.calls == 0 {
             self.status = Some(if planned.skipped == 0 {
-                "No dbg! calls in this workspace".to_owned()
+                t!("No dbg! calls in this workspace").to_owned()
             } else {
                 format!("Left {} dbg! call(s) that hold comments or aren't complete", planned.skipped)
             });

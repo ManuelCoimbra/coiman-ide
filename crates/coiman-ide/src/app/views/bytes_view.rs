@@ -132,7 +132,7 @@ impl GridSource for HexSource<'_> {
     }
 
     fn header(&self, column: usize) -> String {
-        if column == BYTES_PER_ROW as usize { "Text".to_owned() } else { format!("{column:02X}") }
+        if column == BYTES_PER_ROW as usize { t!("Text").to_owned() } else { format!("{column:02X}") }
     }
 
     fn row(&self, row: usize) -> Vec<String> {
@@ -223,8 +223,8 @@ impl CodeApp {
         let view = self.bytes.view.as_ref()?;
         let title = match &view.showing {
             Showing::File(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-            Showing::Memory => "Memory".to_owned(),
-            Showing::Disassembly => "Disassembly".to_owned(),
+            Showing::Memory => t!("Memory").to_owned(),
+            Showing::Disassembly => t!("Disassembly").to_owned(),
         };
         Some((title, view.open))
     }
@@ -320,7 +320,7 @@ impl CodeApp {
                 view.grid.reveal = Some(if is_memory { 0 } else { row as usize });
             }
             None if is_memory => self.debug_evaluate_address(text),
-            None => view.address_problem = Some("Type an offset in hex".to_owned()),
+            None => view.address_problem = Some(t!("Type an offset in hex").to_owned()),
         }
     }
 
@@ -328,7 +328,7 @@ impl CodeApp {
         match (reference, &mut self.bytes.view) {
             (Some(reference), Some(_)) => self.go_to_address(&reference),
             (None, Some(view)) => {
-                view.address_problem = Some(why.unwrap_or_else(|| "That has no address".to_owned()));
+                view.address_problem = Some(why.unwrap_or_else(|| t!("That has no address").to_owned()));
             }
             _ => {}
         }
@@ -413,11 +413,11 @@ impl CodeApp {
                     view.found_at = Some(at);
                     view.grid.selected = Some((row, (at % BYTES_PER_ROW) as usize));
                     view.grid.reveal = Some(row);
-                    view.address_problem = Some(format!("Found at 0x{at:x}"));
+                    view.address_problem = Some(t!("Found at 0x{at}", at = format!("{at:x}")));
                 }
                 None => {
                     view.found_at = None;
-                    view.address_problem = Some("Not found after here".to_owned());
+                    view.address_problem = Some(t!("Not found after here").to_owned());
                 }
             }
         }
@@ -445,7 +445,7 @@ impl CodeApp {
                 switch = Some(Showing::Disassembly);
             }
             if view.showing != Showing::Disassembly {
-                let hint = if debugging { "Address or expression" } else { "Offset" };
+                let hint = if debugging { t!("Address or expression") } else { t!("Offset") };
                 let edit = egui::TextEdit::singleline(&mut view.address_text).hint_text(hint).desired_width(220.0);
                 let response = ui.add(edit);
                 if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {

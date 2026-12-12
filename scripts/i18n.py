@@ -87,7 +87,7 @@ def texts():
 # Calls whose text arguments people read: a literal given to one of them is shown as it is.
 SHOWN = (
     "button|small_button|label|heading|selectable_label|checkbox|radio|radio_value|on_hover_text|"
-    "on_disabled_hover_text|hint_text|menu_button|collapsing|RichText::new|small"
+    "on_disabled_hover_text|hint_text|menu_button|collapsing|RichText::new|small|white|clickable|dim"
 )
 # A line holding this is text that stays as it is (a name, a code, an example).
 AS_IS = "i18n: as is"

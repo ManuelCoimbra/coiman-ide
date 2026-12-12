@@ -95,7 +95,7 @@ impl GridSource for Source<'_> {
         if self.header {
             self.table.cells(0).get(column).cloned().unwrap_or_default()
         } else {
-            format!("Column {}", column + 1)
+            t!("Column {n}", n = column + 1)
         }
     }
 

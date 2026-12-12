@@ -339,16 +339,21 @@ impl CodeApp {
             None => {
                 let tip =
                     t!("This file changed after the report was written, so its marks are hidden. Run the tests again.");
-                return Some((format!("Coverage {percent:.0}% (old)"), tip.to_owned()));
+                return Some((t!("Coverage {percent}% (old)", percent = format!("{percent:.0}")), tip.to_owned()));
             }
             Some((_, true)) => {
                 let tip = t!("The marks follow your edits. Changed lines have none until the tests run again.");
-                return Some((format!("Coverage {percent:.0}% (edited)"), tip.to_owned()));
+                return Some((t!("Coverage {percent}% (edited)", percent = format!("{percent:.0}")), tip.to_owned()));
             }
             Some(_) => {}
         }
-        let tip = format!("{covered} of {total} lines ran, from {}. Click for all files.", self.coverage.label);
-        Some((format!("Coverage {percent:.0}%"), tip))
+        let tip = t!(
+            "{covered} of {total} lines ran, from {source}. Click for all files.",
+            source = self.coverage.label,
+            covered = covered,
+            total = total
+        );
+        Some((t!("Coverage {percent}%", percent = format!("{percent:.0}")), tip))
     }
 
     pub(crate) fn has_coverage(&self) -> bool {

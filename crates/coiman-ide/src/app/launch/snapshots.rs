@@ -174,7 +174,9 @@ impl CodeApp {
             let hint = if js.is_some() {
                 t!("Jest and Vitest don't leave snapshots to review: Update Snapshots rewrites the ones that fail.")
             } else {
-                "insta leaves a .snap.new beside the snapshot when a test's output changes: run the tests, then look again."
+                t!(
+                    "insta leaves a .snap.new beside the snapshot when a test's output changes: run the tests, then look again."
+                )
             };
             ui.label(RichText::new(hint).color(pal.text_dim));
             return action;

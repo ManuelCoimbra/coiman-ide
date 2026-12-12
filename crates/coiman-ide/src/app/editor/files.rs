@@ -358,7 +358,7 @@ impl CodeApp {
         }
         note.end();
         self.status = Some(if failed.is_empty() {
-            format!("Replaced {count} occurrences in {files} files")
+            t!("Replaced {count} occurrences in {files} files", count = count, files = files)
         } else {
             format!("Replaced {count} occurrences in {files} files; couldn't change: {}", failed.join(", "))
         });
@@ -371,7 +371,11 @@ impl CodeApp {
         match action {
             ExplorerAction::NewFile(dir) => {
                 self.path_target = dir.or(root);
-                self.palette.show_input(InputKind::NewFile, "", "New file name, then Enter (a/b.rs makes folders too)");
+                self.palette.show_input(
+                    InputKind::NewFile,
+                    "",
+                    t!("New file name, then Enter (a/b.rs makes folders too)"),
+                );
             }
             ExplorerAction::NewFromTemplate(dir, template) => {
                 self.path_target = dir.or(root);
@@ -582,14 +586,14 @@ impl CodeApp {
             .any(|d| d.is_dirty() && d.path.as_ref().is_some_and(|p| paths.iter().any(|gone| p.starts_with(gone))));
         let mut choice = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)).then_some(true);
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
-            let note = if unsaved { " Their unsaved changes are saved first." } else { "" };
+            let note = if unsaved { t!(" Their unsaved changes are saved first.") } else { "" };
             if permanent {
                 ui.label(t!("Delete {what} for good? This can't be undone.{note}", what = what, note = note));
             } else {
                 ui.label(t!("Move {what} to the Recycle Bin?{note}", what = what, note = note));
             }
             ui.horizontal(|ui| {
-                let yes = if permanent { "Delete" } else { "Move to Recycle Bin" };
+                let yes = if permanent { t!("Delete") } else { t!("Move to Recycle Bin") };
                 if ui.button(yes).clicked() {
                     choice = Some(true);
                 }
@@ -653,16 +657,23 @@ impl CodeApp {
             }
             let message = if failed.is_empty() {
                 let items = if count == 1 { "1 item".to_owned() } else { format!("{count} items") };
-                if permanent { format!("Deleted {items}") } else { format!("Moved {items} to the Recycle Bin") }
+                if permanent {
+                    t!("Deleted {items}", items = items)
+                } else {
+                    t!("Moved {items} to the Recycle Bin", items = items)
+                }
             } else {
-                format!("Could not delete {}", failed.join("; "))
+                t!("Could not delete {what}", what = failed.join("; "))
             };
             let _ = tx.send((job, message));
             wake();
         });
         self.deleting = Some(rx);
-        self.status =
-            Some(if count == 1 { "Deleting 1 item…".to_owned() } else { format!("Deleting {count} items…") });
+        self.status = Some(if count == 1 {
+            t!("Deleting 1 item…").to_owned()
+        } else {
+            t!("Deleting {count} items…", count = count)
+        });
     }
 
     /// Copies `files` into `dir`, each under a free name ("a copy.rs" when "a.rs" is taken).
@@ -695,9 +706,9 @@ impl CodeApp {
         self.explorer.refresh();
         self.finder.mark_stale();
         self.status = Some(if !failed.is_empty() {
-            format!("Could not move: {}", failed.join("; "))
+            t!("Could not move: {what}", what = failed.join("; "))
         } else if moved.is_empty() {
-            "Already in that folder".to_owned()
+            t!("Already in that folder").to_owned()
         } else {
             let to =
                 dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());

@@ -976,7 +976,8 @@ impl CodeApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
             if files.is_empty() {
-                let text = if root.is_none() { "Open a Cargo project to see its tests." } else { "No tests found." };
+                let text =
+                    if root.is_none() { t!("Open a Cargo project to see its tests.") } else { t!("No tests found.") };
                 ui.label(RichText::new(text).color(pal.text_dim));
             }
             let size = ui.text_style_height(&egui::TextStyle::Body);
@@ -1210,19 +1211,21 @@ impl CodeApp {
     /// What the Run button says it will do.
     pub(crate) fn run_button_tip(&self) -> String {
         if let Some(config) = self.pinned_config() {
-            return format!("Run {} (Shift+F10)\n{}", config.name, config.command);
+            return t!("Run {name} (Shift+F10)\n{command}", name = config.name, command = config.command);
         }
         if self.active_is_page() {
-            return "Open Live Preview (Shift+F10)".to_owned();
+            return t!("Open Live Preview (Shift+F10)").to_owned();
         }
         let known = self.docs.get(self.active).and_then(|doc| {
             self.cargo.run_preview.as_ref().filter(|(uid, _, _)| *uid == doc.uid).map(|(_, _, answer)| answer)
         });
         match known {
-            Some(Ok(run::Outcome::Run(plan))) => format!("Run {} (Shift+F10)\n{}", plan.title, plan.command),
-            Some(Ok(run::Outcome::Choose(plans))) => format!("Run: choose from {} programs (Shift+F10)", plans.len()),
+            Some(Ok(run::Outcome::Run(plan))) => {
+                t!("Run {name} (Shift+F10)\n{command}", name = plan.title, command = plan.command)
+            }
+            Some(Ok(run::Outcome::Choose(plans))) => t!("Run: choose from {n} programs (Shift+F10)", n = plans.len()),
             Some(Err(why)) => format!("Run Program (Shift+F10)\n{why}"),
-            None => "Run Program (Shift+F10)".to_owned(),
+            None => t!("Run Program (Shift+F10)").to_owned(),
         }
     }
 
@@ -1552,10 +1555,10 @@ impl CodeApp {
         let active = self.docs.get(self.active);
         let outcome = match active.and_then(|d| d.path.clone().map(|p| (p, d.text()))) {
             Some((file, source)) => run::plan(&file, &source, root.as_deref()),
-            None if active.is_some() => Err("Save this file first".to_owned()),
+            None if active.is_some() => Err(t!("Save this file first").to_owned()),
             None => match self.cargo_root() {
                 Some(dir) => run::plan(&dir.join("Cargo.toml"), "", root.as_deref()),
-                None => Err("Open a file to run".to_owned()),
+                None => Err(t!("Open a file to run").to_owned()),
             },
         };
         match outcome {

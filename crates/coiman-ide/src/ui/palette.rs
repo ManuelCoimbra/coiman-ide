@@ -503,8 +503,8 @@ impl Palette {
         } else if let Some(q) = self.query.strip_prefix(':') {
             let line = q.trim().parse::<usize>().ok();
             let label = match line {
-                Some(n) => format!("Go to line {n}"),
-                None => "Type a line number to go to".to_owned(),
+                Some(n) => t!("Go to line {n}", n = n),
+                None => t!("Type a line number to go to").to_owned(),
             };
             items.push((label, String::new(), PaletteResult::GoToLine(line.unwrap_or(0)), Vec::new()));
         } else {
@@ -629,9 +629,9 @@ impl Palette {
                                 ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                     let keys = keymap.shortcut_text(Command::ReplaceInFiles);
                                     let tip = if keys.is_empty() {
-                                        "Replace in files".to_owned()
+                                        t!("Replace in files").to_owned()
                                     } else {
-                                        format!("Replace in files ({keys})")
+                                        t!("Replace in files ({keys})", keys = keys)
                                     };
                                     let replace = ui.add(egui::Button::new(t!("Replace…")).small()).on_hover_text(tip);
                                     if replace.clicked() {

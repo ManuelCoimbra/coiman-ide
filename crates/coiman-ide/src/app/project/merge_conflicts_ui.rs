@@ -125,8 +125,8 @@ impl CodeApp {
                     let found = git_graph::conflicts(&text);
                     ui.horizontal(|ui| {
                         let left = match found.len() {
-                            1 => "1 conflict left".to_owned(),
-                            n => format!("{n} conflicts left"),
+                            1 => t!("1 conflict left").to_owned(),
+                            n => t!("{n} conflicts left", n = n),
                         };
                         ui.label(RichText::new(t!("{rel}: {left}", rel = rel, left = left)).strong());
                         if ui.button(t!("Open in Editor")).clicked() {
@@ -158,11 +158,11 @@ impl CodeApp {
                                 for (col, title, lines, color) in [
                                     (
                                         0,
-                                        format!("Current ({})", c.ours_label),
+                                        t!("Current ({name})", name = c.ours_label),
                                         &c.ours,
                                         Color32::from_rgb(0x57, 0xC0, 0x6A),
                                     ),
-                                    (1, format!("Incoming ({})", c.theirs_label), &c.theirs, pal.accent),
+                                    (1, t!("Incoming ({name})", name = c.theirs_label), &c.theirs, pal.accent),
                                 ] {
                                     let ui = &mut cols[col];
                                     egui::Frame::new()
@@ -254,7 +254,7 @@ impl CodeApp {
         if let Some(rel) = resolved {
             self.git_run(
                 ctx,
-                format!("Marking {rel} resolved…"),
+                t!("Marking {rel} resolved…", rel = rel),
                 Box::new(move |repo| repo.mark_resolved(&rel).map(|()| format!("{rel} resolved"))),
             );
         }

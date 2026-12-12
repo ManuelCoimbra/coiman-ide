@@ -48,11 +48,11 @@ fn problem(list: &[Snippet]) -> Option<String> {
     list.iter().find_map(|s| {
         let name = if s.name.is_empty() { "A snippet" } else { s.name.as_str() };
         if s.name.trim().is_empty() {
-            Some("A snippet needs a name".to_owned())
+            Some(t!("A snippet needs a name").to_owned())
         } else if s.body.trim().is_empty() {
             Some(format!("{name} needs a body"))
         } else if s.prefix.contains(char::is_whitespace) {
-            Some(format!("{name}: the prefix can't contain spaces"))
+            Some(t!("{name}: the prefix can't contain spaces", name = name))
         } else {
             None
         }

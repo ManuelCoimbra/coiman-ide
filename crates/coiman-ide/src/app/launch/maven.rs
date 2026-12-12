@@ -125,9 +125,9 @@ fn run_mvn(mvn: &Mvn, args: &[String], cwd: &Path) -> Result<String, String> {
 fn state_note(node: &DepNode) -> Option<String> {
     match &node.state {
         DepState::Resolved => None,
-        DepState::NotDownloaded => Some("not downloaded".to_owned()),
+        DepState::NotDownloaded => Some(t!("not downloaded").to_owned()),
         DepState::Omitted { used } if *used == node.version => Some("omitted: duplicate".to_owned()),
-        DepState::Omitted { used } => Some(format!("omitted: conflict with {used}")),
+        DepState::Omitted { used } => Some(t!("omitted: conflict with {used}", used = used)),
     }
 }
 
@@ -757,13 +757,13 @@ impl CodeApp {
         let label = match tree {
             Some(t) => {
                 let (all, missing, _) = maven::tree_counts(&t.nodes);
-                let mut s = format!("Dependencies ({all})");
+                let mut s = t!("Dependencies ({all})", all = all);
                 if missing > 0 {
-                    s.push_str(&format!(", {missing} not downloaded"));
+                    s.push_str(&t!(", {missing} not downloaded", missing = missing));
                 }
                 s
             }
-            None => "Dependencies".to_owned(),
+            None => t!("Dependencies").to_owned(),
         };
         let (r, t) = row(ui, depth + 1, Some(dopen), RichText::new(label).color(pal.text), None);
         let r = r.on_hover_text(match tree {

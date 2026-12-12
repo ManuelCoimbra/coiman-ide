@@ -149,7 +149,7 @@ to {}", to.display()));
             wake();
         });
         self.stopped_work.busy = Some(rx);
-        self.status = Some(if finish { "Finishing…" } else { "Putting back…" }.to_owned());
+        self.status = Some(if finish { t!("Finishing…") } else { t!("Putting back…") }.to_owned());
     }
 
     fn pump_stopped_work(&mut self) {

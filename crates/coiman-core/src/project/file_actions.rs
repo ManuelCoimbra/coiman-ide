@@ -3,6 +3,7 @@
 
 use crate::appearance::file_icons::is_test_file;
 use crate::editor::commands::Command;
+use crate::tx;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileAction {
@@ -22,44 +23,54 @@ pub fn for_file(relative: &str) -> Vec<FileAction> {
     let mut actions = Vec::new();
     match extension {
         "md" | "markdown" => {
-            actions.push(action("Preview", "Show it rendered beside the text", Command::MarkdownPreview));
+            actions.push(action(tx!("Preview"), tx!("Show it rendered beside the text"), Command::MarkdownPreview));
         }
-        "csv" | "tsv" => actions.push(action("Table", "Show it as a table", Command::ToggleTableView)),
-        "svg" => actions.push(action("Preview", "Show the picture beside the text", Command::ToggleSvgPreview)),
+        "csv" | "tsv" => actions.push(action(tx!("Table"), tx!("Show it as a table"), Command::ToggleTableView)),
+        "svg" => {
+            actions.push(action(tx!("Preview"), tx!("Show the picture beside the text"), Command::ToggleSvgPreview))
+        }
         "html" | "htm" => {
             actions.push(action(
-                "Live Preview",
-                "Open it in the browser, updating as you type",
+                tx!("Live Preview"),
+                tx!("Open it in the browser, updating as you type"),
                 Command::OpenLivePreview,
             ));
             if cfg!(windows) {
-                actions.push(action("Page", "Show it beside the code, updating as you type", Command::OpenPagePreview));
+                actions.push(action(
+                    tx!("Page"),
+                    tx!("Show it beside the code, updating as you type"),
+                    Command::OpenPagePreview,
+                ));
             }
         }
         "json" | "jsonc" | "yaml" | "yml" | "toml" => {
-            actions.push(action("Tree", "Show its structure beside the text", Command::ToggleDataTree));
-            actions.push(action("Format", "Tidy its layout", Command::FormatDocument));
+            actions.push(action(tx!("Tree"), tx!("Show its structure beside the text"), Command::ToggleDataTree));
+            actions.push(action(tx!("Format"), tx!("Tidy its layout"), Command::FormatDocument));
         }
         "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => {
-            actions.push(action("Header/Source", "Go to its other half", Command::SwitchHeaderSource));
-            actions.push(action("Flags", "How it's compiled", Command::ShowCompileInfo));
+            actions.push(action(tx!("Header/Source"), tx!("Go to its other half"), Command::SwitchHeaderSource));
+            actions.push(action(tx!("Flags"), tx!("How it's compiled"), Command::ShowCompileInfo));
         }
         _ => {}
     }
     if name == "package.json" {
-        actions.insert(0, action("Scripts", "Choose one of its scripts to run", Command::RunCurrentFile));
+        actions.insert(0, action(tx!("Scripts"), tx!("Choose one of its scripts to run"), Command::RunCurrentFile));
     }
     if extension == "log" || name.contains(".log.") {
-        actions.push(action("Log View", "Filter and color it, however large", Command::OpenLogView));
+        actions.push(action(tx!("Log View"), tx!("Filter and color it, however large"), Command::OpenLogView));
     }
     if is_test_file(relative) {
-        actions.push(action("Run Tests", "Run the tests in this file", Command::TestCurrentFile));
-        actions.push(action("Coverage", "Show which lines tests reached", Command::ToggleCoverage));
+        actions.push(action(tx!("Run Tests"), tx!("Run the tests in this file"), Command::TestCurrentFile));
+        actions.push(action(tx!("Coverage"), tx!("Show which lines tests reached"), Command::ToggleCoverage));
     }
     if crate::launch::repl::for_extension(extension).is_some() {
-        actions.push(action("REPL", "Send the line, selection or cell to a live session", Command::SendToRepl));
+        actions.push(action(
+            tx!("REPL"),
+            tx!("Send the line, selection or cell to a live session"),
+            Command::SendToRepl,
+        ));
     }
-    actions.push(action("Hex", "Show its bytes", Command::OpenHexView));
+    actions.push(action(tx!("Hex"), tx!("Show its bytes"), Command::OpenHexView));
     actions
 }
 

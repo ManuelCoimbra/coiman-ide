@@ -1001,7 +1001,7 @@ impl CodeApp {
         let lock = self.plugins.lock.clone();
         let tx = self.jobs();
         let wake = repaint(ctx);
-        self.plugins.busy = Some("Checking the registry…".to_owned());
+        self.plugins.busy = Some(t!("Checking the registry…").to_owned());
         self.show_extensions();
         std::thread::spawn(move || {
             let result = registry::load_index(&base).map(|index| {
@@ -1034,7 +1034,7 @@ impl CodeApp {
         let base = self.settings.plugins.registry.trim().to_owned();
         let tx = self.jobs();
         let wake = repaint(ctx);
-        self.plugins.busy = Some(format!("Downloading {} {}…", entry.name, entry.version));
+        self.plugins.busy = Some(t!("Downloading {name} {version}…", name = entry.name, version = entry.version));
         std::thread::spawn(move || {
             let result = registry::download(&base, &entry).map(Box::new);
             let _ = tx.send(Job::Downloaded { entry: Box::new(entry), result, diff: diff.map(Box::new) });
@@ -1085,7 +1085,7 @@ impl CodeApp {
                 params
             });
         if !sent && let Some(host) = &self.plugins.host {
-            let error = Some("The active file has no language server".to_owned());
+            let error = Some(t!("The active file has no language server").to_owned());
             host.server_answered(&plugin, ServerResponse { id, answer: String::new(), error });
         }
     }
@@ -1239,7 +1239,7 @@ impl CodeApp {
         if let Some(c) = &mut self.plugins.consent {
             egui::Frame::group(ui.style()).fill(pal.editor_bg).show(ui, |ui| {
                 let m = &c.pkg.manifest;
-                let verb = if c.diff.is_some() { "Update" } else { "Install" };
+                let verb = if c.diff.is_some() { t!("Update") } else { t!("Install") };
                 ui.label(RichText::new(format!("{verb} {} {}?", m.name, m.version)).strong());
                 // A long description, changelog or list of permissions scrolls; the buttons stay
                 // below it, in reach at any window height.
@@ -1366,7 +1366,7 @@ impl CodeApp {
                 let mut update = None;
                 for d in &self.plugins.updates {
                     ui.horizontal(|ui| {
-                        ui.label(format!("{} {} to {}", d.name, d.from, d.to));
+                        ui.label(t!("{name} {from} to {to}", name = d.name, from = d.from, to = d.to));
                         ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                             if ui.small_button(t!("Update…")).clicked() {
                                 update = Some(d.clone());
@@ -1461,7 +1461,7 @@ impl CodeApp {
                 ui.label(RichText::new(&m.name).strong());
                 ui.label(RichText::new(&m.version).small().color(pal.text_dim));
                 ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
-                    let verb = if self.plugins.lock.get(&m.id).is_some() { "Update…" } else { "Install…" };
+                    let verb = if self.plugins.lock.get(&m.id).is_some() { t!("Update…") } else { t!("Install…") };
                     if ui.small_button(verb).clicked() {
                         install = Some(folder.clone());
                     }
@@ -1558,13 +1558,13 @@ impl CodeApp {
                     .on_hover_text(t!("Time spent in the plugin's own code since it was loaded"));
             }
             let origin = if locked.source == BUILT_IN_SOURCE {
-                "built in".to_owned()
+                t!("built in").to_owned()
             } else if locked.source.starts_with(SHIPPED_SOURCE) {
-                "came with Coiman IDE".to_owned()
+                t!("came with Coiman IDE").to_owned()
             } else if locked.signed() {
                 format!("signed, key {}", registry::fingerprint(&locked.publisher_key))
             } else {
-                format!("unsigned, {}", locked.source)
+                t!("unsigned, {source}", source = locked.source)
             };
             ui.label(RichText::new(origin).small().color(pal.text_dim));
             // On a line of its own: beside Update… the row has no room for the name. A built-in
@@ -1598,7 +1598,7 @@ impl CodeApp {
                 }
             }
             if !info.log.is_empty() {
-                let label = if info.show_log { "Hide log" } else { "Show log" };
+                let label = if info.show_log { t!("Hide log") } else { t!("Show log") };
                 if ui.small_button(label).clicked() {
                     info.show_log = !info.show_log;
                 }
@@ -1995,10 +1995,10 @@ impl CodeApp {
             );
         }
         if self.explorer.root.is_none() {
-            return ("Open a folder: this panel shows what it finds in the project.".to_owned(), Vec::new());
+            return (t!("Open a folder: this panel shows what it finds in the project.").to_owned(), Vec::new());
         }
         if panel.asked {
-            return (format!("{name} is reading the project…"), Vec::new());
+            return (t!("{name} is reading the project…", name = name), Vec::new());
         }
         let commands = info
             .and_then(|i| i.manifest.as_ref())

@@ -72,7 +72,7 @@ impl CodeApp {
                             let size = match (p.size, &shown.counted) {
                                 (Some(bytes), _) => format!("{} ({bytes} bytes)", dir_listing::human_size(bytes)),
                                 (None, Some(c)) => {
-                                    let more = if c.stopped { " (counting stopped: there is more)" } else { "" };
+                                    let more = if c.stopped { t!(" (counting stopped: there is more)") } else { "" };
                                     format!(
                                         "{}, in {} file{} and {} folder{}{more}",
                                         dir_listing::human_size(c.bytes),
@@ -82,7 +82,7 @@ impl CodeApp {
                                         if c.folders == 1 { "" } else { "s" },
                                     )
                                 }
-                                (None, None) => "Counting…".to_owned(),
+                                (None, None) => t!("Counting…").to_owned(),
                             };
                             egui::Grid::new("properties_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                                 let row = |ui: &mut egui::Ui, label: &str, value: String| {
@@ -109,7 +109,7 @@ impl CodeApp {
                                 if p.hidden {
                                     flags.push("hidden");
                                 }
-                                row(ui, "Marked", if flags.is_empty() { "-".to_owned() } else { flags.join(", ") });
+                                row(ui, t!("Marked"), if flags.is_empty() { "-".to_owned() } else { flags.join(", ") });
                                 if let Some(mode) = &p.mode {
                                     row(ui, t!("Permissions"), mode.clone());
                                 }

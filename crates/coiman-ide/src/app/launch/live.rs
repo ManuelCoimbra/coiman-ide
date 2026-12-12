@@ -134,8 +134,11 @@ impl CodeApp {
         self.live.running.clear();
         self.live.retry = None;
         self.live.awaiting_input = false;
-        let note =
-            if stays { "Disconnected. The server keeps running." } else { "Disconnected. The kernel ended with it." };
+        let note = if stays {
+            t!("Disconnected. The server keeps running.")
+        } else {
+            t!("Disconnected. The kernel ended with it.")
+        };
         add_text(&mut self.live.transcript, Kind::Note, note);
     }
 

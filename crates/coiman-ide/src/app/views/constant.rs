@@ -103,7 +103,7 @@ impl CodeApp {
         state.target = None;
         state.planning = None;
         state.job = None;
-        state.state = "Stopped".to_owned();
+        state.state = t!("Stopped").to_owned();
         state.failed = false;
         state.problems.clear();
     }
@@ -128,7 +128,7 @@ impl CodeApp {
         self.constant.ran = self.constant_edits(&folder);
         self.constant.seen = (self.constant.ran, ctx.input(|i| i.time));
         self.constant.job = None;
-        self.constant.state = "Starting".to_owned();
+        self.constant.state = t!("Starting").to_owned();
         self.constant.failed = false;
         let source = std::fs::read_to_string(&file).unwrap_or_default();
         let root = self.explorer.root.clone();
@@ -151,7 +151,7 @@ impl CodeApp {
         let env = self.environment_variables();
         self.constant.lines.clear();
         self.constant.changed.clear();
-        self.constant.state = format!("Running {}", plan.title);
+        self.constant.state = t!("Running {name}", name = plan.title);
         self.constant.began = ctx.input(|i| i.time);
         self.constant.job = Some(constant_run::start(&program, &args, &plan, &env, limit, repaint(ctx)));
     }
@@ -216,10 +216,10 @@ impl CodeApp {
         let (state, failed) = match &ending {
             Ending::Exit(Some(0)) => (format!("Finished in {took:.1} s"), false),
             Ending::Exit(Some(code)) => (format!("Exited with code {code} after {took:.1} s"), true),
-            Ending::Exit(None) => ("Ended by a signal".to_owned(), true),
+            Ending::Exit(None) => (t!("Ended by a signal").to_owned(), true),
             Ending::TimedOut => (format!("Stopped at the {} limit", LIMITS[self.constant.limit].0), true),
-            Ending::TooMuchOutput => ("Stopped: it printed too much".to_owned(), true),
-            Ending::CouldNotStart(why) => (format!("Could not start: {why}"), true),
+            Ending::TooMuchOutput => (t!("Stopped: it printed too much").to_owned(), true),
+            Ending::CouldNotStart(why) => (t!("Could not start: {why}", why = why), true),
         };
         let state_now = &mut self.constant;
         state_now.state = state;

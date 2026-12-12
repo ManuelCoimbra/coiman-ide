@@ -200,7 +200,7 @@ impl CodeApp {
             }
         };
         let Some(root) = self.explorer.root.clone() else {
-            self.tree_tools.error = Some("Open a folder to search it".to_owned());
+            self.tree_tools.error = Some(t!("Open a folder to search it").to_owned());
             return;
         };
         let query = Arc::new(query);
@@ -476,8 +476,11 @@ impl CodeApp {
         });
         let count = edits.len();
         doc.buffer.apply_edits(edits);
-        self.status =
-            Some(if count == 0 { "No fixes to apply".to_owned() } else { format!("Applied {count} fix(es)") });
+        self.status = Some(if count == 0 {
+            t!("No fixes to apply").to_owned()
+        } else {
+            t!("Applied {count} fix(es)", count = count)
+        });
     }
 
     pub(crate) fn tree_rule_problems(&self, file: &Path) -> Vec<lt::Diagnostic> {
@@ -510,10 +513,10 @@ impl CodeApp {
             if running {
                 ui.label(RichText::new(t!("Searching…")).color(pal.text_dim));
             } else if tools.searched {
-                let more = if tools.capped { " (stopped there)" } else { "" };
+                let more = if tools.capped { t!(" (stopped there)") } else { "" };
                 let large = match tools.skipped {
                     0 => String::new(),
-                    n => format!(", {n} files too large to read"),
+                    n => t!(", {n} files too large to read", n = n),
                 };
                 ui.label(RichText::new(format!("{} found{more}{large}", tools.results.len())).color(pal.text_dim));
             }
@@ -536,7 +539,7 @@ impl CodeApp {
                 .hint_text(t!("Replace with: captures by name, such as $name"));
             ui.add(edit);
             let can = current && !tools.results.is_empty();
-            let tip = if can { "Changes stay unsaved, so they can be undone" } else { "Search first" };
+            let tip = if can { t!("Changes stay unsaved, so they can be undone") } else { t!("Search first") };
             replace = ui.add_enabled(can, egui::Button::new(t!("Replace All"))).on_hover_text(tip).clicked();
         });
         if let Some(why) = &tools.error {
@@ -583,7 +586,7 @@ impl CodeApp {
                 self.tree_tools.query = format!("({kind}) @match");
                 self.tree_tools.lang = lang.or(self.tree_tools.lang);
             }
-            None => self.tree_tools.error = Some("No syntax tree at the cursor".to_owned()),
+            None => self.tree_tools.error = Some(t!("No syntax tree at the cursor").to_owned()),
         }
     }
 }

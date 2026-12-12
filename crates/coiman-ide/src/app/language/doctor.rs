@@ -64,17 +64,17 @@ impl CodeApp {
         let user = registry::by_extension(&ext, true);
         let name = user.map_or_else(|| doc.language_name(), |l| l.name).to_owned();
         let defined = match (user, entry, language_id(&ext)) {
-            (Some(_), ..) => "Your languages.toml".to_owned(),
-            (None, Some(l), Some(id)) if id == l.language_id => "Shipped data entry".to_owned(),
-            (None, _, Some(_)) => "Built into the editor".to_owned(),
-            (None, _, None) => "Not known: add it to languages.toml".to_owned(),
+            (Some(_), ..) => t!("Your languages.toml").to_owned(),
+            (None, Some(l), Some(id)) if id == l.language_id => t!("Shipped data entry").to_owned(),
+            (None, _, Some(_)) => t!("Built into the editor").to_owned(),
+            (None, _, None) => t!("Not known: add it to languages.toml").to_owned(),
         };
         let known = language_id(&ext).is_some();
         rows.push(row(t!("Defined by"), defined, if known { Health::Good } else { Health::Note }));
         let colors = syntax::Lang::from_extension(&ext).is_some();
         rows.push(row(
             t!("Colors"),
-            if colors { "Syntax highlighting".to_owned() } else { "No grammar for this type".to_owned() },
+            if colors { t!("Syntax highlighting").to_owned() } else { t!("No grammar for this type").to_owned() },
             if colors { Health::Good } else { Health::Note },
         ));
 
@@ -87,13 +87,13 @@ impl CodeApp {
                     (Some(_), _) => rows.push(row(t!("Found"), "Looking…".to_owned(), Health::Note)),
                     (None, Some(Found::Server(launch))) => {
                         let text = match &launch.tcp {
-                            Some(address) => format!("Connects to {address}"),
+                            Some(address) => t!("Connects to {address}", address = address),
                             None => format!("{} {}", launch.program.display(), launch.args.join(" ")),
                         };
                         rows.push(row(t!("Found"), text.trim_end().to_owned(), Health::Good));
                     }
                     (None, Some(Found::Missing { note, .. })) => {
-                        let text = hint.map_or_else(|| note.clone(), |h| format!("Not found. {h}"));
+                        let text = hint.map_or_else(|| note.clone(), |h| t!("Not found. {h}", h = h));
                         rows.push(row(t!("Found"), text, Health::Bad));
                     }
                     (None, None) => {}
@@ -102,20 +102,22 @@ impl CodeApp {
                 let client =
                     path.and_then(|p| self.lsp.clients.iter().find(|c| c.kind == kind && p.starts_with(&c.root)));
                 let (state, health) = match (client, self.lsp.setups.get(&kind)) {
-                    (Some(c), _) if c.is_ready() => ("Running".to_owned(), Health::Good),
-                    (Some(_), _) => ("Starting…".to_owned(), Health::Note),
+                    (Some(c), _) if c.is_ready() => (t!("Running").to_owned(), Health::Good),
+                    (Some(_), _) => (t!("Starting…").to_owned(), Health::Note),
                     (None, _) if doc.buffer.read_only => {
-                        ("Off: read-only documents aren't sent to servers".to_owned(), Health::Note)
+                        (t!("Off: read-only documents aren't sent to servers").to_owned(), Health::Note)
                     }
-                    (None, _) if !self.settings.lsp.enabled => ("Off: lsp.enabled is false".to_owned(), Health::Bad),
-                    (None, _) if path.is_none() => ("Off: save the file first".to_owned(), Health::Note),
+                    (None, _) if !self.settings.lsp.enabled => {
+                        (t!("Off: lsp.enabled is false").to_owned(), Health::Bad)
+                    }
+                    (None, _) if path.is_none() => (t!("Off: save the file first").to_owned(), Health::Note),
                     (None, Some(Setup::Off)) => {
-                        let why = self.lsp.room.last_stop.clone().unwrap_or_else(|| "It stopped".to_owned());
-                        (format!("Stopped. {why}"), Health::Bad)
+                        let why = self.lsp.room.last_stop.clone().unwrap_or_else(|| t!("It stopped").to_owned());
+                        (t!("Stopped. {why}", why = why), Health::Bad)
                     }
-                    (None, Some(Setup::Missing { .. })) => ("Not installed".to_owned(), Health::Bad),
-                    (None, Some(Setup::Installing(_))) => ("Installing…".to_owned(), Health::Note),
-                    (None, _) => ("Not started".to_owned(), Health::Note),
+                    (None, Some(Setup::Missing { .. })) => (t!("Not installed").to_owned(), Health::Bad),
+                    (None, Some(Setup::Installing(_))) => (t!("Installing…").to_owned(), Health::Note),
+                    (None, _) => (t!("Not started").to_owned(), Health::Note),
                 };
                 rows.push(row(t!("State"), state, health));
                 if let Some(c) = client {
@@ -126,7 +128,7 @@ impl CodeApp {
                     let trusted = trust::is_trusted(&root);
                     rows.push(row(t!("Project root"), root.display().to_string(), Health::Good));
                     if !trusted {
-                        let text = "Not trusted: servers stay off until you trust this folder".to_owned();
+                        let text = t!("Not trusted: servers stay off until you trust this folder").to_owned();
                         rows.push(row(t!("Trust"), text, Health::Bad));
                     }
                 }
@@ -135,7 +137,7 @@ impl CodeApp {
                 {
                     rows.push(row(t!("Project code"), "Doesn't run it, per its entry".to_owned(), Health::Good));
                 } else {
-                    let text = "This server may run the project's own code, such as build scripts".to_owned();
+                    let text = t!("This server may run the project's own code, such as build scripts").to_owned();
                     rows.push(row(t!("Project code"), text, Health::Note));
                 }
             }
@@ -143,7 +145,7 @@ impl CodeApp {
 
         if matches!(ext.as_str(), "py" | "pyw" | "pyi") {
             let text = self.python_env().map_or_else(
-                || "No Python on PATH or in this project".to_owned(),
+                || t!("No Python on PATH or in this project").to_owned(),
                 |env| format!("{}: {}. {}", env.label(), env.python.display(), env.reason),
             );
             let health = if self.python_env().is_some() { Health::Good } else { Health::Bad };
@@ -157,14 +159,14 @@ impl CodeApp {
         }
         let tip = self.run_button_tip();
         let runs = doc.path.as_deref().is_some_and(run::may_run);
-        let shown = if runs { tip.replace('\n', ": ") } else { "Nothing to run for this file".to_owned() };
+        let shown = if runs { tip.replace('\n', ": ") } else { t!("Nothing to run for this file").to_owned() };
         rows.push(row(t!("Run"), shown, if runs { Health::Good } else { Health::Note }));
         let can = self.can_debug() && (ext == "rs" || !self.cargo_project || ext == "py");
         let text = match ext.as_str() {
-            "rs" => "CodeLLDB, in Cargo projects".to_owned(),
-            "py" | "pyw" => "debugpy, from this Python, offered on F5 if missing".to_owned(),
-            _ if can => "The adapter in its languages.toml entry".to_owned(),
-            _ => "None: `debugger` in languages.toml adds one".to_owned(),
+            "rs" => t!("CodeLLDB, in Cargo projects").to_owned(),
+            "py" | "pyw" => t!("debugpy, from this Python, offered on F5 if missing").to_owned(),
+            _ if can => t!("The adapter in its languages.toml entry").to_owned(),
+            _ => t!("None: `debugger` in languages.toml adds one").to_owned(),
         };
         rows.push(row(t!("Debug"), text, if can { Health::Good } else { Health::Note }));
         (name, rows)
@@ -248,7 +250,7 @@ impl CodeApp {
 
 /// What the server said it can do.
 fn offered(client: &coiman_core::language::lsp::Client) -> String {
-    let Some(caps) = client.capabilities() else { return "Not known yet".to_owned() };
+    let Some(caps) = client.capabilities() else { return t!("Not known yet").to_owned() };
     let features = [
         ("completion", caps.completion_provider.is_some()),
         ("hover", caps.hover_provider.is_some()),
@@ -262,5 +264,5 @@ fn offered(client: &coiman_core::language::lsp::Client) -> String {
         ("colors", caps.semantic_tokens_provider.is_some()),
     ];
     let has: Vec<&str> = features.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();
-    if has.is_empty() { "Only problems".to_owned() } else { has.join(", ") }
+    if has.is_empty() { t!("Only problems").to_owned() } else { has.join(", ") }
 }

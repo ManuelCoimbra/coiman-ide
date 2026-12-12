@@ -809,11 +809,11 @@ impl CodeApp {
             format!("{} {} vs Current", e.source.label(), git::relative_time((ms.saturating_sub(e.time) / 1000) as i64))
         });
         ui.horizontal(|ui| {
-            let commit_label = view.commit.as_ref().map(|c| format!("Before vs {c}"));
+            let commit_label = view.commit.as_ref().map(|c| t!("Before vs {c}", c = c));
             let sides = match history_label.as_ref().or(commit_label.as_ref()) {
                 Some(label) => label.as_str(),
                 None if view.staged => "HEAD vs Index",
-                None => "Index vs Working Tree",
+                None => t!("Index vs Working Tree"),
             };
             ui.label(RichText::new(&view.rel).strong());
             ui.label(RichText::new(t!("({sides})", sides = sides)).small().color(pal.text_dim));
@@ -1015,7 +1015,7 @@ impl CodeApp {
 
         let mut confirmed = None;
         if let Some(c) = &self.git.confirm {
-            egui::Window::new(if c.stash.is_some() { "Drop Stash" } else { "Discard Changes" })
+            egui::Window::new(if c.stash.is_some() { t!("Drop Stash") } else { t!("Discard Changes") })
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -1040,8 +1040,8 @@ impl CodeApp {
         {
             self.git_job(ctx, None, move |repo| Msg::Done {
                 result: match &c.stash {
-                    Some(name) => repo.stash_drop(name).map(|()| "Dropped stash".to_owned()),
-                    None => repo.discard(&c.changes).map(|()| format!("Discarded {} file(s)", c.changes.len())),
+                    Some(name) => repo.stash_drop(name).map(|()| t!("Dropped stash").to_owned()),
+                    None => repo.discard(&c.changes).map(|()| t!("Discarded {n} file(s)", n = c.changes.len())),
                 },
             });
         }
@@ -1064,7 +1064,7 @@ impl CodeApp {
         }
         let all = status.staged.is_empty();
         self.git.checking = true;
-        self.git_job(ctx, Some("Checking the changes…".to_owned()), move |repo| {
+        self.git_job(ctx, Some(t!("Checking the changes…").to_owned()), move |repo| {
             // A commit isn't held back because it couldn't be looked through.
             Msg::Leftovers(repo.root.clone(), leftovers::in_commit(repo, all).unwrap_or_default())
         });
@@ -1132,9 +1132,9 @@ impl CodeApp {
         if self.git.amend {
             self.git.amend = false;
             self.git.message.clear();
-            self.git_job(ctx, Some("Amending…".to_owned()), move |repo| {
+            self.git_job(ctx, Some(t!("Amending…").to_owned()), move |repo| {
                 let message = (!message.is_empty()).then_some(message.as_str());
-                Msg::Done { result: repo.amend(message).map(|()| "Amended the last commit".to_owned()) }
+                Msg::Done { result: repo.amend(message).map(|()| t!("Amended the last commit").to_owned()) }
             });
             return;
         }
@@ -1148,9 +1148,9 @@ impl CodeApp {
             return;
         }
         self.git.message.clear();
-        self.git_job(ctx, Some("Committing…".to_owned()), move |repo| {
+        self.git_job(ctx, Some(t!("Committing…").to_owned()), move |repo| {
             let result = if stage_all { repo.stage(&["."]) } else { Ok(()) };
-            Msg::Done { result: result.and_then(|()| repo.commit(&message)).map(|()| "Committed".to_owned()) }
+            Msg::Done { result: result.and_then(|()| repo.commit(&message)).map(|()| t!("Committed").to_owned()) }
         });
     }
 
@@ -1158,10 +1158,10 @@ impl CodeApp {
         if self.git.repo.is_none() {
             self.status = Some(t!("Open a folder in a Git repository first").to_owned());
         } else if self.git.busy.is_none() {
-            self.git_job(ctx, Some("Stashing…".to_owned()), |repo| Msg::Done {
+            self.git_job(ctx, Some(t!("Stashing…").to_owned()), |repo| Msg::Done {
                 result: repo
                     .stash_push()
-                    .map(|any| if any { "Stashed changes" } else { "No changes to stash" }.to_owned()),
+                    .map(|any| if any { t!("Stashed changes") } else { t!("No changes to stash") }.to_owned()),
             });
         }
     }
@@ -1234,9 +1234,9 @@ impl CodeApp {
     }
 
     pub(crate) fn switch_branch(&mut self, ctx: &egui::Context, branch: String, create: bool) {
-        let busy = format!("Switching to {branch}…");
+        let busy = t!("Switching to {branch}…", branch = branch);
         self.git_job(ctx, Some(busy), move |repo| Msg::Done {
-            result: repo.switch(&branch, create).map(|()| format!("Switched to {branch}")),
+            result: repo.switch(&branch, create).map(|()| t!("Switched to {branch}", branch = branch)),
         });
     }
 
@@ -1310,7 +1310,7 @@ impl CodeApp {
             return;
         };
         if ui
-            .button(format!("Branch: {}", status.branch))
+            .button(t!("Branch: {branch}", branch = status.branch))
             .on_hover_text(t!("Switch branch (Git: Checkout to...)"))
             .clicked()
         {
@@ -1325,16 +1325,16 @@ impl CodeApp {
         }
         ui.horizontal(|ui| {
             let busy = self.git.busy.is_some();
-            let pull = format!("Pull {}", status.behind);
-            let push = format!("Push {}", status.ahead);
+            let pull = t!("Pull {n}", n = status.behind);
+            let push = t!("Push {n}", n = status.ahead);
             for (label, tip, command) in [
                 (
-                    if status.behind > 0 { pull.as_str() } else { "Pull" },
+                    if status.behind > 0 { pull.as_str() } else { t!("Pull") },
                     t!("Get new commits from the remote"),
                     Command::GitPull,
                 ),
                 (
-                    if status.ahead > 0 { push.as_str() } else { "Push" },
+                    if status.ahead > 0 { push.as_str() } else { t!("Push") },
                     t!("Send your commits to the remote"),
                     Command::GitPush,
                 ),
@@ -1350,7 +1350,7 @@ impl CodeApp {
             }
         });
         self.git_remotes_section(ui);
-        let hint = format!("Message (Ctrl+Enter to commit on '{}')", status.branch);
+        let hint = t!("Message (Ctrl+Enter to commit on '{branch}')", branch = status.branch);
         let edit = ui.add(
             egui::TextEdit::multiline(&mut self.git.message)
                 .hint_text(hint)
@@ -1541,12 +1541,12 @@ impl CodeApp {
 
         match list_action {
             Some(ListAction::Restore(name, pop)) => {
-                self.git_job(&ctx, Some("Restoring stash…".to_owned()), move |repo| Msg::Done {
-                    result: repo.stash_restore(&name, pop).map(|()| "Restored stash".to_owned()),
+                self.git_job(&ctx, Some(t!("Restoring stash…").to_owned()), move |repo| Msg::Done {
+                    result: repo.stash_restore(&name, pop).map(|()| t!("Restored stash").to_owned()),
                 });
             }
             Some(ListAction::Drop(stash)) => {
-                let text = format!("Delete the stash \"{}\"?", stash.message);
+                let text = t!("Delete the stash \"{name}\"?", name = stash.message);
                 self.git.confirm = Some(Confirm { text, changes: Vec::new(), stash: Some(stash.name) });
             }
             Some(ListAction::Expand(hash)) => {
@@ -1573,9 +1573,9 @@ impl CodeApp {
         }
         if !discard.is_empty() {
             let text = match discard.as_slice() {
-                [one] if one.kind == 'U' => format!("Delete the untracked file {}?", one.rel),
-                [one] => format!("Discard the changes in {}?", one.rel),
-                many => format!("Discard the changes in {} files?", many.len()),
+                [one] if one.kind == 'U' => t!("Delete the untracked file {file}?", file = one.rel),
+                [one] => t!("Discard the changes in {file}?", file = one.rel),
+                many => t!("Discard the changes in {n} files?", n = many.len()),
             };
             self.git.confirm = Some(Confirm { text, changes: discard, stash: None });
         }

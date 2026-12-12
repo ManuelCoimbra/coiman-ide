@@ -316,7 +316,7 @@ fn project_card(ui: &mut egui::Ui, width: f32, entry: &coiman_core::project::rec
     let (at, align) = theme::text_start(clip, 0.0, 14.0);
     p.with_clip_rect(clip).text(at, align, &name, font.clone(), name_color);
     let folder = entry.path.parent().map(|f| f.display().to_string()).unwrap_or_default();
-    let note = if there { folder } else { format!("not found · {folder}") };
+    let note = if there { folder } else { t!("not found · {folder}", folder = folder) };
     let small = egui::FontId::proportional(font.size * 0.8);
     let (at, align) = theme::text_start(clip, 0.0, 35.0);
     p.with_clip_rect(clip).text(at, align, note, small, pal.text_dim);

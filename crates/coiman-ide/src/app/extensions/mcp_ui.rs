@@ -128,7 +128,7 @@ impl CodeApp {
     /// `opencode mcp list` in the project's folder: which servers it connects to.
     fn mcp_check(&mut self, ctx: &egui::Context) {
         let Some(program) = coiman_core::language::lsp::servers::which("opencode") else {
-            self.mcp.status_text = Some("OpenCode isn't installed: npm install -g opencode-ai".to_owned());
+            self.mcp.status_text = Some(t!("OpenCode isn't installed: npm install -g opencode-ai").to_owned());
             return;
         };
         let cwd = self.explorer.root.clone().unwrap_or_else(std::env::temp_dir);
@@ -149,7 +149,7 @@ impl CodeApp {
             wake();
         });
         self.mcp.status = Some(rx);
-        self.mcp.status_text = Some("Asking opencode…".to_owned());
+        self.mcp.status_text = Some(t!("Asking opencode…").to_owned());
     }
 
     pub(crate) fn mcp_window(&mut self, ctx: &egui::Context) {
@@ -331,7 +331,7 @@ impl CodeApp {
                                     let server = d.server(enabled);
                                     let problem = opencode_mcp::problem(&server, &others);
                                     ui.horizontal(|ui| {
-                                        let label = if d.editing.is_some() { "Update" } else { "Add" };
+                                        let label = if d.editing.is_some() { t!("Update") } else { t!("Add") };
                                         if ui.add_enabled(problem.is_none(), egui::Button::new(label)).clicked() {
                                             done = Some(Some(server));
                                         }
