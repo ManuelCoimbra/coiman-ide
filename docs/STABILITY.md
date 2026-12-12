@@ -146,6 +146,8 @@ Python, in Rust).
     memory 89 MB to 108 MB. Frames grew slower over time: each tab drew on a layer named after
     its file, egui keeps every layer it is given, and a file opened again got a new one, so a
     layer was added each round. Tab layers are now named by place, and stay at about 13.
+  - Closing a tab now also drops what was worked out for that file (colors, hints, what was last
+    checked), which stayed until Coiman was closed (2026-12-12).
 - **Window snapshot tests** drawn off screen, kept out of the normal test run (`#[ignore]`) and
   run on their own, so the look of a panel is checked without slowing every build.
 - **Integration tests against the real tools** (an SDK, a language server, a debugger) on fixture

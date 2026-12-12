@@ -107,6 +107,7 @@ impl SearchPanel {
             let edit = ui.add(
                 egui::TextEdit::singleline(&mut self.query.text)
                     .hint_text(t!("Search"))
+                    .align(crate::ui::theme::reading_start())
                     .desired_width(ui.available_width()),
             );
             if self.focus_requested {
@@ -129,11 +130,13 @@ impl SearchPanel {
         if self.show_globs {
             ui.add(
                 egui::TextEdit::singleline(&mut self.query.include)
-                    .hint_text(t!("files to include, e.g. src/**, *.rs")),
+                    .hint_text(t!("files to include, e.g. src/**, *.rs"))
+                    .align(crate::ui::theme::reading_start()),
             );
             ui.add(
                 egui::TextEdit::singleline(&mut self.query.exclude)
-                    .hint_text(t!("files to exclude, e.g. *.md, tests/**")),
+                    .hint_text(t!("files to exclude, e.g. *.md, tests/**"))
+                    .align(crate::ui::theme::reading_start()),
             );
         }
 
@@ -176,7 +179,9 @@ impl SearchPanel {
             return;
         }
         let hint = if self.query.regex { "Replace ($1 for groups)" } else { "Replace" };
-        let edit = ui.add(egui::TextEdit::singleline(&mut self.replacement).hint_text(hint));
+        let edit = ui.add(
+            egui::TextEdit::singleline(&mut self.replacement).hint_text(hint).align(crate::ui::theme::reading_start()),
+        );
         if std::mem::take(&mut self.focus_replace) {
             edit.request_focus();
         }

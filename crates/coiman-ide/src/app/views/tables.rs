@@ -67,6 +67,15 @@ pub(crate) struct Tables {
     colors: HashMap<u64, (u64, Option<Lines>)>,
 }
 
+impl Tables {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.views.remove(&uid);
+        self.showing.remove(&uid);
+        self.colors.remove(&uid);
+    }
+}
+
 struct Source<'a> {
     table: &'a Table,
     order: &'a [u32],

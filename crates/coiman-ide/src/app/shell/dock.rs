@@ -169,18 +169,27 @@ impl CodeApp {
             egui::pos2(strip.center().x.max(strip.left() + width / 2.0 + 8.0), strip.center().y),
             egui::vec2(width, BUTTON.y + 6.0),
         );
+        // What's beside the dock swaps sides with it.
+        let news = egui::Rect::from_min_max(strip.left_top(), egui::pos2(pill.left() - 16.0, strip.bottom()));
+        let news = theme::placed(strip, news.shrink2(egui::vec2(12.0, 0.0)));
+        let status = egui::Rect::from_min_max(egui::pos2(pill.right() + 16.0, strip.top()), strip.right_bottom());
+        let status = theme::placed(strip, status.shrink2(egui::vec2(8.0, 0.0)));
+        let pill = theme::placed(strip, pill);
         let p = ui.painter();
         p.rect_filled(pill, pill.height() / 2.0, pal.sidebar_bg);
         p.rect_stroke(pill, pill.height() / 2.0, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
+        // Laid out from the left, and mirrored in the pill when the interface reads from the right.
+        let button_at =
+            |x: f32| theme::placed(pill, egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), BUTTON));
         let mut x = pill.left() + 8.0;
         let mut open_at = None;
         for (view, icon, tip, command) in side {
             let agents = matches!(view, SidebarView::Agents);
             let open = if agents { self.agents.is_open() } else { self.sidebar_shown() && self.sidebar_view == view };
+            let rect = button_at(x);
             if open {
-                open_at = Some(x + BUTTON.x / 2.0);
+                open_at = Some(rect.center().x);
             }
-            let rect = egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), BUTTON);
             if self.dock_button(ui, rect, icon, t!(tip), open) {
                 if agents {
                     self.agents.toggle();
@@ -203,17 +212,19 @@ impl CodeApp {
             x += BUTTON.x;
         }
         // Between the sheets and the panels.
-        let sep = egui::pos2(x + 6.0, pill.center().y);
+        let sep =
+            theme::placed(pill, egui::Rect::from_center_size(egui::pos2(x + 6.0, pill.center().y), egui::Vec2::ZERO));
+        let sep = sep.center();
         ui.painter()
             .line_segment([sep - egui::vec2(0.0, 9.0), sep + egui::vec2(0.0, 9.0)], egui::Stroke::new(1.0, pal.border));
         x += 12.0;
         let mut panel_at = None;
         for (tab, icon, tip, command) in PANELS {
             let open = self.panel_visible && self.panel_tab == tab;
+            let rect = button_at(x);
             if open {
-                panel_at = Some(x + BUTTON.x / 2.0);
+                panel_at = Some(rect.center().x);
             }
-            let rect = egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), BUTTON);
             if self.dock_button(ui, rect, icon, t!(tip), open) {
                 cmd = Some(command);
             }
@@ -241,12 +252,8 @@ impl CodeApp {
             }
         }
         // What's going on (servers starting, messages), left of the dock.
-        let news = egui::Rect::from_min_max(strip.left_top(), egui::pos2(pill.left() - 16.0, strip.bottom()))
-            .shrink2(egui::vec2(12.0, 0.0));
         if news.width() > 60.0 {
-            let mut child = ui.new_child(
-                egui::UiBuilder::new().max_rect(news).layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(news).layout(theme::reading_order()));
             child.spacing_mut().item_spacing.x = 14.0;
             let small = egui::TextStyle::Small.resolve(child.style()).size + 1.0;
             if let Some(text) = self.lsp_status_text() {
@@ -264,12 +271,8 @@ impl CodeApp {
             }
         }
         // The status, in what's left right of the dock.
-        let status = egui::Rect::from_min_max(egui::pos2(pill.right() + 16.0, strip.top()), strip.right_bottom())
-            .shrink2(egui::vec2(8.0, 0.0));
         if status.width() > 60.0 {
-            let mut child = ui.new_child(
-                egui::UiBuilder::new().max_rect(status).layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(status).layout(theme::reading_order()));
             cmd = cmd.or(self.status_bar(&mut child));
             self.tour_spot("status", status);
         }

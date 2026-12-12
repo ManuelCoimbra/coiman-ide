@@ -62,6 +62,13 @@ pub(crate) struct FontPreview {
     drawing: Option<Receiver<Drawn>>,
 }
 
+impl FontPreview {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.inline.remove(&uid);
+    }
+}
+
 /// Where the text's baseline sits in a picture from `draw_text`, as a share of its height.
 const BASELINE: f32 = 1.15 / 1.6;
 

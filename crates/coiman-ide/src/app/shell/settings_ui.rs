@@ -1101,12 +1101,13 @@ impl CodeApp {
         let pal = theme::colors();
         let frame = egui::Frame::new().fill(pal.editor_bg).inner_margin(egui::Margin::symmetric(18, 12));
         frame.show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            theme::reading_row_wrapped(ui, |ui| {
                 let search_w = (ui.available_width() - 280.0).clamp(140.0, 300.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut state.filter)
                         .hint_text(t!("Search settings"))
-                        .desired_width(search_w),
+                        .desired_width(search_w)
+                        .align(theme::reading_start()),
                 );
                 ui.selectable_value(&mut state.workspace, false, t!("User"));
                 ui.add_enabled_ui(workspace_allowed, |ui| {
@@ -1130,7 +1131,7 @@ impl CodeApp {
                     || t!(r.help).to_lowercase().contains(&filter)
                     || r.key.contains(&filter)
             };
-            ui.horizontal_wrapped(|ui| {
+            theme::reading_row_wrapped(ui, |ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                 for (title, _) in SECTIONS {
                     let selected = state.jump == Some(title);
@@ -1146,7 +1147,7 @@ impl CodeApp {
                     if rows.is_empty() {
                         continue;
                     }
-                    let heading = section_title(ui, title);
+                    let heading = theme::reading_column(ui, |ui| section_title(ui, title)).inner;
                     if state.jump == Some(title) {
                         heading.scroll_to_me(Some(Align::TOP));
                         state.jump = None;
@@ -1285,12 +1286,13 @@ impl CodeApp {
                 // Its first frame lays out unbounded, and egui keeps a window as wide as its
                 // content was: hold the content to the size wanted.
                 ui.set_max_width(size.x - 36.0);
-                ui.horizontal_wrapped(|ui| {
+                theme::reading_row_wrapped(ui, |ui| {
                     let search_w = (ui.available_width() - 16.0).clamp(120.0, 240.0);
                     ui.add(
                         egui::TextEdit::singleline(&mut state.filter)
                             .hint_text(t!("Search settings"))
-                            .desired_width(search_w),
+                            .desired_width(search_w)
+                            .align(theme::reading_start()),
                     );
                     ui.selectable_value(&mut state.workspace, false, t!("User"));
                     ui.add_enabled_ui(workspace_allowed, |ui| {
@@ -1314,7 +1316,7 @@ impl CodeApp {
                         || r.key.contains(&filter)
                 };
                 ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
+                theme::reading_row_wrapped(ui, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                     for (title, rows) in SECTIONS {
                         if !rows.iter().any(matches) {
@@ -1364,7 +1366,7 @@ impl CodeApp {
                         if !rows.iter().any(matches) {
                             continue;
                         }
-                        let heading = section_title(ui, title);
+                        let heading = theme::reading_column(ui, |ui| section_title(ui, title)).inner;
                         if state.jump == Some(*title) {
                             heading.scroll_to_me(Some(egui::Align::TOP));
                             state.jump = None;

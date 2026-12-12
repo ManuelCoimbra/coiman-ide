@@ -851,6 +851,17 @@ impl CodeApp {
         self.views.remove(&doc.uid);
         self.hidden_forget(doc.uid);
         self.indent_chosen.remove(&doc.uid);
+        self.auto_save.forget(doc.uid);
+        self.bookmarks.forget(doc.uid);
+        self.color_preview.forget(doc.uid);
+        self.font_preview.forget(doc.uid);
+        self.light_colors.forget(doc.uid);
+        self.likely.forget(doc.uid);
+        self.markup.forget(doc.uid);
+        self.tree_tools.forget(doc.uid);
+        self.tables.forget(doc.uid);
+        self.repls.clear_answers(doc.uid);
+        self.lsp.extra.forget(doc.uid);
         self.lsp_did_close(&doc);
         if let Some(worker) = &self.syntax
             && doc.ts.is_some()

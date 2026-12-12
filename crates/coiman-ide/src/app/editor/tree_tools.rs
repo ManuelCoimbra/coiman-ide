@@ -62,6 +62,13 @@ pub(crate) struct TreeTools {
     found: HashMap<PathBuf, (PathBuf, Vec<lt::Diagnostic>)>,
 }
 
+impl TreeTools {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.scanned.remove(&uid);
+    }
+}
+
 fn range_of(hit: &Hit) -> lt::Range {
     lt::Range {
         start: lt::Position { line: hit.start.0, character: hit.start.1 },

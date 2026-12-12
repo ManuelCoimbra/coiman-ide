@@ -45,6 +45,51 @@ pub fn reading_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
     ui.allocate_ui_with_layout(start, reading_order(), add)
 }
 
+/// Like [`reading_row`], going on to the next line when the row is full.
+pub fn reading_row_wrapped<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    if !coiman_core::i18n::right_to_left() {
+        return ui.horizontal_wrapped(add);
+    }
+    let start = egui::vec2(ui.available_size_before_wrap().x, ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(start, reading_order().with_main_wrap(true), add)
+}
+
+/// A menu, or inside a menu, the button of a smaller one: its arrow points the way it's read.
+pub fn menu_button<R>(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+    use egui::containers::menu::{SubMenuButton, is_in_menu};
+    if coiman_core::i18n::right_to_left() && is_in_menu(ui) {
+        let name = (egui::RichText::new("‹").weak(), egui::Atom::grow(), text);
+        SubMenuButton::from_button(egui::Button::new(name)).ui(ui, add).0
+    } else {
+        ui.menu_button(text, add).response
+    }
+}
+
+/// Where `inner`, placed by hand from the left of `outer`, goes: there, or the same distance
+/// from the right when the interface reads from the right.
+pub fn placed(outer: egui::Rect, inner: egui::Rect) -> egui::Rect {
+    if coiman_core::i18n::right_to_left() {
+        let left = outer.left() + outer.right() - inner.right();
+        egui::Rect::from_min_size(egui::pos2(left, inner.top()), inner.size())
+    } else {
+        inner
+    }
+}
+
+/// Where text drawn by hand starts, `inset` from the start of `rect` and `down` from its top.
+pub fn text_start(rect: egui::Rect, inset: f32, down: f32) -> (egui::Pos2, egui::Align2) {
+    if coiman_core::i18n::right_to_left() {
+        (egui::pos2(rect.right() - inset, rect.top() + down), egui::Align2::RIGHT_TOP)
+    } else {
+        (egui::pos2(rect.left() + inset, rect.top() + down), egui::Align2::LEFT_TOP)
+    }
+}
+
+/// The side text starts at, for a field.
+pub fn reading_start() -> egui::Align2 {
+    if coiman_core::i18n::right_to_left() { egui::Align2::RIGHT_CENTER } else { egui::Align2::LEFT_CENTER }
+}
+
 /// The layout of a row in reading order.
 pub fn reading_order() -> egui::Layout {
     if coiman_core::i18n::right_to_left() {
@@ -624,5 +669,26 @@ mod chrome_tests {
     fn density_sets_row_height() {
         let normal = density_lines(Density::Normal);
         assert!(density_lines(Density::Compact) < normal && density_lines(Density::Roomy) > normal);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_placed_by_hand_mirrors_in_its_box() {
+        let outer = egui::Rect::from_min_max(egui::pos2(100.0, 0.0), egui::pos2(300.0, 50.0));
+        let inner = egui::Rect::from_min_size(egui::pos2(110.0, 5.0), egui::vec2(20.0, 10.0));
+        coiman_core::i18n::set_direction_on_this_thread(Some(false));
+        assert_eq!(placed(outer, inner), inner);
+        assert_eq!(text_start(outer, 10.0, 5.0), (inner.min, egui::Align2::LEFT_TOP));
+        coiman_core::i18n::set_direction_on_this_thread(Some(true));
+        let mirrored = placed(outer, inner);
+        assert_eq!(mirrored.right_top(), egui::pos2(290.0, 5.0));
+        assert_eq!(mirrored.size(), inner.size());
+        assert_eq!(placed(outer, mirrored), inner);
+        assert_eq!(text_start(outer, 10.0, 5.0), (mirrored.right_top(), egui::Align2::RIGHT_TOP));
+        coiman_core::i18n::set_direction_on_this_thread(None);
     }
 }

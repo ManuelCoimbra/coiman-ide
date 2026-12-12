@@ -76,26 +76,24 @@ impl CodeApp {
 
         let mut cmd = None;
         let (left_room, right_room) = window_buttons_room();
-        let menus_right = ui
-            .scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(bar.with_min_x(bar.min.x + left_room).with_max_x(bar.max.x - right_room)),
-                |ui| {
-                    ui.horizontal_centered(|ui| {
-                        ui.add_space(10.0);
-                        let logo = egui::Rect::from_center_size(
-                            ui.cursor().min + egui::vec2(8.0, HEIGHT / 2.0),
-                            egui::vec2(16.0, 16.0),
-                        );
-                        egui::Image::new(&logo_texture(ui.ctx())).paint_at(ui, logo);
-                        ui.add_space(24.0);
-                        let (c, end) = self.menu_bar(ui);
-                        cmd = c;
-                        end
-                    })
-                    .inner
-                },
-            )
+        // Everything but the window buttons goes in here: worked out from the left, and placed
+        // from the right when the interface reads from there.
+        let inside = bar.with_min_x(bar.min.x + left_room).with_max_x(bar.max.x - right_room);
+        let menus_end = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| {
+                ui.with_layout(theme::reading_order(), |ui| {
+                    ui.add_space(10.0);
+                    let (at, _) = theme::text_start(ui.cursor(), 0.0, HEIGHT / 2.0);
+                    let aside = if coiman_core::i18n::right_to_left() { -8.0 } else { 8.0 };
+                    let logo = egui::Rect::from_center_size(at + egui::vec2(aside, 0.0), egui::vec2(16.0, 16.0));
+                    egui::Image::new(&logo_texture(ui.ctx())).paint_at(ui, logo);
+                    ui.add_space(24.0);
+                    let (c, last) = self.menu_bar(ui);
+                    cmd = c;
+                    theme::placed(inside, last).max.x
+                })
+                .inner
+            })
             .inner;
 
         // The title, centered in the window but never over the menus or buttons.
@@ -107,11 +105,11 @@ impl CodeApp {
         let target = self.run_target_label();
         let target_galley = target.map(|t| ui.painter().layout_no_wrap(t, font_for_target(ui), pal.text_dim));
         let target_width = target_galley.as_ref().map_or(0.0, |g| g.size().x.min(180.0) + 28.0);
-        let room = egui::Rangef::new(menus_right + 16.0, bar.max.x - right_room - RUN_BUTTON - target_width - 16.0);
+        let room = egui::Rangef::new(menus_end + 16.0, inside.max.x - RUN_BUTTON - target_width - 16.0);
         if room.span() > 40.0 {
-            let width = galley.size().x.min(room.span());
-            let x = (bar.center().x - width / 2.0).clamp(room.min, room.max - width);
-            let clip = egui::Rect::from_x_y_ranges(room, bar.y_range());
+            let clip = theme::placed(inside, egui::Rect::from_x_y_ranges(room, bar.y_range()));
+            let width = galley.size().x.min(clip.width());
+            let x = (bar.center().x - width / 2.0).clamp(clip.min.x, clip.max.x - width);
             ui.painter().with_clip_rect(clip).galley(
                 egui::pos2(x, bar.center().y - galley.size().y / 2.0),
                 galley,
@@ -119,25 +117,28 @@ impl CodeApp {
             );
         }
 
-        // Run Program, just left of the window buttons.
-        let run_rect = egui::Rect::from_min_size(
-            egui::pos2(bar.max.x - right_room - RUN_BUTTON, bar.min.y),
-            egui::vec2(RUN_BUTTON, HEIGHT),
-        );
-        // What Run starts, just left of it.
+        // Run Program, just before the window buttons.
+        let run_rect =
+            egui::Rect::from_min_size(egui::pos2(inside.max.x - RUN_BUTTON, bar.min.y), egui::vec2(RUN_BUTTON, HEIGHT));
+        // What Run starts, just before it.
         if let Some(galley) = target_galley {
             let rect = egui::Rect::from_min_size(
                 egui::pos2(run_rect.min.x - target_width, bar.min.y),
                 egui::vec2(target_width, HEIGHT),
             );
+            let rect = theme::placed(inside, rect);
             let choose = ui.interact(rect, egui::Id::unique("run_target"), Sense::click());
             if choose.hovered() {
                 ui.painter().rect_filled(rect, 0.0, pal.hover_bg);
             }
-            let text = egui::pos2(rect.min.x + 8.0, rect.center().y - galley.size().y / 2.0);
+            let top = rect.center().y - galley.size().y / 2.0;
+            let text = egui::Rect::from_min_size(egui::pos2(rect.min.x + 8.0, top), galley.size());
+            let text = theme::placed(rect, text).min;
             let clip = egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x - 18.0, rect.max.y));
-            ui.painter().with_clip_rect(clip).galley(text, galley, pal.text_dim);
-            let (x, y) = (rect.max.x - 13.0, rect.center().y);
+            ui.painter().with_clip_rect(theme::placed(rect, clip)).galley(text, galley, pal.text_dim);
+            let arrow = egui::pos2(rect.max.x - 13.0, rect.center().y);
+            let arrow = theme::placed(rect, egui::Rect::from_center_size(arrow, egui::Vec2::ZERO)).center();
+            let (x, y) = (arrow.x, arrow.y);
             ui.painter().add(egui::Shape::convex_polygon(
                 vec![egui::pos2(x - 3.0, y - 2.0), egui::pos2(x + 3.0, y - 2.0), egui::pos2(x, y + 2.0)],
                 pal.text_dim,
@@ -147,6 +148,7 @@ impl CodeApp {
                 cmd = Some(Command::ChooseRunTarget);
             }
         }
+        let run_rect = theme::placed(inside, run_rect);
         if self.run_button_visible() {
             let run = ui.interact(run_rect, egui::Id::unique("run_program"), Sense::click());
             if run.hovered() {
@@ -184,16 +186,18 @@ impl CodeApp {
             .map(|r| r.file_name().map_or_else(|| r.display().to_string(), |n| n.to_string_lossy().into_owned()));
         let badge = name.as_deref().map(project_tree::project_badge);
 
-        // The project's color fading out behind the left of the bar.
+        // The project's color fading out behind the start of the bar.
         let dockbar = theme::dock();
         if let Some((_, [r, g, b])) = badge.clone().filter(|_| !dockbar) {
             let glow = Color32::from_rgba_unmultiplied(r, g, b, 50);
-            let end = (bar.min.x + 460.0).min(bar.max.x);
+            let lit = theme::placed(bar, bar.with_max_x((bar.min.x + 460.0).min(bar.max.x)));
+            let (start, end) =
+                if coiman_core::i18n::right_to_left() { (lit.right(), lit.left()) } else { (lit.left(), lit.right()) };
             let mut mesh = egui::Mesh::default();
-            mesh.colored_vertex(bar.left_top(), glow);
+            mesh.colored_vertex(egui::pos2(start, bar.min.y), glow);
             mesh.colored_vertex(egui::pos2(end, bar.min.y), Color32::TRANSPARENT);
             mesh.colored_vertex(egui::pos2(end, bar.max.y), Color32::TRANSPARENT);
-            mesh.colored_vertex(bar.left_bottom(), glow);
+            mesh.colored_vertex(egui::pos2(start, bar.max.y), glow);
             mesh.add_triangle(0, 1, 2);
             mesh.add_triangle(0, 2, 3);
             ui.painter().add(mesh);
@@ -268,6 +272,7 @@ impl CodeApp {
                             egui::pos2(rect.right() - cross_w, rect.top()),
                             egui::vec2(cross_w, row_h),
                         );
+                        let cross = theme::placed(rect, cross);
                         let on_cross = row.hover_pos().is_some_and(|p| cross.contains(p));
                         let painter = ui.painter();
                         if row.hovered() {
@@ -279,14 +284,15 @@ impl CodeApp {
                             egui::pos2(rect.left() + 4.0, rect.center().y - badge_w / 2.0),
                             egui::vec2(badge_w, badge_w),
                         );
+                        let badge = theme::placed(rect, badge);
                         let fill = if there { Color32::from_rgb(r, g, b) } else { pal.text_dim.gamma_multiply(0.5) };
                         painter.rect_filled(badge, 4.0, fill);
                         let small = egui::FontId::proportional(badge_w * 0.5);
                         painter.text(badge.center(), egui::Align2::CENTER_CENTER, letters, small, Color32::WHITE);
                         // The name.
                         let color = if there { pal.text } else { pal.text_dim };
-                        let at = egui::pos2(badge.right() + 8.0, rect.center().y);
-                        let shown = painter.text(at, egui::Align2::LEFT_CENTER, &name, font.clone(), color);
+                        let (at, align) = theme::row_start(rect, 4.0 + badge_w + 8.0);
+                        let shown = painter.text(at, align, &name, font.clone(), color);
                         if !there {
                             let y = shown.center().y;
                             painter.line_segment(
@@ -304,7 +310,7 @@ impl CodeApp {
                                 ),
                                 egui::vec2(size, size),
                             );
-                            icons::paint(painter, mark, Icon::SourceControl, pal.text_dim);
+                            icons::paint(painter, theme::placed(rect, mark), Icon::SourceControl, pal.text_dim);
                         }
                         // The ×, brighter under the pointer.
                         if on_cross {
@@ -511,15 +517,20 @@ impl CodeApp {
         }
     }
 
-    /// The menus in a row; also returns where the last one ends.
-    pub(crate) fn menu_bar(&mut self, ui: &mut egui::Ui) -> (Option<Command>, f32) {
-        let mut out = (None, 0.0);
+    /// The menus in a row; also returns the last one's place.
+    pub(crate) fn menu_bar(&mut self, ui: &mut egui::Ui) -> (Option<Command>, egui::Rect) {
+        if coiman_core::i18n::right_to_left() {
+            // egui's own bar always runs from the left.
+            egui::containers::menu::menu_style(ui.style_mut());
+            return self.menus(ui);
+        }
+        let mut out = (None, egui::Rect::ZERO);
         egui::MenuBar::new().ui(ui, |ui| out = self.menus(ui));
         out
     }
 
     /// Each menu, in whatever `ui` lays them out.
-    fn menus(&mut self, ui: &mut egui::Ui) -> (Option<Command>, f32) {
+    fn menus(&mut self, ui: &mut egui::Ui) -> (Option<Command>, egui::Rect) {
         let mut cmd = None;
         let mut recent_click = None;
         let end;
@@ -529,16 +540,23 @@ impl CodeApp {
         let agents = self.agents_available();
         {
             let mut item = |ui: &mut egui::Ui, label: &str, c: Command| {
-                if ui.add(egui::Button::new(label).shortcut_text(keymap.shortcut_text(c))).clicked() {
+                let keys = keymap.shortcut_text(c);
+                let button = if coiman_core::i18n::right_to_left() {
+                    // Its name at the right, its keys at the left.
+                    egui::Button::new((RichText::new(keys).weak(), egui::Atom::grow(), label))
+                } else {
+                    egui::Button::new(label).shortcut_text(keys)
+                };
+                if ui.add(button).clicked() {
                     cmd = Some(c);
                 }
             };
-            ui.menu_button(t!("File"), |ui| {
+            theme::menu_button(ui, t!("File"), |ui| {
                 item(ui, t!("New Text File"), Command::NewFile);
                 ui.separator();
                 item(ui, t!("Open File..."), Command::OpenFile);
                 item(ui, t!("Open Folder..."), Command::OpenFolder);
-                ui.menu_button(t!("Open Recent"), |ui| {
+                theme::menu_button(ui, t!("Open Recent"), |ui| {
                     if let Some(click) = self.recent_menu(ui) {
                         recent_click = Some(click);
                     }
@@ -548,7 +566,7 @@ impl CodeApp {
                 item(ui, t!("Save As..."), Command::SaveAs);
                 item(ui, t!("Save All"), Command::SaveAll);
                 ui.separator();
-                ui.menu_button(t!("Preferences"), |ui| {
+                theme::menu_button(ui, t!("Preferences"), |ui| {
                     item(ui, t!("Settings"), Command::OpenUserSettings);
                     item(ui, t!("Workspace Settings"), Command::OpenWorkspaceSettings);
                     item(ui, t!("Keyboard Shortcuts"), Command::OpenKeybindings);
@@ -560,7 +578,7 @@ impl CodeApp {
                 item(ui, t!("Reopen Closed Editor"), Command::ReopenClosedEditor);
                 item(ui, t!("Exit"), Command::Quit);
             });
-            ui.menu_button(t!("Edit"), |ui| {
+            theme::menu_button(ui, t!("Edit"), |ui| {
                 item(ui, t!("Find"), Command::Find);
                 item(ui, t!("Find in Files"), Command::ShowSearch);
                 ui.separator();
@@ -571,7 +589,7 @@ impl CodeApp {
                 item(ui, t!("Quick Fix..."), Command::QuickFix);
                 item(ui, t!("Format Document"), Command::FormatDocument);
             });
-            ui.menu_button(t!("Selection"), |ui| {
+            theme::menu_button(ui, t!("Selection"), |ui| {
                 item(ui, t!("Copy Line Up"), Command::CopyLinesUp);
                 item(ui, t!("Copy Line Down"), Command::CopyLinesDown);
                 item(ui, t!("Move Line Up"), Command::MoveLinesUp);
@@ -593,7 +611,7 @@ impl CodeApp {
                 item(ui, t!("Select Argument"), Command::SelectArgument);
                 item(ui, t!("Select Comment"), Command::SelectComment);
             });
-            ui.menu_button(t!("View"), |ui| {
+            theme::menu_button(ui, t!("View"), |ui| {
                 item(ui, t!("Command Palette..."), Command::CommandPalette);
                 ui.separator();
                 item(ui, t!("Explorer"), Command::ShowExplorer);
@@ -626,7 +644,7 @@ impl CodeApp {
                 item(ui, t!("Zoom Code Out"), Command::CodeZoomOut);
                 item(ui, t!("Reset Code Zoom"), Command::ResetCodeZoom);
             });
-            ui.menu_button(t!("Go"), |ui| {
+            theme::menu_button(ui, t!("Go"), |ui| {
                 item(ui, t!("Search Everywhere"), Command::SearchEverywhere);
                 item(ui, t!("Go to File..."), Command::QuickOpen);
                 item(ui, t!("Go to Bracket"), Command::JumpToBracket);
@@ -653,7 +671,7 @@ impl CodeApp {
                 item(ui, t!("Next Problem"), Command::NextProblem);
                 item(ui, t!("Previous Problem"), Command::PreviousProblem);
             });
-            ui.menu_button(t!("Terminal"), |ui| {
+            theme::menu_button(ui, t!("Terminal"), |ui| {
                 item(ui, t!("New Terminal"), Command::NewTerminal);
                 item(ui, t!("Toggle Terminal"), Command::ToggleTerminal);
                 ui.separator();
@@ -662,7 +680,7 @@ impl CodeApp {
                 item(ui, t!("Kill Terminal"), Command::KillTerminal);
                 item(ui, t!("Move Terminal into New Window"), Command::DetachTerminal);
             });
-            let run = ui.menu_button(t!("Run"), |ui| {
+            let run = theme::menu_button(ui, t!("Run"), |ui| {
                 if cargo_project {
                     item(ui, t!("Start Debugging"), Command::StartDebugging);
                     item(ui, t!("Stop Debugging"), Command::StopDebugging);
@@ -710,7 +728,7 @@ impl CodeApp {
                     item(ui, t!("Cargo Clippy"), Command::CargoClippy);
                 }
             });
-            end = run.response.rect.max.x;
+            end = run.rect;
         }
         if let Some(click) = recent_click {
             self.recent_click(click);
@@ -1810,7 +1828,7 @@ impl CodeApp {
     /// Draws the status bar. Returns a command when a clickable item was clicked.
     pub(crate) fn status_bar(&mut self, ui: &mut egui::Ui) -> Option<Command> {
         let mut status_cmd = None;
-        ui.horizontal(|ui| {
+        theme::reading_row(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 16.0;
             let size = small_size(ui);
             let white = |s: String| RichText::new(s).size(size).color(theme::colors().status_fg);
@@ -1924,7 +1942,7 @@ impl CodeApp {
                     });
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(theme::from_the_end(), |ui| {
                 // A port's own item (Android's keyboard button) goes furthest right.
                 crate::hooks::status_bar_item(ui);
                 // What fits, by priority: the right side never runs over the left (in the Dock

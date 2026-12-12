@@ -21,6 +21,13 @@ pub(crate) struct BookmarkState {
     listed: Vec<(String, PathBuf, usize)>,
 }
 
+impl BookmarkState {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.seen.remove(&uid);
+    }
+}
+
 fn key(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }

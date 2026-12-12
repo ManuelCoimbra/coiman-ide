@@ -44,6 +44,14 @@ pub(crate) struct Likely {
     changed_since: Option<f64>,
 }
 
+impl Likely {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.scanned.remove(&uid);
+        self.analyzer_ran.remove(&uid);
+    }
+}
+
 fn diagnostic(finding: &Finding, source: &str) -> lt::Diagnostic {
     lt::Diagnostic {
         range: lt::Range::new(

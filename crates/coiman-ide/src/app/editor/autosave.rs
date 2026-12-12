@@ -19,6 +19,13 @@ pub(crate) struct AutoSave {
     pub(crate) skip_history: bool,
 }
 
+impl AutoSave {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.seen.remove(&uid);
+    }
+}
+
 impl CodeApp {
     fn can_auto_save(&self, i: usize) -> bool {
         let doc = &self.docs[i];

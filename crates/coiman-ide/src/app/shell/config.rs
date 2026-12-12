@@ -70,13 +70,15 @@ impl CodeApp {
         let (mut choice, mut look) = (None, false);
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
+            let words = |ui: &mut egui::Ui| {
                 let name = folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned());
                 ui.label(t!(
                     "Restricted Mode: do you trust the authors of \"{name}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files.",
                     name = name
                 ))
                 .on_hover_text(folder.display().to_string());
+            };
+            let mut buttons = |ui: &mut egui::Ui| {
                 if ui.button(t!("See What It Can Run")).clicked() {
                     look = true;
                 }
@@ -86,7 +88,19 @@ impl CodeApp {
                 if ui.button(t!("Stay Restricted")).clicked() {
                     choice = Some(false);
                 }
-            });
+            };
+            if coiman_core::i18n::right_to_left() {
+                // On lines of their own: text that wraps mid-row does so from the left.
+                theme::reading_column(ui, |ui| {
+                    words(ui);
+                    theme::reading_row_wrapped(ui, buttons);
+                });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    words(ui);
+                    buttons(ui);
+                });
+            }
         });
         match choice {
             Some(true) => self.set_workspace_trust(ui.ctx(), &folder, true),

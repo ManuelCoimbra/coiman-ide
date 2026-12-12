@@ -17,6 +17,13 @@ pub(crate) struct LightColors {
     done: HashMap<u64, (u64, u64, Lines)>,
 }
 
+impl LightColors {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.done.remove(&uid);
+    }
+}
+
 fn capture(kind: Kind) -> &'static str {
     match kind {
         Kind::Comment => "comment",
@@ -60,5 +67,27 @@ impl CodeApp {
         let lines = Arc::new(lines);
         self.light_colors.done.insert(uid, (version, generation, lines.clone()));
         deco.highlights.push(lines);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_tab_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("coiman-forget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.hc");
+        std::fs::write(&file, "U0 Main() { return; }\n").unwrap();
+        let ctx = eframe::egui::Context::default();
+        let mut app = CodeApp::new(Some(dir.clone()), &ctx);
+        app.docs.clear();
+        app.open_file(&file);
+        app.light_colors_decorate(0, &mut Decorations::default());
+        assert_eq!(app.light_colors.done.len(), 1);
+        app.close_tab(0);
+        assert!(app.light_colors.done.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -9,7 +9,8 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   either language. Text not translated yet shows in English. Chinese uses the system's fonts.
 - **Right to left**: **Settings > Look > Direction** (`workbench.interface_direction`) mirrors
   the window, with the activity bar, side bar and side panels on the right. Automatic does it for
-  languages written from the right; the inside of panels is next (see RIGHT-TO-LEFT.md).
+  languages written from the right. Menus, Settings and the Welcome page follow; right-click
+  menus, dialogs and the bottom panels are next (see RIGHT-TO-LEFT.md).
   See [TRANSLATING.md](TRANSLATING.md).
 - Integrated title bar, as in VS Code: menus, the window title and the window buttons share
   one bar. Drag it to move the window, double-click it to maximize, resize from any edge.

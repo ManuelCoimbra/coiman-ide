@@ -69,21 +69,23 @@ fn tile(ui: &mut egui::Ui, width: f32, icon: Icon, title: &str, line: &str, keys
     p.rect_stroke(rect, 12.0, egui::Stroke::new(1.0 + hover, edge), egui::StrokeKind::Inside);
     // The icon on a round tile of the accent color.
     let spot = egui::Rect::from_min_size(rect.min + egui::vec2(16.0, 16.0), egui::vec2(34.0, 34.0));
+    let spot = theme::placed(rect, spot);
     p.rect_filled(spot, 9.0, pal.accent.gamma_multiply(0.18 + 0.12 * hover));
     icons::paint(p, spot.shrink(7.0), icon, pal.accent);
     let font = egui::TextStyle::Body.resolve(ui.style());
-    p.text(
-        rect.min + egui::vec2(16.0, 64.0),
-        Align2::LEFT_TOP,
-        title,
-        egui::FontId::proportional(font.size * 1.1),
-        pal.text,
-    );
+    let (at, align) = theme::text_start(rect, 16.0, 64.0);
+    p.text(at, align, title, egui::FontId::proportional(font.size * 1.1), pal.text);
     let small = egui::FontId::proportional(font.size * 0.85);
     let clip = rect.shrink2(egui::vec2(16.0, 0.0));
-    p.with_clip_rect(clip).text(rect.min + egui::vec2(16.0, 84.0), Align2::LEFT_TOP, line, small.clone(), pal.text_dim);
+    let (at, align) = theme::text_start(rect, 16.0, 84.0);
+    p.with_clip_rect(clip).text(at, align, line, small.clone(), pal.text_dim);
     if !keys.is_empty() {
-        p.text(rect.right_top() + egui::vec2(-14.0, 16.0), Align2::RIGHT_TOP, keys, small, pal.text_dim);
+        let (at, align) = if coiman_core::i18n::right_to_left() {
+            (rect.left_top() + egui::vec2(14.0, 16.0), Align2::LEFT_TOP)
+        } else {
+            (rect.right_top() + egui::vec2(-14.0, 16.0), Align2::RIGHT_TOP)
+        };
+        p.text(at, align, keys, small, pal.text_dim);
     }
     resp.clicked()
 }
@@ -103,16 +105,16 @@ impl CodeApp {
             let width = WIDTH.min(ui.available_width() - 48.0);
             let side = ((ui.available_width() - width) / 2.0).max(24.0);
             ui.add_space((ui.available_height() * 0.12).clamp(40.0, 140.0));
-            ui.horizontal(|ui| {
+            theme::reading_row(ui, |ui| {
                 ui.add_space(side);
-                ui.vertical(|ui| {
+                theme::reading_column(ui, |ui| {
                     ui.set_width(width);
                     // The greeting, with the icon.
-                    ui.horizontal(|ui| {
+                    theme::reading_row(ui, |ui| {
                         let logo = crate::app::workbench::logo_texture(ui.ctx());
                         ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(64.0, 64.0)));
                         ui.add_space(14.0);
-                        ui.vertical(|ui| {
+                        theme::reading_column(ui, |ui| {
                             ui.add_space(6.0);
                             let hello = match greeted(&self.settings.workbench.greeting_name) {
                                 Some(name) => t!("{greeting}, {name}.", greeting = greeting(), name = name),
@@ -135,20 +137,17 @@ impl CodeApp {
                         p.rect_filled(rect, 12.0, pal.accent.gamma_multiply(0.14 + 0.08 * hover));
                         p.rect_stroke(rect, 12.0, egui::Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
                         let font = egui::FontId::proportional(15.0);
-                        p.text(
-                            rect.left_center() + egui::vec2(18.0, 0.0),
-                            Align2::LEFT_CENTER,
-                            t!("New here? A two-minute tour shows where everything is."),
-                            font.clone(),
-                            pal.text,
-                        );
-                        p.text(
-                            rect.right_center() - egui::vec2(18.0, 0.0),
-                            Align2::RIGHT_CENTER,
-                            t!("Take the tour  →"),
-                            font,
-                            pal.accent,
-                        );
+                        let (at, align) = theme::row_start(rect, 18.0);
+                        let offer = t!("New here? A two-minute tour shows where everything is.");
+                        p.text(at, align, offer, font.clone(), pal.text);
+                        if coiman_core::i18n::right_to_left() {
+                            let at = rect.left_center() + egui::vec2(18.0, 0.0);
+                            let take = t!("Take the tour  →").replace('→', "←");
+                            p.text(at, Align2::LEFT_CENTER, take, font, pal.accent);
+                        } else {
+                            let at = rect.right_center() - egui::vec2(18.0, 0.0);
+                            p.text(at, Align2::RIGHT_CENTER, t!("Take the tour  →"), font, pal.accent);
+                        }
                         if resp.clicked() {
                             cmd = Some(Command::TakeTour);
                         }
@@ -190,7 +189,7 @@ impl CodeApp {
                             Command::NewFile,
                         ),
                     ];
-                    ui.horizontal(|ui| {
+                    theme::reading_row(ui, |ui| {
                         ui.spacing_mut().item_spacing.x = gap;
                         for (icon, title, line, k, c) in tiles {
                             if tile(ui, tile_w, icon, title, line, &k) {
@@ -201,9 +200,9 @@ impl CodeApp {
                     // Recent projects, as cards.
                     if !self.recent.projects.is_empty() {
                         ui.add_space(26.0);
-                        ui.horizontal(|ui| {
+                        theme::reading_row(ui, |ui| {
                             ui.label(RichText::new(t!("RECENT PROJECTS")).small().strong().color(pal.text_dim));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.with_layout(theme::from_the_end(), |ui| {
                                 if ui.link(RichText::new(t!("Clear...")).small()).clicked() {
                                     recent_click = Some(RecentClick::Clear);
                                 }
@@ -216,7 +215,7 @@ impl CodeApp {
                         let card_w = (width - 2.0 * gap) / 3.0;
                         let projects: Vec<_> = self.recent.projects.iter().take(6).cloned().collect();
                         for row in projects.chunks(3) {
-                            ui.horizontal(|ui| {
+                            theme::reading_row(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = gap;
                                 for entry in row {
                                     if let Some(click) = project_card(ui, card_w, entry) {
@@ -233,7 +232,7 @@ impl CodeApp {
                         ui.label(RichText::new(t!("RECENT FILES")).small().strong().color(pal.text_dim));
                         ui.add_space(4.0);
                         for entry in self.recent.files.iter().take(5) {
-                            ui.horizontal(|ui| {
+                            theme::reading_row(ui, |ui| {
                                 icons::show_file(ui, &entry.name(), 15.0);
                                 let link = ui.link(entry.name()).on_hover_text(entry.path.display().to_string());
                                 if link.clicked() {
@@ -248,7 +247,7 @@ impl CodeApp {
                     ui.add_space(28.0);
                     ui.separator();
                     ui.add_space(6.0);
-                    ui.horizontal_wrapped(|ui| {
+                    theme::reading_row_wrapped(ui, |ui| {
                         ui.spacing_mut().item_spacing.x = 18.0;
                         for (what, c, fallback) in [
                             (t!("Search anything"), Command::SearchEverywhere, t!("Double Shift")),
@@ -301,32 +300,30 @@ fn project_card(ui: &mut egui::Ui, width: f32, entry: &coiman_core::project::rec
     let name = entry.name();
     let (letters, [r, g, b]) = project_badge(&name);
     let badge = egui::Rect::from_min_size(rect.min + egui::vec2(12.0, 13.0), egui::vec2(36.0, 36.0));
+    let text_x = badge.right() + 12.0;
+    let clip = theme::placed(rect, rect.with_min_x(text_x).with_max_x(rect.right() - 30.0));
+    let badge = theme::placed(rect, badge);
     let color = if there { Color32::from_rgb(r, g, b) } else { pal.text_dim };
     p.rect_filled(badge, 8.0, color);
     p.text(badge.center(), Align2::CENTER_CENTER, letters, egui::FontId::proportional(14.0), Color32::WHITE);
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let text_x = badge.right() + 12.0;
-    let clip = rect.with_min_x(text_x).with_max_x(rect.right() - 30.0);
     let name_color = if there { pal.text } else { pal.text_dim };
-    p.with_clip_rect(clip).text(
-        egui::pos2(text_x, rect.top() + 14.0),
-        Align2::LEFT_TOP,
-        &name,
-        font.clone(),
-        name_color,
-    );
+    let (at, align) = theme::text_start(clip, 0.0, 14.0);
+    p.with_clip_rect(clip).text(at, align, &name, font.clone(), name_color);
     let folder = entry.path.parent().map(|f| f.display().to_string()).unwrap_or_default();
     let note = if there { folder } else { format!("not found · {folder}") };
     let small = egui::FontId::proportional(font.size * 0.8);
-    p.with_clip_rect(clip).text(egui::pos2(text_x, rect.top() + 35.0), Align2::LEFT_TOP, note, small, pal.text_dim);
+    let (at, align) = theme::text_start(clip, 0.0, 35.0);
+    p.with_clip_rect(clip).text(at, align, note, small, pal.text_dim);
     if entry.path.join(".git").exists() {
         let mark =
             egui::Rect::from_min_size(egui::pos2(rect.right() - 26.0, rect.top() + 10.0), egui::vec2(14.0, 14.0));
-        icons::paint(p, mark, Icon::SourceControl, pal.text_dim);
+        icons::paint(p, theme::placed(rect, mark), Icon::SourceControl, pal.text_dim);
     }
-    // The × shows on hover, bottom right.
+    // The × shows on hover, in the bottom corner at the row's end.
     let cross =
         egui::Rect::from_min_size(egui::pos2(rect.right() - 28.0, rect.bottom() - 28.0), egui::vec2(20.0, 20.0));
+    let cross = theme::placed(rect, cross);
     let on_cross = hover > 0.5 && ui.ctx().pointer_hover_pos().is_some_and(|pos| cross.contains(pos));
     if hover > 0.0 {
         let c = if on_cross { pal.text } else { pal.text_dim.gamma_multiply(hover) };

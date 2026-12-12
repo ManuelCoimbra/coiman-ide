@@ -168,6 +168,18 @@ pub(crate) struct LspExtra {
     symbols_query: Option<String>,
 }
 
+impl LspExtra {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.lenses.remove(&uid);
+        self.local_lenses.remove(&uid);
+        self.shown_inlays.remove(&uid);
+        self.tokens.remove(&uid);
+        self.token_data.remove(&uid);
+        self.inlays.remove(&uid);
+    }
+}
+
 /// What a semantic token type looks like, as a highlight capture name, when the theme
 /// has no semantic rule for it. Kinds of type each have their own, falling back to `type`.
 fn capture_of(token_type: &str, modifiers: &[&str]) -> Option<&'static str> {

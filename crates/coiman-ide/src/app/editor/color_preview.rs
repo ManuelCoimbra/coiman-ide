@@ -18,6 +18,13 @@ pub(crate) struct ColorPreview {
     done: HashMap<u64, (u64, u64, Lines)>,
 }
 
+impl ColorPreview {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.done.remove(&uid);
+    }
+}
+
 /// A color as drawn: see-through colors over the editor's background.
 fn shown(color: &css::Color, under: Color32) -> Color32 {
     let [r, g, b, a] = color.srgb8();

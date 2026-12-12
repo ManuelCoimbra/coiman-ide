@@ -26,6 +26,13 @@ pub(crate) struct Markup {
     changed_since: Option<f64>,
 }
 
+impl Markup {
+    /// Its document closed: nothing is kept of it.
+    pub(crate) fn forget(&mut self, uid: u64) {
+        self.checked.remove(&uid);
+    }
+}
+
 fn diagnostic(problem: &Problem) -> lt::Diagnostic {
     lt::Diagnostic {
         range: lt::Range::new(

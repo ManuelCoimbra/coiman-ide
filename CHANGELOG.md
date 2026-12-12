@@ -12,7 +12,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   language services milestone. Works on Android too.
 - **Right to left, first part**: Settings > Look > Direction mirrors the window's edges (activity
   bar, rails, side bar, side panels), the title bar and the window's buttons, the explorer and
-  the other side bar views, and the tab strip; Automatic follows the interface language.
+  the other side bar views, the tab strip, the menus, Settings, the Welcome page, the dock and the
+  status bar; Automatic follows the interface language.
 - **HolyC and CURSED**: colors, comments and Coiman's own completion and Go to Definition for
   `.HC`/`.HH` and `.💀` files.
 - **Android terminal**: the APK can carry its own Linux system (bash, python, git), unpacked into
@@ -52,6 +53,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - **Long sessions slowed down**: every file opened left a drawing layer behind, so frames took
   longer the more files had been opened. Found by the two-hour soak test.
+- **Closed files stayed in memory**: their colors, hints and checks were kept until Coiman was
+  closed. Closing the tab now drops them.
 - **Bottom panel tabs and the Run button** were in English in a translated interface (Problems,
   References, Output, Debug console, Terminal and the rest; "Current File"; REMOTES in Git).
 - **Scrolling the editor with a finger** (phone app, touch screens): a finger dragged over the

@@ -52,7 +52,8 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 1. Fonts, so the letters show at all. **Done.**
 2. Bidi in `epaint`: labels, menus and wrapped text first, then the cursor and selection in the
    editor. **Order done**: the cursor and selection are next.
-3. Mirroring, area by area. **The window's edges done**: the rest is next.
+3. Mirroring, area by area. **The window, its menus and its pages done**: right-click menus,
+   dialogs and the bottom panels are next.
 4. The translations: French needs none of the above and is done first. **French done.**
 
 ## What was done
@@ -67,9 +68,11 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
   Search (its box, toggles and results) and Source Control follow. Checked in the window on
   2026-12-11. The title bar too: the window's buttons at the left (close outermost), Run and
   Settings beside them, the project at the right; and the side bar's section headings.
-  Settings: each option's name and help at the right, its control at the left. Still left to
-  right: the menus' items, the Welcome page, the dock, Settings' search and category chips, and
-  the editor.
+  Settings: each option's name and help at the right, its control at the left, and the
+  search and category chips above them. The menus (names at the right, keys at the left, smaller
+  menus opening to the left), the Welcome page, the dock, the status bar and the Restricted Mode
+  bar. Checked in the Dock, Islands and classic layouts on 2026-12-12. Still left to right: the
+  right-click menus, the dialogs, the bottom panels and the editor.
 
 - `patches/epaint` (see [patches/README.md](../patches/README.md)) puts each row in display order
   with the `unicode-bidi` crate, after wrapping, and shapes each run in its own direction, so
