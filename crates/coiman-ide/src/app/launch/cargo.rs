@@ -598,7 +598,7 @@ impl CodeApp {
             JobKind::Tests(runner) => {
                 self.cargo.results.retain(|_, o| *o != Outcome::Running);
                 let (passed, failed) = job.counts;
-                let summary = format!("Tests finished: {passed} passed, {failed} failed");
+                let summary = t!("Tests finished: {passed} passed, {failed} failed", passed = passed, failed = failed);
                 self.push_output(summary.clone());
                 self.status = Some(summary);
                 let tests = job
@@ -644,7 +644,12 @@ impl CodeApp {
                     warnings,
                     first_error,
                 });
-                let summary = format!("cargo {tool}: {errors} error(s), {warnings} warning(s)");
+                let summary = t!(
+                    "cargo {tool}: {errors} errors, {warnings} warnings",
+                    tool = tool,
+                    errors = errors,
+                    warnings = warnings
+                );
                 self.push_output(summary.clone());
                 self.status = Some(summary);
                 if errors + warnings > 0 {
@@ -654,7 +659,7 @@ impl CodeApp {
             }
         }
         if !exit.success() && self.cargo.output.iter().all(|l| !l.contains("error")) {
-            self.push_output(format!("[cargo exited with {exit}]"));
+            self.push_output(t!("[cargo exited with {exit}]", exit = exit));
         }
     }
 
@@ -841,7 +846,7 @@ impl CodeApp {
             }
             for i in 0..self.docs.len() {
                 if self.docs[i].is_dirty() && self.docs[i].path.is_some() && !self.save_doc(i) {
-                    let why = format!("Nothing was run: {} couldn't be saved", self.docs[i].title());
+                    let why = t!("Nothing was run: {file} couldn't be saved", file = self.docs[i].title());
                     self.refuse_run(ctx, why);
                     return;
                 }
@@ -1516,7 +1521,7 @@ impl CodeApp {
     pub(crate) fn save_before_run(&mut self, ctx: &egui::Context) -> bool {
         for i in 0..self.docs.len() {
             if self.docs[i].is_dirty() && self.docs[i].path.is_some() && !self.save_doc(i) {
-                let why = format!("Nothing was run: {} couldn't be saved", self.docs[i].title());
+                let why = t!("Nothing was run: {file} couldn't be saved", file = self.docs[i].title());
                 self.refuse_run(ctx, why);
                 return false;
             }
@@ -1601,7 +1606,7 @@ impl CodeApp {
         let scrollback = self.settings.terminal.scrollback;
         // Each run replaces the last one's finished tab.
         self.terminal.close_finished("Run: ");
-        let title = format!("Run: {}", plan.title);
+        let title = t!("Run: {title}", title = plan.title);
         // A redrawn progress bar would leave its pieces in the output we read.
         let mut env = vec![("CARGO_TERM_PROGRESS_WHEN".to_owned(), "never".to_owned())];
         env.extend(self.environment_variables());

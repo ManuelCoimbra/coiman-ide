@@ -60,7 +60,7 @@ fn fonts() -> Result<&'static NativeFontContext, String> {
             // None of the usual ones: whatever the system has.
             let options = NativeFontOptions::default().with_system_fonts(files.is_empty());
             let options = files.into_iter().fold(options, NativeFontOptions::with_font_file);
-            options.load(&OperationControl::new()).map_err(|e| format!("no fonts to draw with: {e}"))
+            options.load(&OperationControl::new()).map_err(|e| crate::t!("no fonts to draw with: {e}", e = e))
         })
         .as_ref()
         .map_err(Clone::clone)
@@ -99,7 +99,7 @@ pub fn themed(source: &str, look: Look) -> String {
 /// The diagram as a PNG, `scale` times its natural size, on a transparent background.
 pub fn png(source: &str, look: Look, scale: f32) -> Result<Vec<u8>, String> {
     if kind(source).is_none() {
-        return Err("the diagram is empty".to_owned());
+        return Err(crate::t!("the diagram is empty").to_owned());
     }
     let fonts = fonts()?;
     let control = OperationControl::new();
@@ -115,7 +115,7 @@ pub fn png(source: &str, look: Look, scale: f32) -> Result<Vec<u8>, String> {
     let request = RenderRequest::png(&source, control, PngRequest { svg, options });
     match Renderer::new().render(request).map_err(|e| first_line(&e.to_string()))? {
         RenderOutput::Png(Some(out)) => Ok(out.bytes),
-        _ => Err("this isn't a Mermaid diagram".to_owned()),
+        _ => Err(crate::t!("this isn't a Mermaid diagram").to_owned()),
     }
 }
 

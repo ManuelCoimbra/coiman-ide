@@ -80,7 +80,9 @@ pub fn parse(text: &str, project: bool) -> Result<(Vec<Saved>, Vec<String>), Str
             .steps
             .iter()
             .enumerate()
-            .map(|(i, line)| parse_step(line).map_err(|e| format!("`{name}`, step {}: {e}", i + 1)))
+            .map(|(i, line)| {
+                parse_step(line).map_err(|e| crate::t!("`{name}`, step {i}: {e}", name = name, i = i + 1, e = e))
+            })
             .collect();
         match steps {
             Ok(steps) if steps.is_empty() => problems.push(format!("`{name}` has no steps")),
@@ -95,7 +97,7 @@ pub fn parse(text: &str, project: bool) -> Result<(Vec<Saved>, Vec<String>), Str
 fn read(path: &Path) -> Result<String, String> {
     let size = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?.len();
     if size > MAX_FILE {
-        return Err(format!("{}: the file is too large", path.display()));
+        return Err(crate::t!("{path}: the file is too large", path = path.display()));
     }
     std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -130,7 +132,7 @@ fn entry_text(name: &str, steps: &[Step]) -> String {
 pub fn with_macro(text: &str, name: &str, steps: &[Step]) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().any(char::is_control) {
-        return Err("A macro needs a name".to_owned());
+        return Err(crate::t!("A macro needs a name").to_owned());
     }
     let file: File = toml::from_str(text).map_err(|e| format!("macros.toml: {}", e.message()))?;
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -161,7 +163,9 @@ pub fn with_macro(text: &str, name: &str, steps: &[Step]) -> Result<String, Stri
             let others = |list: &[Saved]| list.iter().filter(|m| m.name != name).cloned().collect::<Vec<_>>();
             others(&before) == others(&after) && after.iter().any(|m| m.name == name && m.steps == steps)
         })
-        .ok_or_else(|| format!("`{name}` can't be replaced in macros.toml as it's written: change it there"))
+        .ok_or_else(|| {
+            crate::t!("`{name}` can't be replaced in macros.toml as it's written: change it there", name = name)
+        })
 }
 
 /// Saves a macro to your file.

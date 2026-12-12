@@ -112,7 +112,8 @@ impl Config {
         let plain = strip_comments(&text);
         let had_comments = plain.len() != text.len();
         let doc: Value = serde_json::from_str(&plain).map_err(|e| format!("{}: {e}", path.display()))?;
-        let doc = doc.as_object().cloned().ok_or_else(|| format!("{}: not a JSON object", path.display()))?;
+        let doc =
+            doc.as_object().cloned().ok_or_else(|| crate::t!("{path}: not a JSON object", path = path.display()))?;
         let mut servers = Vec::new();
         if let Some(mcp) = doc.get("mcp").and_then(Value::as_object) {
             for (name, s) in mcp {

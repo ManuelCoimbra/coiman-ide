@@ -91,9 +91,12 @@ fn missing_note() -> String {
         .unwrap_or(false);
     if built_here {
         let profile = if cfg!(debug_assertions) { "" } else { " --release" };
-        format!("The page preview isn't built: run `cargo build{profile} -p coiman-preview`, then Try again")
+        t!(
+            "The page preview isn't built: run `cargo build{profile} -p coiman-preview`, then Try again",
+            profile = profile
+        )
     } else {
-        "The page preview isn't beside Coiman IDE (coiman-preview.exe): reinstalling Coiman puts it back".to_owned()
+        t!("The page preview isn't beside Coiman IDE (coiman-preview.exe): reinstalling Coiman puts it back").to_owned()
     }
 }
 
@@ -160,7 +163,8 @@ impl PagePreview {
                 "title" => self.title = rest.to_owned(),
                 "loaded" => self.note = None,
                 "blocked" => {
-                    self.note = Some(format!("Kept from reaching {rest} (a page here reaches only this computer)"));
+                    self.note =
+                        Some(t!("Kept from reaching {rest} (a page here reaches only this computer)", rest = rest));
                 }
                 "error" => self.note = Some(rest.to_owned()),
                 _ => {}

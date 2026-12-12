@@ -80,14 +80,14 @@ fn arguments(url: &str) -> Vec<String> {
 
 /// Fetches the picture at `url`. Only call this when the user asked for it.
 pub fn fetch(url: &str) -> Result<PathBuf, String> {
-    host(url).ok_or("not a web address this can fetch")?;
-    let folder = folder().ok_or("no config folder")?;
+    host(url).ok_or(crate::t!("not a web address this can fetch"))?;
+    let folder = folder().ok_or(crate::t!("no config folder"))?;
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let name = sha256_hex(url.as_bytes());
     let part = folder.join(format!("{name}.part"));
     let mut curl = discovery::quiet_command(&servers::system_tool("curl"));
     curl.args(arguments(url)).arg("--output").arg(&part).arg(url);
-    let done = curl.output().map_err(|e| format!("couldn't start curl: {e}"))?;
+    let done = curl.output().map_err(|e| crate::t!("Couldn't start curl: {e}", e = e))?;
     let result = if done.status.success() {
         keep(&folder, &part, &name)
     } else {
@@ -102,10 +102,10 @@ pub fn fetch(url: &str) -> Result<PathBuf, String> {
 fn keep(folder: &Path, part: &Path, name: &str) -> Result<PathBuf, String> {
     let size = std::fs::metadata(part).map_err(|e| e.to_string())?.len();
     if size > MAX_BYTES {
-        return Err("too large to show".to_owned());
+        return Err(crate::t!("too large to show").to_owned());
     }
     let bytes = std::fs::read(part).map_err(|e| e.to_string())?;
-    let kind = kind(&bytes).ok_or("what's at that address isn't a picture")?;
+    let kind = kind(&bytes).ok_or(crate::t!("what's at that address isn't a picture"))?;
     let path = folder.join(format!("{name}.{kind}"));
     std::fs::rename(part, &path).map_err(|e| e.to_string())?;
     prune(folder, &path, MAX_KEPT);

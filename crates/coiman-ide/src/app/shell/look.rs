@@ -118,7 +118,7 @@ impl Backdrop {
             *self = Self { source: source.to_owned(), ..Self::default() };
             self.pictures = if source.is_empty() { Vec::new() } else { pictures_of(source) };
             if !source.is_empty() && self.pictures.is_empty() {
-                problem = Some(format!("Background image: no picture found at {source}"));
+                problem = Some(t!("Background image: no picture found at {source}", source = source));
             }
         }
         if let Some(rx) = &self.loading
@@ -130,7 +130,7 @@ impl Backdrop {
                     let name = format!("background_{source}");
                     self.texture = Some(ctx.load_texture(name, picture, egui::TextureOptions::LINEAR));
                 }
-                Err(why) => problem = Some(format!("Background image: {why}")),
+                Err(why) => problem = Some(t!("Background image: {why}", why = why)),
             }
         }
         if self.pictures.is_empty() || self.loading.is_some() || now < self.next_picture {

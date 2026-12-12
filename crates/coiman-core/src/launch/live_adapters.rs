@@ -98,9 +98,10 @@ pub fn connect(
 
 fn dial(address: &str) -> Result<TcpStream, String> {
     if !is_local_address(address) {
-        return Err(format!("{address} isn't on this computer"));
+        return Err(crate::t!("{address} isn't on this computer", address = address));
     }
-    let target = address.to_socket_addrs().map_err(|e| format!("{address}: {e}"))?.next().ok_or("no such address")?;
+    let target =
+        address.to_socket_addrs().map_err(|e| format!("{address}: {e}"))?.next().ok_or(crate::t!("no such address"))?;
     TcpStream::connect_timeout(&target, CONNECT_TIMEOUT).map_err(|e| format!("{address}: {e}"))
 }
 
@@ -149,8 +150,8 @@ impl Bridge {
             command.current_dir(cwd);
         }
         let mut child = command.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
-        let stdin = child.stdin.take().ok_or("no input pipe")?;
-        let stdout = child.stdout.take().ok_or("no output pipe")?;
+        let stdin = child.stdin.take().ok_or(crate::t!("no input pipe"))?;
+        let stdout = child.stdout.take().ok_or(crate::t!("no output pipe"))?;
         let (tx, from_bridge) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -166,7 +167,7 @@ impl Bridge {
     }
 
     fn python(address: &str, options: &ConnectOptions, wake: impl Fn() + Send + 'static) -> Result<Self, String> {
-        let python = options.python.clone().or_else(|| which("python")).ok_or("No Python found")?;
+        let python = options.python.clone().or_else(|| which("python")).ok_or(crate::t!("No Python found"))?;
         let script = write_bridge("kernel_bridge.py", KERNEL_BRIDGE)?;
         // Not -I: it hides packages installed with `pip install --user`, where jupyter_client
         // often is. Run by its path, the script's own folder leads the imports, not the project.
@@ -180,12 +181,12 @@ impl Bridge {
 
     fn beam(address: &str, options: &ConnectOptions, wake: impl Fn() + Send + 'static) -> Result<Self, String> {
         let mut words = address.split_whitespace();
-        let node = words.next().ok_or("Type the node's name, such as app@myhost")?;
-        let host = node.split_once('@').map(|(_, h)| h).ok_or("A node's name looks like app@myhost")?;
+        let node = words.next().ok_or(crate::t!("Type the node's name, such as app@myhost"))?;
+        let host = node.split_once('@').map(|(_, h)| h).ok_or(crate::t!("A node's name looks like app@myhost"))?;
         if !is_this_computer(host) {
-            return Err(format!("{host} isn't this computer"));
+            return Err(crate::t!("{host} isn't this computer", host = host));
         }
-        let escript = which("escript").ok_or("Erlang's escript wasn't found on PATH")?;
+        let escript = which("escript").ok_or(crate::t!("Erlang's escript wasn't found on PATH"))?;
         let script = write_bridge("beam_bridge.erl", BEAM_BRIDGE)?;
         let mut args = vec![script.to_string_lossy().into_owned(), node.to_owned()];
         args.extend(words.next().map(str::to_owned));

@@ -162,7 +162,8 @@ impl CodeApp {
                 }
             }
             if let Some(args) = &js {
-                let tip = format!("Runs {} in a terminal: every snapshot that fails is rewritten", args.join(" "));
+                let tip =
+                    t!("Runs {args} in a terminal: every snapshot that fails is rewritten", args = args.join(" "));
                 if ui.button(t!("Update Snapshots")).on_hover_text(tip).clicked() {
                     action = Some(Action::UpdateJs(args.clone()));
                 }

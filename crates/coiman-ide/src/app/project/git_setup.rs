@@ -114,7 +114,7 @@ impl CodeApp {
             self.status = Some(match result {
                 Ok(url) if !url.is_empty() => t!("Published to {url}", url = url),
                 Ok(_) => t!("Published to GitHub").to_owned(),
-                Err(e) => format!("Publishing failed: {}", git::explain(&e)),
+                Err(e) => t!("Publishing failed: {e}", e = git::explain(&e)),
             });
             self.git_setup_stale();
             self.git_refresh_soon(ctx, 0.0);
@@ -179,7 +179,7 @@ impl CodeApp {
                 self.git_setup_stale();
                 self.git_refresh_soon(ctx, 0.0);
             }
-            Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+            Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
         }
     }
 
@@ -225,15 +225,15 @@ impl CodeApp {
         }
         self.git_setup.publish_name = Some(name.to_owned());
         let items = vec![
-            format!("Private: only you, and who you invite, see {name}"),
-            format!("Public: anyone can see {name}"),
+            t!("Private: only you, and who you invite, see {name}", name = name),
+            t!("Public: anyone can see {name}", name = name),
         ];
         self.palette.show_picker(PickerKind::GitHubVisibility, items, "", t!("Who can see it on GitHub?"));
     }
 
     pub(crate) fn git_publish_visibility(&mut self, ctx: &egui::Context, label: &str) {
         let (Some(repo), Some(name)) = (self.git_repo().cloned(), self.git_setup.publish_name.clone()) else { return };
-        let private = label.starts_with("Private");
+        let private = label != t!("Public: anyone can see {name}", name = name);
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ctx);
         std::thread::spawn(move || {
@@ -315,10 +315,10 @@ impl CodeApp {
         if self.git_setup.form.is_none() {
             if current.is_complete() {
                 ui.horizontal_wrapped(|ui| {
-                    let who = format!(
-                        "Commits as {} <{}>",
-                        current.name.as_deref().unwrap_or(""),
-                        current.email.as_deref().unwrap_or("")
+                    let who = t!(
+                        "Commits as {name} <{email}>",
+                        name = current.name.as_deref().unwrap_or(""),
+                        email = current.email.as_deref().unwrap_or("")
                     );
                     ui.label(RichText::new(who).small().color(pal.text_dim));
                     if ui.small_button(t!("Change")).clicked() {
@@ -349,9 +349,7 @@ impl CodeApp {
             ui.label(RichText::new(t!("Commit author")).strong());
             ui.label(
                 RichText::new(
-                    "The name and email Git writes into each commit. Signing in to GitHub doesn't set them: \
-                     it lets you push. GitHub links a commit to your account by its email, so use one on your \
-                     account (or your GitHub noreply address).",
+                    t!("The name and email Git writes into each commit. Signing in to GitHub doesn't set them: it lets you push. GitHub links a commit to your account by its email, so use one on your account (or your GitHub noreply address)."),
                 )
                 .small()
                 .color(pal.text_dim),
@@ -414,11 +412,11 @@ impl CodeApp {
                     parts.push(t!("{ahead} to push", ahead = ahead));
                 }
                 if behind > 0 {
-                    parts.push(format!("{behind} to pull"));
+                    parts.push(t!("{behind} to pull", behind = behind));
                 }
                 t!("{branch} follows {up}: {parts}", parts = parts.join(", "), branch = branch, up = up)
             }
-            None if has_remote => format!("{branch} isn't on the remote yet: Push publishes it"),
+            None if has_remote => t!("{branch} isn't on the remote yet: Push publishes it", branch = branch),
             None => t!("No remote yet: add one under Remotes, or publish to GitHub").to_owned(),
         };
         ui.label(RichText::new(text).small().color(pal.text_dim));
@@ -458,8 +456,8 @@ impl CodeApp {
         }
         if let (Some(name), Some(repo)) = (remove, self.git_repo().cloned()) {
             self.status = Some(match repo.remove_remote(&name) {
-                Ok(()) => format!("Removed the remote {name}"),
-                Err(e) => format!("Git: {}", git::explain(&e)),
+                Ok(()) => t!("Removed the remote {name}", name = name),
+                Err(e) => t!("Git: {e}", e = git::explain(&e)),
             });
             self.git_setup_stale();
         }
@@ -491,7 +489,7 @@ impl CodeApp {
                         self.git_setup.remote_url.clear();
                         self.git_setup_stale();
                     }
-                    Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                    Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
                 }
             }
             let tip = if info.github_cli {

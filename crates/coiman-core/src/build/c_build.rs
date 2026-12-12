@@ -257,7 +257,7 @@ fn run_to_end(program: &Path, args: &[String], cwd: &Path) -> Result<String, Str
         .current_dir(cwd)
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("could not run {}: {e}", program.display()))?;
+        .map_err(|e| crate::t!("could not run {program}: {e}", program = program.display(), e = e))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() { Ok(text) } else { Err(text.trim().to_owned()) }
 }
@@ -280,8 +280,13 @@ pub fn debug_build(file: &Path, root: Option<&Path>) -> Result<DebugBuild, Strin
     if let Some(launch) = vscode_launch(&root) {
         let mut how = format!("{} (.vscode/launch.json)", launch.name);
         if let Some(task) = &launch.before {
-            let program = local_program(&task.command)
-                .ok_or_else(|| format!("The task \"{}\" runs {}, which isn't here", task.label, task.command))?;
+            let program = local_program(&task.command).ok_or_else(|| {
+                crate::t!(
+                    "The task \"{label}\" runs {command}, which isn't here",
+                    label = task.label,
+                    command = task.command
+                )
+            })?;
             let output = run_to_end(&program, &task.args, &task.cwd)?;
             how = format!(
                 "{how}: ran \"{}\" ({} {})\n{}",
@@ -296,7 +301,10 @@ pub fn debug_build(file: &Path, root: Option<&Path>) -> Result<DebugBuild, Strin
             &launch.program.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         );
         if !program.exists() {
-            return Err(format!("{} wasn't built: launch.json names it as the program", program.display()));
+            return Err(crate::t!(
+                "{program} wasn't built: launch.json names it as the program",
+                program = program.display()
+            ));
         }
         return Ok(DebugBuild { program, args: launch.args, cwd: launch.cwd, how });
     }
@@ -306,7 +314,8 @@ pub fn debug_build(file: &Path, root: Option<&Path>) -> Result<DebugBuild, Strin
         let has_debug = text.lines().any(|l| l.starts_with("debug:"));
         let name = makefile_program(&text, has_debug.then_some("debug")).or_else(|| makefile_program(&text, None));
         if let Some(name) = name {
-            let make = make_program().ok_or("This makefile needs make (or MinGW's mingw32-make), not found")?;
+            let make =
+                make_program().ok_or(crate::t!("This makefile needs make (or MinGW's mingw32-make), not found"))?;
             let target = if has_debug { vec!["debug".to_owned()] } else { Vec::new() };
             let output = run_to_end(&make, &target, &make_dir)?;
             let program = program_path(&make_dir, &name);

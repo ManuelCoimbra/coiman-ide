@@ -154,7 +154,7 @@ fn toml_node(key: String, value: Node, source: &str) -> DataNode {
 
 /// Lays JSON out with two spaces, keeping the order of keys and each value exactly as written.
 pub fn format_json(source: &str) -> Result<String, String> {
-    serde_json::from_str::<serde::de::IgnoredAny>(source).map_err(|e| format!("Not valid JSON: {e}"))?;
+    serde_json::from_str::<serde::de::IgnoredAny>(source).map_err(|e| crate::t!("Not valid JSON: {e}", e = e))?;
     let mut out = String::with_capacity(source.len() + source.len() / 4);
     let mut depth = 0usize;
     let mut chars = source.chars().peekable();

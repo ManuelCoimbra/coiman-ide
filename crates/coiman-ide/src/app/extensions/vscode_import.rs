@@ -9,14 +9,14 @@ use coiman_core::extensions::vscode_import::{self, Contents};
 use crate::app::{CodeApp, repaint};
 use crate::ui::palette::PickerKind;
 
-const CHOOSE_VSIX: &str = "Choose a .vsix file...";
-const CHOOSE_FOLDER: &str = "Choose an extension folder...";
+const CHOOSE_VSIX: &str = tx!("Choose a .vsix file...");
+const CHOOSE_FOLDER: &str = tx!("Choose an extension folder...");
 
 impl CodeApp {
     /// Offers VS Code's installed extensions that hold data, and a file or folder.
     pub(crate) fn import_from_vscode(&mut self) {
         let found = vscode_import::installed();
-        let mut labels = vec![CHOOSE_VSIX.to_owned(), CHOOSE_FOLDER.to_owned()];
+        let mut labels = vec![t!(CHOOSE_VSIX).to_owned(), t!(CHOOSE_FOLDER).to_owned()];
         labels.extend(found.iter().map(|(_, c)| format!("{}: {}", c.name, c.describe())));
         self.palette.show_picker(
             PickerKind::VsCodeImport,
@@ -28,12 +28,12 @@ impl CodeApp {
 
     pub(crate) fn picked_vscode_import(&mut self, ctx: &egui::Context, label: &str) {
         match label {
-            CHOOSE_VSIX => {
+            _ if label == t!(CHOOSE_VSIX) => {
                 let dialog = self.file_dialog("vsix").add_filter(t!("VS Code extension"), &["vsix"]);
                 let dialog = dialog.set_title(t!("Choose a VS Code extension (.vsix)"));
                 self.choose("vsix", dialog, crate::hooks::PickKind::File, crate::app::views::choose::Then::Vsix);
             }
-            CHOOSE_FOLDER => {
+            _ if label == t!(CHOOSE_FOLDER) => {
                 let title = t!("Choose a VS Code extension's folder");
                 self.choose_folder("vscode_extension_folder", title, crate::app::views::choose::Then::VsCodeFolder);
             }
@@ -119,7 +119,7 @@ impl CodeApp {
             // Why, from what its code needs, and what does it here instead.
             self.status = Some(match vscode_compat::examine(dir) {
                 Ok(report) => report.summary(),
-                Err(_) => format!("{name} has nothing to import"),
+                Err(_) => t!("{name} has nothing to import", name = name),
             });
             return;
         }
@@ -129,12 +129,13 @@ impl CodeApp {
             Ok(done) => {
                 let mut left = Vec::new();
                 if grammars > 0 {
-                    left.push("its text colors");
+                    left.push(t!("its text colors"));
                 }
                 if has_code {
-                    left.push("its code");
+                    left.push(t!("its code"));
                 }
-                let mut left = if left.is_empty() { String::new() } else { format!("; not {}", left.join(" or ")) };
+                let mut left =
+                    if left.is_empty() { String::new() } else { t!("; not {what}", what = left.join(t!(" or "))) };
                 if let Some(
                     vscode_compat::Verdict::NeedsVsCode(Some(instead)) | vscode_compat::Verdict::BuiltIn(instead),
                 ) = report.as_ref().map(|r| &r.verdict)

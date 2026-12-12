@@ -92,7 +92,7 @@ fn compile(gl: &glow::Context, kind: u32, source: &str) -> Result<glow::Shader, 
         } else {
             let log = gl.get_shader_info_log(shader);
             gl.delete_shader(shader);
-            Err(if log.trim().is_empty() { "error: the shader didn't compile".to_owned() } else { log })
+            Err(if log.trim().is_empty() { format!("error: {}", t!("the shader didn't compile")) } else { log })
         }
     }
 }

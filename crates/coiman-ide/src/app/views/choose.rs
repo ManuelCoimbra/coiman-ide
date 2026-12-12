@@ -92,7 +92,7 @@ impl Choice {
     /// What a file must be, to say why one doesn't fit.
     pub(crate) fn wants(&self) -> String {
         let list: Vec<String> = self.extensions.iter().map(|e| format!(".{e}")).collect();
-        format!("Choose a {} file", list.join(" or "))
+        t!("Choose a {list} file", list = list.join(t!(" or ")))
     }
 }
 
@@ -155,7 +155,7 @@ impl CodeApp {
             Then::GraphSvg(svg) => {
                 self.status = Some(match std::fs::write(&path, svg) {
                     Ok(()) => format!("Saved {}", path.display()),
-                    Err(e) => format!("Couldn't save {}: {e}", path.display()),
+                    Err(e) => t!("Couldn't save {path}: {e}", path = path.display(), e = e),
                 });
             }
             Then::BreakpointsExport => self.export_breakpoints_to(&path),

@@ -404,7 +404,7 @@ impl CodeApp {
                     self.debug.installing_debugpy = false;
                     match result {
                         Ok(()) => self.start_session(ctx, launch),
-                        Err(e) => self.refuse_run(ctx, format!("Could not install debugpy: {e}")),
+                        Err(e) => self.refuse_run(ctx, t!("Could not install debugpy: {e}", e = e)),
                     }
                 }
                 Msg::Processes(Err(e)) => self.status = Some(t!("Could not list processes: {e}", e = e)),
@@ -444,10 +444,7 @@ impl CodeApp {
             if elapsed >= REMOTE_QUIET {
                 s.remote_warned = true;
                 let to = t.target.clone();
-                self.push_console(&format!(
-                    "No word from gdbserver at {to} after {} s: check the host and port, and that gdbserver is running there. Stop gives up.",
-                    REMOTE_QUIET.as_secs()
-                ));
+                self.push_console(&t!("No word from gdbserver at {to} after {seconds} s: check the host and port, and that gdbserver is running there. Stop gives up.", to = to, seconds = REMOTE_QUIET.as_secs()));
                 self.status = Some(t!("gdb hasn't reached {to} yet (see the debug console)", to = to));
             } else {
                 ctx.request_repaint_after(REMOTE_QUIET - elapsed);
@@ -491,7 +488,7 @@ impl CodeApp {
                         Pending::Memory(start) => self.on_memory_page(start, None),
                         Pending::MemoryAddress => self.on_memory_address(None, Some(msg)),
                         Pending::Launch | Pending::Initialize => {
-                            self.push_console(&format!("Could not start debugging: {msg}"));
+                            self.push_console(&t!("Could not start debugging: {msg}", msg = msg));
                             self.end_session();
                         }
                         Pending::DataInfo(what) | Pending::GdbWatch(what) => {
@@ -521,7 +518,7 @@ impl CodeApp {
             DapEvent::Exited => {
                 if self.debug.session.as_ref().is_some_and(|s| s.state == RunState::Starting) {
                     let name = self.debug.session.as_ref().map(|s| s.launch.kind.name()).unwrap_or_default();
-                    self.push_console(&format!("{name} ended before debugging started"));
+                    self.push_console(&t!("{name} ended before debugging started", name = name));
                     self.panel_visible = true;
                     self.panel_tab = PanelTab::DebugConsole;
                 }
@@ -834,7 +831,7 @@ impl CodeApp {
             .flatten()
             .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
             .collect();
-        let title = format!("Debug: {}", s.launch.name);
+        let title = t!("Debug: {what}", what = s.launch.name);
         let scrollback = self.settings.terminal.scrollback;
         let task = Task { title: &title, program: &program, args: &args, env: &env, cwd: &cwd, scan: None };
         match self.terminal.run_task(ctx, task, scrollback) {
@@ -845,7 +842,7 @@ impl CodeApp {
                 true
             }
             Err(e) => {
-                self.push_console(&format!("Could not open a terminal for the program: {e}"));
+                self.push_console(&t!("Could not open a terminal for the program: {e}", e = e));
                 false
             }
         }
@@ -1025,7 +1022,7 @@ impl CodeApp {
             "debugpy" => match which("python").or_else(|| which("py")) {
                 Some(python) => DebugKind::Python { python, env: Vec::new() },
                 None => {
-                    self.refuse_run(ctx, "Attaching debugpy needs Python on PATH".to_owned());
+                    self.refuse_run(ctx, t!("Attaching debugpy needs Python on PATH").to_owned());
                     return;
                 }
             },
@@ -1234,12 +1231,12 @@ impl CodeApp {
             match &launch.kind {
                 DebugKind::Lldb => {}
                 DebugKind::Go => {
-                    let how = "Debugging Go needs Delve: run `go install github.com/go-delve/delve/cmd/dlv@latest`";
+                    let how = t!("Debugging Go needs Delve: run `go install github.com/go-delve/delve/cmd/dlv@latest`");
                     self.refuse_run(ctx, how.to_owned());
                     return;
                 }
                 DebugKind::Js if coiman_core::language::lsp::servers::which("node").is_none() => {
-                    self.refuse_run(ctx, "Debugging JavaScript needs Node.js, which isn't on PATH".to_owned());
+                    self.refuse_run(ctx, t!("Debugging JavaScript needs Node.js, which isn't on PATH").to_owned());
                     return;
                 }
                 DebugKind::Js => {
@@ -1247,13 +1244,15 @@ impl CodeApp {
                     return;
                 }
                 DebugKind::Gdb => {
-                    let how = "Debugging C and C++ needs gdb 14 or later: not found on PATH or in a MinGW folder (C:\\MinGW\\bin, C:\\mingw32\\bin, C:\\msys64\\ucrt64\\bin...). MSYS2: pacman -S mingw-w64-ucrt-x86_64-gdb";
+                    let how = t!(
+                        "Debugging C and C++ needs gdb 14 or later: not found on PATH or in a MinGW folder (C:\\MinGW\\bin, C:\\mingw32\\bin, C:\\msys64\\ucrt64\\bin...). MSYS2: pacman -S mingw-w64-ucrt-x86_64-gdb"
+                    );
                     self.refuse_run(ctx, how.to_owned());
                     return;
                 }
                 other => {
                     let name = other.name();
-                    self.refuse_run(ctx, format!("{name} isn't on PATH"));
+                    self.refuse_run(ctx, t!("{name} isn't on PATH", name = name));
                     return;
                 }
             }
@@ -1269,10 +1268,19 @@ impl CodeApp {
         match launch.attach {
             None if launch.remote.is_some() => {
                 let to = launch.remote.as_ref().map(|t| t.target.clone()).unwrap_or_default();
-                self.push_console(&format!("Attaching gdb to {to}, symbols from {}", launch.program.display()));
+                self.push_console(&t!(
+                    "Attaching gdb to {to}, symbols from {program}",
+                    to = to,
+                    program = launch.program.display()
+                ));
             }
             Some(pid) => {
-                let how = format!("Attaching {} to {} (process {pid})", launch.kind.name(), launch.name);
+                let how = t!(
+                    "Attaching {debugger} to {program} (process {pid})",
+                    debugger = launch.kind.name(),
+                    program = launch.name,
+                    pid = pid
+                );
                 self.push_console(&how);
             }
             None => self.push_console(&format!("Debugging {} {}", launch.program.display(), launch.args.join(" "))),
@@ -1347,7 +1355,7 @@ impl CodeApp {
         // Run's rules decide what the file means; other files stand for the project.
         let file = source_here.map(Path::to_path_buf).or_else(|| self.cargo_root_dir().map(|d| d.join("Cargo.toml")));
         let Some(file) = file else {
-            self.refuse_run(ctx, "Debugging works for Cargo projects so far: open one to debug".to_owned());
+            self.refuse_run(ctx, t!("Debugging works for Cargo projects so far: open one to debug").to_owned());
             return;
         };
         let root = self.explorer.root.clone();
@@ -1397,13 +1405,13 @@ impl CodeApp {
         let Some(kind) = self.debug_kind_for(file) else {
             self.refuse_run(
                 ctx,
-                format!("No debugger for {name}: Shift+F10 runs it. `debugger` in languages.toml adds one"),
+                t!("No debugger for {name}: Shift+F10 runs it. `debugger` in languages.toml adds one", name = name),
             );
             return;
         };
         for i in 0..self.docs.len() {
             if self.docs[i].is_dirty() && self.docs[i].path.is_some() && !self.save_doc(i) {
-                let why = format!("Nothing was started: {} couldn't be saved", self.docs[i].title());
+                let why = t!("Nothing was started: {file} couldn't be saved", file = self.docs[i].title());
                 self.refuse_run(ctx, why);
                 return;
             }
@@ -1416,7 +1424,7 @@ impl CodeApp {
         // else the makefile's `debug` target, else gcc -g.
         if kind == DebugKind::Gdb {
             let (file, root) = (file.to_path_buf(), self.explorer.root.clone());
-            self.build_then_debug(ctx, format!("Building {name} for debugging..."), move || {
+            self.build_then_debug(ctx, t!("Building {name} for debugging…", name = name), move || {
                 let built = coiman_core::build::c_build::debug_build(&file, root.as_deref())?;
                 let name = built.program.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
                 Ok(Launch {
@@ -1474,7 +1482,7 @@ impl CodeApp {
     /// Builds what Run would start for a file and debugs it.
     fn debug_target(&mut self, ctx: &egui::Context, target: run::CargoAction) {
         let name = target.name.clone();
-        self.build_then_debug(ctx, format!("Building {name} for debugging…"), move || {
+        self.build_then_debug(ctx, t!("Building {name} for debugging…", name = name), move || {
             let (flag, package) = (format!("--{}", target.flag), target.package.clone());
             let command = if target.tool == "run" { vec!["build"] } else { vec!["test", "--no-run"] };
             let mut args: Vec<String> = command.into_iter().map(str::to_owned).collect();
@@ -1484,7 +1492,7 @@ impl CodeApp {
             let exe = artifacts
                 .into_iter()
                 .find(|a| a.kind == target.flag && same(&a.name) && a.test == (target.tool != "run"))
-                .ok_or_else(|| format!("cargo built no executable for {name}"))?;
+                .ok_or_else(|| t!("cargo built no executable for {name}", name = name))?;
             Ok(Launch {
                 kind: DebugKind::Lldb,
                 name,
@@ -1499,14 +1507,14 @@ impl CodeApp {
 
     /// Debugs one test (or a test module) from the Testing view or the cursor.
     pub(crate) fn debug_test(&mut self, ctx: &egui::Context, target: FileTarget, item: TestItem) {
-        let label = format!("Building tests of {} for debugging…", target.package);
+        let label = t!("Building tests of {package} for debugging…", package = target.package);
         self.build_then_debug(ctx, label, move || {
             let (args, name, kind) = cargo::test_build_args(&target.package, &target.target);
             let artifacts = cargo::build_executables(&target.dir, &args)?;
             let exe = artifacts
                 .into_iter()
                 .find(|a| a.test && a.kind == kind && a.name.replace('-', "_") == name.replace('-', "_"))
-                .ok_or("cargo built no test executable")?;
+                .ok_or(t!("cargo built no test executable"))?;
             let mut run_args = vec![item.path.clone()];
             if !item.is_module {
                 run_args.push("--exact".to_owned());
@@ -1784,10 +1792,7 @@ impl CodeApp {
         });
         if let Some(python) = offer {
             egui::Frame::new().fill(pal.hover_bg).inner_margin(6.0).show(ui, |ui| {
-                ui.label(format!(
-                    "Debugging Python needs debugpy, which this Python doesn't have. Install it from PyPI with pip, \
-                     into {python}?"
-                ));
+                ui.label(t!("Debugging Python needs debugpy, which this Python doesn't have. Install it from PyPI with pip, into {python}?", python = python));
                 ui.horizontal(|ui| {
                     if ui.button(t!("Install")).clicked() {
                         self.install_debugpy(&ctx);
@@ -1808,9 +1813,7 @@ impl CodeApp {
         } else if missing && !self.debug.offer_dismissed {
             egui::Frame::new().fill(pal.hover_bg).inner_margin(6.0).show(ui, |ui| {
                 ui.label(
-                    "Debugging needs CodeLLDB, which isn't installed. Download it from \
-                     github.com/vadimcn/codelldb (about 135 MB once unpacked into Coiman IDE's \
-                     config folder)? It uses the system's curl and tar.",
+                    t!("Debugging needs CodeLLDB, which isn't installed. Download it from github.com/vadimcn/codelldb (about 135 MB once unpacked into Coiman IDE's config folder)? It uses the system's curl and tar."),
                 );
                 ui.horizontal(|ui| {
                     if ui.button(t!("Download")).clicked() {
@@ -1972,7 +1975,8 @@ impl CodeApp {
                         for (i, f) in s.frames.iter().enumerate() {
                             let file =
                                 f.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
-                            let place = file.map(|n| format!("{n}:{}", f.line)).unwrap_or_else(|| "(no source)".into());
+                            let place =
+                                file.map(|n| format!("{n}:{}", f.line)).unwrap_or_else(|| t!("(no source)").into());
                             let text = format!("{}   {place}", f.name);
                             let color =
                                 if f.path.as_ref().is_some_and(|p| p.exists()) { pal.text } else { pal.text_dim };

@@ -360,7 +360,12 @@ impl CodeApp {
         self.status = Some(if failed.is_empty() {
             t!("Replaced {count} occurrences in {files} files", count = count, files = files)
         } else {
-            format!("Replaced {count} occurrences in {files} files; couldn't change: {}", failed.join(", "))
+            t!(
+                "Replaced {count} occurrences in {files} files; couldn't change: {failed}",
+                count = count,
+                files = files,
+                failed = failed.join(", ")
+            )
         });
         self.search.search_again(now);
     }
@@ -578,7 +583,7 @@ impl CodeApp {
         let name_of = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let what = match paths.as_slice() {
             [one] => format!("\"{}\"", name_of(one)),
-            many => format!("these {} items", many.len()),
+            many => tn!("{n} item", "{n} items", many.len()),
         };
         let unsaved = self
             .docs
@@ -685,7 +690,7 @@ impl CodeApp {
         for (i, from) in files.iter().enumerate() {
             let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if from.is_dir() && file_ops::is_within(dir, from) {
-                failed.push(format!("{name}: a folder can't go inside itself"));
+                failed.push(t!("{name}: a folder can't go inside itself", name = name));
                 continue;
             }
             let to = file_ops::free_copy_name(dir, &name);
@@ -712,7 +717,7 @@ impl CodeApp {
         } else {
             let to =
                 dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
-            format!("Moved {} item{} to {to}", moved.len(), if moved.len() == 1 { "" } else { "s" })
+            t!("Moved {count} to {to}", count = tn!("{n} item", "{n} items", moved.len()), to = to)
         });
     }
 
@@ -727,12 +732,12 @@ impl CodeApp {
                 continue;
             }
             if from.is_dir() && file_ops::is_within(dir, from) {
-                failed.push(format!("{name}: a folder can't go inside itself"));
+                failed.push(t!("{name}: a folder can't go inside itself", name = name));
                 continue;
             }
             let to = dir.join(&name);
             if to.exists() {
-                failed.push(format!("{name} already exists there"));
+                failed.push(t!("{name} already exists there", name = name));
                 continue;
             }
             note.begin(i, Some(&to));
@@ -934,5 +939,5 @@ pub(crate) fn to_trash(path: &Path) -> Result<(), String> {
 /// Android has no Trash for apps: say so, rather than delete for good unasked.
 #[cfg(target_os = "android")]
 pub(crate) fn to_trash(_path: &Path) -> Result<(), String> {
-    Err("there's no Trash here: use Delete Permanently".to_owned())
+    Err(t!("there's no Trash here: use Delete Permanently").to_owned())
 }

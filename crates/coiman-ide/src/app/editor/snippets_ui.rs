@@ -50,7 +50,7 @@ fn problem(list: &[Snippet]) -> Option<String> {
         if s.name.trim().is_empty() {
             Some(t!("A snippet needs a name").to_owned())
         } else if s.body.trim().is_empty() {
-            Some(format!("{name} needs a body"))
+            Some(t!("{name} needs a body", name = name))
         } else if s.prefix.contains(char::is_whitespace) {
             Some(t!("{name}: the prefix can't contain spaces", name = name))
         } else {
@@ -201,7 +201,7 @@ impl CodeApp {
                     ui.horizontal(|ui| {
                         if ui.button(t!("New Snippet")).clicked() {
                             state.list.push(Snippet {
-                                name: "New snippet".to_owned(),
+                                name: t!("New snippet").to_owned(),
                                 body: "$0".to_owned(),
                                 ..Default::default()
                             });

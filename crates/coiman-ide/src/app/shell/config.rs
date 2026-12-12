@@ -327,7 +327,8 @@ impl CodeApp {
                 "helix" => Some(Vim::new(Flavor::Helix)),
                 "default" => None,
                 other => {
-                    problems.push(format!("editor.keyboard_mode: unknown mode `{other}` (default, vim, helix)"));
+                    problems
+                        .push(t!("editor.keyboard_mode: unknown mode `{other}` (default, vim, helix)", other = other));
                     None
                 }
             };
@@ -336,7 +337,7 @@ impl CodeApp {
         self.keymap = keymap;
         self.settings_applied = true;
         if !problems.is_empty() {
-            self.status = Some(format!("Settings: {}", problems.join("; ")));
+            self.status = Some(t!("Settings: {problems}", problems = problems.join("; ")));
         }
     }
 
@@ -365,7 +366,7 @@ impl CodeApp {
         let (path, empty) = match (&self.explorer.root, workspace) {
             (Some(root), true) => (settings::workspace_settings_path(root), String::new()),
             _ => {
-                let path = settings::user_settings_path().ok_or("No config directory available")?;
+                let path = settings::user_settings_path().ok_or(t!("No config directory available"))?;
                 (path, settings::default_file_contents())
             }
         };
@@ -377,7 +378,7 @@ impl CodeApp {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        coiman_core::editor::safe_save::write(&path, updated).map_err(|e| format!("Could not save settings: {e}"))?;
+        coiman_core::editor::safe_save::write(&path, updated).map_err(|e| t!("Could not save settings: {e}", e = e))?;
         // An open, unmodified tab of the file would otherwise show stale text
         // (and saving it would undo the change).
         if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(path.as_path()) && !d.is_dirty())

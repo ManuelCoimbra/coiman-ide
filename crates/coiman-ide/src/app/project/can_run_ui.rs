@@ -69,8 +69,7 @@ impl CodeApp {
                         return;
                     };
                     ui.label(RichText::new(
-                    "Read as text, from the files known to run programs. It may miss some: a program can hide one in \
-                     any file it reads. Installed packages and built folders weren't looked into.",
+                    t!("Read as text, from the files known to run programs. It may miss some: a program can hide one in any file it reads. Installed packages and built folders weren't looked into."),
                 ).color(dim));
                     if report.cut {
                         ui.colored_label(

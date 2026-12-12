@@ -23,7 +23,7 @@ pub fn parse(text: &str, sun: Sun) -> Result<Vec<(u32, String)>, String> {
         }
         let minute = match (time.to_lowercase().as_str(), sun) {
             ("sunrise" | "sunset", Sun::Unknown) => {
-                return Err("Theme schedule: sunrise and sunset need a location, like 38.7, -9.1".to_owned());
+                return Err(crate::t!("Theme schedule: sunrise and sunset need a location, like 38.7, -9.1").to_owned());
             }
             // With no sunrise today, what's left of the list applies.
             ("sunrise" | "sunset", Sun::Polar) => continue,

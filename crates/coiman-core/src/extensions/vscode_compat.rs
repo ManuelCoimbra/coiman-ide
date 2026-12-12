@@ -220,7 +220,8 @@ fn unused_data(package: &Value) -> Option<String> {
 
 /// Looks at one unpacked extension.
 pub fn examine(dir: &Path) -> Result<Report, String> {
-    let package = read_json(&dir.join("package.json")).ok_or("This isn't a VS Code extension: no package.json")?;
+    let package =
+        read_json(&dir.join("package.json")).ok_or(crate::t!("This isn't a VS Code extension: no package.json"))?;
     let contents = vscode_import::read(dir)?;
     let publisher = package.get("publisher").and_then(Value::as_str).unwrap_or("");
     let short = package.get("name").and_then(Value::as_str).unwrap_or("");

@@ -607,10 +607,9 @@ impl Terminals {
                     ));
                 }
                 if risk.hidden > 0 {
-                    let what = if risk.hidden == 1 { "character doesn't" } else { "characters don't" };
                     ui.colored_label(
                         theme::colors().modified,
-                        format!("{} {what} show: written out below.", risk.hidden),
+                        t!("Characters that don't show, written out below: {n}.", n = risk.hidden),
                     );
                 }
                 egui::ScrollArea::both().max_height(260.0).show(ui, |ui| {

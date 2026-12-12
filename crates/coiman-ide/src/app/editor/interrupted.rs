@@ -61,8 +61,7 @@ impl CodeApp {
             .show(ctx, |ui| crate::ui::theme::reading_page(ui, |ui| {
                 ui.set_max_width(600.0);
                 ui.label(
-                    "Coiman stopped while this work was going on. Finish it, or put back what was done: nothing is \
-                     written over, and what was changed since is left as it is.",
+                    t!("Coiman stopped while this work was going on. Finish it, or put back what was done: nothing is written over, and what was changed since is left as it is."),
                 );
                 let root = self.explorer.root.clone();
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
@@ -144,7 +143,8 @@ to {}", to.display()));
                 out.failed.extend(failed);
             }
             work.forget();
-            let what = format!("{}: {}", if finish { "Finished" } else { "Put back" }, lower_first(&work.plan.title()));
+            let what =
+                format!("{}: {}", if finish { "Finished" } else { t!("Put back") }, lower_first(&work.plan.title()));
             let _ = tx.send((what, work.plan.paths().to_vec(), out));
             wake();
         });
@@ -168,7 +168,7 @@ to {}", to.display()));
         self.status = Some(if out.failed.is_empty() {
             what
         } else {
-            format!("{what}; not all of it: {}", out.failed.join("; "))
+            t!("{what}; not all of it: {failed}", what = what, failed = out.failed.join("; "))
         });
     }
 
@@ -192,8 +192,7 @@ to {}", to.display()));
                 crate::ui::theme::reading_page(ui, |ui| {
                     ui.set_max_width(560.0);
                     ui.label(
-                    "Saving these stopped half way, so the files may be part old and part new. The whole text of each \
-                     was kept.",
+                    t!("Saving these stopped half way, so the files may be part old and part new. The whole text of each was kept."),
                 );
                     egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                         for (i, save) in self.interrupted_saves.iter().enumerate() {

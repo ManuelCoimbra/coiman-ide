@@ -280,7 +280,8 @@ pub fn load(family: &str) -> Loaded {
         (path.to_path_buf(), 0)
     } else {
         let faces = installed();
-        let face = pick_face(&faces, family).ok_or_else(|| format!("Font \"{family}\" isn't installed"))?;
+        let face =
+            pick_face(&faces, family).ok_or_else(|| crate::t!("Font \"{family}\" isn't installed", family = family))?;
         (face.path.clone(), face.index)
     };
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;

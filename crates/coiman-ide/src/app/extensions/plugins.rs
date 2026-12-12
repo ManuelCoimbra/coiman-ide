@@ -299,7 +299,7 @@ impl CodeApp {
         let Some(dir) = store::plugins_dir() else { return };
         match Lockfile::load(&dir) {
             Ok(lock) => self.plugins.lock = lock,
-            Err(e) => self.status = Some(format!("Plugins: {e}")),
+            Err(e) => self.status = Some(t!("Plugins: {e}", e = e)),
         }
         self.install_built_ins(&dir);
         self.plugins.dir = Some(dir);
@@ -359,7 +359,7 @@ impl CodeApp {
             }
         }
         if changed && let Err(e) = self.plugins.lock.save(dir) {
-            self.status = Some(format!("Plugins: {e}"));
+            self.status = Some(t!("Plugins: {e}", e = e));
         }
     }
 
@@ -547,7 +547,7 @@ impl CodeApp {
         if let Some(dir) = &self.plugins.dir
             && let Err(e) = self.plugins.lock.save(dir)
         {
-            self.status = Some(format!("Plugins: {e}"));
+            self.status = Some(t!("Plugins: {e}", e = e));
         }
     }
 
@@ -993,7 +993,8 @@ impl CodeApp {
         }
         let base = self.settings.plugins.registry.trim().to_owned();
         if base.is_empty() {
-            self.plugins.registry_error = Some("Set plugins.registry to a registry folder or URL first.".to_owned());
+            self.plugins.registry_error =
+                Some(t!("Set plugins.registry to a registry folder or URL first.").to_owned());
             self.show_extensions();
             return;
         }
@@ -1047,7 +1048,7 @@ impl CodeApp {
         if !self.plugins.started {
             self.plugins_init(ctx);
         }
-        let title = "Choose the plugin's folder (with plugin.toml and plugin.wasm)";
+        let title = t!("Choose the plugin's folder (with plugin.toml and plugin.wasm)");
         self.choose_folder("plugin_folder", title, crate::app::views::choose::Then::PluginFolder);
     }
 
@@ -1321,9 +1322,7 @@ impl CodeApp {
                             ui.label(RichText::new(t!("It also wants to start programs.")).strong().color(WARNING));
                             ui.label(
                         RichText::new(
-                            "A program runs outside the sandbox with all your rights: it can read and change your \
-                             files and use the network. Approve only what you trust this plugin to run, in folders \
-                             you've trusted. Each start is written to its log.",
+                            t!("A program runs outside the sandbox with all your rights: it can read and change your files and use the network. Approve only what you trust this plugin to run, in folders you've trusted. Each start is written to its log."),
                         )
                         .small()
                         .color(WARNING),
@@ -1546,12 +1545,11 @@ impl CodeApp {
             // How long its calls take: a slow one makes typing and scrolling wait.
             if let Some(t) = timings.get(&info.id).filter(|t| t.calls > 0) {
                 let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
-                let text = format!(
-                    "{} {} · {:.1} ms on average · slowest {:.1} ms",
-                    t.calls,
-                    if t.calls == 1 { "call" } else { "calls" },
-                    ms(t.total) / t.calls as f64,
-                    ms(t.slowest)
+                let text = t!(
+                    "{calls} · {average} ms on average · slowest {slowest} ms",
+                    calls = tn!("{n} call", "{n} calls", t.calls),
+                    average = format!("{:.1}", ms(t.total) / t.calls as f64),
+                    slowest = format!("{:.1}", ms(t.slowest))
                 );
                 let color = if t.slowest.as_millis() >= 200 { WARNING } else { pal.text_dim };
                 ui.label(RichText::new(text).small().color(color))
@@ -1562,7 +1560,7 @@ impl CodeApp {
             } else if locked.source.starts_with(SHIPPED_SOURCE) {
                 t!("came with Coiman IDE").to_owned()
             } else if locked.signed() {
-                format!("signed, key {}", registry::fingerprint(&locked.publisher_key))
+                t!("signed, key {publisher_key}", publisher_key = registry::fingerprint(&locked.publisher_key))
             } else {
                 t!("unsigned, {source}", source = locked.source)
             };
@@ -1988,8 +1986,9 @@ impl CodeApp {
         let name = self.plugin_name(&panel.plugin);
         if !info.is_some_and(|i| i.running) {
             return (
-                format!(
-                    "{name} isn't running, so nothing fills this panel. The Extensions view (Ctrl+Shift+X) turns it on."
+                t!(
+                    "{name} isn't running, so nothing fills this panel. The Extensions view (Ctrl+Shift+X) turns it on.",
+                    name = name
                 ),
                 Vec::new(),
             );
@@ -2004,7 +2003,7 @@ impl CodeApp {
             .and_then(|i| i.manifest.as_ref())
             .map(|m| m.commands.iter().map(|c| (c.id.clone(), c.title.clone())).collect())
             .unwrap_or_default();
-        (format!("Nothing here yet: {name} fills this panel when one of its commands runs."), commands)
+        (t!("Nothing here yet: {name} fills this panel when one of its commands runs.", name = name), commands)
     }
 
     /// Plugin tree views, as sections at the bottom of the Explorer.

@@ -616,7 +616,7 @@ impl Times {
         }
         match text.parse::<usize>() {
             Ok(n) if (1..=MAX_TIMES).contains(&n) => Ok(Times::Count(n)),
-            _ => Err(format!("Type a count from 1 to {MAX_TIMES}, or end")),
+            _ => Err(crate::t!("Type a count from 1 to {max_times}, or end", max_times = MAX_TIMES)),
         }
     }
 }
@@ -836,9 +836,10 @@ pub fn parse_step(line: &str) -> Result<Step, String> {
         "cut" if rest.is_empty() => Step::Cut,
         "paste" if rest.is_empty() => Step::Paste,
         "command" => {
-            let cmd = crate::editor::commands::command_from_id(rest).ok_or(format!("unknown command `{rest}`"))?;
+            let cmd = crate::editor::commands::command_from_id(rest)
+                .ok_or(crate::t!("unknown command `{rest}`", rest = rest))?;
             if !recordable(cmd) {
-                return Err(format!("`{rest}` can't be part of a macro: macros only edit text"));
+                return Err(crate::t!("`{rest}` can't be part of a macro: macros only edit text", rest = rest));
             }
             Step::Command(cmd)
         }

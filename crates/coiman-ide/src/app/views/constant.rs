@@ -19,7 +19,8 @@ const SETTLE: f64 = 1.0;
 /// Lines kept from one run.
 const MAX_LINES: usize = 5000;
 /// The time limits on offer: a server or a window wants none, and restarts on each change.
-const LIMITS: [(&str, Option<u64>); 3] = [("10 seconds", Some(10)), ("1 minute", Some(60)), ("No limit", None)];
+const LIMITS: [(&str, Option<u64>); 3] =
+    [(tx!("10 seconds"), Some(10)), (tx!("1 minute"), Some(60)), (tx!("No limit"), None)];
 
 #[derive(Default)]
 pub(crate) struct Constant {
@@ -64,7 +65,7 @@ impl CodeApp {
             return;
         }
         let Some(file) = active else {
-            self.refuse_run(ctx, "Save this file first: a preview follows a file".to_owned());
+            self.refuse_run(ctx, t!("Save this file first: a preview follows a file").to_owned());
             return;
         };
         let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -120,7 +121,7 @@ impl CodeApp {
         for i in 0..self.docs.len() {
             let inside = self.docs[i].path.as_deref().is_some_and(|p| p.starts_with(&folder));
             if inside && self.docs[i].is_dirty() && !self.save_doc(i) {
-                self.constant.state = format!("{} couldn't be saved", self.docs[i].title());
+                self.constant.state = t!("{file} couldn't be saved", file = self.docs[i].title());
                 self.constant.failed = true;
                 return;
             }
@@ -214,10 +215,12 @@ impl CodeApp {
     fn constant_finished(&mut self, ctx: &egui::Context, ending: Ending) {
         let took = ctx.input(|i| i.time) - self.constant.began;
         let (state, failed) = match &ending {
-            Ending::Exit(Some(0)) => (format!("Finished in {took:.1} s"), false),
-            Ending::Exit(Some(code)) => (format!("Exited with code {code} after {took:.1} s"), true),
+            Ending::Exit(Some(0)) => (t!("Finished in {took} s", took = format!("{took:.1}")), false),
+            Ending::Exit(Some(code)) => {
+                (t!("Exited with code {code} after {took} s", code = code, took = format!("{took:.1}")), true)
+            }
             Ending::Exit(None) => (t!("Ended by a signal").to_owned(), true),
-            Ending::TimedOut => (format!("Stopped at the {} limit", LIMITS[self.constant.limit].0), true),
+            Ending::TimedOut => (t!("Stopped at the {limit} limit", limit = t!(LIMITS[self.constant.limit].0)), true),
             Ending::TooMuchOutput => (t!("Stopped: it printed too much").to_owned(), true),
             Ending::CouldNotStart(why) => (t!("Could not start: {why}", why = why), true),
         };
@@ -271,10 +274,10 @@ impl CodeApp {
                 if self.constant.target.is_some() {
                     stop = ui.button(t!("Stop")).clicked();
                     again = ui.button(t!("Run Again")).clicked();
-                    let shown = LIMITS[self.constant.limit].0;
+                    let shown = t!(LIMITS[self.constant.limit].0);
                     egui::ComboBox::from_id_salt("constant_limit").selected_text(shown).show_ui(ui, |ui| {
                         for (i, (name, _)) in LIMITS.iter().enumerate() {
-                            restart |= ui.selectable_value(&mut self.constant.limit, i, *name).changed();
+                            restart |= ui.selectable_value(&mut self.constant.limit, i, t!(*name)).changed();
                         }
                     });
                     ui.label(RichText::new(t!("Stop after")).color(pal.text_dim));
@@ -296,8 +299,9 @@ impl CodeApp {
             });
         });
         if self.constant.target.is_some() {
-            let warning = "Saves and runs this again after each pause in typing, so anything it does happens again. \
-                           It can't be typed into. For a server or a window, choose No limit.";
+            let warning = t!(
+                "Saves and runs this again after each pause in typing, so anything it does happens again. It can't be typed into. For a server or a window, choose No limit."
+            );
             ui.label(RichText::new(warning).small().color(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)));
         }
         let font = egui::FontId::monospace(self.font_size * 0.9);

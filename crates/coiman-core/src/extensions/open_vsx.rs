@@ -72,9 +72,9 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 /// Reads the search's answer, keeping only extensions with names and a package on open-vsx.org.
 pub fn parse_search(json: &str) -> Result<Vec<Found>, String> {
     let value: Value =
-        serde_json::from_str(json).map_err(|e| format!("Open VSX answered something unreadable: {e}"))?;
+        serde_json::from_str(json).map_err(|e| crate::t!("Open VSX answered something unreadable: {e}", e = e))?;
     if let Some(error) = value.get("error").and_then(Value::as_str) {
-        return Err(format!("Open VSX: {error}"));
+        return Err(crate::t!("Open VSX: {error}", error = error));
     }
     let text = |e: &Value, key: &str| e.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
     Ok(value
@@ -118,9 +118,9 @@ fn curl() -> Option<PathBuf> {
 /// Runs curl for an open-vsx.org address: into `out`, or its answer as text.
 fn fetch(url: &str, out: Option<&Path>) -> Result<String, String> {
     if !url.starts_with(SITE) {
-        return Err(format!("Only open-vsx.org is used, not {url}"));
+        return Err(crate::t!("Only open-vsx.org is used, not {url}", url = url));
     }
-    let program = curl().ok_or("The curl program isn't on this computer, so Open VSX can't be reached")?;
+    let program = curl().ok_or(crate::t!("The curl program isn't on this computer, so Open VSX can't be reached"))?;
     let mut cmd = crate::language::lsp::discovery::quiet_command(&program);
     cmd.args(["--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https"]);
     cmd.args(["--max-time", "120", "--max-filesize", "104857600"]);
@@ -128,7 +128,7 @@ fn fetch(url: &str, out: Option<&Path>) -> Result<String, String> {
         cmd.arg("--output").arg(out);
     }
     cmd.arg(url);
-    let done = cmd.output().map_err(|e| format!("Couldn't start curl: {e}"))?;
+    let done = cmd.output().map_err(|e| crate::t!("Couldn't start curl: {e}", e = e))?;
     if !done.status.success() {
         let why = String::from_utf8_lossy(&done.stderr).trim().to_owned();
         return Err(if why.is_empty() { format!("curl stopped ({})", done.status) } else { format!("curl: {why}") });
@@ -182,7 +182,7 @@ fn check_sha256(download: &str, file: &Path) -> Result<(), String> {
     if actual == expected {
         Ok(())
     } else {
-        Err("The package doesn't match its published SHA-256: not installed".to_owned())
+        Err(crate::t!("The package doesn't match its published SHA-256: not installed").to_owned())
     }
 }
 

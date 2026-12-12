@@ -438,15 +438,17 @@ impl Stopped {
             let step = self.steps[i].clone();
             let done: Result<(), String> = match (&self.plan, step.state) {
                 (_, State::Done) => Ok(()),
-                (_, State::Changed) => Err("it was changed since, and is left as it is".to_owned()),
+                (_, State::Changed) => Err(crate::t!("it was changed since, and is left as it is").to_owned()),
                 (Plan::Copy { into, .. }, state) => (|| {
                     if state == State::Half
                         && let Some(to) = &step.to
                     {
-                        bin(to).map_err(|e| format!("what was copied of it couldn't go to the Recycle Bin: {e}"))?;
+                        bin(to).map_err(|e| {
+                            crate::t!("what was copied of it couldn't go to the Recycle Bin: {e}", e = e)
+                        })?;
                     }
                     if !there(&step.path) {
-                        return Err("it isn't there any more".to_owned());
+                        return Err(crate::t!("it isn't there any more").to_owned());
                     }
                     let to = file_ops::free_copy_name(into, &name(&step.path));
                     file_ops::copy_all(&step.path, &to).map_err(|e| e.to_string())
@@ -458,7 +460,9 @@ impl Stopped {
                 (Plan::Move { into, .. }, state) => (|| {
                     let to = step.to.clone().unwrap_or_else(|| into.join(name(&step.path)));
                     if state == State::Half {
-                        bin(&to).map_err(|e| format!("what was copied of it couldn't go to the Recycle Bin: {e}"))?;
+                        bin(&to).map_err(|e| {
+                            crate::t!("what was copied of it couldn't go to the Recycle Bin: {e}", e = e)
+                        })?;
                     }
                     let (moved, failed) = file_undo::move_pairs(&[(step.path.clone(), to)]);
                     out.moved.extend(moved);
@@ -502,9 +506,9 @@ impl Stopped {
             let to = step.to.clone();
             let done: Result<(), String> = match (&self.plan, step.state) {
                 (_, State::NotDone) => Ok(()),
-                (_, State::Changed) => Err("it was changed since, and is left as it is".to_owned()),
+                (_, State::Changed) => Err(crate::t!("it was changed since, and is left as it is").to_owned()),
                 (Plan::Copy { .. }, _) => match to.filter(|t| there(t)) {
-                    Some(to) => bin(&to).map_err(|e| format!("its copy couldn't go to the Recycle Bin: {e}")),
+                    Some(to) => bin(&to).map_err(|e| crate::t!("its copy couldn't go to the Recycle Bin: {e}", e = e)),
                     None => Ok(()),
                 },
                 (Plan::Move { .. }, State::Done) => match to {
@@ -513,7 +517,7 @@ impl Stopped {
                         out.moved.extend(moved);
                         failed.into_iter().next().map_or(Ok(()), Err)
                     }
-                    None => Err("where it went wasn't noted".to_owned()),
+                    None => Err(crate::t!("where it went wasn't noted").to_owned()),
                 },
                 (Plan::Move { .. }, _) => match to {
                     Some(to) => (|| {
@@ -521,12 +525,12 @@ impl Stopped {
                         if step.logged == Logged::Copied {
                             file_ops::copy_missing(&to, &step.path).map_err(|e| e.to_string())?;
                         }
-                        bin(&to).map_err(|e| format!("its copy couldn't go to the Recycle Bin: {e}"))
+                        bin(&to).map_err(|e| crate::t!("its copy couldn't go to the Recycle Bin: {e}", e = e))
                     })(),
                     None => Ok(()),
                 },
                 (Plan::Delete { permanent: true, .. }, _) => {
-                    Err("it was deleted for good, and can't come back".to_owned())
+                    Err(crate::t!("it was deleted for good, and can't come back").to_owned())
                 }
                 (Plan::Delete { .. }, State::Done) => {
                     unbin.push(step.path.clone());
@@ -535,7 +539,9 @@ impl Stopped {
                 (Plan::Delete { .. }, _) => Ok(()),
                 (Plan::Replace { .. }, _) => match self.replaced(i) {
                     Some((State::Done, before)) => safe_save::write(&step.path, before).map_err(|e| e.to_string()),
-                    Some((State::Changed, _)) => Err("it was changed since, and is left as it is".to_owned()),
+                    Some((State::Changed, _)) => {
+                        Err(crate::t!("it was changed since, and is left as it is").to_owned())
+                    }
                     _ => Ok(()),
                 },
             };

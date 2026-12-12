@@ -416,7 +416,7 @@ fn canvas(ui: &mut egui::Ui, rect: Rect, shown: &mut Shown) -> Option<Action> {
         painter.text(
             egui::pos2(rect.center().x, rect.top() + 18.0),
             egui::Align2::CENTER_CENTER,
-            format!("Nothing here is called “{}”", shown.filter.trim()),
+            t!("Nothing here is called “{filter}”", filter = shown.filter.trim()),
             egui::FontId::proportional(13.0),
             AMBER,
         );

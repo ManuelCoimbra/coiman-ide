@@ -43,3 +43,6 @@ Manuel
 C:\Pictures\backdrop.png
 07:00 Coiman Light; sunset Coiman Dark
 REPL
+Git: {e}
+Python: {label}
+Open VSX: {error}

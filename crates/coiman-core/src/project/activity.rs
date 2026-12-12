@@ -48,7 +48,7 @@ impl Activity {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let path = file().ok_or("No config folder")?;
+        let path = file().ok_or(crate::t!("No config folder"))?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }

@@ -1001,7 +1001,7 @@ const BUNDLED_PREFIX: &str = "bundled:";
 
 fn read_theme_file(path: &Path, depth: usize) -> Result<RawTheme, String> {
     if depth > 8 {
-        return Err(format!("{}: `include` nests too deeply", path.display()));
+        return Err(crate::t!("{path}: `include` nests too deeply", path = path.display()));
     }
     let bundled = path
         .to_str()

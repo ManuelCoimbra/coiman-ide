@@ -103,7 +103,7 @@ impl CodeApp {
                 self.profiler.zoom.clear();
                 self.profiler.error = None;
             }
-            Err(e) => self.profiler.error = Some(format!("Couldn't read {}: {e}", path.display())),
+            Err(e) => self.profiler.error = Some(t!("Couldn't read {path}: {e}", path = path.display(), e = e)),
         }
         self.show_profile_panel();
     }
@@ -126,11 +126,7 @@ impl CodeApp {
                 // A handful of samples says more about the run than the program: too short, or the
                 // profiler started late (a first run, scanned by the antivirus).
                 self.profiler.error = (profile.samples() < 10).then(|| {
-                    format!(
-                        "Only {} samples: the program ran too briefly, or the profiler couldn't follow it. \
-                         Profile again, or give it more to do.",
-                        profile.samples()
-                    )
+                    t!("Only {samples} samples: the program ran too briefly, or the profiler couldn't follow it. Profile again, or give it more to do.", samples = profile.samples())
                 });
                 self.status = Some(t!(
                     "Profiled {label}: {samples} samples (its output is in Output)",
@@ -324,11 +320,18 @@ impl CodeApp {
                     painter.rect_stroke(*r, 2.0, Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
                     let place = frame.place.as_ref().map_or(String::new(), |(f, l)| format!("\n{f}:{l}"));
                     let tip = format!(
-                        "{}{place}\n{} of samples ({} in itself)\nClick to zoom in{}",
+                        "{}{place}\n{}\n{}",
                         frame.name,
-                        percent(frame.total),
-                        percent(frame.own),
-                        if frame.place.is_some() { "; double-click for the code" } else { "" }
+                        t!(
+                            "{total} of samples ({own} in itself)",
+                            total = percent(frame.total),
+                            own = percent(frame.own)
+                        ),
+                        if frame.place.is_some() {
+                            t!("Click to zoom in; double-click for the code")
+                        } else {
+                            t!("Click to zoom in")
+                        }
                     );
                     let resp = response.clone().on_hover_text(tip);
                     if resp.double_clicked() {

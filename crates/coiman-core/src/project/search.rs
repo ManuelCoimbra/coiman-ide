@@ -158,7 +158,7 @@ fn build_matcher(q: &Query) -> Result<RegexMatcher, String> {
         .word(q.whole_word)
         .fixed_strings(!q.regex)
         .build(&q.text)
-        .map_err(|e| format!("Invalid search: {e}"))
+        .map_err(|e| crate::t!("Invalid search: {e}", e = e))
 }
 
 /// Searches one folder: the files searched and whether the matches ran out, or `None` after

@@ -343,9 +343,9 @@ impl Document {
     /// Re-reads the file as `enc` ("Reopen with Encoding"). Refuses when there
     /// are unsaved changes, since they would be lost.
     pub fn reopen_with_encoding(&mut self, enc: &'static Encoding) -> Result<(), String> {
-        let Some(path) = &self.path else { return Err("The file has not been saved yet".to_owned()) };
+        let Some(path) = &self.path else { return Err(crate::t!("The file has not been saved yet").to_owned()) };
         if self.is_dirty() {
-            return Err("Save or revert your changes before reopening with another encoding".to_owned());
+            return Err(crate::t!("Save or revert your changes before reopening with another encoding").to_owned());
         }
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
         let decoded = encoding::decode_with(&bytes, enc);

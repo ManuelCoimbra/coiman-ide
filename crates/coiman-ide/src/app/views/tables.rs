@@ -130,7 +130,7 @@ impl CodeApp {
     /// The status bar's label.
     pub(crate) fn table_label(&self) -> Option<String> {
         let doc = self.docs.get(self.active).filter(|d| table::is_table_file(&d.extension()))?;
-        Some(if self.tables.showing.contains(&doc.uid) { "Show as Text" } else { "Show as Table" }.to_owned())
+        Some(if self.tables.showing.contains(&doc.uid) { t!("Show as Text") } else { t!("Show as Table") }.to_owned())
     }
 
     /// Colors each column in the text, so a row can be followed across.
@@ -264,8 +264,7 @@ impl CodeApp {
             );
         }
         if table.uneven > 0 {
-            let (rows, have) = if table.uneven == 1 { ("row", "has") } else { ("rows", "have") };
-            let text = format!("  {} {rows} {have} a different number of cells than the first.", table.uneven);
+            let text = t!("  Rows with a different number of cells than the first: {n}.", n = table.uneven);
             ui.label(RichText::new(text).color(warn));
         }
         // Sized by the text, once; dragging the header's edges changes it after that.

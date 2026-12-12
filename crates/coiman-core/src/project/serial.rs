@@ -181,11 +181,12 @@ mod imp {
                 let rts = u32::from(settings.rts);
                 dcb._bitfield = 1 | (dtr << 4) | (rts << 12);
                 if unsafe { SetCommState(handle, &dcb) } == 0 {
-                    return Err(format!(
-                        "{path} won't take {} {}: {}",
-                        settings.baud,
-                        settings.format(),
-                        io::Error::last_os_error()
+                    return Err(crate::t!(
+                        "{path} won't take {baud} {settings}: {error}",
+                        path = path,
+                        baud = settings.baud,
+                        settings = settings.format(),
+                        error = io::Error::last_os_error()
                     ));
                 }
                 // A read comes back as soon as anything came, or after WAIT.
@@ -330,7 +331,7 @@ mod imp {
 
     impl Port {
         pub fn open(path: &str, settings: &Settings) -> Result<Port, String> {
-            let name = CString::new(path).map_err(|_| format!("{path}: not a path"))?;
+            let name = CString::new(path).map_err(|_| crate::t!("{path}: not a path", path = path))?;
             // SAFETY: a valid C string.
             let fd = unsafe {
                 libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC)
@@ -349,7 +350,7 @@ mod imp {
             if unsafe { libc::isatty(fd) } == 1 {
                 port.serial = true;
                 let Some(rate) = speed(settings.baud) else {
-                    return Err(format!("{} baud isn't one this system sets", settings.baud));
+                    return Err(crate::t!("{baud} baud isn't one this system sets", baud = settings.baud));
                 };
                 // SAFETY: termios is plain data, filled by tcgetattr before use.
                 let mut t: libc::termios = unsafe { std::mem::zeroed() };
@@ -381,11 +382,12 @@ mod imp {
                 t.c_cc[libc::VMIN] = 0;
                 t.c_cc[libc::VTIME] = 0;
                 if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &t) } != 0 {
-                    return Err(format!(
-                        "{path} won't take {} {}: {}",
-                        settings.baud,
-                        settings.format(),
-                        io::Error::last_os_error()
+                    return Err(crate::t!(
+                        "{path} won't take {baud} {settings}: {error}",
+                        path = path,
+                        baud = settings.baud,
+                        settings = settings.format(),
+                        error = io::Error::last_os_error()
                     ));
                 }
                 let _ = port.set_lines(settings.dtr, settings.rts);

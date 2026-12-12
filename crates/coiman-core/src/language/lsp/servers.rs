@@ -750,7 +750,7 @@ pub fn install(kind: ServerKind, installer: &Installer) -> Result<(), String> {
         Installer::Go(go, module) => run(go, &["install", module]).map(drop),
         Installer::Dotnet(dotnet, tool) => run(dotnet, &["tool", "install", "--global", tool]).map(drop),
         Installer::Download { url, api, runtime } => {
-            let dir = install_dir(kind).ok_or("no config folder")?;
+            let dir = install_dir(kind).ok_or(crate::t!("no config folder"))?;
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let curl = system("curl");
@@ -765,7 +765,7 @@ pub fn install(kind: ServerKind, installer: &Installer) -> Result<(), String> {
                         .flatten()
                         .filter_map(|a| a["browser_download_url"].as_str())
                         .find(|u| u.rsplit('/').next().is_some_and(|n| n.starts_with(prefix) && n.ends_with(".zip")))
-                        .ok_or("no package for this platform in the latest release")?
+                        .ok_or(crate::t!("no package for this platform in the latest release"))?
                         .to_owned()
                 }
             };

@@ -225,11 +225,11 @@ pub fn scan_custom<S: AsRef<str>>(pattern: &Regex, lines: &[S]) -> Vec<Problem> 
 pub fn compile_custom(pattern: &str) -> Result<Regex, String> {
     // Its messages draw the pattern over several lines; the last says what's wrong.
     let compiled = Regex::new(pattern)
-        .map_err(|e| format!("Bad matcher: {}", e.to_string().lines().last().unwrap_or("").trim()))?;
+        .map_err(|e| crate::t!("Bad matcher: {last}", last = e.to_string().lines().last().unwrap_or("").trim()))?;
     let names: Vec<&str> = compiled.capture_names().flatten().collect();
     for needed in ["file", "line", "message"] {
         if !names.contains(&needed) {
-            return Err(format!("Bad matcher: it needs a group named `{needed}`"));
+            return Err(crate::t!("Bad matcher: it needs a group named `{needed}`", needed = needed));
         }
     }
     Ok(compiled)

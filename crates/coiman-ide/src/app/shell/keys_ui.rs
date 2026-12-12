@@ -185,14 +185,14 @@ impl CodeApp {
     }
 
     fn change_binding(&mut self, ctx: &egui::Context, command: Command, change: BindingChange) -> Result<(), String> {
-        let path = settings::user_keybindings_path().ok_or("No config directory available")?;
+        let path = settings::user_keybindings_path().ok_or(t!("No config directory available"))?;
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| Keymap::defaults().default_file_contents());
         let updated = set_binding_in_text(&text, command_id(command), &change)?;
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         coiman_core::editor::safe_save::write(&path, updated)
-            .map_err(|e| format!("Could not save keybindings: {e}"))?;
+            .map_err(|e| t!("Could not save keybindings: {e}", e = e))?;
         self.reload_settings(ctx);
         Ok(())
     }
@@ -221,9 +221,9 @@ fn capture_bar(
             .filter(|(c, _)| *c != command && others.contains(c))
             .map(|(c, n)| {
                 if keymap.is_explorer_only(*c) {
-                    format!("{n} (in the Explorer)")
+                    t!("{n} (in the Explorer)", n = n)
                 } else if keymap.is_editor_only(*c) {
-                    format!("{n} (in the editor)")
+                    t!("{n} (in the editor)", n = n)
                 } else {
                     (*n).to_owned()
                 }

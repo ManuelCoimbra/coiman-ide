@@ -108,7 +108,7 @@ impl CodeApp {
         {
             return;
         }
-        add_text(&mut self.live.transcript, Kind::Note, &format!("Connecting to {address}"));
+        add_text(&mut self.live.transcript, Kind::Note, &t!("Connecting to {address}", address = address));
         let kind = self.live.kind;
         let options = ConnectOptions {
             python: self.python_env().map(|e| e.python.clone()),
@@ -185,7 +185,7 @@ impl CodeApp {
         for event in events {
             match event {
                 LiveEvent::Connected(identity) => {
-                    add_text(&mut state.transcript, Kind::Note, &format!("Attached to {}", identity.system));
+                    add_text(&mut state.transcript, Kind::Note, &t!("Attached to {system}", system = identity.system));
                     state.identity = Some(identity);
                     state.retry = None;
                     state.problem = None;
@@ -204,7 +204,7 @@ impl CodeApp {
                 }
                 LiveEvent::Image { png, .. } => {
                     // The REPL is text: a plot is said, and shows in notebooks.
-                    let note = format!("[a picture, {} KB: open a notebook to see plots]", png.len() / 1024);
+                    let note = t!("[a picture, {kb} KB: open a notebook to see plots]", kb = png.len() / 1024);
                     add_text(&mut state.transcript, Kind::Note, &note);
                 }
                 LiveEvent::Failed { id, text } => {
@@ -363,7 +363,7 @@ impl CodeApp {
     pub(crate) fn live_label(&self) -> Option<(String, String)> {
         let identity = self.live.identity.as_ref()?;
         let busy = if self.live.running.is_empty() { "" } else { " (running)" };
-        let tip = format!("Attached to {}. What you send runs in that live system.", identity.system);
+        let tip = t!("Attached to {system}. What you send runs in that live system.", system = identity.system);
         let namespace = &self.live.namespace;
         let place = if namespace.is_empty() { String::new() } else { format!(": {namespace}") };
         Some((format!("Live{place}{busy}"), tip))

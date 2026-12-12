@@ -498,7 +498,7 @@ impl CodeApp {
         });
         if found.is_empty() {
             // A run that can't start or build still has exit codes to say so with.
-            let code = code.map_or("no exit code".to_owned(), |c| format!("exit {c}"));
+            let code = code.map_or(t!("no exit code").to_owned(), |c| format!("exit {c}"));
             self.tests.notice = Some(t!("{name} reported no results ({code}): see Output.", name = name, code = code));
         } else if let Some(slot) = self.tests.results.get_mut(run.adapter) {
             if run.single {
@@ -673,7 +673,7 @@ impl CodeApp {
         let fixed: Vec<&str> =
             self.tests.adapters.iter().filter(|a| a.workers.is_none()).map(|a| a.name.as_str()).collect();
         if self.settings.testing.parallel > 0 && !fixed.is_empty() {
-            let text = format!("{} can't be told: it runs as it always does", fixed.join(", "));
+            let text = t!("{runner} can't be told: it runs as it always does", runner = fixed.join(", "));
             ui.label(RichText::new(text).small().color(pal.text_dim));
         }
         if let Some(run) = &self.tests.run {

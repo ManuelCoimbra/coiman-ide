@@ -56,7 +56,10 @@ impl CodeApp {
     fn doctor_rows(&self) -> (String, Vec<Row>) {
         let row = |label, text: String, health| Row { label, text, health };
         let Some(doc) = self.docs.get(self.active) else {
-            return ("No file".to_owned(), vec![row(t!("File"), "Open a file to check it".to_owned(), Health::Note)]);
+            return (
+                t!("No file").to_owned(),
+                vec![row(t!("File"), t!("Open a file to check it").to_owned(), Health::Note)],
+            );
         };
         let ext = doc.extension();
         let mut rows = Vec::new();
@@ -79,7 +82,7 @@ impl CodeApp {
         ));
 
         match language_id(&ext).and_then(ServerKind::for_language) {
-            None => rows.push(row(t!("Server"), "None configured for this type".to_owned(), Health::Note)),
+            None => rows.push(row(t!("Server"), t!("None configured for this type").to_owned(), Health::Note)),
             Some(kind) => {
                 rows.push(row(t!("Server"), kind.name().to_owned(), Health::Good));
                 let hint = if let ServerKind::Custom(i) = kind { registry::get(i).and_then(|l| l.hint) } else { None };
@@ -135,7 +138,7 @@ impl CodeApp {
                 if let ServerKind::Custom(i) = kind
                     && registry::get(i).is_some_and(|l| !l.runs_project_code)
                 {
-                    rows.push(row(t!("Project code"), "Doesn't run it, per its entry".to_owned(), Health::Good));
+                    rows.push(row(t!("Project code"), t!("Doesn't run it, per its entry").to_owned(), Health::Good));
                 } else {
                     let text = t!("This server may run the project's own code, such as build scripts").to_owned();
                     rows.push(row(t!("Project code"), text, Health::Note));
@@ -258,9 +261,9 @@ fn offered(client: &coiman_core::language::lsp::Client) -> String {
         ("references", caps.references_provider.is_some()),
         ("rename", caps.rename_provider.is_some()),
         ("formatting", caps.document_formatting_provider.is_some()),
-        ("code actions", caps.code_action_provider.is_some()),
-        ("code lens", caps.code_lens_provider.is_some()),
-        ("inlay hints", caps.inlay_hint_provider.is_some()),
+        (t!("code actions"), caps.code_action_provider.is_some()),
+        (t!("code lens"), caps.code_lens_provider.is_some()),
+        (t!("inlay hints"), caps.inlay_hint_provider.is_some()),
         ("colors", caps.semantic_tokens_provider.is_some()),
     ];
     let has: Vec<&str> = features.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();

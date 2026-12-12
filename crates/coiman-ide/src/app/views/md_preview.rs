@@ -294,7 +294,7 @@ fn shown_address(d: &Draw, url: &str) -> String {
         return url.to_owned();
     }
     match local_path(d.dir, d.root, url) {
-        Some(path) if is_outside(d.dir, d.root, &path) => format!("{} (outside the open folder)", path.display()),
+        Some(path) if is_outside(d.dir, d.root, &path) => t!("{path} (outside the open folder)", path = path.display()),
         _ => url.to_owned(),
     }
 }
@@ -522,7 +522,7 @@ fn local_path(dir: Option<&Path>, root: Option<&Path>, url: &str) -> Option<Path
 
 fn load_picture(ctx: &egui::Context, path: PathBuf, max_side: usize) -> Picture {
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_PICTURE_BYTES) {
-        return Picture::Failed("too large to show".to_owned());
+        return Picture::Failed(t!("too large to show").to_owned());
     }
     let (tx, rx) = mpsc::channel();
     let wake = repaint(ctx);
@@ -610,7 +610,7 @@ fn picture(ui: &mut egui::Ui, d: &mut Draw, alt: &str, url: &str, link: Option<&
         d.pictures.insert(path.clone(), picture);
     }
     if let Some(Picture::Outside) = d.pictures.get(&path) {
-        let why = ["This file is outside the open folder.".to_owned()];
+        let why = [t!("This file is outside the open folder.").to_owned()];
         if placeholder(ui, d, name, &path.display().to_string(), &why, t!("Show picture"), link) {
             let picture = load_picture(ui.ctx(), path.clone(), d.max_side);
             d.pictures.insert(path, picture);
@@ -638,7 +638,7 @@ fn web_picture(ui: &mut egui::Ui, d: &mut Draw, alt: &str, url: &str, link: Opti
             Err(why) => Web::Failed(why),
         };
     }
-    let mut why = vec![format!("Loading it contacts {host}.")];
+    let mut why = vec![t!("Loading it contacts {host}.", host = host)];
     match state {
         Web::Kept(path) => {
             let path = path.clone();
@@ -646,11 +646,11 @@ fn web_picture(ui: &mut egui::Ui, d: &mut Draw, alt: &str, url: &str, link: Opti
             d.pictures.entry(path.clone()).or_insert_with(|| load_picture(&ctx, path.clone(), max_side));
             return file_picture(ui, d, alt, &path, link);
         }
-        Web::Fetching(_) => return note(ui, d, format!("[{name}: loading from {host}…]"), None),
-        Web::Failed(error) => why.push(format!("It couldn't be loaded: {error}")),
+        Web::Fetching(_) => return note(ui, d, t!("[{name}: loading from {host}…]", name = name, host = host), None),
+        Web::Failed(error) => why.push(t!("It couldn't be loaded: {error}", error = error)),
         Web::Away => {}
     }
-    if placeholder(ui, d, name, url, &why, "Load picture", link) {
+    if placeholder(ui, d, name, url, &why, t!("Load picture"), link) {
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ui.ctx());
         let address = url.to_owned();
@@ -681,7 +681,7 @@ fn file_picture(ui: &mut egui::Ui, d: &mut Draw, alt: &str, path: &Path, link: O
     match entry {
         Picture::Loading(_) | Picture::Outside => note(ui, d, format!("[{name}: loading…]"), None),
         Picture::Failed(why) => {
-            let why = if path.exists() { why.clone() } else { "no such file".to_owned() };
+            let why = if path.exists() { why.clone() } else { t!("no such file").to_owned() };
             note(ui, d, format!("[{name}: {why}]"), Some(path.display().to_string()));
         }
         Picture::Ready(texture, natural) => {

@@ -249,8 +249,8 @@ impl CodeApp {
     pub(crate) fn take_run_coverage(&mut self, ctx: &egui::Context, dir: &Path, name: &str) {
         let Some(root) = self.explorer.root.clone() else { return };
         match coverage::find_report_in(dir) {
-            Some(report) => self.load_coverage(ctx, report, root, format!("{name} test run"), true),
-            None => self.coverage.problem = Some(format!("{name} wrote no coverage report: see Output")),
+            Some(report) => self.load_coverage(ctx, report, root, t!("{name} test run", name = name), true),
+            None => self.coverage.problem = Some(t!("{name} wrote no coverage report: see Output", name = name)),
         }
         self.coverage.showing = true;
         self.panel_tab = PanelTab::Coverage;
@@ -418,9 +418,9 @@ impl CodeApp {
             ui.label(RichText::new(problem).color(warn));
         }
         if !self.coverage.lost.is_empty() {
-            let text = format!(
-                "Not in this project, from the report: {}",
-                self.coverage.lost.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
+            let text = t!(
+                "Not in this project, from the report: {files}",
+                files = self.coverage.lost.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
             );
             ui.add(egui::Label::new(RichText::new(text).color(warn)).truncate());
         }

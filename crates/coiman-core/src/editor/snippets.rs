@@ -44,7 +44,7 @@ fn parse(text: &str) -> Result<Vec<Snippet>, String> {
 }
 
 pub fn save(snippets: &[Snippet]) -> Result<(), String> {
-    let path = file_path().ok_or("No config directory available")?;
+    let path = file_path().ok_or(crate::t!("No config directory available"))?;
     let text = toml::to_string(&File { snippet: snippets.to_vec() }).map_err(|e| e.to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

@@ -41,25 +41,25 @@ pub(crate) fn restore(paths: &[PathBuf], since: i64, until: i64) -> (Vec<PathBuf
     let (mut back, mut failed) = (Vec::new(), Vec::new());
     let items = match trash::os_limited::list() {
         Ok(items) => items,
-        Err(e) => return (back, vec![format!("the Recycle Bin can't be read: {e}")]),
+        Err(e) => return (back, vec![t!("the Recycle Bin can't be read: {e}", e = e)]),
     };
     let known: Vec<(PathBuf, i64)> = items.iter().map(|i| (i.original_path(), i.time_deleted)).collect();
     // Last deleted first, so that what was in a folder finds it back.
     for path in paths.iter().rev() {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let why = if path.symlink_metadata().is_ok() {
-            Some("something else has that name now".to_owned())
+            Some(t!("something else has that name now").to_owned())
         } else if !path.parent().is_some_and(std::path::Path::is_dir) {
-            Some("the folder it was in is gone".to_owned())
+            Some(t!("the folder it was in is gone").to_owned())
         } else if let Some(i) = file_undo::binned_item(&known, path, since, until) {
             let put = trash::os_limited::restore_all([items[i].clone()]).map_err(|e| e.to_string());
             match put {
                 Err(e) => Some(e),
-                Ok(()) if path.symlink_metadata().is_err() => Some("the Recycle Bin kept it".to_owned()),
+                Ok(()) if path.symlink_metadata().is_err() => Some(t!("the Recycle Bin kept it").to_owned()),
                 Ok(()) => None,
             }
         } else {
-            Some("it wasn't found in the Recycle Bin".to_owned())
+            Some(t!("it wasn't found in the Recycle Bin").to_owned())
         };
         match why {
             None => back.push(path.clone()),
@@ -72,7 +72,7 @@ pub(crate) fn restore(paths: &[PathBuf], since: i64, until: i64) -> (Vec<PathBuf
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub(crate) fn restore(_paths: &[PathBuf], _since: i64, _until: i64) -> (Vec<PathBuf>, Vec<String>) {
-    (Vec::new(), vec!["this system's Trash can't be asked to put things back: do it there".to_owned()])
+    (Vec::new(), vec![t!("this system's Trash can't be asked to put things back: do it there").to_owned()])
 }
 
 fn bin_again(paths: &[PathBuf]) -> (Action, Vec<String>) {
@@ -161,12 +161,16 @@ impl CodeApp {
 
     /// `done`: what of `asked` could be undone, or done again.
     fn file_undo_done(&mut self, redo: bool, done: Action, asked: &Action, failed: &[String]) {
-        let what = if redo { "Did again" } else { "Undid" };
         self.status = Some(if failed.is_empty() {
-            format!("{what} the {}", asked.label())
+            let what = asked.label();
+            if redo { t!("Done again: {what}", what = what) } else { t!("Undone: {what}", what = what) }
         } else {
-            let verb = if redo { "do again" } else { "undo" };
-            format!("Could not {verb} the whole {}: {}", asked.label(), failed.join("; "))
+            let (what, why) = (asked.label(), failed.join("; "));
+            if redo {
+                t!("Could not do all of it again ({what}): {why}", what = what, why = why)
+            } else {
+                t!("Could not undo all of it ({what}): {why}", what = what, why = why)
+            }
         });
         if redo {
             self.file_undo.list.redid(done);

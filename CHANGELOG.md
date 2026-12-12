@@ -66,6 +66,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   shows the page at once. While the engine starts, the panel says it's loading.
 - **Code with Hebrew or Arabic in it** always reads from the left, in the editor, the search results
   and the notebook: a comment that began in Hebrew had its `<!--` and `-->` swapped.
+- **Choice lists and error messages** stayed in English in a translated interface: the indentation and
+  encoding pickers, Clear Recently Opened, what undoing a file change says, and why something could
+  not be run, opened, saved, installed or debugged. What plugin authors read stays in English.
 - **About 250 labels and messages** stayed in English in a translated interface: the buttons beside
   the tabs (Hex, Table, Tree), the status bar (Read-only, Spaces), Git, the language server and
   debugger states, and more.

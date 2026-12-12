@@ -73,13 +73,12 @@ impl CodeApp {
                                 (Some(bytes), _) => format!("{} ({bytes} bytes)", dir_listing::human_size(bytes)),
                                 (None, Some(c)) => {
                                     let more = if c.stopped { t!(" (counting stopped: there is more)") } else { "" };
-                                    format!(
-                                        "{}, in {} file{} and {} folder{}{more}",
-                                        dir_listing::human_size(c.bytes),
-                                        c.files,
-                                        if c.files == 1 { "" } else { "s" },
-                                        c.folders,
-                                        if c.folders == 1 { "" } else { "s" },
+                                    t!(
+                                        "{size}, in {files} and {folders}{more}",
+                                        size = dir_listing::human_size(c.bytes),
+                                        files = tn!("{n} file", "{n} files", c.files),
+                                        folders = tn!("{n} folder", "{n} folders", c.folders),
+                                        more = more
                                     )
                                 }
                                 (None, None) => t!("Counting…").to_owned(),

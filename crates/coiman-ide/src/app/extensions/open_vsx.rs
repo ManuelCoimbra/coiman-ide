@@ -100,8 +100,7 @@ impl CodeApp {
                     ui.set_max_width(size.x - 36.0);
                     ui.label(
                         RichText::new(
-                            "Color and icon themes from open-vsx.org, fetched with curl. Only an extension's themes \
-                         are taken: never its code, snippets or languages.",
+                            t!("Color and icon themes from open-vsx.org, fetched with curl. Only an extension's themes are taken: never its code, snippets or languages."),
                         )
                         .color(pal.text_dim),
                     );

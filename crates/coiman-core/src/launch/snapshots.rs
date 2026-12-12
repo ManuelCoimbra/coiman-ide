@@ -70,12 +70,12 @@ pub fn diff(old: &str, new: &str) -> Vec<DiffLine> {
 
 /// Accepts a pending snapshot: it becomes the snapshot.
 pub fn accept(p: &Pending) -> Result<(), String> {
-    std::fs::rename(&p.new, &p.old).map_err(|e| format!("Couldn't accept {}: {e}", p.name()))
+    std::fs::rename(&p.new, &p.old).map_err(|e| crate::t!("Couldn't accept {name}: {e}", name = p.name(), e = e))
 }
 
 /// Rejects a pending snapshot: it's deleted, the old one stays.
 pub fn reject(p: &Pending) -> Result<(), String> {
-    std::fs::remove_file(&p.new).map_err(|e| format!("Couldn't reject {}: {e}", p.name()))
+    std::fs::remove_file(&p.new).map_err(|e| crate::t!("Couldn't reject {name}: {e}", name = p.name(), e = e))
 }
 
 /// The command that updates a JavaScript project's snapshots, by the runner it uses

@@ -182,7 +182,7 @@ impl CodeApp {
             self.status = Some(if planned.skipped == 0 {
                 t!("No dbg! calls in this workspace").to_owned()
             } else {
-                format!("Left {} dbg! call(s) that hold comments or aren't complete", planned.skipped)
+                t!("Left {count} dbg! call(s) that hold comments or aren't complete", count = planned.skipped)
             });
             return;
         }

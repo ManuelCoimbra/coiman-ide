@@ -169,7 +169,7 @@ impl CodeApp {
                 LiveEvent::Image { png, .. } => out(nb, Output::Png(png)),
                 LiveEvent::Failed { text, .. } => out(nb, Output::Error(text)),
                 LiveEvent::NeedInput { .. } => {
-                    out(nb, Output::Error("input() isn't supported in notebooks here".to_owned()));
+                    out(nb, Output::Error(t!("input() isn't supported in notebooks here").to_owned()));
                     if let Some(s) = &mut self.notebook.session {
                         s.stdin("");
                     }

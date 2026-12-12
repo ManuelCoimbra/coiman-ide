@@ -426,9 +426,10 @@ impl Nrepl {
     /// Connects to a server on this computer, and starts the handshake.
     pub fn connect(address: &str, wake: impl Fn() + Send + 'static) -> Result<Self, String> {
         if !crate::language::lsp::servers::is_local_address(address) {
-            return Err(format!("{address} isn't on this computer"));
+            return Err(crate::t!("{address} isn't on this computer", address = address));
         }
-        let target = address.to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("no such address")?;
+        let target =
+            address.to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or(crate::t!("no such address"))?;
         let stream = TcpStream::connect_timeout(&target, CONNECT_TIMEOUT).map_err(|e| format!("{address}: {e}"))?;
         let reader = stream.try_clone().map_err(|e| e.to_string())?;
         let (tx, from_server) = mpsc::channel();

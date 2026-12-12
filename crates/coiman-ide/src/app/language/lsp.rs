@@ -753,7 +753,7 @@ impl CodeApp {
                         self.lsp_views_stale();
                         Ok(Value::Null)
                     }
-                    _ => Err((-32601, format!("{method} is not supported"))),
+                    _ => Err((-32601, t!("{method} is not supported", method = method))),
                 };
                 if let Some(client) = self.lsp.clients.iter_mut().find(|c| c.kind == kind && c.root == root) {
                     client.respond(id, result);
@@ -765,7 +765,7 @@ impl CodeApp {
                 }
             }
             Event::Exited(why) => {
-                let why = if why.is_empty() { String::new() } else { format!(" Last output: {why}") };
+                let why = if why.is_empty() { String::new() } else { t!(" Last output: {why}", why = why) };
                 let detail = format!("{} stopped.{why}", kind.name());
                 self.lsp.room.last_stop = Some(detail.clone());
                 self.status = Some(t!("{detail} Click Language Servers for details.", detail = detail));
@@ -1220,7 +1220,7 @@ impl CodeApp {
                 Step::Delete(uri) => {
                     let path = to_path(&uri)?;
                     if self.doc_index_by_path(&path).is_some_and(|i| self.docs[i].is_dirty()) {
-                        return Err(format!("{} has unsaved changes", path.display()));
+                        return Err(t!("{path} has unsaved changes", path = path.display()));
                     }
                     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
                     self.explorer.refresh();
@@ -2551,11 +2551,7 @@ impl CodeApp {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| match &installer {
                 Some(installer) => {
-                    ui.label(format!(
-                        "{name} is not installed. It provides errors, completion, hover and go to definition \
-                         for {langs}. Install it? This will {}.",
-                        installer.describe()
-                    ));
+                    ui.label(t!("{name} is not installed. It provides errors, completion, hover and go to definition for {langs}. Install it? This will {describe}.", name = name, langs = langs, describe = installer.describe()));
                     if ui.button(t!("Install")).clicked() {
                         choice = Some(0);
                     }
@@ -2567,11 +2563,7 @@ impl CodeApp {
                     }
                 }
                 None => {
-                    ui.label(format!(
-                        "No language server for {langs} was found, so its language features are off. {note} \
-                         Or set lsp.paths.{} in settings.",
-                        kind.id()
-                    ));
+                    ui.label(t!("No language server for {langs} was found, so its language features are off. {note} Or set lsp.paths.{id} in settings.", langs = langs, note = note, id = kind.id()));
                     if ui.button(t!("OK")).clicked() {
                         choice = Some(1);
                     }
@@ -2621,7 +2613,7 @@ impl CodeApp {
         let starting = || t!("{name}: starting", name = name);
         Some(match self.lsp.setups.get(&kind) {
             Some(Setup::Installing(_)) => format!("Installing {name}…"),
-            Some(Setup::Missing { .. }) => format!("{name}: not installed"),
+            Some(Setup::Missing { .. }) => t!("{name}: not installed", name = name),
             Some(Setup::Off) => t!("{name}: stopped", name = name),
             None | Some(Setup::Idle | Setup::Probing(_)) => starting(),
             Some(Setup::Ready(_)) => match self.lsp.progress.values().next() {
@@ -2641,7 +2633,9 @@ impl CodeApp {
                             && !f.ancestors().skip(1).any(|d| d.join("Cargo.toml").is_file())
                     });
                     match status.map(|s| s.health) {
-                        Some(Health::Error | Health::Warning) if loose_rust => format!("{name}: no Cargo project here"),
+                        Some(Health::Error | Health::Warning) if loose_rust => {
+                            t!("{name}: no Cargo project here", name = name)
+                        }
                         Some(Health::Error) => format!("{name}: error"),
                         Some(Health::Warning) => format!("{name}: warning"),
                         _ => name.to_owned(),

@@ -170,10 +170,10 @@ impl Notebook {
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("not a notebook: {e}"))?;
-        let mut raw = v.as_object().cloned().ok_or("not a notebook: expected an object")?;
+        let v: Value = serde_json::from_str(text).map_err(|e| crate::t!("not a notebook: {e}", e = e))?;
+        let mut raw = v.as_object().cloned().ok_or(crate::t!("not a notebook: expected an object"))?;
         if raw.get("nbformat").and_then(Value::as_u64).is_some_and(|n| n < 4) {
-            return Err("nbformat 3 and older aren't read: save it with Jupyter as nbformat 4".to_owned());
+            return Err(crate::t!("nbformat 3 and older aren't read: save it with Jupyter as nbformat 4").to_owned());
         }
         let cells = raw.remove("cells").and_then(|c| c.as_array().cloned()).unwrap_or_default();
         let cells = cells

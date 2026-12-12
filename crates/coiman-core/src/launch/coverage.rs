@@ -257,7 +257,7 @@ pub fn parse(text: &str) -> Result<Report, String> {
         parse_lcov(text)
     };
     if report.files.is_empty() {
-        return Err("no coverage found in it".to_owned());
+        return Err(crate::t!("no coverage found in it").to_owned());
     }
     Ok(report)
 }

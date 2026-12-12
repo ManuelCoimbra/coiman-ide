@@ -534,7 +534,7 @@ pub fn install_debugpy(python: &Path) -> Result<(), String> {
         .args(["-m", "pip", "install", "--disable-pip-version-check", "debugpy"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not run pip: {e}"))?;
+        .map_err(|e| crate::t!("could not run pip: {e}", e = e))?;
     if out.status.success() {
         return Ok(());
     }
@@ -635,8 +635,8 @@ pub fn package_url() -> Option<&'static str> {
 /// (Coiman IDE itself makes no network connections). Only call this after
 /// the user agreed.
 pub fn install_codelldb() -> Result<Adapter, String> {
-    let url = package_url().ok_or("CodeLLDB has no package for this platform")?;
-    let dir = install_dir().ok_or("no config folder")?;
+    let url = package_url().ok_or(crate::t!("CodeLLDB has no package for this platform"))?;
+    let dir = install_dir().ok_or(crate::t!("no config folder"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let package = dir.join("codelldb.vsix");
     let system = |name: &str| {
@@ -672,7 +672,8 @@ pub fn install_codelldb() -> Result<Adapter, String> {
     let _ = std::fs::remove_dir_all(dir.join("extension"));
     run(system("tar"), vec!["-xf".into(), pkg, "-C".into(), dir.to_string_lossy().into_owned(), "extension".into()])?;
     let _ = std::fs::remove_file(&package);
-    adapter_in(&dir.join("extension")).ok_or_else(|| "the package didn't contain the CodeLLDB adapter".to_owned())
+    adapter_in(&dir.join("extension"))
+        .ok_or_else(|| crate::t!("the package didn't contain the CodeLLDB adapter").to_owned())
 }
 
 #[cfg(test)]

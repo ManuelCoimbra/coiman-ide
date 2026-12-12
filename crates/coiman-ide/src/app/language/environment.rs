@@ -13,7 +13,7 @@ use crate::ui::palette::PickerKind;
 /// Seconds between looks for an environment that appeared or went away.
 const CHECK_EVERY: f64 = 3.0;
 /// The picker's choice that goes back to working it out.
-const AUTOMATIC: &str = "Automatic";
+const AUTOMATIC: &str = tx!("Automatic");
 
 #[derive(Default)]
 pub(crate) struct Environment {
@@ -103,7 +103,7 @@ impl CodeApp {
         let Some(env) = self.python_env() else {
             return Some((t!("Python: none found").to_owned(), t!("No Python on PATH or in this project").to_owned()));
         };
-        Some((format!("Python: {}", env.label()), format!("{}\n{}", env.reason, env.python.display())))
+        Some((t!("Python: {label}", label = env.label()), format!("{}\n{}", env.reason, env.python.display())))
     }
 
     /// Offers the Pythons this project could use.
@@ -113,7 +113,7 @@ impl CodeApp {
             return;
         };
         let found = environment::candidates(&start, self.explorer.root.as_deref());
-        let mut offered = vec![(AUTOMATIC.to_owned(), String::new())];
+        let mut offered = vec![(t!(AUTOMATIC).to_owned(), String::new())];
         offered.extend(
             found
                 .iter()
@@ -126,7 +126,7 @@ impl CodeApp {
                 let chosen = !self.settings.python.interpreter.trim().is_empty();
                 chosen.then(|| format!("{}  {}", env.label(), env.python.display()))
             })
-            .unwrap_or_else(|| AUTOMATIC.to_owned());
+            .unwrap_or_else(|| t!(AUTOMATIC).to_owned());
         self.environment.offered = offered;
         self.palette.show_picker(PickerKind::Python, labels, &current, t!("Select a Python for this project"));
     }

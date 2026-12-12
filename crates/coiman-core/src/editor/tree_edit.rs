@@ -137,7 +137,7 @@ impl Reader<'_> {
 
 fn read(chars: &[char]) -> Result<Form, String> {
     let mut reader = Reader { chars, at: 0 };
-    let children = reader.forms(None, 0).ok_or("The brackets here don't balance")?;
+    let children = reader.forms(None, 0).ok_or(crate::t!("The brackets here don't balance"))?;
     let end = chars.len();
     Ok(Form { start: 0, end, open_end: 0, close_start: end, list: true, children })
 }
@@ -193,7 +193,7 @@ pub fn lisp_move(source: &str, pos: usize, what: Move) -> Result<Change, String>
                 let next = chain[at - 1].children.iter().find(|c| c.start >= chain[at].end)?;
                 Some((chain[at], next))
             });
-            let (list, next) = found.ok_or("Nothing after this list to bring in")?;
+            let (list, next) = found.ok_or(crate::t!("Nothing after this list to bring in"))?;
             let close = text(&chars, list.close_start, list.end);
             let until = if list.children.is_empty() { next.start } else { list.end };
             vec![(list.close_start, until, String::new()), (next.end, next.end, close)]
@@ -203,7 +203,7 @@ pub fn lisp_move(source: &str, pos: usize, what: Move) -> Result<Change, String>
                 let before = chain[at - 1].children.iter().rfind(|c| c.end <= chain[at].start)?;
                 Some((chain[at], before))
             });
-            let (list, before) = found.ok_or("Nothing before this list to bring in")?;
+            let (list, before) = found.ok_or(crate::t!("Nothing before this list to bring in"))?;
             let open = text(&chars, list.start, list.open_end);
             let mut edits = vec![(before.start, before.start, open), (list.start, list.open_end, String::new())];
             if list.children.is_empty() {
@@ -213,7 +213,7 @@ pub fn lisp_move(source: &str, pos: usize, what: Move) -> Result<Change, String>
         }
         Move::BarfForward => {
             let list = in_a_list.then_some(inner).filter(|l| !l.children.is_empty());
-            let list = list.ok_or("Nothing in a list to move out")?;
+            let list = list.ok_or(crate::t!("Nothing in a list to move out"))?;
             let close = text(&chars, list.close_start, list.end);
             let last = &list.children[list.children.len() - 1];
             let mut edits = vec![(list.close_start, list.end, String::new())];
@@ -225,7 +225,7 @@ pub fn lisp_move(source: &str, pos: usize, what: Move) -> Result<Change, String>
         }
         Move::BarfBackward => {
             let list = in_a_list.then_some(inner).filter(|l| !l.children.is_empty());
-            let list = list.ok_or("Nothing in a list to move out")?;
+            let list = list.ok_or(crate::t!("Nothing in a list to move out"))?;
             let open = text(&chars, list.start, list.open_end);
             let mut edits = vec![(list.start, list.open_end, String::new())];
             match list.children.get(1) {
@@ -235,14 +235,15 @@ pub fn lisp_move(source: &str, pos: usize, what: Move) -> Result<Change, String>
             edits
         }
         Move::Raise => {
-            let form = in_a_list.then(|| form_at(inner, pos)).flatten().ok_or("No form in a list to raise")?;
+            let form =
+                in_a_list.then(|| form_at(inner, pos)).flatten().ok_or(crate::t!("No form in a list to raise"))?;
             let edits = vec![(inner.start, inner.end, text(&chars, form.start, form.end))];
             let cursor = inner.start + pos.clamp(form.start, form.end) - form.start;
             return Ok(Change { edits, cursor: Some(cursor) });
         }
         Move::Splice => {
             if !in_a_list {
-                return Err("Not inside a list".to_owned());
+                return Err(crate::t!("Not inside a list").to_owned());
             }
             vec![(inner.start, inner.open_end, String::new()), (inner.close_start, inner.end, String::new())]
         }
@@ -321,7 +322,7 @@ fn replaceable(kind: &str) -> bool {
 
 /// Replaces the expression around a node with that node.
 pub fn tree_raise(tree: &Tree, rope: &Rope, start: usize, end: usize) -> Result<Change, String> {
-    let node = named_at(tree, rope, start, end).ok_or("Nothing here to raise")?;
+    let node = named_at(tree, rope, start, end).ok_or(crate::t!("Nothing here to raise"))?;
     let mut around = node.parent();
     while let Some(parent) = around.filter(|p| !replaceable(p.kind())) {
         // Only through what merely holds it, such as an argument list.
@@ -331,7 +332,7 @@ pub fn tree_raise(tree: &Tree, rope: &Rope, start: usize, end: usize) -> Result<
         }
         around = parent.parent();
     }
-    let around = around.ok_or("This isn't inside an expression it could replace")?;
+    let around = around.ok_or(crate::t!("This isn't inside an expression it could replace"))?;
     let (a, b) = char_range(rope, around);
     let (from, to) = char_range(rope, node);
     let cursor = a + start.clamp(from, to) - from;

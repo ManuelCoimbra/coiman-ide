@@ -263,9 +263,9 @@ impl CodeApp {
     /// The sign in the status bar, and what it says when pointed at.
     pub(crate) fn macro_label(&self) -> Option<(String, &'static str)> {
         if self.macros.replay.is_some() {
-            return Some(("Replaying macro".to_owned(), t!("Click or press Escape to stop")));
+            return Some((t!("Replaying macro").to_owned(), t!("Click or press Escape to stop")));
         }
-        self.macros.recorder.as_ref().map(|_| ("● Recording macro".to_owned(), t!("Click to stop recording")))
+        self.macros.recorder.as_ref().map(|_| (t!("● Recording macro").to_owned(), t!("Click to stop recording")))
     }
 
     // ----- counts and names ----------------------------------------------------------
@@ -307,7 +307,7 @@ impl CodeApp {
             return;
         };
         self.status = Some(match macro_file::save(&path, name, &self.macros.last) {
-            Ok(()) => format!("Saved the macro {name}: Macro: Run Saved runs it"),
+            Ok(()) => t!("Saved the macro {name}: Macro: Run Saved runs it", name = name),
             Err(e) => e,
         });
     }

@@ -208,7 +208,7 @@ pub fn build_executables(dir: &Path, args: &[String]) -> Result<Vec<Artifact>, S
         .env("CARGO_TERM_COLOR", "never")
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not run cargo: {e}"))?;
+        .map_err(|e| crate::t!("could not run cargo: {e}", e = e))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         let tail: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty()).collect();

@@ -12,7 +12,7 @@ use crate::ui::palette::PickerKind;
 use crate::ui::theme;
 
 /// The last row of Open Recent.
-pub(crate) const CLEAR: &str = "Clear Recently Opened…";
+pub(crate) const CLEAR: &str = tx!("Clear Recently Opened…");
 
 /// What a click in a recent list asks for.
 pub(crate) enum RecentClick {
@@ -100,7 +100,7 @@ impl CodeApp {
             }
         }
         if !self.recent.is_empty() {
-            items.push(CLEAR.to_owned());
+            items.push(t!(CLEAR).to_owned());
             details.push(String::new());
         }
         (items, details)
@@ -124,7 +124,7 @@ impl CodeApp {
     /// Opens a recent folder or file, or asks before clearing them all. One that is gone
     /// stays listed, as its drive may only be disconnected.
     pub(crate) fn open_recent(&mut self, label: &str) {
-        if label == CLEAR {
+        if label == t!(CLEAR) {
             self.ask_clear_recent();
             return;
         }
@@ -164,7 +164,7 @@ impl CodeApp {
             return;
         }
         let count = self.recent.projects.len() + self.recent.files.len();
-        let items = vec![format!("Clear all {count} recent folders and files"), "Cancel".to_owned()];
+        let items = vec![t!("Clear all {count} recent folders and files", count = count), t!("Cancel").to_owned()];
         self.palette.show_picker(
             PickerKind::ClearRecent,
             items,

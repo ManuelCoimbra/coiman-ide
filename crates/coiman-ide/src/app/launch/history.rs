@@ -176,12 +176,13 @@ impl CodeApp {
                     for (i, run) in history.tests.iter().enumerate().rev() {
                         let (p, f, s) =
                             (run.count(Outcome::Passed), run.count(Outcome::Failed), run.count(Outcome::Skipped));
-                        let scope = if run.whole { "" } else { " (some)" };
+                        let scope = if run.whole { "" } else { t!(" (some)") };
                         let text = format!(
-                            "{}  ·  {}{scope}  ·  {p} passed, {f} failed{}  ·  {}",
+                            "{}  ·  {}{scope}  ·  {}{}  ·  {}",
                             recent::ago(run.at, now),
                             run.runner,
-                            if s > 0 { format!(", {s} skipped") } else { String::new() },
+                            t!("{passed} passed, {failed} failed", passed = p, failed = f),
+                            if s > 0 { t!(", {n} skipped", n = s) } else { String::new() },
                             seconds_text(run.seconds)
                         );
                         let color = if f > 0 { red() } else { pal.text };
@@ -263,11 +264,7 @@ impl CodeApp {
                     ));
                     return;
                 }
-                ui.label(dim(format!(
-                    "Tests that both passed and failed in their last {} runs, those that flip most first. Each dot \
-                     is a run, oldest first.",
-                    run_history::FLAKY_WINDOW
-                )));
+                ui.label(dim(t!("Tests that both passed and failed in their last {flaky_window} runs, those that flip most first. Each dot is a run, oldest first.", flaky_window = run_history::FLAKY_WINDOW)));
                 ui.add_space(6.0);
                 egui::Grid::new("flaky_tests").striped(true).num_columns(3).show(ui, |ui| {
                     for f in &flaky {

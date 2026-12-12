@@ -265,7 +265,7 @@ impl Session {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, String> {
         let words = split_command(command);
-        let (program, args) = words.split_first().ok_or("no shell configured")?;
+        let (program, args) = words.split_first().ok_or(crate::t!("no shell configured"))?;
         Self::start(program, args, true, cwd, env, size, scrollback, wake)
     }
 
@@ -304,7 +304,8 @@ impl Session {
             return Self::from_port(program, started?, size, scrollback, wake);
         }
         let program = program.to_owned();
-        let pair = native_pty_system().openpty(size.pty()).map_err(|e| format!("could not open a terminal: {e}"))?;
+        let pair =
+            native_pty_system().openpty(size.pty()).map_err(|e| crate::t!("could not open a terminal: {e}", e = e))?;
         let mut cmd = CommandBuilder::new(&program);
         cmd.args(args);
         cmd.cwd(cwd);
@@ -316,7 +317,10 @@ impl Session {
         for (k, v) in &full_env {
             cmd.env(k, v);
         }
-        let mut child = pair.slave.spawn_command(cmd).map_err(|e| format!("could not start {program}: {e}"))?;
+        let mut child = pair
+            .slave
+            .spawn_command(cmd)
+            .map_err(|e| crate::t!("could not start {program}: {e}", program = program, e = e))?;
         drop(pair.slave);
         let killer = child.clone_killer();
         let pid = child.process_id();

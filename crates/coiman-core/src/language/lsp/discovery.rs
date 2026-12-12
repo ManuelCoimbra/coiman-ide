@@ -90,7 +90,7 @@ pub fn install_rust_analyzer(rustup: &Path) -> Result<(), String> {
         .args(["component", "add", "rust-analyzer"])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not run rustup: {e}"))?;
+        .map_err(|e| crate::t!("could not run rustup: {e}", e = e))?;
     if out.status.success() {
         Ok(())
     } else {

@@ -679,10 +679,10 @@ pub fn clean_goal(text: &str) -> Result<String, String> {
     let text = text.trim();
     let text = text.strip_prefix("mvn ").unwrap_or(text).trim();
     if text.is_empty() {
-        return Err("No goal given".to_owned());
+        return Err(crate::t!("No goal given").to_owned());
     }
     if text.chars().any(|c| matches!(c, ';' | '&' | '|' | '`' | '\n' | '\r' | '<' | '>')) || text.contains("$(") {
-        return Err("A goal line can't hold ; & | ` < > or $( )".to_owned());
+        return Err(crate::t!("A goal line can't hold ; & | ` < > or $( )").to_owned());
     }
     Ok(text.to_owned())
 }
@@ -1170,8 +1170,8 @@ pub fn search_url(query: &str) -> String {
 
 pub fn parse_search(json: &str) -> Result<Vec<Found>, String> {
     let value: Value =
-        serde_json::from_str(json).map_err(|_| "Maven Central gave an answer that isn't JSON".to_owned())?;
-    let docs = value["response"]["docs"].as_array().ok_or("Maven Central's answer has no results list")?;
+        serde_json::from_str(json).map_err(|_| crate::t!("Maven Central gave an answer that isn't JSON").to_owned())?;
+    let docs = value["response"]["docs"].as_array().ok_or(crate::t!("Maven Central's answer has no results list"))?;
     Ok(docs
         .iter()
         .filter_map(|d| {
@@ -1192,7 +1192,7 @@ pub fn search_central(query: &str) -> Result<Vec<Found>, String> {
         .output()
         .map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
-        return Err("Maven Central didn't answer (no connection?)".to_owned());
+        return Err(crate::t!("Maven Central didn't answer (no connection?)").to_owned());
     }
     parse_search(&String::from_utf8_lossy(&out.stdout))
 }
@@ -1205,7 +1205,11 @@ pub fn search_central(query: &str) -> Result<Vec<Found>, String> {
 pub fn add_dependency(text: &str, found: &Found, scope: Option<&str>) -> Result<(String, usize), String> {
     let pom = parse_pom(text);
     if pom.dependencies.iter().any(|d| d.group_id == found.group_id && d.artifact_id == found.artifact_id) {
-        return Err(format!("{}:{} is already a dependency", found.group_id, found.artifact_id));
+        return Err(crate::t!(
+            "{group_id}:{artifact_id} is already a dependency",
+            group_id = found.group_id,
+            artifact_id = found.artifact_id
+        ));
     }
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let unit = indent_unit(text);
@@ -1240,7 +1244,7 @@ pub fn add_dependency(text: &str, found: &Found, scope: Option<&str>) -> Result<
         out.push_str(&text[at..]);
         return Ok((out, line));
     }
-    let close = text.rfind("</project>").ok_or("This pom has no </project>")?;
+    let close = text.rfind("</project>").ok_or(crate::t!("This pom has no </project>"))?;
     let line_start = text[..close].rfind('\n').map_or(0, |i| i + 1);
     let at = if text[line_start..close].trim().is_empty() { line_start } else { close };
     let mut out = text[..at].to_owned();

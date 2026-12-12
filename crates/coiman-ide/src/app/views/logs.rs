@@ -275,7 +275,7 @@ impl CodeApp {
     pub(crate) fn log_label(&self) -> Option<String> {
         let view = self.logs.views.first().filter(|_| !self.logs.views.iter().any(|v| v.showing))?;
         let name = view.path.file_name()?.to_string_lossy().into_owned();
-        Some(format!("Log: {name}"))
+        Some(t!("Log: {name}", name = name))
     }
 
     pub(crate) fn show_log_view(&mut self) {
@@ -378,7 +378,7 @@ impl CodeApp {
         ui.horizontal(|ui| {
             ui.add_space(8.0);
             let mut text = match &view.filter {
-                Some(_) => format!("{matched} of {index_lines} lines"),
+                Some(_) => t!("{matched} of {index_lines} lines", matched = matched, index_lines = index_lines),
                 None if index_lines == 1 => "1 line".to_owned(),
                 None => format!("{index_lines} lines"),
             };

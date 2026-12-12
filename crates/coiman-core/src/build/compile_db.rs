@@ -120,7 +120,8 @@ impl Database {
     pub fn parse(path: &Path, text: &str) -> Result<Self, String> {
         let name = path.display();
         let value: Value = serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))?;
-        let items = value.as_array().ok_or_else(|| format!("{name}: expected a list of compile commands"))?;
+        let items =
+            value.as_array().ok_or_else(|| crate::t!("{name}: expected a list of compile commands", name = name))?;
         let base = path.parent().unwrap_or(Path::new(""));
         let mut entries = Vec::with_capacity(items.len());
         for item in items {
@@ -419,7 +420,7 @@ pub fn filtered_dir(database: &Path, config: &str) -> Option<PathBuf> {
 
 /// Writes the database of one configuration. Returns its folder, for clangd.
 pub fn write_filtered(database: &Path, config: &str) -> Result<PathBuf, String> {
-    let dir = filtered_dir(database, config).ok_or("No config directory available")?;
+    let dir = filtered_dir(database, config).ok_or(crate::t!("No config directory available"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let text = Database::load(database)?.filtered_text(config);
     std::fs::write(dir.join(DATABASE), text).map_err(|e| e.to_string())?;

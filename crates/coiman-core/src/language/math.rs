@@ -33,7 +33,7 @@ pub struct Formula {
 /// written; what can't be read at all is an error that says why.
 pub fn formula(tex: &str, display: bool, size: f32, color: [u8; 3]) -> Result<Formula, String> {
     if tex.len() > MAX_BYTES {
-        return Err("too long to draw".to_owned());
+        return Err(crate::t!("too long to draw").to_owned());
     }
     let (tex, nodes) = read(tex)?;
     if nodes.is_empty() {
@@ -51,7 +51,7 @@ pub fn formula(tex: &str, display: bool, size: f32, color: [u8; 3]) -> Result<Fo
     let em = f64::from(size);
     let (width, height) = (list.width * em + 2.0 * PAD, (list.height + list.depth) * em + 2.0 * PAD);
     if !(width > 0.0 && height > 0.0 && width < MAX_SIDE && height < MAX_SIDE) {
-        return Err("too large to draw".to_owned());
+        return Err(crate::t!("too large to draw").to_owned());
     }
     let mut svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width:.3}" height="{height:.3}" viewBox="0 0 {width:.3} {height:.3}">"#
@@ -82,7 +82,7 @@ fn read(tex: &str) -> Result<(String, Vec<ratex_parser::ParseNode>), String> {
             _ => return Err(why),
         }
     }
-    Err("too many commands that aren't known".to_owned())
+    Err(crate::t!("too many commands that aren't known").to_owned())
 }
 
 /// `tex` with each `\name` as text that reads `\name`.

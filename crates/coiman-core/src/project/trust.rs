@@ -84,11 +84,15 @@ pub fn is_trusted(path: &Path) -> bool {
 
 /// [`is_trusted`] as an error, for code that returns one.
 pub fn check(path: &Path) -> Result<(), String> {
-    if is_trusted(path) { Ok(()) } else { Err(format!("{} isn't trusted (Restricted Mode)", path.display())) }
+    if is_trusted(path) {
+        Ok(())
+    } else {
+        Err(crate::t!("{path} isn't trusted (Restricted Mode)", path = path.display()))
+    }
 }
 
 fn save(list: &[PathBuf]) -> Result<(), String> {
-    let path = file().ok_or("no config folder")?;
+    let path = file().ok_or(crate::t!("no config folder"))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

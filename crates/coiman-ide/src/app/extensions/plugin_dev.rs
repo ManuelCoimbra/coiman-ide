@@ -219,7 +219,7 @@ impl CodeApp {
                     let result = if o.status.success() {
                         dev::write_component(&folder)
                     } else {
-                        Err("cargo build failed (see above)".to_owned())
+                        Err(t!("cargo build failed (see above)").to_owned())
                     };
                     (lines, result)
                 }

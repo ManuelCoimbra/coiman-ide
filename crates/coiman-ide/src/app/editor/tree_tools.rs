@@ -131,10 +131,10 @@ impl CodeApp {
         } else if what == Move::Raise {
             match doc.fresh_tree() {
                 Some(tree) => tree_edit::tree_raise(&tree, doc.buffer.rope(), primary.start(), primary.end()),
-                None => Err("Raise needs a syntax tree or a Lisp file".to_owned()),
+                None => Err(t!("Raise needs a syntax tree or a Lisp file").to_owned()),
             }
         } else {
-            Err("Slurp, barf and splice are for Lisp files: other languages need separators moved too".to_owned())
+            Err(t!("Slurp, barf and splice are for Lisp files: other languages need separators moved too").to_owned())
         };
         match result {
             Ok(change) => self.apply_change(change),
@@ -153,7 +153,7 @@ impl CodeApp {
         } else {
             match doc.fresh_tree().and_then(|tree| tree_edit::node_range(&tree, doc.buffer.rope(), start, end)) {
                 Some((a, b)) => Ok(tree_edit::wrap_range(a, b, open, close)),
-                None => Err("Select what to wrap: there's no syntax tree here".to_owned()),
+                None => Err(t!("Select what to wrap: there's no syntax tree here").to_owned()),
             }
         };
         match result {
@@ -297,7 +297,7 @@ impl CodeApp {
             };
             let doc = &mut self.docs[i];
             if doc.buffer.read_only {
-                problems.push(format!("{} is read-only", path.display()));
+                problems.push(t!("{path} is read-only", path = path.display()));
                 continue;
             }
             let source = doc.text();

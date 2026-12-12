@@ -162,7 +162,7 @@ fn run(program: &Path, args: &[&str]) -> Result<(), String> {
 /// Downloads and unpacks a tool with the system's `curl` and `tar`. Only call this
 /// after the user agreed. A file that isn't the one expected is removed, not used.
 pub fn install(tool: BuildTool) -> Result<(), String> {
-    let dir = tools_dir().ok_or("No config directory available")?.join(tool.folder());
+    let dir = tools_dir().ok_or(crate::t!("No config directory available"))?.join(tool.folder());
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let archive = dir.join("download.zip");
@@ -172,7 +172,7 @@ pub fn install(tool: BuildTool) -> Result<(), String> {
         run(&system_tool("curl"), &curl)?;
         let bytes = std::fs::read(&archive).map_err(|e| e.to_string())?;
         if digest_hex(tool.digest(), &bytes) != tool.digest() {
-            return Err("The download isn't the expected file, so it wasn't used".to_owned());
+            return Err(crate::t!("The download isn't the expected file, so it wasn't used").to_owned());
         }
         drop(bytes);
         run(&system_tool("tar"), &["-xf", &archive_text, "-C", &dir.to_string_lossy()])

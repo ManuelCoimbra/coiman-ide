@@ -111,7 +111,12 @@ pub fn encode(text: &str, enc: &'static Encoding, bom: bool) -> Result<Vec<u8>, 
     if had_errors {
         let bad = text.chars().find(|c| enc.encode(&c.to_string()).2).unwrap_or('?');
         let name = display_name(enc, false);
-        return Err(format!("“{bad}” (U+{:04X}) can't be saved in {name}; choose another encoding", bad as u32));
+        return Err(crate::t!(
+            "“{bad}” (U+{code}) can't be saved in {name}; choose another encoding",
+            bad = bad,
+            code = format!("{:04X}", bad as u32),
+            name = name
+        ));
     }
     Ok(bytes.into_owned())
 }

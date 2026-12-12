@@ -157,7 +157,7 @@ impl CodeApp {
         if !self.allowed_to_run(cwd) {
             return;
         }
-        const TITLE: &str = "Compile database";
+        const TITLE: &str = tx!("Compile database");
         self.terminal.close_finished(TITLE);
         let (program, args) = crate::app::cargo::shell(command);
         let env = self.environment_variables();

@@ -13,8 +13,8 @@ use crate::app::CodeApp;
 /// A diagram being made apart from the interface: the page, or why there's none.
 pub(crate) type Drawing = Receiver<Result<String, String>>;
 
-const OUTSIDE: &str = "Put the cursor inside a function first";
-const LANGUAGES: &str = "Drawn for Rust, Python, JavaScript, TypeScript, Java, C, C++, C# and Go";
+const OUTSIDE: &str = tx!("Put the cursor inside a function first");
+const LANGUAGES: &str = tx!("Drawn for Rust, Python, JavaScript, TypeScript, Java, C, C++, C# and Go");
 const CUT: &str = "\n\nThere is more than is drawn here.";
 
 /// The file in front and where the cursor is in it.
@@ -37,7 +37,7 @@ impl CodeApp {
         let ext =
             path.as_ref().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let Some(lang) = Lang::from_extension(&ext) else {
-            self.status = Some(LANGUAGES.to_owned());
+            self.status = Some(t!(LANGUAGES).to_owned());
             return None;
         };
         let text = doc.buffer.text();
@@ -58,7 +58,7 @@ impl CodeApp {
                  ```mermaid\n{chart}```\n",
                 s.file
             )),
-            None => self.status = Some(OUTSIDE.to_owned()),
+            None => self.status = Some(t!(OUTSIDE).to_owned()),
         }
     }
 
@@ -72,7 +72,7 @@ impl CodeApp {
                  ```mermaid\n{chart}```\n",
                 s.file
             )),
-            None => self.status = Some(OUTSIDE.to_owned()),
+            None => self.status = Some(t!(OUTSIDE).to_owned()),
         }
     }
 
@@ -92,7 +92,7 @@ impl CodeApp {
                 if d.cut { CUT } else { "" },
                 d.mermaid
             )),
-            None => self.status = Some(OUTSIDE.to_owned()),
+            None => self.status = Some(t!(OUTSIDE).to_owned()),
         }
     }
 
@@ -102,7 +102,7 @@ impl CodeApp {
         let Some(s) = self.function_spot() else { return };
         // Nothing to read the project for when the cursor isn't in a function.
         if flow::function_flow(s.lang, &s.text, s.offset).is_none() {
-            self.status = Some(OUTSIDE.to_owned());
+            self.status = Some(t!(OUTSIDE).to_owned());
             return;
         }
         let path = s.path.clone().unwrap_or_default();
@@ -113,9 +113,9 @@ impl CodeApp {
             let root = root.unwrap_or_else(|| path.parent().map(PathBuf::from).unwrap_or_default());
             let project = diagrams::Project::read(&root, s.lang, (&path, &s.text));
             let page = match diagrams::sequence(&project, s.offset) {
-                None => Err(OUTSIDE.to_owned()),
+                None => Err(t!(OUTSIDE).to_owned()),
                 Some(d) if d.messages == 0 => {
-                    Err(format!("{} calls no function of the project that can be told apart", d.name))
+                    Err(t!("{name} calls no function of the project that can be told apart", name = d.name))
                 }
                 Some(d) => Ok(format!(
                     "# Sequence of `{}`\n\n`{}:{}`: {}, in order, followed up to four calls deep. A lifeline is a type, \

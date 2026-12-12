@@ -1803,7 +1803,7 @@ impl CodeApp {
         if replace_all {
             let (options, with) = (self.find.options.clone(), self.find.replacement.clone());
             self.status = Some(match self.docs[self.active].replace_all(&options, &with) {
-                Ok(n) => format!("Replaced {n} occurrences"),
+                Ok(n) => t!("Replaced {n} occurrences", n = n),
                 Err(e) => e,
             });
             return;

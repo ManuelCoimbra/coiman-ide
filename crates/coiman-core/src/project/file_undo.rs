@@ -21,16 +21,16 @@ impl Action {
     /// "rename of a.rs", "move of 3 items", "delete of b.rs".
     pub fn label(&self) -> String {
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let count = |n: usize| format!("{n} items");
+        let count = |n: usize| crate::tn!("{n} item", "{n} items", n);
         match self {
             Action::Moved(pairs) => match pairs.as_slice() {
-                [(from, to)] if from.parent() == to.parent() => format!("rename of {}", name(from)),
-                [(from, _)] => format!("move of {}", name(from)),
-                many => format!("move of {}", count(many.len())),
+                [(from, to)] if from.parent() == to.parent() => crate::t!("rename of {name}", name = name(from)),
+                [(from, _)] => crate::t!("move of {name}", name = name(from)),
+                many => crate::t!("move of {name}", name = count(many.len())),
             },
             Action::Binned { paths, .. } => match paths.as_slice() {
-                [one] => format!("delete of {}", name(one)),
-                many => format!("delete of {}", count(many.len())),
+                [one] => crate::t!("delete of {name}", name = name(one)),
+                many => crate::t!("delete of {name}", name = count(many.len())),
             },
         }
     }

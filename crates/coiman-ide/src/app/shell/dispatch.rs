@@ -17,6 +17,9 @@ use crate::app::{CodeApp, PanelTab, SidebarView};
 use coiman_core::editor::structure::TextObject;
 use coiman_core::editor::tree_edit;
 
+/// The widths the indentation picker offers.
+const INDENT_SIZES: [usize; 3] = [2, 4, 8];
+
 impl CodeApp {
     /// Applies a text edit to the active document and moves its selection.
     /// Runs a line command on the active document as a small, incremental edit.
@@ -696,9 +699,10 @@ impl CodeApp {
             Command::ChangeIndentation => {
                 if let Some(doc) = self.docs.get(self.active) {
                     let indent = doc.buffer.indent;
-                    let current = if indent.use_tabs { "Tabs".to_owned() } else { format!("Spaces: {}", indent.size) };
-                    let items = ["Spaces: 2", "Spaces: 4", "Spaces: 8", "Tabs", "Detect from Content"];
-                    let items = items.map(str::to_owned).to_vec();
+                    let current =
+                        if indent.use_tabs { t!("Tab characters").to_owned() } else { t!("Spaces: {size}", size = indent.size) };
+                    let mut items = INDENT_SIZES.map(|size| t!("Spaces: {size}", size = size)).to_vec();
+                    items.extend([t!("Tab characters").to_owned(), t!("Detect from Content").to_owned()]);
                     self.palette.show_picker(PickerKind::Indentation, items, &current, t!("Select Indentation"));
                 }
             }
@@ -715,7 +719,7 @@ impl CodeApp {
             Command::ChangeEncoding => {
                 if let Some(doc) = self.docs.get(self.active) {
                     if doc.path.is_some() {
-                        let items = vec!["Reopen with Encoding".to_owned(), "Save with Encoding".to_owned()];
+                        let items = vec![t!("Reopen with Encoding").to_owned(), t!("Save with Encoding").to_owned()];
                         self.palette.show_picker(PickerKind::EncodingAction, items, "", t!("Select Action"));
                     } else {
                         self.pick_encoding(PickerKind::SaveWithEncoding);
@@ -798,7 +802,7 @@ impl CodeApp {
                     self.panel_tab = PanelTab::Terminal;
                 }
             }
-            Err(e) => self.status = Some(format!("Terminal: {e}")),
+            Err(e) => self.status = Some(t!("Terminal: {e}", e = e)),
         }
     }
 
@@ -867,7 +871,7 @@ impl CodeApp {
             PickerKind::Recent => self.open_recent(label),
             PickerKind::GitHubVisibility => self.git_publish_visibility(ctx, label),
             PickerKind::ClearRecent => {
-                if label != "Cancel" {
+                if label != t!("Cancel") {
                     self.clear_recent();
                 }
             }
@@ -878,18 +882,19 @@ impl CodeApp {
             PickerKind::MavenArchetype => self.picked_maven_archetype(label),
             PickerKind::SampleProject => self.picked_sample(label),
             PickerKind::Indentation => {
-                let size = label.strip_prefix("Spaces: ").and_then(|n| n.parse().ok());
+                let size = INDENT_SIZES.into_iter().find(|size| label == t!("Spaces: {size}", size = size));
+                let tabs = label == t!("Tab characters");
                 let mut docs = std::mem::take(&mut self.docs);
                 if let Some(doc) = docs.get_mut(self.active) {
-                    match (label, size) {
-                        ("Tabs", _) => doc.buffer.indent.use_tabs = true,
+                    match (tabs, size) {
+                        (true, _) => doc.buffer.indent.use_tabs = true,
                         (_, Some(size)) => {
                             doc.buffer.indent.use_tabs = false;
                             doc.buffer.indent.size = size;
                         }
                         _ => {}
                     }
-                    if label == "Tabs" || size.is_some() {
+                    if tabs || size.is_some() {
                         self.indent_chosen.insert(doc.uid, doc.buffer.indent);
                     } else {
                         self.indent_chosen.remove(&doc.uid);
@@ -906,7 +911,7 @@ impl CodeApp {
                     doc.set_line_ending(if label == "CRLF" { "\r\n" } else { "\n" });
                 }
             }
-            PickerKind::EncodingAction => self.pick_encoding(if label.starts_with("Reopen") {
+            PickerKind::EncodingAction => self.pick_encoding(if label == t!("Reopen with Encoding") {
                 PickerKind::ReopenWithEncoding
             } else {
                 PickerKind::SaveWithEncoding

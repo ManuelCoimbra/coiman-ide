@@ -87,7 +87,7 @@ fn fit_texture(picture: image::RgbaImage, max_side: usize, note: &mut Option<Str
     }
     let scale = max_side as f64 / w.max(h) as f64;
     let (nw, nh) = (((w as f64 * scale) as u32).max(1), ((h as f64 * scale) as u32).max(1));
-    *note = Some(format!("shown at {nw} × {nh}: larger than this graphics card holds at once"));
+    *note = Some(t!("shown at {nw} × {nh}: larger than this graphics card holds at once", nw = nw, nh = nh));
     image::imageops::resize(&picture, nw, nh, image::imageops::FilterType::Triangle)
 }
 
@@ -109,13 +109,13 @@ fn frames_of<'a>(
         size = [picture.width() as usize, picture.height() as usize];
         bytes += picture.as_raw().len() as u64;
         if frames.len() >= MAX_FRAMES || bytes > MAX_DECODED_BYTES {
-            *note = Some(format!("only the first {} frames are shown", frames.len()));
+            *note = Some(t!("only the first {frames} frames are shown", frames = frames.len()));
             break;
         }
         frames.push((color_image(&fit_texture(picture, max_side, note)), delay));
     }
     if frames.is_empty() {
-        return Err("it has no frames".to_owned());
+        return Err(t!("it has no frames").to_owned());
     }
     Ok((frames, size))
 }
@@ -123,7 +123,10 @@ fn frames_of<'a>(
 fn load(path: &Path, max_side: usize) -> Result<Loaded, String> {
     let ext = extension(path);
     if UNSUPPORTED.contains(&ext.as_str()) {
-        return Err(format!("{} pictures can't be shown here: no decoder for them is built in", ext.to_uppercase()));
+        return Err(t!(
+            "{kind} pictures can't be shown here: no decoder for them is built in",
+            kind = ext.to_uppercase()
+        ));
     }
     let mut note = None;
     let open = || std::fs::File::open(path).map(BufReader::new).map_err(|e| e.to_string());
@@ -260,7 +263,7 @@ impl CodeApp {
     fn open_image(&mut self, ctx: &egui::Context, path: &Path) {
         let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
         let state = if bytes > MAX_IMAGE_BYTES {
-            State::Failed(format!("too large to show ({} MB)", bytes / (1024 * 1024)))
+            State::Failed(t!("too large to show ({mb} MB)", mb = bytes / (1024 * 1024)))
         } else {
             let (tx, rx) = mpsc::channel();
             let (file, wake) = (path.to_path_buf(), repaint(ctx));

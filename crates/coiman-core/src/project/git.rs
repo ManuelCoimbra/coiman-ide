@@ -105,7 +105,7 @@ pub(crate) fn git_env(
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("could not run git: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| crate::t!("could not run git: {e}", e = e))?;
     if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
         let input = input.to_vec();
         // Write from another thread so a large input can't deadlock with git's output.
@@ -148,7 +148,7 @@ fn git_outside(dir: &Path, args: &[&str]) -> Result<String, String> {
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not run git: {e}"))?;
+        .map_err(|e| crate::t!("could not run git: {e}", e = e))?;
     if out.status.success() {
         Ok(text(out.stdout))
     } else {
@@ -212,12 +212,12 @@ fn set_global_identity_in(file: Option<&Path>, name: &str, email: &str) -> Resul
 /// A name and an email that look like what Git expects.
 pub fn check_identity(name: &str, email: &str) -> Result<(), String> {
     if name.trim().is_empty() {
-        return Err("Enter a name: it goes into every commit.".to_owned());
+        return Err(crate::t!("Enter a name: it goes into every commit.").to_owned());
     }
     let email = email.trim();
     let (user, host) = email.split_once('@').unwrap_or(("", ""));
     if user.is_empty() || host.is_empty() || email.contains(char::is_whitespace) {
-        return Err("Enter an email like you@example.com. For GitHub, use one on your account, or your noreply address, so commits show as yours.".to_owned());
+        return Err(crate::t!("Enter an email like you@example.com. For GitHub, use one on your account, or your noreply address, so commits show as yours.").to_owned());
     }
     Ok(())
 }
@@ -238,10 +238,13 @@ pub fn repo_name_from_url(url: &str) -> Option<String> {
 
 /// Clones `url` into a new folder in `parent`. Returns that folder.
 pub fn clone(url: &str, parent: &Path) -> Result<PathBuf, String> {
-    let name = repo_name_from_url(url).ok_or("That doesn't look like a repository URL.")?;
+    let name = repo_name_from_url(url).ok_or(crate::t!("That doesn't look like a repository URL."))?;
     let target = parent.join(&name);
     if target.exists() {
-        return Err(format!("{} already exists. Choose another folder, or remove it first.", target.display()));
+        return Err(crate::t!(
+            "{target} already exists. Choose another folder, or remove it first.",
+            target = target.display()
+        ));
     }
     git_outside(parent, &["clone", "--", url.trim(), &name])?;
     Ok(target)
@@ -251,7 +254,11 @@ fn valid_remote_name(name: &str) -> Result<(), String> {
     let ok = !name.is_empty()
         && !name.starts_with('-')
         && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'));
-    if ok { Ok(()) } else { Err(format!("\"{name}\" can't be a remote's name: use letters, digits, - _ or .")) }
+    if ok {
+        Ok(())
+    } else {
+        Err(crate::t!("\"{name}\" can't be a remote's name: use letters, digits, - _ or .", name = name))
+    }
 }
 
 /// The GitHub CLI's arguments to create a repository from the current folder.
@@ -459,7 +466,7 @@ impl Repo {
 
     fn first_remote(&self) -> Result<String, String> {
         let remotes = self.run(&["remote"])?;
-        remotes.lines().next().map(str::to_owned).ok_or_else(|| "This repository has no remote".to_owned())
+        remotes.lines().next().map(str::to_owned).ok_or_else(|| crate::t!("This repository has no remote").to_owned())
     }
 
     /// Fetches, dropping remote branches that are gone from the remote.
@@ -573,7 +580,7 @@ impl Repo {
             .env("GH_PROMPT_DISABLED", "1")
             .stdin(Stdio::null())
             .output()
-            .map_err(|e| format!("could not run the GitHub CLI (gh): {e}"))?;
+            .map_err(|e| crate::t!("could not run the GitHub CLI (gh): {e}", e = e))?;
         let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         if out.status.success() {
             Ok(all.lines().find(|l| l.contains("github.com")).unwrap_or("").trim().to_owned())
@@ -592,7 +599,7 @@ impl Repo {
             Some(contents.as_bytes()),
         )
         .map(text)?;
-        parse_blame(&out).ok_or_else(|| "no blame information".to_owned())
+        parse_blame(&out).ok_or_else(|| crate::t!("no blame information").to_owned())
     }
 }
 

@@ -20,7 +20,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::palette::{InputKind, PickerKind};
 use crate::ui::theme;
 
-const CUSTOM: &str = "Custom goal...";
+const CUSTOM: &str = tx!("Custom goal...");
 const HISTORY_MAX: usize = 20;
 const SCOPES: &[&str] = &["compile", "test", "provided", "runtime"];
 
@@ -117,7 +117,7 @@ fn run_mvn(mvn: &Mvn, args: &[String], cwd: &Path) -> Result<String, String> {
         .current_dir(cwd)
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("could not run {}: {e}", mvn.program.display()))?;
+        .map_err(|e| t!("could not run {program}: {e}", program = mvn.program.display(), e = e))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() { Ok(text) } else { Err(text) }
 }
@@ -304,7 +304,7 @@ impl CodeApp {
         }
         let mut seen = HashSet::new();
         items.retain(|i| seen.insert(i.clone()));
-        items.push(CUSTOM.to_owned());
+        items.push(t!(CUSTOM).to_owned());
         self.maven.target = Some(project.pom_path.clone());
         self.palette.show_picker(PickerKind::MavenGoal, items, "", t!("Select a goal to run"));
     }
@@ -319,7 +319,7 @@ impl CodeApp {
 
     pub(crate) fn picked_maven_goal(&mut self, ctx: &egui::Context, label: &str) {
         let Some(pom) = self.maven.target.clone() else { return };
-        if label == CUSTOM {
+        if label == t!(CUSTOM) {
             self.palette.show_input(
                 InputKind::MavenGoal,
                 "",
@@ -394,7 +394,7 @@ impl CodeApp {
         self.start_maven_job(
             ctx,
             JobKind::EffectivePom(file),
-            format!("Effective POM of {}", project.label()),
+            t!("Effective POM of {label}", label = project.label()),
             mvn,
             args,
             dir,
@@ -412,14 +412,14 @@ impl CodeApp {
         let file = out.join(format!("tree-{}.txt", project.pom.artifact_id));
         let _ = std::fs::remove_file(&file);
         let args = maven::tree_args(&file);
-        let title = format!("Resolving the dependencies of {}", project.label());
+        let title = t!("Resolving the dependencies of {label}", label = project.label());
         self.start_maven_job(ctx, JobKind::Resolve(project.pom_path.clone(), file), title, mvn, args, dir);
     }
 
     fn maven_describe(&mut self, ctx: &egui::Context, pom: &Path, plugin: &Plugin) {
         let dir = pom.parent().map(Path::to_path_buf).unwrap_or_default();
         let Some(mvn) = self.mvn_for(&dir) else { return };
-        let title = format!("Reading the goals of {}", plugin.artifact_id);
+        let title = t!("Reading the goals of {artifact_id}", artifact_id = plugin.artifact_id);
         let args = maven::describe_args(plugin);
         self.start_maven_job(ctx, JobKind::Describe(pom.to_path_buf(), plugin.clone()), title, mvn, args, dir);
     }
@@ -569,7 +569,7 @@ impl CodeApp {
 
     pub(crate) fn picked_maven_archetype(&mut self, label: &str) {
         self.maven.archetype = maven::ARCHETYPES.iter().position(|a| a.0 == label).unwrap_or(0);
-        self.palette.show_input(InputKind::MavenGroupId, "com.example", "groupId of the new project, then Enter");
+        self.palette.show_input(InputKind::MavenGroupId, "com.example", t!("groupId of the new project, then Enter"));
     }
 
     pub(crate) fn maven_group_typed(&mut self, group: &str) {
@@ -579,7 +579,11 @@ impl CodeApp {
             return;
         }
         self.maven.group = group.to_owned();
-        self.palette.show_input(InputKind::MavenArtifactId, "demo", "artifactId (the project's folder), then Enter");
+        self.palette.show_input(
+            InputKind::MavenArtifactId,
+            "demo",
+            t!("artifactId (the project's folder), then Enter"),
+        );
     }
 
     pub(crate) fn maven_artifact_typed(&mut self, _ctx: &egui::Context, artifact: &str) {
@@ -588,7 +592,7 @@ impl CodeApp {
             self.status = Some(t!("\"{artifact}\" isn't an artifactId: letters, digits, . - _", artifact = artifact));
             return;
         }
-        let title = format!("Choose the folder to make {artifact} in");
+        let title = t!("Choose the folder to make {artifact} in", artifact = artifact);
         self.choose_folder("maven_new", &title, crate::app::views::choose::Then::MavenProject(artifact));
     }
 
@@ -605,7 +609,7 @@ impl CodeApp {
         let Some(mvn) = self.mvn_for(&dir) else { return };
         let (_, g, a, v) = maven::ARCHETYPES[self.maven.archetype];
         let args = maven::archetype_args((g, a, v), &self.maven.group, &artifact);
-        let title = format!("Making {artifact} from {a}");
+        let title = t!("Making {artifact} from {a}", artifact = artifact, a = a);
         self.start_maven_job(ctx, JobKind::NewProject(dir.clone(), artifact), title, mvn, args, dir);
     }
 

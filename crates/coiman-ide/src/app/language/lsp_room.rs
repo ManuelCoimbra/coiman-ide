@@ -186,9 +186,11 @@ impl CodeApp {
         }
         let holder = self.lock_holder();
         let message = match holder {
-            Holder::Check => "cargo is waiting for the build folder: rust-analyzer's check is using it.",
-            Holder::Build => "cargo is waiting for the build folder: rust-analyzer is building with it.",
-            Holder::Unknown => "cargo is waiting for the build folder: another cargo is using it, maybe in a terminal.",
+            Holder::Check => t!("cargo is waiting for the build folder: rust-analyzer's check is using it."),
+            Holder::Build => t!("cargo is waiting for the build folder: rust-analyzer is building with it."),
+            Holder::Unknown => {
+                t!("cargo is waiting for the build folder: another cargo is using it, maybe in a terminal.")
+            }
         };
         let (mut cancel, mut separate) = (false, false);
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {

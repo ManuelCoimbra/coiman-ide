@@ -59,7 +59,7 @@ impl CodeApp {
             Some(folder.join("index.html")).filter(|p| p.is_file())
         });
         let Some(page) = page else {
-            self.refuse_run(ctx, "Live preview needs an HTML file: open one, or add index.html".to_owned());
+            self.refuse_run(ctx, t!("Live preview needs an HTML file: open one, or add index.html").to_owned());
             return None;
         };
         let folder = root
@@ -77,7 +77,7 @@ impl CodeApp {
             match PreviewServer::start(&folder, port, repaint(ctx)) {
                 Ok(server) => self.preview.server = Some(server),
                 Err(e) => {
-                    self.refuse_run(ctx, format!("Could not start the live preview: {e}"));
+                    self.refuse_run(ctx, t!("Could not start the live preview: {e}", e = e));
                     return None;
                 }
             }

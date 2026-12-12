@@ -247,22 +247,22 @@ impl Saved {
     /// Reads an export. VS Code-style lists (`{"breakpoints": [...]}`) with
     /// `path`/`line` entries are read too.
     pub fn from_json(text: &str) -> Result<Self, String> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("not a breakpoints file: {e}"))?;
+        let v: Value = serde_json::from_str(text).map_err(|e| crate::t!("not a breakpoints file: {e}", e = e))?;
         if !v.is_object() {
-            return Err("not a breakpoints file: expected an object".to_owned());
+            return Err(crate::t!("not a breakpoints file: expected an object").to_owned());
         }
         let lines_value = if v["lines"].is_array() { &v["lines"] } else { &v["breakpoints"] };
         let mut lines = Vec::new();
         for item in lines_value.as_array().into_iter().flatten() {
             let line: SavedLine =
-                serde_json::from_value(item.clone()).map_err(|e| format!("a line breakpoint: {e}"))?;
+                serde_json::from_value(item.clone()).map_err(|e| crate::t!("a line breakpoint: {e}", e = e))?;
             if line.line == 0 {
-                return Err(format!("{}: lines start at 1", line.path));
+                return Err(crate::t!("{path}: lines start at 1", path = line.path));
             }
             lines.push(line);
         }
         let functions = match v.get("functions") {
-            Some(f) => serde_json::from_value(f.clone()).map_err(|e| format!("a function breakpoint: {e}"))?,
+            Some(f) => serde_json::from_value(f.clone()).map_err(|e| crate::t!("a function breakpoint: {e}", e = e))?,
             None => Vec::new(),
         };
         let exceptions = v["exceptions"]
@@ -272,7 +272,7 @@ impl Saved {
             .filter_map(|e| Some((e["filter"].as_str()?.to_owned(), e["enabled"].as_bool().unwrap_or(true))))
             .collect();
         if lines.is_empty() && functions.is_empty() && v.get("coimanBreakpoints").is_none() {
-            return Err("no breakpoints in this file".to_owned());
+            return Err(crate::t!("no breakpoints in this file").to_owned());
         }
         Ok(Self { lines, functions, exceptions })
     }
@@ -322,7 +322,11 @@ pub fn processes() -> Result<Vec<Process>, String> {
         .output()
         .map_err(|e| format!("{program}: {e}"))?;
     if !out.status.success() {
-        return Err(format!("{program} failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(crate::t!(
+            "{program} failed: {stderr}",
+            program = program,
+            stderr = String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     let me = std::process::id();
     let mut list: Vec<Process> =

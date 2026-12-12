@@ -33,8 +33,12 @@ fn target(frame: &Frame, place: &Place) -> Option<(PathBuf, String)> {
     match place {
         Place::Project(path) => Some((path.clone(), at(path))),
         Place::Maybe(path, others) => {
-            let more = if *others > 0 { format!(", and {others} more with this name") } else { String::new() };
-            Some((path.clone(), format!("Only the name matches{more}, so this may be another file: {}", at(path))))
+            let more =
+                if *others > 0 { t!(", and {others} more with this name", others = others) } else { String::new() };
+            Some((
+                path.clone(),
+                t!("Only the name matches{more}, so this may be another file: {path}", more = more, path = at(path)),
+            ))
         }
         Place::Elsewhere => None,
     }
@@ -92,10 +96,10 @@ impl CodeApp {
         ui.horizontal(|ui| {
             match &self.traces.analysis {
                 Some(a) if !self.traces.text.trim().is_empty() => {
-                    let plural = if a.frames() == 1 { "" } else { "s" };
-                    let mut said = format!("{} frame{plural}, {} in this project", a.frames(), a.in_project());
+                    let frames = tn!("{n} frame", "{n} frames", a.frames());
+                    let mut said = t!("{frames}, {n} in this project", frames = frames, n = a.in_project());
                     if a.repaired > 0 {
-                        said.push_str(&format!(". Repaired {} wrapped or flattened", a.repaired));
+                        said.push_str(&t!(". Repaired {n} wrapped or flattened", n = a.repaired));
                     }
                     ui.label(said);
                 }

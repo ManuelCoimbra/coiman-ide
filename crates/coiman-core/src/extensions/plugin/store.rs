@@ -115,7 +115,7 @@ pub fn install(
 ) -> Result<(), String> {
     let id = &pkg.manifest.id;
     if let Some(why) = pkg.manifest.misfit() {
-        return Err(format!("{} can't be installed here: {why}", pkg.manifest.name));
+        return Err(crate::t!("{name} can't be installed here: {why}", name = pkg.manifest.name, why = why));
     }
     let target = plugin_dir(dir, id);
     std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
@@ -165,14 +165,14 @@ const PREVIOUS: &str = "previous";
 /// back from is kept in its place, so the rollback can itself be undone. Its files are checked
 /// against the lockfile first. Does not save the lockfile.
 pub fn rollback(dir: &Path, lock: &mut Lockfile, id: &str) -> Result<String, String> {
-    let current = lock.get(id).cloned().ok_or(format!("{id} isn't installed"))?;
-    let old = current.previous.clone().ok_or("there's no earlier version to go back to")?;
+    let current = lock.get(id).cloned().ok_or(crate::t!("{id} isn't installed", id = id))?;
+    let old = current.previous.clone().ok_or(crate::t!("there's no earlier version to go back to"))?;
     let target = plugin_dir(dir, id);
     let keep = target.join(PREVIOUS);
-    let wasm = std::fs::read(keep.join("plugin.wasm")).map_err(|e| format!("the earlier plugin.wasm: {e}"))?;
-    let toml = std::fs::read(keep.join("plugin.toml")).map_err(|e| format!("the earlier plugin.toml: {e}"))?;
+    let wasm = std::fs::read(keep.join("plugin.wasm")).map_err(|e| crate::t!("the earlier plugin.wasm: {e}", e = e))?;
+    let toml = std::fs::read(keep.join("plugin.toml")).map_err(|e| crate::t!("the earlier plugin.toml: {e}", e = e))?;
     if registry::sha256_hex(&wasm) != old.wasm_sha256 || registry::sha256_hex(&toml) != old.manifest_sha256 {
-        return Err("the earlier version's files changed since it was kept: not put back".to_owned());
+        return Err(crate::t!("the earlier version's files changed since it was kept: not put back").to_owned());
     }
     let now_wasm = std::fs::read(target.join("plugin.wasm"));
     let now_toml = std::fs::read(target.join("plugin.toml"));
@@ -208,14 +208,14 @@ pub fn load(dir: &Path, locked: &Locked) -> Result<Package, String> {
     if registry::sha256_hex(&manifest_bytes) != locked.manifest_sha256
         || registry::sha256_hex(&wasm) != locked.wasm_sha256
     {
-        return Err("its files changed since it was installed (not loaded; reinstall it)".to_owned());
+        return Err(crate::t!("its files changed since it was installed (not loaded; reinstall it)").to_owned());
     }
     let manifest = manifest::parse(&String::from_utf8_lossy(&manifest_bytes))?;
     if manifest.id != locked.id || manifest.version != locked.version {
-        return Err("plugin.toml doesn't match the lockfile".to_owned());
+        return Err(crate::t!("plugin.toml doesn't match the lockfile").to_owned());
     }
     if let Some(why) = manifest.misfit() {
-        return Err(format!("not loaded: {why}"));
+        return Err(crate::t!("not loaded: {why}", why = why));
     }
     Ok(Package { manifest, manifest_bytes, wasm })
 }

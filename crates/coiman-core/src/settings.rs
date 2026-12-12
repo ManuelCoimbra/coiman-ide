@@ -94,7 +94,7 @@ pub fn code_workspace_folders(file: &Path, text: &str) -> Result<Vec<PathBuf>, S
     let doc: serde_json::Value =
         serde_json::from_str(&crate::appearance::theme::strip_jsonc(text)).map_err(|e| e.to_string())?;
     let base = file.parent().unwrap_or(Path::new("."));
-    let folders = doc.get("folders").and_then(|f| f.as_array()).ok_or("no `folders` in it")?;
+    let folders = doc.get("folders").and_then(|f| f.as_array()).ok_or(crate::t!("no `folders` in it"))?;
     Ok(folders
         .iter()
         .filter_map(|f| f.get("path").and_then(|p| p.as_str()))
@@ -795,10 +795,10 @@ fn load_file(path: &Path, depth: usize) -> Result<Table, String> {
     let mut result = Table::new();
     if let Some(parent) = table.remove("extends") {
         let Value::String(rel) = parent else {
-            return Err(format!("{}: `extends` must be a string path", path.display()));
+            return Err(crate::t!("{path}: `extends` must be a string path", path = path.display()));
         };
         if depth >= MAX_EXTENDS_DEPTH {
-            return Err(format!("{}: `extends` nests too deeply (cycle?)", path.display()));
+            return Err(crate::t!("{path}: `extends` nests too deeply (cycle?)", path = path.display()));
         }
         let parent_path = path.parent().unwrap_or(Path::new(".")).join(rel);
         result = load_file(&parent_path, depth + 1)?;

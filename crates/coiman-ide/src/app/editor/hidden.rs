@@ -91,11 +91,13 @@ impl CodeApp {
         let (mut next, mut dismiss) = (false, false);
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                let what = if count == 1 { "1 hidden or unusual character" } else { "hidden or unusual characters" };
                 let message = if count == 1 {
-                    format!("This file has {what} that can change how the code reads.")
+                    t!("This file has a hidden or unusual character that can change how the code reads.").to_owned()
                 } else {
-                    format!("This file has {count} {what} that can change how the code reads.")
+                    t!(
+                        "This file has hidden or unusual characters that can change how the code reads: {count}.",
+                        count = count
+                    )
                 };
                 ui.label(RichText::new(message).color(theme::colors().modified));
                 next = ui.button(t!("Next")).clicked();

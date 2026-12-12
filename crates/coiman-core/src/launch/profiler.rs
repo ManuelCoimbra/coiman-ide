@@ -158,7 +158,7 @@ pub fn parse(text: &str) -> Result<Profile, String> {
     let mut profile = if looks_like_perf_script(text) { parse_perf_script(text) } else { parse_folded(text) };
     profile.root.sort();
     if profile.samples() == 0 {
-        return Err("no samples in it: is it collapsed stacks (a;b;c 12) or perf script output?".to_owned());
+        return Err(crate::t!("no samples in it: is it collapsed stacks (a;b;c 12) or perf script output?").to_owned());
     }
     Ok(profile)
 }
@@ -284,9 +284,9 @@ pub fn plan(file: &Path, source: &str, root: Option<&Path>, out_dir: &Path) -> R
     let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "py" || ext == "pyw" {
         let python = real_python(file, root)?;
-        let py_spy = find_py_spy(&python).ok_or(
-            "Profiling Python needs py-spy: install it with `pip install py-spy` (it's run as a program of its own)",
-        )?;
+        let py_spy = find_py_spy(&python).ok_or(crate::t!(
+            "Profiling Python needs py-spy: install it with `pip install py-spy` (it's run as a program of its own)"
+        ))?;
         let output = out_dir.join("profile.folded");
         // `--function`: by function, at its first line, rather than by the line being run.
         let args = ["record", "--function", "--format", "raw", "--rate", RATE, "-o"]
@@ -298,12 +298,13 @@ pub fn plan(file: &Path, source: &str, root: Option<&Path>, out_dir: &Path) -> R
         return Ok(ProfilePlan { profiler: Profiler::PySpy, program: py_spy, args, cwd, output });
     }
     if !cfg!(target_os = "linux") {
-        return Err(format!(
-            "Profiling .{ext} files needs perf, which is Linux's; here Python files can be profiled (with py-spy)"
+        return Err(crate::t!(
+            "Profiling .{ext} files needs perf, which is Linux's; here Python files can be profiled (with py-spy)",
+            ext = ext
         ));
     }
-    let perf =
-        which("perf").ok_or("Profiling needs perf: install it with your distribution's linux-tools or perf package")?;
+    let perf = which("perf")
+        .ok_or(crate::t!("Profiling needs perf: install it with your distribution's linux-tools or perf package"))?;
     let run = match crate::launch::run::plan(file, source, root)? {
         crate::launch::run::Outcome::Run(plan) => plan,
         crate::launch::run::Outcome::Choose(plans) => plans.into_iter().next().ok_or("nothing to run here")?,
@@ -321,11 +322,11 @@ pub fn plan(file: &Path, source: &str, root: Option<&Path>, out_dir: &Path) -> R
 /// py-spy would sample the launcher).
 fn real_python(file: &Path, root: Option<&Path>) -> Result<PathBuf, String> {
     let start = file.parent().unwrap_or(file);
-    let env = crate::launch::environment::resolve(start, root).ok_or("Python isn't on PATH")?;
+    let env = crate::launch::environment::resolve(start, root).ok_or(crate::t!("Python isn't on PATH"))?;
     let out = quiet_command(&env.python)
         .args(["-c", "import sys; print(sys.executable)"])
         .output()
-        .map_err(|e| format!("couldn't start {}: {e}", env.python.display()))?;
+        .map_err(|e| crate::t!("couldn't start {python}: {e}", python = env.python.display(), e = e))?;
     let real = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     Ok(if out.status.success() && !real.is_empty() { PathBuf::from(real) } else { env.python })
 }
@@ -367,7 +368,7 @@ pub fn run(plan: &ProfilePlan) -> Result<Ran, String> {
         .current_dir(&plan.cwd)
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("couldn't start {}: {e}", plan.program.display()))?;
+        .map_err(|e| crate::t!("couldn't start {program}: {e}", program = plan.program.display(), e = e))?;
     // The program's output, without what py-spy says of itself.
     let mut printed = String::new();
     let streams = [String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)];
@@ -386,7 +387,7 @@ fn read(plan: &ProfilePlan, out: &std::process::Output) -> Result<Profile, Strin
         err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_owned()
     };
     if !plan.output.is_file() {
-        return Err(format!("the profiler wrote nothing: {}", said(out)));
+        return Err(crate::t!("the profiler wrote nothing: {what}", what = said(out)));
     }
     let text = match plan.profiler {
         Profiler::PySpy => std::fs::read_to_string(&plan.output).map_err(|e| e.to_string())?,
@@ -395,9 +396,9 @@ fn read(plan: &ProfilePlan, out: &std::process::Output) -> Result<Profile, Strin
                 .args(["script", "-i"])
                 .arg(&plan.output)
                 .output()
-                .map_err(|e| format!("couldn't read the profile: {e}"))?;
+                .map_err(|e| crate::t!("couldn't read the profile: {e}", e = e))?;
             if !script.status.success() {
-                return Err(format!("perf script failed: {}", said(&script)));
+                return Err(crate::t!("perf script failed: {what}", what = said(&script)));
             }
             String::from_utf8_lossy(&script.stdout).into_owned()
         }

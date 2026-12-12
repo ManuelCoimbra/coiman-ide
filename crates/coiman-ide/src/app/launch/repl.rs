@@ -66,7 +66,7 @@ impl CodeApp {
         }
         let Some(doc) = self.docs.get(self.active) else { return };
         let Some(file) = doc.path.clone() else {
-            self.refuse_run(ctx, "Save this file first, so its language is known".to_owned());
+            self.refuse_run(ctx, t!("Save this file first, so its language is known").to_owned());
             return;
         };
         let source = doc.text();
@@ -131,7 +131,7 @@ impl CodeApp {
         let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let Some(mut repl) = repl::for_extension(&ext) else {
             let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            self.refuse_run(ctx, format!("No REPL for {name}: add `repl` to its entry in languages.toml"));
+            self.refuse_run(ctx, t!("No REPL for {name}: add `repl` to its entry in languages.toml", name = name));
             return;
         };
         let cwd = repl::start_folder(file, self.explorer.root.as_deref());
@@ -157,7 +157,7 @@ impl CodeApp {
                 let scrollback = self.settings.terminal.scrollback;
                 let task = Task { title: &title, program: &program, args: &args, env: &env, cwd: &cwd, scan: None };
                 if let Err(e) = self.terminal.run_task(ctx, task, scrollback) {
-                    self.refuse_run(ctx, format!("Could not start the REPL: {e}"));
+                    self.refuse_run(ctx, t!("Could not start the REPL: {e}", e = e));
                     return;
                 }
                 let Some(tab) = self.terminal.running_tab(&title) else { return };
@@ -173,7 +173,7 @@ impl CodeApp {
         let keys = match repl::keystrokes(repl.kind, code) {
             Ok(keys) => keys,
             Err(e) => {
-                self.refuse_run(ctx, format!("Could not pass the code on: {e}"));
+                self.refuse_run(ctx, t!("Could not pass the code on: {e}", e = e));
                 return;
             }
         };
@@ -216,9 +216,9 @@ impl CodeApp {
         let stopped = self.terminal.stop_named(&format!("REPL: {}", repl.title));
         let name = repl.title;
         self.status = Some(if stopped {
-            format!("{name} REPL ended: the next code you send starts a new one")
+            t!("{name} REPL ended: the next code you send starts a new one", name = name)
         } else {
-            format!("No {name} REPL was running")
+            t!("No {name} REPL was running", name = name)
         });
     }
 

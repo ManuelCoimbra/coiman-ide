@@ -107,7 +107,8 @@ pub fn parse_rules(text: &str) -> (Vec<Rule>, Vec<String>) {
 pub type CompiledQuery = Query;
 
 pub fn compile(lang: Lang, query: &str) -> Result<Query, String> {
-    Query::new(&lang.language(), query).map_err(|e| format!("line {}: {}", e.row + 1, e.message.trim()))
+    Query::new(&lang.language(), query)
+        .map_err(|e| crate::t!("line {row}: {message}", row = e.row + 1, message = e.message.trim()))
 }
 
 /// A place a query matched.

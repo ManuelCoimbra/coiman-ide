@@ -25,7 +25,7 @@ use crate::app::{CodeApp, SidebarView, repaint};
 const BLAME_DELAY: f64 = 0.4;
 /// Minimum seconds between gutter diffs while typing.
 const GUTTER_INTERVAL: f64 = 0.15;
-const CREATE_BRANCH: &str = "+ Create New Branch...";
+const CREATE_BRANCH: &str = tx!("+ Create New Branch...");
 /// Commits listed in the history.
 const LOG_LIMIT: usize = 200;
 
@@ -397,7 +397,7 @@ impl CodeApp {
                 self.git.lists_stale = true;
                 match status {
                     Ok(status) => self.git.status = Some(status),
-                    Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                    Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
                 }
             }
             Msg::Blame { uid, line, version, text } => {
@@ -408,26 +408,26 @@ impl CodeApp {
             Msg::Branches(result) => match result {
                 Ok(branches) => {
                     let current = self.git.status.as_ref().map(|s| s.branch.clone()).unwrap_or_default();
-                    let mut items = vec![CREATE_BRANCH.to_owned()];
+                    let mut items = vec![t!(CREATE_BRANCH).to_owned()];
                     items.extend(branches);
                     self.palette.show_picker(PickerKind::Branch, items, &current, t!("Select a branch to switch to"));
                 }
-                Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
             },
             Msg::Diff(src) => self.show_diff(src),
             Msg::Lists(result) => match result {
                 Ok((log, stashes)) => (self.git.log, self.git.stashes) = (log, stashes),
-                Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
             },
             Msg::CommitFiles(hash, result) => match result {
                 Ok(files) => self.git.expanded = Some((hash, files)),
-                Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
             },
             Msg::LastMessage(result) => match result {
                 // Unless something was typed in the meantime.
                 Ok(message) if self.git.message.is_empty() => self.git.message = message,
                 Ok(_) => {}
-                Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
             },
             Msg::Leftovers(root, found) => {
                 self.git.busy = None;
@@ -449,7 +449,7 @@ impl CodeApp {
                             self.status = Some(done);
                         }
                     }
-                    Err(e) => self.status = Some(format!("Git: {}", git::explain(&e))),
+                    Err(e) => self.status = Some(t!("Git: {e}", e = git::explain(&e))),
                 }
                 self.git_refresh_soon(ctx, 0.0);
                 if let Some(view) = self.git.diff.as_ref().filter(|v| v.history.is_none() && v.commit.is_none()) {
@@ -806,7 +806,11 @@ impl CodeApp {
         let history_label = view.history.as_ref().map(|e| {
             let ms =
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-            format!("{} {} vs Current", e.source.label(), git::relative_time((ms.saturating_sub(e.time) / 1000) as i64))
+            t!(
+                "{name} {when} vs Current",
+                name = e.source.label(),
+                when = git::relative_time((ms.saturating_sub(e.time) / 1000) as i64)
+            )
         });
         ui.horizontal(|ui| {
             let commit_label = view.commit.as_ref().map(|c| t!("Before vs {c}", c = c));
@@ -1226,7 +1230,7 @@ impl CodeApp {
     }
 
     pub(crate) fn pick_branch(&mut self, ctx: &egui::Context, label: &str) {
-        if label == CREATE_BRANCH {
+        if label == t!(CREATE_BRANCH) {
             self.palette.show_input(InputKind::NewBranch, "", t!("New branch name, then Enter"));
             return;
         }

@@ -60,7 +60,11 @@ fn build_dir(stem: &str) -> PathBuf {
 pub const MAVEN_MISSING: &str = "This Maven project needs Maven: no mvnw in the project, and no mvn on PATH";
 
 fn need(tool: &str, what: &str) -> Result<(), String> {
-    if which(tool).is_some() { Ok(()) } else { Err(format!("{what} needs `{tool}`, which isn't on PATH")) }
+    if which(tool).is_some() {
+        Ok(())
+    } else {
+        Err(crate::t!("{what} needs `{tool}`, which isn't on PATH", what = what, tool = tool))
+    }
 }
 
 fn stem_of(file: &Path) -> String {
@@ -267,7 +271,7 @@ fn java(file: &Path, source: &str, root: Option<&Path>) -> Result<Outcome, Strin
     if let [only] = plans.as_mut_slice() {
         only.title = format!("{} (project)", only.title);
     }
-    one_or_choose(plans).ok_or_else(|| "No class with a main method was found".to_owned())
+    one_or_choose(plans).ok_or_else(|| crate::t!("No class with a main method was found").to_owned())
 }
 
 fn java_package(source: &str) -> String {
@@ -501,7 +505,8 @@ fn cmake_plans(dir: &Path, title_suffix: &str) -> Result<Outcome, String> {
             RunPlan { title: format!("{name}{title_suffix}"), command, cwd: dir.to_path_buf() }
         })
         .collect();
-    let outcome = one_or_choose(plans).ok_or_else(|| "This CMake project declares no program to run".to_owned())?;
+    let outcome =
+        one_or_choose(plans).ok_or_else(|| crate::t!("This CMake project declares no program to run").to_owned())?;
     need("cmake", "This CMake project")?;
     Ok(outcome)
 }
@@ -509,8 +514,9 @@ fn cmake_plans(dir: &Path, title_suffix: &str) -> Result<Outcome, String> {
 /// How to call make in a shell command: `make`, else MinGW's `mingw32-make`, by name
 /// when it's on PATH, else by its path (a MinGW folder).
 fn make_command() -> Result<String, String> {
-    let make = crate::build::c_build::make_program()
-        .ok_or("This makefile needs make (or MinGW's mingw32-make), found neither on PATH nor in a MinGW folder")?;
+    let make = crate::build::c_build::make_program().ok_or(crate::t!(
+        "This makefile needs make (or MinGW's mingw32-make), found neither on PATH nor in a MinGW folder"
+    ))?;
     let name = make.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     if which(&name).is_some() {
         return Ok(name);
@@ -538,7 +544,7 @@ fn make_plans(file: &Path) -> Result<Outcome, String> {
         .into_iter()
         .map(|t| RunPlan { title: format!("make {t}"), command: format!("{make} {}", quote(&t)), cwd: dir.clone() })
         .collect();
-    one_or_choose(plans).ok_or_else(|| format!("{} has no targets", name_of(file)))
+    one_or_choose(plans).ok_or_else(|| crate::t!("{file} has no targets", file = name_of(file)))
 }
 
 fn c_family(file: &Path, source: &str, root: Option<&Path>, cpp: bool) -> Result<Outcome, String> {
@@ -568,21 +574,21 @@ fn c_family(file: &Path, source: &str, root: Option<&Path>, cpp: bool) -> Result
         }
     }
     if !has_main {
-        return Err(format!("{} has no main function", name_of(file)));
+        return Err(crate::t!("{file} has no main function", file = name_of(file)));
     }
     if makefile.is_some() {
         return Err(
-            "This project builds with Make, but its makefile doesn't say what program it makes (no `-o`): add it in Run: Open Configurations, then press Ctrl+F5".to_owned(),
+            crate::t!("This project builds with Make, but its makefile doesn't say what program it makes (no `-o`): add it in Run: Open Configurations, then press Ctrl+F5").to_owned(),
         );
     }
     if find_up(file, root, "meson.build").is_some() {
         return Err(
-            "This project builds with Meson, which decides the program's name: add it in Run: Open Configurations, then press Ctrl+F5".to_owned(),
+            crate::t!("This project builds with Meson, which decides the program's name: add it in Run: Open Configurations, then press Ctrl+F5").to_owned(),
         );
     }
     let compilers: &[&str] = if cpp { &["g++", "clang++"] } else { &["gcc", "clang"] };
     let Some(compiler) = compilers.iter().find(|c| which(c).is_some()) else {
-        return Err(format!("Compiling needs {}, not found on PATH", compilers.join(" or ")));
+        return Err(crate::t!("Compiling needs {compilers}, not found on PATH", compilers = compilers.join(" or ")));
     };
     let stem = stem_of(file);
     let out = build_dir(&format!("native-{stem}"));
@@ -658,7 +664,11 @@ fn rust_actions(file: &Path, packages: &[CargoPackage]) -> Result<Vec<CargoActio
             .flat_map(|p| p.binaries().map(move |t| (p, t)))
             .map(|(p, t)| CargoAction::new(p, "run", "bin", &t.name, format!("{} ({})", t.name, p.name)))
             .collect();
-        return if found.is_empty() { Err("This Cargo workspace has no program to run".to_owned()) } else { Ok(found) };
+        return if found.is_empty() {
+            Err(crate::t!("This Cargo workspace has no program to run").to_owned())
+        } else {
+            Ok(found)
+        };
     };
     let own = package.targets.iter().find(|t| comparable(&t.src_path) == at);
     if let Some(target) = own {
@@ -670,7 +680,7 @@ fn rust_actions(file: &Path, packages: &[CargoPackage]) -> Result<Vec<CargoActio
             if target.crate_types.iter().any(|c| c == "bin") {
                 return action("run", "example");
             }
-            return Err(format!("The example {} is a library, so it can't run", target.name));
+            return Err(crate::t!("The example {name} is a library, so it can't run", name = target.name));
         }
         if target.is("test") {
             return action("test", "test");
@@ -679,7 +689,11 @@ fn rust_actions(file: &Path, packages: &[CargoPackage]) -> Result<Vec<CargoActio
             return action("bench", "bench");
         }
         if target.is("custom-build") {
-            return Err(format!("{name} runs by itself whenever Cargo builds {}", package.name));
+            return Err(crate::t!(
+                "{name} runs by itself whenever Cargo builds {package}",
+                name = name,
+                package = package.name
+            ));
         }
     }
     // Not a program itself: its package's stands in, and the title says so.
@@ -690,9 +704,9 @@ fn rust_actions(file: &Path, packages: &[CargoPackage]) -> Result<Vec<CargoActio
     }
     let bins: Vec<&str> = package.binaries().map(|t| t.name.as_str()).collect();
     match bins.as_slice() {
-        [] => Err(format!(
-            "{} is a library, so it has no program to run. Add src/main.rs to give it one, or run its tests",
-            package.name
+        [] => Err(crate::t!(
+            "{name} is a library, so it has no program to run. Add src/main.rs to give it one, or run its tests",
+            name = package.name
         )),
         [only] => Ok(vec![stand_in(only)]),
         _ => Ok(bins.iter().map(|b| CargoAction::new(package, "run", "bin", b, (*b).to_owned())).collect()),
@@ -707,13 +721,13 @@ fn rust_target(file: &Path, packages: &[CargoPackage]) -> Result<Outcome, String
 /// What Debug should start for `file`, by the same rules as Run.
 pub fn debug_actions(file: &Path, root: Option<&Path>) -> Result<Vec<CargoAction>, String> {
     let Some(project) = find_up(file, root, "Cargo.toml") else {
-        return Err("Debugging works for Cargo projects so far: Shift+F10 runs this file".to_owned());
+        return Err(crate::t!("Debugging works for Cargo projects so far: Shift+F10 runs this file").to_owned());
     };
     if !crate::project::trust::is_trusted(&project) {
-        return Err("Restricted Mode: trust this folder to debug in it".to_owned());
+        return Err(crate::t!("Restricted Mode: trust this folder to debug in it").to_owned());
     }
     let Some(packages) = crate::build::cargo::packages(&project) else {
-        return Err("Cargo couldn't read this project: see Cargo.toml".to_owned());
+        return Err(crate::t!("Cargo couldn't read this project: see Cargo.toml").to_owned());
     };
     rust_actions(file, &packages)
 }
@@ -904,13 +918,17 @@ fn go(file: &Path, source: &str, root: Option<&Path>) -> Result<Outcome, String>
         .and_then(|l| l.split_whitespace().nth(1))
         .unwrap_or_default();
     if package != "main" {
-        return Err(format!("Only package main runs; {} is in package {package}", name_of(file)));
+        return Err(crate::t!(
+            "Only package main runs; {file} is in package {package}",
+            file = name_of(file),
+            package = package
+        ));
     }
     let dir = file.parent().unwrap_or(file).to_path_buf();
     // In a module, the whole package; otherwise this file alone.
     let in_module = find_up(file, root, "go.mod").is_some();
     if !in_module && !source.lines().any(|l| l.trim_start().starts_with("func main(")) {
-        return Err(format!("{} has no func main", name_of(file)));
+        return Err(crate::t!("{file} has no func main", file = name_of(file)));
     }
     need("go", "Go")?;
     let command = if in_module { "go run .".to_owned() } else { format!("go run {}", q(file)) };
@@ -965,8 +983,9 @@ fn solution_plans(solution: &Path) -> Result<Outcome, String> {
         .filter(|p| project_is_program(p))
         .map(|p| dotnet_plan(&p, stem_of(&p)))
         .collect();
-    let outcome = one_or_choose(plans)
-        .ok_or_else(|| format!("{} has no program to run: all class libraries", name_of(solution)))?;
+    let outcome = one_or_choose(plans).ok_or_else(|| {
+        crate::t!("{solution} has no program to run: all class libraries", solution = name_of(solution))
+    })?;
     need("dotnet", "C#")?;
     Ok(outcome)
 }
@@ -1035,12 +1054,13 @@ pub fn package_script_plan(file: &Path, script: &str) -> Result<RunPlan, String>
 
 /// How to start the dev server of the project a file is in.
 pub fn dev_script_plan(file: &Path, root: Option<&Path>) -> Result<RunPlan, String> {
-    let dir = find_up(file, root, "package.json").ok_or("No package.json here to start a dev server from")?;
+    let dir =
+        find_up(file, root, "package.json").ok_or(crate::t!("No package.json here to start a dev server from"))?;
     let manifest = dir.join("package.json");
     let text = std::fs::read_to_string(&manifest).unwrap_or_default();
     let json: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     let script = ["dev", "start", "serve"].into_iter().find(|s| json["scripts"][*s].is_string());
-    let script = script.ok_or("package.json has no dev, start or serve script")?;
+    let script = script.ok_or(crate::t!("package.json has no dev, start or serve script"))?;
     package_script_plan(&manifest, script)
 }
 
@@ -1059,7 +1079,7 @@ fn package_scripts(file: &Path) -> Result<Outcome, String> {
             cwd: dir.clone(),
         })
         .collect();
-    let outcome = one_or_choose(plans).ok_or_else(|| "package.json has no scripts to run".to_owned())?;
+    let outcome = one_or_choose(plans).ok_or_else(|| crate::t!("package.json has no scripts to run").to_owned())?;
     need(tool, "This package")?;
     Ok(outcome)
 }
@@ -1093,7 +1113,8 @@ fn project_file(file: &Path, root: Option<&Path>) -> Option<Result<Outcome, Stri
 /// The project's Python, by the answer every tool shares.
 pub(crate) fn python_program(file: &Path, root: Option<&Path>) -> Result<String, String> {
     let start = file.parent().unwrap_or(file);
-    let env = crate::launch::environment::resolve(start, root).ok_or_else(|| "Python isn't on PATH".to_owned())?;
+    let env =
+        crate::launch::environment::resolve(start, root).ok_or_else(|| crate::t!("Python isn't on PATH").to_owned())?;
     // A name found on PATH reads better, and behaves the same.
     if env.prefix.is_none() && env.reason.contains("PATH") {
         return Ok(stem_of(&env.python));
@@ -1240,9 +1261,9 @@ pub fn plan(file: &Path, source: &str, root: Option<&Path>) -> Result<Outcome, S
                 crate::language::lsp::registry::by_extension(&ext, false).and_then(|l| l.run).unwrap_or_default();
             data_run(template, file, root)
         }
-        _ => Err(format!(
-            "Coiman IDE doesn't know how to run {}. A run configuration can: add it in Run: Open Configurations, then press Ctrl+F5",
-            name_of(file)
+        _ => Err(crate::t!(
+            "Coiman IDE doesn't know how to run {file}. A run configuration can: add it in Run: Open Configurations, then press Ctrl+F5",
+            file = name_of(file)
         )),
     }
 }

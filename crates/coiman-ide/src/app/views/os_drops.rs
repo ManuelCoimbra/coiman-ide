@@ -27,7 +27,7 @@ pub(crate) struct Shared {
 }
 
 fn count(n: usize) -> String {
-    format!("{n} item{}", if n == 1 { "" } else { "s" })
+    tn!("{n} item", "{n} items", n)
 }
 
 fn name_of(path: &Path) -> String {
@@ -131,7 +131,7 @@ impl CodeApp {
             self.status = Some(if failed.is_empty() {
                 format!("Moved {}", count(moved.len()))
             } else {
-                format!("Could not paste {}", failed.join("; "))
+                t!("Could not paste {failed}", failed = failed.join("; "))
             });
         } else {
             self.copy_here(ctx, files, dir.to_path_buf(), t!("Pasted"));
@@ -145,8 +145,8 @@ impl CodeApp {
         };
         let to = coiman_core::project::file_ops::free_copy_name(dir, "image.png");
         self.status = Some(match std::fs::write(&to, png) {
-            Ok(()) => format!("Pasted the picture as {}", name_of(&to)),
-            Err(e) => format!("Could not paste the picture: {e}"),
+            Ok(()) => t!("Pasted the picture as {to}", to = name_of(&to)),
+            Err(e) => t!("Could not paste the picture: {e}", e = e),
         });
         self.explorer.refresh();
         self.finder.mark_stale();
@@ -161,9 +161,14 @@ impl CodeApp {
             let failed = CodeApp::copy_into_paths(&files, &dir);
             let copied = files.len().saturating_sub(failed.len());
             let _ = tx.send(if failed.is_empty() {
-                format!("{done} {}", count(copied))
+                t!("{done}: {count}", done = done, count = count(copied))
             } else {
-                format!("{done} {}; could not copy {}", count(copied), failed.join("; "))
+                t!(
+                    "{done}: {count}; could not copy {failed}",
+                    done = done,
+                    count = count(copied),
+                    failed = failed.join("; ")
+                )
             });
             wake();
         });

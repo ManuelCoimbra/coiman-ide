@@ -340,7 +340,7 @@ pub fn packs() -> Vec<(String, String)> {
 /// Uses a pack from now on (an empty id is the default). An unknown id leaves the current one.
 pub fn set_pack(id: &str) -> Result<(), String> {
     let id = if id.is_empty() { DEFAULT_PACK } else { id };
-    let icons = load(id).ok_or_else(|| format!("No icon pack `{id}`"))?;
+    let icons = load(id).ok_or_else(|| crate::t!("No icon pack `{id}`", id = id))?;
     let mut current = current_cell().write().unwrap_or_else(|e| e.into_inner());
     if current.0 != id {
         *current = (Box::leak(id.to_owned().into_boxed_str()), icons);
@@ -663,7 +663,7 @@ pub fn pack_from_vscode(theme: &Path, light_theme: Option<&Path>, label: &str) -
 
 /// Keeps a packed pack among the user's; returns its id.
 pub fn install_pack(label: &str, text: &str) -> Result<String, String> {
-    let dir = user_dir().ok_or("No config directory available")?;
+    let dir = user_dir().ok_or(crate::t!("No config directory available"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let id = label
         .to_lowercase()

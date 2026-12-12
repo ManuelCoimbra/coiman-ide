@@ -241,7 +241,12 @@ impl CodeApp {
                 range: lt::Range::new(convert::position_of(rope, used.start), convert::position_of(rope, used.end)),
                 severity: Some(lt::DiagnosticSeverity::WARNING),
                 source: Some("Baseline".to_owned()),
-                message: format!("{}. {} is below this project's {}.", entry.describe(), entry.name, target.label()),
+                message: t!(
+                    "{what}. {name} is below this project's {label}.",
+                    what = entry.describe(),
+                    name = entry.name,
+                    label = target.label()
+                ),
                 ..lt::Diagnostic::default()
             })
             .collect();
@@ -284,7 +289,7 @@ impl CodeApp {
         let used = baseline::uses_for(&ext, &text).into_iter().find(|u| u.start <= pos && pos <= u.end);
         if let Some(entry) = used.and_then(|u| baseline::lookup(&u.key)) {
             let target = self.baseline_target().filter(|t| !entry.meets(*t));
-            let below = target.map_or_else(String::new, |t| format!(" Below this project's {}.", t.label()));
+            let below = target.map_or_else(String::new, |t| t!(" Below this project's {label}.", label = t.label()));
             if !server.contains("Baseline") || !below.is_empty() {
                 parts.push(format!("{}: {}.{below}", entry.name, entry.describe()));
             }
@@ -320,8 +325,10 @@ impl CodeApp {
             return Some((conflicts.join(" "), false));
         }
         Some(match tools.owner() {
-            Some(owner) => (format!("{owner}. Format on save leaves these files alone, so run it yourself"), true),
-            None => ("The language server, if it can".to_owned(), true),
+            Some(owner) => {
+                (t!("{owner}. Format on save leaves these files alone, so run it yourself", owner = owner), true)
+            }
+            None => (t!("The language server, if it can").to_owned(), true),
         })
     }
 

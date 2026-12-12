@@ -196,7 +196,8 @@ fn languages_of(dir: &Path, package: &Value) -> Vec<ImportedLanguage> {
 
 /// Reads an unpacked extension.
 pub fn read(dir: &Path) -> Result<Contents, String> {
-    let package = read_json(&dir.join("package.json")).ok_or("This isn't a VS Code extension: no package.json")?;
+    let package =
+        read_json(&dir.join("package.json")).ok_or(crate::t!("This isn't a VS Code extension: no package.json"))?;
     let strings = read_json(&dir.join("package.nls.json"));
     let folder = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let title = package.get("displayName").or_else(|| package.get("name")).and_then(Value::as_str);
@@ -250,8 +251,10 @@ pub fn unpack_vsix(file: &Path, into: &Path) -> Result<PathBuf, String> {
             crate::language::lsp::discovery::quiet_command(&tar).arg("-xf").arg(file).arg("-C").arg(into).status();
         match status {
             Ok(done) if done.success() => {}
-            Ok(done) => return Err(format!("Couldn't unpack {}: tar said {done}", file.display())),
-            Err(e) => return Err(format!("Couldn't unpack {}: {e}", file.display())),
+            Ok(done) => {
+                return Err(crate::t!("Couldn't unpack {file}: tar said {done}", file = file.display(), done = done));
+            }
+            Err(e) => return Err(crate::t!("Couldn't unpack {file}: {e}", file = file.display(), e = e)),
         }
     };
     #[cfg(not(windows))]
@@ -266,8 +269,14 @@ pub fn unpack_vsix(file: &Path, into: &Path) -> Result<PathBuf, String> {
                 .status();
             match status {
                 Ok(done) if done.success() => {}
-                Ok(done) => return Err(format!("Couldn't unpack {}: unzip said {done}", file.display())),
-                Err(e) => return Err(format!("Couldn't unpack {}: {e}", file.display())),
+                Ok(done) => {
+                    return Err(crate::t!(
+                        "Couldn't unpack {file}: unzip said {done}",
+                        file = file.display(),
+                        done = done
+                    ));
+                }
+                Err(e) => return Err(crate::t!("Couldn't unpack {file}: {e}", file = file.display(), e = e)),
             }
         } else {
             // Some systems ship bsdtar as tar; it reads zip. GNU tar fails with a clear error.
@@ -280,17 +289,22 @@ pub fn unpack_vsix(file: &Path, into: &Path) -> Result<PathBuf, String> {
             match status {
                 Ok(done) if done.success() => {}
                 Ok(done) => {
-                    return Err(format!(
-                        "Couldn't unpack {}: tar said {done}. Install unzip, or use a bsdtar-based tar.",
-                        file.display()
+                    return Err(crate::t!(
+                        "Couldn't unpack {file}: tar said {done}. Install unzip, or use a bsdtar-based tar.",
+                        file = file.display(),
+                        done = done
                     ));
                 }
-                Err(e) => return Err(format!("Couldn't unpack {}: {e}", file.display())),
+                Err(e) => return Err(crate::t!("Couldn't unpack {file}: {e}", file = file.display(), e = e)),
             }
         }
     };
     let folder = into.join("extension");
-    if folder.join("package.json").exists() { Ok(folder) } else { Err("That file has no extension in it".to_owned()) }
+    if folder.join("package.json").exists() {
+        Ok(folder)
+    } else {
+        Err(crate::t!("That file has no extension in it").to_owned())
+    }
 }
 
 /// A file name for a theme's label.
@@ -338,7 +352,7 @@ pub struct Imported {
 
 /// Puts an extension's data in the config folder, leaving what's already there alone.
 pub fn install(contents: Contents) -> Result<Imported, String> {
-    let dir = crate::settings::config_dir().ok_or("No config directory available")?;
+    let dir = crate::settings::config_dir().ok_or(crate::t!("No config directory available"))?;
     let mut done = Imported::default();
     if !contents.themes.is_empty() {
         let folder = dir.join("themes");
@@ -363,7 +377,7 @@ pub fn install(contents: Contents) -> Result<Imported, String> {
         .filter(|l| !l.extensions.iter().any(|e| crate::language::lsp::registry::by_extension(e, false).is_some()))
         .collect();
     if !fresh.is_empty() {
-        let path = crate::language::lsp::registry::user_file().ok_or("No config directory available")?;
+        let path = crate::language::lsp::registry::user_file().ok_or(crate::t!("No config directory available"))?;
         let mut text =
             std::fs::read_to_string(&path).unwrap_or_else(|_| crate::language::lsp::registry::user_file_template());
         for language in fresh {
