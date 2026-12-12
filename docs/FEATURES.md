@@ -177,6 +177,7 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
   bracket pair the cursor is in, from opener to closer. Line numbers, current-line and
   matching-bracket highlight. Matching, the pair guide, **Go to Bracket** and Vim's `%` pass over
   brackets in strings and comments, as the highlighting knows them.
+- In HTML, XML, Vue, Svelte and JSX, the cursor in a tag's name frames that tag and its partner.
   Elements nest by name; comments, `<script>` and `<style>` text and attribute values are skipped;
   void and self-closing tags have none. Settings: **Rainbow brackets**, **Active indent guide**,
   **Bracket pair guide**, **Matching tags**.
@@ -413,8 +414,8 @@ Other behaviour:
 
 ## Tags and quotes
 
-In HTML, XML and JSX, typing does part of the tag for you, as VS Code's `html.autoClosingTags`
-and `html.autoCreateQuotes` do:
+In HTML, XML, Vue, Svelte and JSX, typing does part of the tag for you, as VS Code's
+`html.autoClosingTags` and `html.autoCreateQuotes` do:
 
 - `>` at the end of a start tag adds its end tag, with the cursor between them, and Enter there
   splits them onto three lines. Not after a void element such as `<br>`, a self-closing tag, a
@@ -428,6 +429,7 @@ In JSX and TSX a tag only starts where an expression can, so `Array<string>` and
 `useState<number>` are left alone. Nothing is completed inside `<script>` or `<style>`.
 `editor.auto_close_tags` and `editor.auto_create_quotes` turn these off.
 
+With no language server for them, HTML, its templates, Vue and Svelte get suggestions as you type,
 or with `Ctrl+Space`:
 
 - element names after `<`
@@ -436,10 +438,17 @@ or with `Ctrl+Space`:
 - values for attributes with a fixed set: `type`, `target`, `rel` (one word at a time),
   `method`, `loading`, `autocomplete`, `<meta name>` and others
 
+In Vue files, the suggestions also include:
 
+- Vue's directives (`v-if`, `v-for`, `v-model`…)
+- Vue's own components (`transition`, `keep-alive`…)
 - `:` for bound attributes and `@` for events
 - `<script setup>`, `<style scoped>` and the other block attributes
 
+In the `<script>` of a Vue or Svelte file, the file's own words are offered, from the third letter.
+
+Vue templates are checked like HTML with Vue's rules: any tag may close itself, `{{ }}` and
+`<script setup>` are fine, and a `lang="pug"` template is left alone. Svelte components are
 checked too, reading around `{#if}`, `{:else}`, `{/if}`, `{@html}` and `{expressions}`, with
 `on:`, `bind:` and `class:` attributes and `<script context>` allowed.
 
@@ -454,6 +463,7 @@ would look over the editor.
 Where colors are found:
 
 - **Style sheets** (CSS, SCSS, Sass, Less, Stylus): everywhere, names included.
+- **Pages, Vue, Svelte and SVG:** in `<style>`, `style="..."`, color attributes such as `fill` and
   `stroke`, and anything written as a color.
 - **Code** (JS, TS, JSON, YAML, TOML, Python, Go, Rust, C#, Java, Kotlin, Swift, Dart, Lua, Ruby):
   inside strings only, so `#cafe` in a comment or `#[derive]` stays plain. Flutter's
@@ -487,6 +497,7 @@ stands for here, such as `serif` in Times New Roman. A font that isn't installed
 so a name in plain code is one the page can't use on this machine. The line with the cursor shows
 plain text, for editing.
 
+Lists are found in style sheets, in `<style>` and `style="..."` in pages, Vue and Svelte, and in
 `fontFamily` strings in JS and TS. Resting the pointer on a list opens a card with a sample line in
 each font, marking the one a browser here would use and showing a missing one in its fallback.
 **CSS: Preview Font Family** opens the card for the list under the cursor. Both are under
@@ -606,6 +617,7 @@ Projects laid out as C courses give them (a `makefile`, MinGW on Windows, and VS
   the folder's files and folders are offered, folders first; picking a folder lists
   what's in it. `/` starts at the open folder. `editor.path_completion` turns it off.
 - **Tags rename in pairs**: typing in a tag's name changes its partner too, in HTML, XML,
+  JSX, Vue and Svelte, and one undo takes both back. `editor.rename_tags` turns it off.
 
 ## Code generation and NULL checks
 
@@ -1113,6 +1125,7 @@ install a server (Node.js, the .NET SDK, Go), it says what to install. Downloade
 | Feature | How |
 | --- | --- |
 | Errors and warnings | Squiggles, the message after the line (Error Lens style), hover for details; Problems panel (`Ctrl+Shift+M`), counts in the status bar; `F8` / `Shift+F8` next/previous problem |
+| Markup problems | HTML is checked while you type, with no language server. That covers `.html`, `.htm` and `.xhtml`, and Jinja, Nunjucks, Handlebars, Mustache, EJS, Twig and Liquid templates. It finds tags never closed, closed in the wrong order or never opened; broken tags such as an unclosed quote; a repeated attribute; `<div/>`, which HTML doesn't close; and attributes an element doesn't have, from the HTML standard's list. `data-*`, `aria-*`, event handlers and framework attributes (Vue, Angular, Alpine, htmx, Svelte) are left alone, and obsolete ones such as `bgcolor` are noted. Tags HTML closes by itself (`<li>`, `<p>`, `<td>` and others) are noted, not called errors. Template tags (`{% %}`, `{{ }}`, `<% %>`, `<?php ?>`) are read around. `.vue` and `.svelte` components are checked by their framework's rules (see Tags and quotes). Where a template has branches, which can open and close tags, a tag that looks unbalanced is only noted. XML files (`.xml`, `.svg`, `.csproj`, `.xaml` and others) report every mismatched tag and repeated attribute, and read on past a syntax error where they can. They show in the editor and in Problems. `editor.markup_problems = false` turns this off |
 | Completion | As you type, after `.`/`:`, or `Ctrl+Space`; `Enter`/`Tab` accepts, snippets place the cursor. The narrow list shows twelve rows at a time and scrolls for the rest, below the current line or above it when there is no room below. The picked entry's signature and docs show beside the list (to its left when there's no room). Completions of names not yet imported (rust-analyzer's `HashMap` from anywhere) add the `use` line when taken: the server fills an entry in on request (`completionItem/resolve`), even after the list was fetched again as you typed |
 | Hover | Rest the pointer on a symbol, or `Ctrl+K Ctrl+I` at the cursor |
 | Go to Definition / Implementations | `F12` or `Ctrl+Click` / `Ctrl+F12` |
@@ -1269,7 +1282,8 @@ takes one at once). Where local history keeps each file, a snapshot keeps them a
 ## Architecture
 
 The **Architecture** extension (in the Code analysis pack) reads which file imports which, for
-Rust, Python, JavaScript and TypeScript, Java, C#, Go, and C and C++. It reads the import lines
+Rust, Python, JavaScript and TypeScript (and Vue and Svelte components), Java, C#, Go, and C and
+C++. It reads the import lines
 and finds them among the project's files, without a build or a language server, in steps, so a
 project of a few hundred files takes about a second and the editor stays responsive. Libraries
 from outside the project are left out.

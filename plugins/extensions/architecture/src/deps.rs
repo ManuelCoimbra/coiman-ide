@@ -30,7 +30,7 @@ impl Lang {
         Some(match ext.as_str() {
             "rs" => Self::Rust,
             "py" | "pyi" => Self::Python,
-            "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts" => Self::Script,
+            "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts" | "vue" | "svelte" => Self::Script,
             "java" => Self::Java,
             "cs" => Self::CSharp,
             "go" => Self::Go,
@@ -564,7 +564,7 @@ impl<'a> Context<'a> {
     // ---- JavaScript and TypeScript ----
 
     fn script(&self, file: &Path, text: &str) -> Vec<(usize, usize)> {
-        const EXTS: [&str; 8] = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
+        const EXTS: [&str; 10] = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte"];
         let mut out = Vec::new();
         let dir = file.parent().unwrap_or(self.root);
         for (line, code) in code_lines(text, false) {
@@ -934,6 +934,20 @@ mod tests {
         assert!(has(&g, "src/lib/index.ts", "src/lib/a.ts"));
         assert!(has(&g, "src/util.js", "src/lib/a.ts"));
         assert!(g.nodes[g.index_of("src/main.test.ts").unwrap()].test);
+    }
+
+    #[test]
+    fn components_import_and_are_imported() {
+        let (_d, g) = graph(&[
+            ("src/App.vue", "<script setup>\nimport Card from './Card.vue';\nimport { go } from './go';\n</script>\n"),
+            ("src/Card.vue", "<template><p>x</p></template>\n"),
+            ("src/go.ts", "import Nav from './Nav.svelte';\n"),
+            ("src/Nav.svelte", "<script>\n  import { go } from './go';\n</script>\n"),
+        ]);
+        assert!(has(&g, "src/App.vue", "src/Card.vue"));
+        assert!(has(&g, "src/App.vue", "src/go.ts"));
+        assert!(has(&g, "src/go.ts", "src/Nav.svelte"));
+        assert!(has(&g, "src/Nav.svelte", "src/go.ts"));
     }
 
     #[test]

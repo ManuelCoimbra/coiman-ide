@@ -492,6 +492,8 @@ const VSCODE_LANGUAGES: &[(&str, &[&str])] = &[
     ("ocaml", &["ml", "mli"]),
     ("groovy", &["groovy", "gradle"]),
     ("latex", &["tex"]),
+    ("vue", &["vue"]),
+    ("svelte", &["svelte"]),
     ("plaintext", &["txt"]),
 ];
 
@@ -723,6 +725,14 @@ pub fn is_test_file(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An icon theme naming languages instead of extensions reaches components too.
+    #[test]
+    fn components_by_their_language() {
+        let languages = language_extensions();
+        assert!(languages["vue"].contains(&"vue"));
+        assert!(languages["svelte"].contains(&"svelte"));
+    }
 
     #[test]
     fn every_language_here_has_its_icon() {

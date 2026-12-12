@@ -214,6 +214,8 @@ pub fn is_web_file(extension: &str) -> bool {
             | "htm"
             | "json"
             | "jsonc"
+            | "vue"
+            | "svelte"
     )
 }
 
@@ -248,6 +250,12 @@ mod tests {
         assert!(args.contains(&"--stdin-filepath".to_owned()));
         assert!(args.iter().any(|a| a.ends_with("prettier.cjs")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn components_are_the_web_formatters_too() {
+        assert!(is_web_file("vue") && is_web_file("svelte") && is_web_file("tsx"));
+        assert!(!is_web_file("rs"));
     }
 
     #[test]

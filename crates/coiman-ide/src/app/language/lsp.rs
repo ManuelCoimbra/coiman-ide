@@ -1250,8 +1250,9 @@ impl CodeApp {
         if self.path_completion() {
             return;
         }
-        if self.markup_unserved() {
-            self.markup_completion();
+        if let Some(flavor) = self.markup_flavor_unserved()
+            && (self.markup_completion(flavor) || !self.in_component())
+        {
             return;
         }
         let i = self.active;
@@ -1310,48 +1311,43 @@ impl CodeApp {
         }
     }
 
-    /// Whether the active file is HTML-like and has no ready language server for it.
-    fn markup_unserved(&self) -> bool {
-        let Some(doc) = self.docs.get(self.active) else { return false };
-        if !matches!(
-            doc.extension().as_str(),
-            "html"
-                | "htm"
-                | "xhtml"
-                | "jinja"
-                | "jinja2"
-                | "j2"
-                | "njk"
-                | "hbs"
-                | "handlebars"
-                | "ejs"
-                | "twig"
-                | "liquid"
-                | "php"
-        ) {
-            return false;
-        }
+    /// The active file's markup, when it's HTML, Vue or Svelte and no ready server serves it.
+    fn markup_flavor_unserved(&self) -> Option<html_complete::Flavor> {
+        let doc = self.docs.get(self.active)?;
+        let flavor = match doc.extension().as_str() {
+            "vue" => html_complete::Flavor::Vue,
+            "html" | "htm" | "xhtml" | "svelte" | "jinja" | "jinja2" | "j2" | "njk" | "hbs" | "handlebars" | "ejs"
+            | "twig" | "liquid" | "php" => html_complete::Flavor::Html,
+            _ => return None,
+        };
         let served = lsp_target(doc)
             .is_some_and(|(path, _, kind)| self.lsp.clients.iter().any(|c| serves(c, kind, &path) && c.is_ready()));
-        !served
+        (!served).then_some(flavor)
+    }
+
+    /// Whether the active file is a Vue or Svelte component: where its markup has nothing to
+    /// suggest, as in `<script>`, it's completed like code, from the file's own words.
+    fn in_component(&self) -> bool {
+        self.docs.get(self.active).is_some_and(|doc| matches!(doc.extension().as_str(), "vue" | "svelte"))
     }
 
     /// Suggestions from what the cursor is in: an element's name, its attributes, or a
-    /// value: after typing, or when asked for.
-    fn markup_completion(&mut self) {
-        let Some(doc) = self.docs.get(self.active) else { return };
+    /// value: after typing, or when asked for. Says whether there were any.
+    fn markup_completion(&mut self, flavor: html_complete::Flavor) -> bool {
+        let Some(doc) = self.docs.get(self.active) else { return false };
         let (uid, head) = (doc.uid, doc.buffer.primary().head);
         let rope = doc.buffer.rope();
         let before = rope.slice(head.saturating_sub(16_384)..head).to_string();
-        let Some(found) = html_complete::suggest(&before).filter(|s| !s.items.is_empty()) else {
+        let Some(found) = html_complete::suggest(flavor, &before).filter(|s| !s.items.is_empty()) else {
             self.lsp.completion = None;
-            return;
+            return false;
         };
         let start = head - found.back;
         // Still the same word: the open list narrows. A word's first character can change
+        // the list: `@` in Vue turns attributes into events.
         if found.back > 1 && self.lsp.completion.as_ref().is_some_and(|c| c.uid == uid && c.start == start) {
             self.refilter_completion();
-            return;
+            return true;
         }
         let entries = found
             .items
@@ -1392,6 +1388,7 @@ impl CodeApp {
             resolved: HashMap::new(),
         });
         self.refilter_completion();
+        true
     }
 
     /// Completion without a language server: the words the file uses that start like the one
@@ -1906,17 +1903,18 @@ impl CodeApp {
             }
             return;
         }
-        let Some(doc) = self.docs.get(self.active) else { return };
-        // HTML with no server gets tags, attributes and values from here.
-        if focused && self.markup_unserved() {
+        // HTML, Vue and Svelte with no server get tags, attributes and values from here.
+        if focused && let Some(flavor) = self.markup_flavor_unserved() {
             // Only typing looks again; otherwise the open list follows the cursor.
             if typed.is_empty() {
                 self.refilter_completion();
-            } else {
-                self.markup_completion();
+                return;
             }
-            return;
+            if self.markup_completion(flavor) || !self.in_component() {
+                return;
+            }
         }
+        let Some(doc) = self.docs.get(self.active) else { return };
         // A language no server knows: the file's own words, from the third letter of a word.
         if focused && lsp_target(doc).is_none() && !is_prose(doc) && self.settings.lsp.completion {
             let head = doc.buffer.primary().head;
@@ -3084,6 +3082,53 @@ mod tests {
         let open = app.docs[app.active].path.clone().unwrap();
         assert_eq!(open.file_name().unwrap(), "shapes.hc", "{:?}", app.status);
         assert_eq!(app.docs[app.active].buffer.primary().head, app.docs[app.active].buffer.rope().line_to_char(3) + 4);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A Vue or Svelte component: its markup's suggestions in a tag, and the file's own words
+    /// in its script, where the markup has none.
+    #[test]
+    fn components_get_tags_attributes_and_their_own_words() {
+        let ctx = egui::Context::default();
+        let root = std::env::temp_dir().join(format!("coiman-components-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut app = CodeApp::new(None, &ctx);
+        app.explorer.root = Some(root.clone());
+        // `|` is the cursor, after the last of `typed` (or on Ctrl+Space, when that's empty).
+        // A server set for a language in the user's `languages.toml`, running or not, is left to
+        // offer words while typing; Ctrl+Space offers them either way.
+        let no_server = |name: &str| language_id(name.rsplit('.').next().unwrap()).is_none();
+        let mut offered = |name: &str, text: &str, typed: &str| -> Vec<String> {
+            let path = root.join(name);
+            let cursor = text.find('|').unwrap();
+            std::fs::write(&path, text.replacen('|', "", 1)).unwrap();
+            app.docs.clear();
+            app.docs.push(Document::open(&path).unwrap());
+            app.active = 0;
+            app.lsp.completion = None;
+            app.docs[0].buffer.set_selections(vec![coiman_core::editor::buffer::Selection::cursor(cursor)], 0);
+            if typed.is_empty() {
+                app.request_completion(None);
+            } else {
+                app.completion_after_typing(typed, true);
+            }
+            app.lsp.completion.iter().flat_map(|c| c.entries.iter().map(|e| e.label.clone())).collect()
+        };
+        let has = |labels: &[String], label: &str| labels.iter().any(|l| l == label);
+        for typed in ["", "i"] {
+            assert!(has(&offered("a.vue", "<template>\n  <div v-i|\n</template>\n", typed), "v-if"));
+            assert!(has(&offered("a.vue", "<template>\n  <button @cl|\n</template>\n", typed), "@click"));
+            assert!(has(&offered("a.vue", "<template>\n  <tran|\n</template>\n", typed), "transition"));
+            let svelte = offered("a.svelte", "{#if ok}\n  <input ty|\n{/if}\n", typed);
+            assert!(has(&svelte, "type") && !has(&svelte, "v-if"), "{svelte:?}");
+            let script = "<script>\nlet total = 1;\ntot|\n</script>\n";
+            for name in ["a.vue", "a.svelte"].into_iter().filter(|n| typed.is_empty() || no_server(n)) {
+                assert_eq!(offered(name, script, typed), ["total"], "{name}, typed {typed:?}");
+            }
+            // A page's script is the HTML server's, so nothing is offered there.
+            assert!(offered("a.html", script, typed).is_empty());
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -85,6 +85,7 @@ const SOURCE_EXTENSIONS: &[(&str, &str)] = &[
     ("jsx", "JavaScript"),
     ("ts", "TypeScript"),
     ("tsx", "TypeScript"),
+    ("vue", "Vue"),
     ("rs", "Rust"),
     ("go", "Go"),
     ("c", "C"),
@@ -475,6 +476,7 @@ mod tests {
         assert_eq!((f.language, f.file.as_str(), f.line, f.column), ("JavaScript", "/app/src/x.js", 10, Some(5)));
         assert_eq!(f.symbol.as_deref(), Some("run"));
         assert_eq!(at("    at /app/y.ts:1:2"), ("TypeScript", "/app/y.ts".to_owned(), 1));
+        assert_eq!(at("    at setup (/app/src/Card.vue:7:3)"), ("Vue", "/app/src/Card.vue".to_owned(), 7));
         assert_eq!(at("    at f (C:\\app\\z.js:1:2)"), ("JavaScript", "C:\\app\\z.js".to_owned(), 1));
         assert_eq!(frame("    at file:///C:/app/z.mjs:4:1").file, "C:/app/z.mjs");
         assert_eq!(frame("    at file:///app/z.mjs:4:1").file, "/app/z.mjs");

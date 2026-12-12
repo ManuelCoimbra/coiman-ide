@@ -514,6 +514,8 @@ fn built_in_language_name(ext: &str) -> &'static str {
         "xml" => "XML",
         "sql" => "SQL",
         "lua" => "Lua",
+        "vue" => "Vue",
+        "svelte" => "Svelte",
         "svg" => "SVG",
         "xaml" => "XAML",
         "csproj" | "fsproj" | "vbproj" | "props" | "targets" => "MSBuild",
@@ -553,6 +555,12 @@ fn text_hash<'a>(pieces: impl IntoIterator<Item = &'a str>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn components_are_named_by_their_framework() {
+        assert_eq!(language_name("vue"), "Vue");
+        assert_eq!(language_name("svelte"), "Svelte");
+    }
 
     #[test]
     fn another_programs_change_is_not_written_over_unseen() {
