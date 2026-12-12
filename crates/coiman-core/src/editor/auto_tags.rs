@@ -19,8 +19,8 @@ pub enum TagMode {
 impl TagMode {
     pub fn for_extension(extension: &str) -> Self {
         match extension {
-            "html" | "htm" | "xhtml" | "jinja" | "jinja2" | "j2" | "njk" | "hbs" | "handlebars" | "ejs" | "twig"
-            | "liquid" | "php" => Self::Html,
+            "html" | "htm" | "xhtml" | "vue" | "svelte" | "jinja" | "jinja2" | "j2" | "njk" | "hbs" | "handlebars"
+            | "ejs" | "twig" | "liquid" | "php" => Self::Html,
             "xml" | "svg" | "xaml" | "csproj" | "fsproj" | "vbproj" | "props" | "targets" | "plist" | "resx"
             | "xsd" | "xsl" | "xslt" => Self::Xml,
             "jsx" | "tsx" => Self::Jsx,
@@ -427,6 +427,8 @@ mod tests {
     #[test]
     fn modes_by_extension() {
         assert_eq!(TagMode::for_extension("html"), Html);
+        assert_eq!(TagMode::for_extension("vue"), Html);
+        assert_eq!(TagMode::for_extension("svelte"), Html);
         assert_eq!(TagMode::for_extension("csproj"), Xml);
         assert_eq!(TagMode::for_extension("tsx"), Jsx);
         assert_eq!(TagMode::for_extension("ts"), Off);

@@ -699,8 +699,11 @@ impl CodeApp {
             Command::ChangeIndentation => {
                 if let Some(doc) = self.docs.get(self.active) {
                     let indent = doc.buffer.indent;
-                    let current =
-                        if indent.use_tabs { t!("Tab characters").to_owned() } else { t!("Spaces: {size}", size = indent.size) };
+                    let current = if indent.use_tabs {
+                        t!("Tab characters").to_owned()
+                    } else {
+                        t!("Spaces: {size}", size = indent.size)
+                    };
                     let mut items = INDENT_SIZES.map(|size| t!("Spaces: {size}", size = size)).to_vec();
                     items.extend([t!("Tab characters").to_owned(), t!("Detect from Content").to_owned()]);
                     self.palette.show_picker(PickerKind::Indentation, items, &current, t!("Select Indentation"));

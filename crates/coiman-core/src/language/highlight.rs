@@ -52,9 +52,14 @@ pub struct Highlighter {
 fn syntaxes() -> &'static SyntaxSet {
     static SET: OnceLock<SyntaxSet> = OnceLock::new();
     SET.get_or_init(|| {
-        // syntect's own set, and the shader languages it doesn't have.
+        // syntect's own set, and the languages it doesn't have.
         let mut builder = SyntaxSet::load_defaults_newlines().into_builder();
-        for text in crate::language::shader::SYNTAXES.into_iter().chain([crate::language::http_syntax::SYNTAX]) {
+        let components = crate::language::component_syntax::syntaxes();
+        let texts = crate::language::shader::SYNTAXES
+            .into_iter()
+            .chain([crate::language::http_syntax::SYNTAX])
+            .chain(components.iter().map(String::as_str));
+        for text in texts {
             if let Ok(def) = syntect::parsing::SyntaxDefinition::load_from_str(text, true, None) {
                 builder.add(def);
             }
@@ -111,7 +116,7 @@ impl Highlighter {
         }
     }
 
-    #[cfg(test)]
+    /// Whether a grammar was found, so there are colors.
     pub fn is_active(&self) -> bool {
         self.syntax_name.is_some()
     }
@@ -259,7 +264,7 @@ fn literal_ranges(text: &str, ops: &[(usize, ScopeStackOp)], mut path: ScopeStac
 fn literal_scopes() -> &'static [Scope] {
     static SCOPES: OnceLock<Vec<Scope>> = OnceLock::new();
     SCOPES.get_or_init(|| {
-        ["string", "comment", "constant.character", "constant.other.character", "markup.raw"]
+        ["string", "comment", "constant.character", "constant.other.character", "markup.raw", "meta.prose"]
             .iter()
             .filter_map(|s| Scope::new(s).ok())
             .collect()

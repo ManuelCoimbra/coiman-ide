@@ -74,7 +74,7 @@ impl CodeApp {
         };
         let known = language_id(&ext).is_some();
         rows.push(row(t!("Defined by"), defined, if known { Health::Good } else { Health::Note }));
-        let colors = syntax::Lang::from_extension(&ext).is_some();
+        let colors = syntax::Lang::from_extension(&ext).is_some() || doc.highlighter.is_active();
         rows.push(row(
             t!("Colors"),
             if colors { t!("Syntax highlighting").to_owned() } else { t!("No grammar for this type").to_owned() },

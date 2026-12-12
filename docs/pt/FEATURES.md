@@ -476,7 +476,7 @@ Escrever, ler e encontrar texto.
   grupos `$1`. A vista Procurar substitui em todo o projeto depois de mostrar quantos são; os ficheiros abertos
   mudam com possibilidade de anular e ficam por guardar, os outros mudam no disco (só UTF-8)
 
-<!-- en: Syntax colors and guides | b0c1ff14b2c3 -->
+<!-- en: Syntax colors and guides | 36295034fd6f -->
 ### Cores de sintaxe e guias
 
 - Cores por Tree-sitter em Rust, Python, JavaScript/JSX, TypeScript/TSX, Java, C, C++, C#, Go, HTML, CSS, Bash,
@@ -485,6 +485,11 @@ Escrever, ler e encontrar texto.
   Estrutura funcionam em todas (em Python, JS/TS, Java, C/C++, C# e Go a Estrutura lista classes, interfaces,
   funções e métodos).
 - Outras linguagens: cores por syntect, com pontos de retoma do analisador a cada 32 linhas
+- Ficheiros Vue e Svelte: as tags, o `<script>` e o `<style>` têm cada um as suas cores. Um script lê-se como
+  JavaScript, ou TypeScript com `lang="ts"`; um estilo como CSS, com o que o Sass e o Less acrescentam quando
+  `lang` os indica. O código na marcação tem cores de código: `{{ }}`, `@click`, `:prop` e as diretivas `v-`
+  em Vue, `{expressões}` e blocos como `{#if}` em Svelte. Um que fique aberto não estraga as cores do resto do
+  ficheiro. Um template `lang="pug"` fica sem cores.
 - Parênteses coloridos pela profundidade, em todas as linguagens com cores (pela árvore de sintaxe
   quando há uma, senão pelos âmbitos da gramática, por isso os que estão em texto e comentários
   ficam como estão).
@@ -496,7 +501,7 @@ Escrever, ler e encontrar texto.
   - Números de linha, e destaque da linha atual e do parêntese correspondente.
   - A correspondência, a guia do par, **Ir para parêntese** e o `%` do Vim passam por cima dos que
     estão em texto e comentários, como as cores os conhecem.
-- Em HTML, XML e JSX, o cursor no nome de uma tag emoldura essa tag e o seu par.
+- Em HTML, XML, Vue, Svelte e JSX, o cursor no nome de uma tag emoldura essa tag e o seu par.
   - Os elementos encaixam-se por nome; os comentários, o texto de `<script>` e `<style>` e os
     valores dos atributos são saltados; os vazios e os que se fecham sozinhos não têm par.
   - Definições: **Parênteses coloridos**, **Guia de indentação ativa**, **Guia de pares de

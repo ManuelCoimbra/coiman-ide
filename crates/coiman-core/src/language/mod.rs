@@ -1,6 +1,7 @@
 //! What the editor knows about languages: syntax, highlighting, language servers and checks made without one.
 
 pub mod baseline;
+pub mod component_syntax;
 pub mod css;
 pub mod goals;
 pub mod highlight;

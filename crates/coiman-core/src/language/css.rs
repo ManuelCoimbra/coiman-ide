@@ -694,7 +694,7 @@ fn is_style_sheet(extension: &str) -> bool {
 /// Pages and components: colors in `<style>` and anywhere written as one, and names
 /// in `style="..."` attributes and SVG's color attributes.
 fn is_page(extension: &str) -> bool {
-    matches!(extension, "html" | "htm" | "xhtml" | "svg" | "xml" | "astro" | "php")
+    matches!(extension, "html" | "htm" | "xhtml" | "vue" | "svelte" | "svg" | "xml" | "astro" | "php")
 }
 
 /// Languages whose strings often hold colors: only inside quotes there.
@@ -1287,7 +1287,13 @@ mod tests {
             names("css", "body { font-family: \"Segoe UI\", Roboto,  sans-serif; }\nh1 { font: 2em/1 Georgia }"),
             ["Segoe UI=Segoe UI", "Roboto=Roboto", "sans-serif=sans-serif", "Georgia=Georgia"]
         );
-        assert_eq!(names("html", "<p style=\"font-family: 'Courier New'\">x</p>"), ["Courier New=Courier New"]);
+        for ext in ["html", "vue", "svelte"] {
+            assert_eq!(
+                names(ext, "<p style=\"font-family: 'Courier New'\">x</p>"),
+                ["Courier New=Courier New"],
+                "{ext}"
+            );
+        }
         assert_eq!(names("tsx", "const s = { fontFamily: \"Inter, serif\" };"), ["Inter=Inter", "serif=serif"]);
         assert!(names("css", "p { font-size: 12px; color: red }").is_empty());
     }
@@ -1321,7 +1327,9 @@ mod tests {
         let page = "<style>p { color: navy }</style>
 <p style=\"color: red; margin: 0\">red text</p>
 <svg><rect fill=\"gold\" stroke=\"#123456\"/></svg>";
-        assert_eq!(spans("html", page), ["navy", "red", "gold", "#123456"]);
+        for ext in ["html", "vue", "svelte"] {
+            assert_eq!(spans(ext, page), ["navy", "red", "gold", "#123456"], "{ext}");
+        }
         // Code: inside strings only, whole names too.
         assert_eq!(spans("ts", "const a = { bg: '#fff', fg: \"white\", n: red };"), ["#fff", "white"]);
         assert_eq!(

@@ -111,6 +111,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
   exit code 9009. The shortcut is now passed over when a real one is found.
 - **Typing after Run on a phone** went to the editor, not the program: the Run terminal now tells
   the Android port to bring up the keyboard for it, as a tap does (issue #2).
+- **Vue and Svelte work again**: 0.8.0 lost them in a merge. `.vue` and `.svelte` files have their
+  tags, attributes and Vue's directives suggested, their markup checked, tags closed, framed and
+  renamed in pairs, indentation, Emmet, colors and font names shown, and Prettier or Biome to
+  format them. The project tree knows their components, pages and build folders, and New offers
+  both. In their scripts, the file's own words are suggested. Architecture follows their imports
+  (Architecture 1.5.2). An apostrophe in a Svelte script's comment, which used to hide the braces
+  after it from the checks, no longer does.
+- **Vue and Svelte files are colored**; they were plain text. The markup, the script (JavaScript, or
+  TypeScript with `lang="ts"`) and the style (CSS, Sass or Less) each have their own colors, and so
+  does the code in `{{ }}`, `@click`, `:prop`, `{#if}` and the like. The language Doctor now says a
+  file has colors whenever it does.
 
 ## [0.10.0] - 2026-12-06
 

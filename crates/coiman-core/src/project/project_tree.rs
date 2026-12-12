@@ -83,6 +83,8 @@ const OUTPUT: &[&str] = &[
     ".mypy_cache",
     ".tox",
     ".next",
+    ".nuxt",
+    ".svelte-kit",
     ".output",
     ".turbo",
     ".parcel-cache",
@@ -185,9 +187,9 @@ pub enum ClassKind {
     Annotation,
     Object,
     Trait,
-    /// A web component: `Button.tsx`, `.astro`.
+    /// A web component: `Button.tsx`, `.vue`, `.svelte`, `.astro`.
     Component,
-    /// A React `useThing`.
+    /// A React or Vue `useThing`.
     Hook,
     /// What a framework serves at an address.
     Page,
@@ -227,12 +229,12 @@ impl FileRole {
 }
 
 /// What a web framework makes of a file by where it is, and the address it's served at,
-/// unless that takes values to fill in. Next `app/` and `pages/`, `routes/`.
+/// unless that takes values to fill in. Next and Nuxt `app/` and `pages/`, SvelteKit `routes/`.
 pub fn web_page(relative: &str) -> Option<(ClassKind, Option<String>)> {
     let parts: Vec<&str> = relative.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     let (&file, above) = parts.split_last()?;
     let (stem, extension) = file.rsplit_once('.')?;
-    if !matches!(extension, "tsx" | "jsx" | "ts" | "js" | "astro" | "mdx") {
+    if !matches!(extension, "tsx" | "jsx" | "ts" | "js" | "vue" | "svelte" | "astro" | "mdx") {
         return None;
     }
     let at = above.iter().rposition(|p| matches!(*p, "app" | "pages" | "routes"))?;
@@ -265,7 +267,7 @@ fn web_kind(relative: &str) -> Option<ClassKind> {
     let hook = stem.strip_prefix("use").and_then(|r| r.chars().next()).is_some_and(char::is_uppercase);
     match extension {
         "css" | "scss" | "sass" | "less" if stem.ends_with(".module") => Some(ClassKind::CssModule),
-        "astro" => Some(ClassKind::Component),
+        "vue" | "svelte" | "astro" => Some(ClassKind::Component),
         "tsx" | "jsx" if capital => Some(ClassKind::Component),
         "ts" | "js" | "tsx" | "jsx" if hook && !stem.contains('.') => Some(ClassKind::Hook),
         _ => None,
@@ -275,7 +277,7 @@ fn web_kind(relative: &str) -> Option<ClassKind> {
 /// Files that belong under another of the same folder, as (file, the one above it): what's
 /// built from it, its tests, its styles.
 pub fn nested_files(names: &[&str]) -> std::collections::HashMap<String, String> {
-    const VIEWS: &[&str] = &["tsx", "jsx", "ts", "js", "html"];
+    const VIEWS: &[&str] = &["tsx", "jsx", "vue", "svelte", "ts", "js", "html"];
     // Looked up for every candidate: a set, so a folder of thousands stays quick.
     let present: std::collections::HashSet<&str> = names.iter().copied().collect();
     let above = |name: &str| -> Option<String> {
@@ -542,6 +544,18 @@ pub const TEMPLATES: &[Template] = &[
         needs: "react",
         extension: "tsx",
         body: "export default function {name}() {\n  return <div></div>;\n}\n",
+    },
+    Template {
+        label: "Vue Component",
+        needs: "vue",
+        extension: "vue",
+        body: "<script setup lang=\"ts\">\n</script>\n\n<template>\n  <div></div>\n</template>\n",
+    },
+    Template {
+        label: "Svelte Component",
+        needs: "svelte",
+        extension: "svelte",
+        body: "<script lang=\"ts\">\n</script>\n\n<div></div>\n",
     },
     Template { label: "Astro Component", needs: "astro", extension: "astro", body: "---\n---\n\n<div></div>\n" },
     Template { label: "CSS Module", needs: "", extension: "module.css", body: "" },
@@ -840,13 +854,17 @@ fn main() {}",
         assert_eq!(folder_kind_beside("public", &[], true), Resources);
         assert_eq!(folder_kind_beside("public", &[], false), Plain);
         assert_eq!(folder_kind_beside("dist", &[], true), Excluded);
-        assert_eq!(folder_kind_beside(".next", &[], false), Excluded);
+        for output in [".next", ".nuxt", ".svelte-kit"] {
+            assert_eq!(folder_kind_beside(output, &[], false), Excluded, "{output}");
+        }
     }
 
     #[test]
     fn web_files_by_what_they_are() {
         let kind = |p: &str| FileRole::of_name(p).class;
         assert_eq!(kind("src/Button.tsx"), Some(ClassKind::Component));
+        assert_eq!(kind("Card.vue"), Some(ClassKind::Component));
+        assert_eq!(kind("card.svelte"), Some(ClassKind::Component));
         assert_eq!(kind("useAuth.ts"), Some(ClassKind::Hook));
         assert_eq!(kind("user.ts"), None);
         assert_eq!(kind("button.tsx"), None);
@@ -862,13 +880,16 @@ fn main() {}",
         assert_eq!(at("app/page.tsx"), Some((Page, Some("/".into()))));
         assert_eq!(at("src/app/blog/(x)/page.tsx"), Some((Page, Some("/blog".into()))));
         assert_eq!(at("app/api/a/route.ts"), Some((Route, Some("/api/a".into()))));
+        assert_eq!(at("pages/index.vue"), Some((Page, Some("/".into()))));
         assert_eq!(at("pages/about.tsx"), Some((Page, Some("/about".into()))));
         assert_eq!(at("pages/api/a.ts"), Some((Route, Some("/api/a".into()))));
+        assert_eq!(at("src/routes/x/+page.svelte"), Some((Page, Some("/x".into()))));
         assert_eq!(at("src/routes/x/+server.ts"), Some((Route, Some("/x".into()))));
         assert_eq!(at("app/blog/[id]/page.tsx"), Some((Page, None)));
         assert_eq!(at("pages/_app.tsx"), None);
         assert_eq!(at("app/layout.tsx"), None);
         assert_eq!(at("pages/About.java"), None);
+        assert!(FileRole::of_name("pages/about.vue").runs);
         assert!(!FileRole::of_name("app/blog/[id]/page.tsx").runs);
         assert!(FileRole::of("server.js", "app.listen(3000);").runs);
         assert!(FileRole::of("page.html", "<html>").runs);
@@ -892,6 +913,10 @@ fn main() {}",
             "lib.js",
             "alone.css",
             "other.ts",
+            "Card.vue",
+            "Card.css",
+            "Nav.svelte",
+            "Nav.module.scss",
         ];
         let nested = nested_files(&names);
         let top = |n: &str| nested.get(n).map(String::as_str);
@@ -904,6 +929,8 @@ fn main() {}",
         assert_eq!(top("a.css"), Some("a.scss"));
         assert_eq!(top("a.css.map"), Some("a.scss"));
         assert_eq!(top("lib.min.js"), Some("lib.js"));
+        assert_eq!(top("Card.css"), Some("Card.vue"));
+        assert_eq!(top("Nav.module.scss"), Some("Nav.svelte"));
         for alone in ["app.ts", "Button.tsx", "alone.css", "other.ts", "lib.js", "a.scss"] {
             assert_eq!(top(alone), None, "{alone}");
         }
@@ -916,6 +943,10 @@ fn main() {}",
             of("React Component").text("Card", ""),
             "export default function Card() {\n  return <div></div>;\n}\n"
         );
+        assert_eq!(of("Vue Component").file_name("Card"), "Card.vue");
+        assert!(of("Vue Component").text("Card", "").contains("<template>"));
+        assert_eq!(of("Svelte Component").file_name("Card"), "Card.svelte");
+        assert!(of("Svelte Component").text("Card", "").starts_with("<script lang=\"ts\">"));
         assert_eq!(of("Vitest Test").file_name("a"), "a.test.ts");
         assert_eq!(of("Vitest Test").stem_of("a.test.ts"), "a");
         assert_eq!(of("CSS Module").file_name("a"), "a.module.css");
