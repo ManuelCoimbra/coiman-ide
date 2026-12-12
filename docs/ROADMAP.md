@@ -143,8 +143,8 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
    none fits; the first languages through it on Windows, Linux, macOS and Android. Then the
    HolyC and CURSED programming languages on it.
 2. **Right-to-left interface**: the window mirrored, then the interface in Hebrew, Arabic
-   (Darija, Masri, Levantine), Hindi and Urdu ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)). Darija and
-   Levantine are left.
+   (Darija, Masri, Levantine), Hindi and Urdu ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)). **Done**;
+   native speakers still have to read them.
 3. **Environment and changes**: health and drift, missing settings, saving to slow, locked or
    full drives, why it was slow; order of a review, what is reviewed kept, moved code, tests that
    reach changed lines, lines an agent wrote.

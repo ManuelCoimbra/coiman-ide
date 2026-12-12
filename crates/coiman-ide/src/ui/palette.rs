@@ -967,8 +967,8 @@ fn group_name(outcome: &PaletteResult) -> &'static str {
 /// Every word of the query is somewhere in the text, in any case. Short queries match too
 /// much loosely, when mixed in with other results.
 fn words_match(text: &str, query: &str) -> bool {
-    let text = text.to_lowercase();
-    query.to_lowercase().split_whitespace().all(|word| text.contains(word))
+    let text = coiman_core::i18n::folded(text);
+    coiman_core::i18n::folded(query).split_whitespace().all(|word| text.contains(word))
 }
 
 #[cfg(test)]

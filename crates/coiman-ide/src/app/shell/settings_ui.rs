@@ -7,6 +7,8 @@ use std::sync::mpsc::{self, Receiver};
 use eframe::egui::{self, Align, RichText};
 use toml::Value;
 
+use coiman_core::i18n::folded;
+
 use crate::app::CodeApp;
 use crate::commands::Command;
 use crate::settings::{self, Settings};
@@ -53,6 +55,15 @@ const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("pt-BR", "Português (Brasil)"),
     ("es", "Español"),
     ("fr", "Français"),
+    ("de", "Deutsch"),
+    ("it", "Italiano"),
+    ("nl", "Nederlands"),
+    ("pl", "Polski"),
+    ("cs", "Čeština"),
+    ("uk", "Українська"),
+    ("sv", "Svenska"),
+    ("tr", "Türkçe"),
+    ("id", "Bahasa Indonesia"),
     ("zh-Hans", "简体中文"),
     ("ja", "日本語"),
     ("ko", "한국어"),
@@ -60,6 +71,8 @@ const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("hi", "हिन्दी"),
     ("he", "עברית"),
     ("ar-arz", "العربية (مصر)"),
+    ("ar-ary", "العربية (المغرب)"),
+    ("ar-apc", "العربية (بلاد الشام)"),
     ("ur", "اردو"),
 ];
 
@@ -1067,15 +1080,21 @@ impl CodeApp {
         }
     }
 
+    /// Opens Settings, the user's or this folder's: in its window, or as the tab in front.
+    pub(crate) fn open_settings(&mut self, workspace: bool) {
+        if self.settings.workbench.settings_in_tab {
+            self.show_view_tab(crate::app::views::view_tabs::ViewTab::Settings);
+        } else {
+            self.settings_ui.tab = false;
+            self.settings_ui.open = true;
+        }
+        self.settings_ui.workspace = workspace;
+    }
+
     /// Opens Settings on one setting.
     pub(crate) fn show_setting(&mut self, label: &str) {
-        self.settings_ui.workspace = false;
         self.settings_ui.filter = label.to_owned();
-        self.settings_ui.tab = self.settings.workbench.settings_in_tab;
-        self.settings_ui.open = true;
-        if self.settings_ui.tab {
-            self.active_view = Some(crate::app::views::view_tabs::ActiveView::Settings);
-        }
+        self.open_settings(false);
     }
 
     pub(crate) fn settings_tab_view(&mut self, ui: &mut egui::Ui) {
@@ -1129,13 +1148,13 @@ impl CodeApp {
                 }
             });
             ui.add_space(6.0);
-            let filter = state.filter.to_lowercase();
+            let filter = folded(&state.filter);
             let matches = |r: &Row| {
                 filter.is_empty()
-                    || r.label.to_lowercase().contains(&filter)
-                    || r.help.to_lowercase().contains(&filter)
-                    || t!(r.label).to_lowercase().contains(&filter)
-                    || t!(r.help).to_lowercase().contains(&filter)
+                    || folded(r.label).contains(&filter)
+                    || folded(r.help).contains(&filter)
+                    || folded(t!(r.label)).contains(&filter)
+                    || folded(t!(r.help)).contains(&filter)
                     || r.key.contains(&filter)
             };
             theme::reading_row_wrapped(ui, |ui| {
@@ -1166,6 +1185,10 @@ impl CodeApp {
                             let changed = value != lookup(&defaults, row.table, row.key);
                             theme::reading_row(ui, |ui| {
                                 theme::reading_column(ui, |ui| {
+                                    // A width of its own: lines that start at the right need an edge to
+                                    // start from, and long help must leave the option its room.
+                                    let all = ui.available_width();
+                                    ui.set_width((all - 600.0).max(all / 2.0));
                                     ui.label(RichText::new(t!(row.label)).strong());
                                     ui.label(RichText::new(t!(row.help)).small().color(pal.text_dim));
                                 });
@@ -1313,13 +1336,13 @@ impl CodeApp {
                         action = Some(Action::OpenFile);
                     }
                 });
-                let filter = state.filter.to_lowercase();
+                let filter = folded(&state.filter);
                 let matches = |r: &Row| {
                     filter.is_empty()
-                        || r.label.to_lowercase().contains(&filter)
-                        || r.help.to_lowercase().contains(&filter)
-                        || t!(r.label).to_lowercase().contains(&filter)
-                        || t!(r.help).to_lowercase().contains(&filter)
+                        || folded(r.label).contains(&filter)
+                        || folded(r.help).contains(&filter)
+                        || folded(t!(r.label)).contains(&filter)
+                        || folded(t!(r.help)).contains(&filter)
                         || r.key.contains(&filter)
                 };
                 ui.add_space(6.0);

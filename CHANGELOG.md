@@ -17,10 +17,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
   notebook. Automatic follows the interface language. In the editor, the cursor, the selection and
   clicks land on the letter they belong to on lines with right-to-left text. The Markdown preview
   lays out each paragraph, list and quote by the direction of its own text.
-- **The interface in Hebrew, Egyptian Arabic, Urdu, Hindi, Japanese, Korean and Russian**: not read
-  by native speakers yet, so corrections are welcome
+- **The interface in Hebrew, Arabic (Egyptian, Moroccan and Levantine), Urdu, Hindi, Japanese, Korean
+  and Russian**: not read by native speakers yet, so corrections are welcome
   ([docs/TRANSLATING.md](docs/TRANSLATING.md)). The Agents panel is translated too, in every
-  language.
+  language. Moroccan (Darija) and Levantine Arabic were made from the Egyptian texts, mostly by rule.
+  A computer set to Morocco's Arabic, or to Syria's, Lebanon's, Jordan's or Palestine's, starts in
+  its own; any other country's starts in Egyptian.
+- **The interface in German, Italian, Dutch, Polish, Czech, Ukrainian, Swedish, Turkish and
+  Indonesian**: not read by native speakers yet either.
+- **Keyboard shortcuts**: the list shows the commands' names in the interface's language, and its
+  filter finds them by either name.
+- **Settings in a tab**: in a right-to-left language the labels no longer run off the right edge, and
+  the tab's name is translated. The gear brings the tab to the front; it used to open behind the file.
 - **HolyC and CURSED**: colors, comments and Coiman's own completion and Go to Definition for
   `.HC`/`.HH` and `.💀` files.
 - **Android terminal**: the APK can carry its own Linux system (bash, python, git), unpacked into

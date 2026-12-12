@@ -25,8 +25,10 @@ $before = Size-Of 'target'
 $exe = 'target/release/coiman-ide.exe'
 $kept = $null
 if (Test-Path $exe) {
-    $kept = Join-Path ([IO.Path]::GetTempPath()) "coiman-ide-kept-$PID.exe"
-    Copy-Item $exe $kept
+    # A second name for the same file, beside target/: it takes no space, so it works on a full disk.
+    # Without it nothing is cleaned.
+    $kept = Join-Path (Get-Location) "coiman-ide-kept-$PID.exe"
+    New-Item -ItemType HardLink -Path $kept -Value (Resolve-Path $exe).Path -ErrorAction Stop | Out-Null
 }
 try {
     if ($All) {
@@ -54,8 +56,12 @@ try {
     }
 } finally {
     if ($kept) {
-        New-Item -ItemType Directory -Force (Split-Path $exe) | Out-Null
-        Move-Item $kept $exe -Force
+        if (Test-Path $exe) {
+            Remove-Item $kept -Force
+        } else {
+            New-Item -ItemType Directory -Force (Split-Path $exe) | Out-Null
+            Move-Item $kept $exe
+        }
     }
 }
 $after = Size-Of 'target'

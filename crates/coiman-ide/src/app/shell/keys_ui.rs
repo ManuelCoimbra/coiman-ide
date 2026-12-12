@@ -3,6 +3,8 @@
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
 
+use coiman_core::i18n::folded;
+
 use crate::app::CodeApp;
 use crate::commands::{COMMANDS, Command, command_id};
 use crate::settings;
@@ -98,14 +100,15 @@ impl CodeApp {
                         capture_bar(ui, keymap, *command, strokes, &mut action);
                     }
                     ui.separator();
-                    let filter = state.filter.to_lowercase();
+                    let filter = folded(&state.filter);
                     let rows: Vec<(Command, &str, String)> = COMMANDS
                         .iter()
                         .map(|(c, name)| (*c, *name, keymap.shortcut_text(*c)))
                         .filter(|(_, name, keys)| {
                             filter.is_empty()
-                                || name.to_lowercase().contains(&filter)
-                                || keys.to_lowercase().contains(&filter)
+                                || folded(name).contains(&filter)
+                                || folded(t!(name)).contains(&filter)
+                                || folded(keys).contains(&filter)
                         })
                         .collect();
                     let row_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
@@ -120,7 +123,7 @@ impl CodeApp {
                                     let left = egui::Layout::left_to_right(egui::Align::Center);
                                     ui.allocate_ui_with_layout(egui::vec2(360.0, row_h), left, |ui| {
                                         ui.set_width(360.0);
-                                        ui.add(egui::Label::new(*name).truncate());
+                                        ui.add(egui::Label::new(t!(name)).truncate());
                                     });
                                     let text = if keys.is_empty() { "—" } else { keys.as_str() };
                                     // Where the keys work, when not everywhere.

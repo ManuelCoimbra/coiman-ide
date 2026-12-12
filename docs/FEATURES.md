@@ -245,8 +245,9 @@ folders aren't looked into. It can miss what a program hides in a file of its ow
 ### Interface languages
 
 - **Interface languages**: English, French, Portuguese (Portugal and Brazil), Spanish, Simplified
-  Chinese, Japanese, Korean, Russian, Hindi, Hebrew, Egyptian Arabic and Urdu (the last seven not
-  read by native speakers yet).
+  Chinese, German, Italian, Dutch, Polish, Czech, Ukrainian, Swedish, Turkish, Indonesian, Japanese,
+  Korean, Russian, Hindi, Hebrew, Arabic (Egyptian, Moroccan and Levantine) and Urdu (the last
+  eighteen not read by native speakers yet).
   - The first start takes the computer's language (on Windows the user's display language, on macOS
     the first preferred language, elsewhere `LANG`); **Settings > Look > Language**
     (`workbench.language`) changes it at once.

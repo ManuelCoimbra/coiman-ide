@@ -876,7 +876,7 @@ impl CodeApp {
                         .interact(Sense::click())
                 } else {
                     // The flat style's tabs are in capitals, in any language.
-                    let label = label.to_uppercase();
+                    let label = coiman_core::i18n::capitals(&label);
                     ui.add(egui::Label::new(RichText::new(label).small().color(color)).sense(Sense::click()))
                 };
                 if active && !pills {

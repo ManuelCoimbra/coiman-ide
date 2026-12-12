@@ -35,6 +35,15 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "pt-BR", name: "Português (Brasil)", catalog: include_str!("../locales/pt-BR.toml") },
     Language { code: "es", name: "Español", catalog: include_str!("../locales/es.toml") },
     Language { code: "fr", name: "Français", catalog: include_str!("../locales/fr.toml") },
+    Language { code: "de", name: "Deutsch", catalog: include_str!("../locales/de.toml") },
+    Language { code: "nl", name: "Nederlands", catalog: include_str!("../locales/nl.toml") },
+    Language { code: "it", name: "Italiano", catalog: include_str!("../locales/it.toml") },
+    Language { code: "pl", name: "Polski", catalog: include_str!("../locales/pl.toml") },
+    Language { code: "cs", name: "Čeština", catalog: include_str!("../locales/cs.toml") },
+    Language { code: "uk", name: "Українська", catalog: include_str!("../locales/uk.toml") },
+    Language { code: "sv", name: "Svenska", catalog: include_str!("../locales/sv.toml") },
+    Language { code: "tr", name: "Türkçe", catalog: include_str!("../locales/tr.toml") },
+    Language { code: "id", name: "Bahasa Indonesia", catalog: include_str!("../locales/id.toml") },
     Language { code: "zh-Hans", name: "简体中文", catalog: include_str!("../locales/zh-Hans.toml") },
     Language { code: "ja", name: "日本語", catalog: include_str!("../locales/ja.toml") },
     Language { code: "ko", name: "한국어", catalog: include_str!("../locales/ko.toml") },
@@ -42,6 +51,10 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "hi", name: "हिन्दी", catalog: include_str!("../locales/hi.toml") },
     Language { code: "he", name: "עברית", catalog: include_str!("../locales/he.toml") },
     Language { code: "ar-arz", name: "العربية (مصر)", catalog: include_str!("../locales/ar-arz.toml") },
+    Language { code: "ar-ary", name: "العربية (المغرب)", catalog: include_str!("../locales/ar-ary.toml") },
+    Language {
+        code: "ar-apc", name: "العربية (بلاد الشام)", catalog: include_str!("../locales/ar-apc.toml")
+    },
     Language { code: "ur", name: "اردو", catalog: include_str!("../locales/ur.toml") },
 ];
 
@@ -84,14 +97,21 @@ pub fn plural(code: &str, n: u64) -> Plural {
         "zh" | "ja" | "ko" | "id" => Plural::Other,
         // Brazil counts 0 as one; Portugal doesn't. Large round numbers take "many" in both.
         "pt" if code == "pt-BR" && n <= 1 => Plural::One,
-        "pt" | "es" | "fr" if n == 1 => Plural::One,
-        "pt" | "es" | "fr" if n != 0 && n.is_multiple_of(1_000_000) => Plural::Many,
+        "pt" | "es" | "fr" | "it" if n == 1 => Plural::One,
+        "pt" | "es" | "fr" | "it" if n != 0 && n.is_multiple_of(1_000_000) => Plural::Many,
         "fr" if n == 0 => Plural::One,
-        "ru" => match (n % 10, n % 100) {
+        "ru" | "uk" => match (n % 10, n % 100) {
             (1, r) if r != 11 => Plural::One,
             (2..=4, r) if !(12..=14).contains(&r) => Plural::Few,
             _ => Plural::Many,
         },
+        // As in Russian, but 21 isn't one again.
+        "pl" => match (n % 10, n % 100) {
+            _ if n == 1 => Plural::One,
+            (2..=4, r) if !(12..=14).contains(&r) => Plural::Few,
+            _ => Plural::Many,
+        },
+        "cs" if (2..=4).contains(&n) => Plural::Few,
         "he" if n == 2 => Plural::Two,
         "hi" if n == 0 => Plural::One,
         "ar" => match (n, n % 100) {
@@ -199,6 +219,22 @@ pub fn language() -> &'static str {
     *CURRENT.read().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Text with Turkish's dotted capital and dotless small i as plain ones, one letter for one:
+/// `İçe aktar` is found by typing `içe`, which lower case alone doesn't do.
+pub fn plain_i(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains(['İ', 'ı']) { text.replace(['İ', 'ı'], "i").into() } else { text.into() }
+}
+
+/// Text as a filter compares it: in lower case, in any language.
+pub fn folded(text: &str) -> String {
+    plain_i(text).to_lowercase()
+}
+
+/// Text in capitals, as the interface's language writes them: Turkish has one for each i.
+pub fn capitals(text: &str) -> String {
+    if language() == "tr" { text.replace('i', "İ").to_uppercase() } else { text.to_uppercase() }
+}
+
 /// Languages written from the right: the interface is mirrored for them.
 const RIGHT_TO_LEFT: &[&str] = &["ar", "he", "fa", "ur", "yi", "ps", "sd", "ug", "dv"];
 
@@ -268,10 +304,17 @@ pub fn closest(tag: &str) -> Option<&'static str> {
         // Traditional Chinese isn't here yet: Taiwan, Hong Kong and Macau stay in English.
         "zh" if rest.iter().any(|r| *r == "hant" || *r == "tw" || *r == "hk" || *r == "mo") => None,
         "zh" => Some("zh-Hans"),
-        // Any country's Arabic: Egypt's, the one understood most widely.
+        // Morocco's Arabic, and that of Syria, Lebanon, Jordan and Palestine.
+        "ary" => Some("ar-ary"),
+        "ar" if rest.contains(&"ma") => Some("ar-ary"),
+        "apc" | "ajp" => Some("ar-apc"),
+        "ar" if rest.iter().any(|r| matches!(*r, "sy" | "lb" | "jo" | "ps")) => Some("ar-apc"),
+        // Any other country's: Egypt's, the one understood most widely.
         "ar" | "arz" => Some("ar-arz"),
         // Hebrew's code of old, still in use by some systems.
         "iw" => Some("he"),
+        // Indonesian's code of old.
+        "in" => Some("id"),
         _ => LANGUAGES.iter().find(|l| l.code == first).map(|l| l.code),
     }
 }
@@ -477,6 +520,11 @@ mod tests {
         assert_eq!(closest("es_ES.UTF-8"), Some("es"));
         assert_eq!(closest("ar-EG"), Some("ar-arz"));
         assert_eq!(closest("ar"), Some("ar-arz"));
+        assert_eq!(closest("ar-MA"), Some("ar-ary"));
+        assert_eq!(closest("ary"), Some("ar-ary"));
+        assert_eq!(closest("ar_LB.UTF-8"), Some("ar-apc"));
+        assert_eq!(closest("ar-PS"), Some("ar-apc"));
+        assert_eq!(closest("ar-SA"), Some("ar-arz"));
         assert_eq!(closest("iw_IL"), Some("he"));
         assert_eq!(closest("ja-JP"), Some("ja"));
         assert_eq!(closest("ur-PK"), Some("ur"));
@@ -487,7 +535,28 @@ mod tests {
         assert_eq!(closest("zh-TW"), None);
         assert_eq!(closest("en-GB"), None);
         assert_eq!(closest("C"), None);
-        assert_eq!(closest("de-DE"), None);
+        assert_eq!(closest("de-DE"), Some("de"));
+        assert_eq!(closest("de_AT.UTF-8"), Some("de"));
+        assert_eq!(closest("tr-TR"), Some("tr"));
+        assert_eq!(closest("id-ID"), Some("id"));
+        assert_eq!(closest("in_ID"), Some("id"));
+        assert_eq!(closest("it-IT"), Some("it"));
+        assert_eq!(closest("pl_PL.UTF-8"), Some("pl"));
+        assert_eq!(closest("nl-BE"), Some("nl"));
+        assert_eq!(closest("uk_UA.UTF-8"), Some("uk"));
+        assert_eq!(closest("sv-SE"), Some("sv"));
+        assert_eq!(closest("cs-CZ"), Some("cs"));
+        assert_eq!(closest("fi-FI"), None);
+    }
+
+    #[test]
+    fn turkish_is_found_however_its_i_is_typed() {
+        for (text, typed) in [("İçe aktar", "içe"), ("Yazı tipi", "yazi"), ("Yazı tipi", "YAZI"), ("Git", "GİT")]
+        {
+            assert!(folded(text).contains(&folded(typed)), "{typed} in {text}");
+        }
+        assert_eq!(plain_i("İı").chars().count(), 2);
+        assert_eq!(capitals("output"), "OUTPUT");
     }
 
     #[test]
@@ -510,6 +579,15 @@ mod tests {
         use Plural::{Few, Many, One, Other, Two, Zero};
         assert_eq!(arabic, [Zero, One, Two, Few, Many, Other, Few]);
         assert_eq!(plural("en", 1), Plural::One);
+        assert_eq!(plural("id", 1), Plural::Other);
+        assert_eq!(["tr", "de"].map(|l| plural(l, 1)), [One, One]);
+        assert_eq!(["tr", "de"].map(|l| plural(l, 0)), [Other, Other]);
+        assert_eq!([0, 1, 2].map(|n| plural("it", n)), [Other, One, Other]);
+        assert_eq!([0, 1, 2].map(|n| plural("nl", n)), [Other, One, Other]);
+        assert_eq!([1, 3, 5, 11, 21].map(|n| plural("uk", n)), [One, Few, Many, Many, One]);
+        assert_eq!([0, 1, 2].map(|n| plural("sv", n)), [Other, One, Other]);
+        assert_eq!([0, 1, 4, 5, 22].map(|n| plural("cs", n)), [Other, One, Few, Other, Other]);
+        assert_eq!([0, 1, 2, 5, 12, 21, 22].map(|n| plural("pl", n)), [Many, One, Few, Many, Many, Many, Few]);
     }
 
     #[test]
