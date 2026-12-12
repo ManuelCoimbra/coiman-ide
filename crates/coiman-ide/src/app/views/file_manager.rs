@@ -917,7 +917,7 @@ impl View {
             }
             for dir in self.bookmarks.clone() {
                 let resp = place(ui, &name_of(&dir), &dir, Icon::Pin);
-                resp.context_menu(|ui| {
+                crate::ui::theme::context_menu(&resp, |ui| {
                     if ui.button(t!("Remove bookmark")).clicked() {
                         unmark = Some(dir.clone());
                         ui.close();
@@ -963,7 +963,7 @@ impl View {
                 if resp.middle_clicked() {
                     close = Some(i);
                 }
-                resp.context_menu(|ui| {
+                crate::ui::theme::context_menu(&resp, |ui| {
                     if ui.add_enabled(pane.tabs.len() > 1, egui::Button::new(t!("Close tab"))).clicked() {
                         close = Some(i);
                         ui.close();
@@ -1170,7 +1170,7 @@ impl View {
                 if resp.double_clicked() {
                     opened = Some(entry.clone());
                 }
-                resp.context_menu(|ui| {
+                crate::ui::theme::context_menu(&resp, |ui| {
                     if !folder.selected.contains(&entry.path) {
                         folder.pick_only(&entry.path);
                     }

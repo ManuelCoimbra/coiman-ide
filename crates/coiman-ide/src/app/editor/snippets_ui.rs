@@ -188,81 +188,85 @@ impl CodeApp {
             .min_height(360.0)
             .default_pos(ctx.content_rect().center() - egui::vec2(360.0, 240.0))
             .show(ctx, |ui| {
-                if let Some(e) = &state.broken {
-                    ui.label(RichText::new(e).color(theme::colors().modified));
-                    ui.label(t!("Fix the file before changing snippets here."));
-                    if ui.button(t!("Edit as File")).clicked() {
-                        action = Some(Action::OpenFile);
-                    }
-                    return;
-                }
-                let error = problem(&state.list);
-                ui.horizontal(|ui| {
-                    if ui.button(t!("New Snippet")).clicked() {
-                        state.list.push(Snippet {
-                            name: "New snippet".to_owned(),
-                            body: "$0".to_owned(),
-                            ..Default::default()
-                        });
-                        state.selected = state.list.len() - 1;
-                        state.dirty = true;
-                    }
-                    if ui.add_enabled(state.dirty && error.is_none(), egui::Button::new(t!("Save"))).clicked() {
-                        action = Some(Action::Save);
-                    }
-                    if ui.button(t!("Edit as File")).clicked() {
-                        action = Some(Action::OpenFile);
-                    }
-                    if let Some(e) = &error {
+                crate::ui::theme::reading_page(ui, |ui| {
+                    if let Some(e) = &state.broken {
                         ui.label(RichText::new(e).color(theme::colors().modified));
+                        ui.label(t!("Fix the file before changing snippets here."));
+                        if ui.button(t!("Edit as File")).clicked() {
+                            action = Some(Action::OpenFile);
+                        }
+                        return;
                     }
-                });
-                ui.separator();
-                ui.columns(2, |columns| {
-                    egui::ScrollArea::vertical().id_salt("snippet_list").show(&mut columns[0], |ui| {
-                        if state.list.is_empty() {
-                            ui.label(RichText::new(t!("No snippets yet.")).color(theme::colors().text_dim));
-                        }
-                        let mut delete = None;
-                        for (i, s) in state.list.iter().enumerate() {
-                            ui.horizontal(|ui| {
-                                let text = if s.prefix.is_empty() {
-                                    s.name.clone()
-                                } else {
-                                    format!("{}  ({})", s.name, s.prefix)
-                                };
-                                if ui.selectable_label(i == state.selected, text).clicked() {
-                                    state.selected = i;
-                                }
-                                if ui.small_button(t!("Delete")).clicked() {
-                                    delete = Some(i);
-                                }
+                    let error = problem(&state.list);
+                    ui.horizontal(|ui| {
+                        if ui.button(t!("New Snippet")).clicked() {
+                            state.list.push(Snippet {
+                                name: "New snippet".to_owned(),
+                                body: "$0".to_owned(),
+                                ..Default::default()
                             });
-                        }
-                        if let Some(i) = delete {
-                            state.list.remove(i);
-                            state.selected = state.selected.min(state.list.len().saturating_sub(1));
+                            state.selected = state.list.len() - 1;
                             state.dirty = true;
                         }
+                        if ui.add_enabled(state.dirty && error.is_none(), egui::Button::new(t!("Save"))).clicked() {
+                            action = Some(Action::Save);
+                        }
+                        if ui.button(t!("Edit as File")).clicked() {
+                            action = Some(Action::OpenFile);
+                        }
+                        if let Some(e) = &error {
+                            ui.label(RichText::new(e).color(theme::colors().modified));
+                        }
                     });
-                    let ui = &mut columns[1];
-                    let Some(s) = state.list.get_mut(state.selected) else { return };
-                    let mut changed = false;
-                    ui.label(t!("Name"));
-                    changed |= ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(f32::INFINITY)).changed();
-                    ui.label(t!("Prefix (type it and press Tab)"));
-                    changed |= ui.add(egui::TextEdit::singleline(&mut s.prefix).desired_width(f32::INFINITY)).changed();
-                    ui.label(t!("Languages (Rust, Python; empty for all)"));
-                    changed |=
-                        ui.add(egui::TextEdit::singleline(&mut s.language).desired_width(f32::INFINITY)).changed();
-                    ui.label(t!("Body ($1 and ${1:text} are selected first, $0 is where the cursor ends)"));
-                    let body = egui::TextEdit::multiline(&mut s.body)
-                        .code_editor()
-                        .desired_rows(10)
-                        .desired_width(f32::INFINITY);
-                    changed |= ui.add(body).changed();
-                    state.dirty |= changed;
-                });
+                    ui.separator();
+                    ui.columns(2, |columns| {
+                        egui::ScrollArea::vertical().id_salt("snippet_list").show(&mut columns[0], |ui| {
+                            if state.list.is_empty() {
+                                ui.label(RichText::new(t!("No snippets yet.")).color(theme::colors().text_dim));
+                            }
+                            let mut delete = None;
+                            for (i, s) in state.list.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    let text = if s.prefix.is_empty() {
+                                        s.name.clone()
+                                    } else {
+                                        format!("{}  ({})", s.name, s.prefix)
+                                    };
+                                    if ui.selectable_label(i == state.selected, text).clicked() {
+                                        state.selected = i;
+                                    }
+                                    if ui.small_button(t!("Delete")).clicked() {
+                                        delete = Some(i);
+                                    }
+                                });
+                            }
+                            if let Some(i) = delete {
+                                state.list.remove(i);
+                                state.selected = state.selected.min(state.list.len().saturating_sub(1));
+                                state.dirty = true;
+                            }
+                        });
+                        let ui = &mut columns[1];
+                        let Some(s) = state.list.get_mut(state.selected) else { return };
+                        let mut changed = false;
+                        ui.label(t!("Name"));
+                        changed |=
+                            ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(f32::INFINITY)).changed();
+                        ui.label(t!("Prefix (type it and press Tab)"));
+                        changed |=
+                            ui.add(egui::TextEdit::singleline(&mut s.prefix).desired_width(f32::INFINITY)).changed();
+                        ui.label(t!("Languages (Rust, Python; empty for all)"));
+                        changed |=
+                            ui.add(egui::TextEdit::singleline(&mut s.language).desired_width(f32::INFINITY)).changed();
+                        ui.label(t!("Body ($1 and ${1:text} are selected first, $0 is where the cursor ends)"));
+                        let body = egui::TextEdit::multiline(&mut s.body)
+                            .code_editor()
+                            .desired_rows(10)
+                            .desired_width(f32::INFINITY);
+                        changed |= ui.add(body).changed();
+                        state.dirty |= changed;
+                    });
+                })
             });
         self.snippets_ui.open = open;
         match action {

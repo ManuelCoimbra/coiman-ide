@@ -355,7 +355,7 @@ fn highlighted(m: &LineMatch, pal: &theme::Palette) -> LayoutJob {
     let font = egui::FontId::monospace(12.0);
     let plain = TextFormat { font_id: font.clone(), color: pal.text, ..Default::default() };
     let hit = TextFormat { font_id: font.clone(), color: pal.text, background: pal.selection, ..Default::default() };
-    let mut job = LayoutJob::default();
+    let mut job = LayoutJob { left_to_right: true, ..Default::default() };
     job.append(
         &format!("{:>5}  ", m.line),
         0.0,

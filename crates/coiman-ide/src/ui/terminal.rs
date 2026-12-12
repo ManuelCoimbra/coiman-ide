@@ -506,17 +506,20 @@ impl Terminals {
         let small = |s: &str| egui::RichText::new(s).small();
         if self.detached {
             if ui
-                .small_button(small("Move to Panel"))
+                .small_button(small(t!("Move to Panel")))
                 .on_hover_text(t!("Move the terminal back into the panel"))
                 .clicked()
             {
                 action = Some(Action::Attach);
             }
-        } else if ui.small_button(small("Pop Out")).on_hover_text(t!("Move the terminal into its own window")).clicked()
+        } else if ui
+            .small_button(small(t!("Pop Out")))
+            .on_hover_text(t!("Move the terminal into its own window"))
+            .clicked()
         {
             action = Some(Action::Detach);
         }
-        if ui.small_button(small("Kill")).on_hover_text(t!("Kill the active terminal")).clicked() {
+        if ui.small_button(small(t!("Kill"))).on_hover_text(t!("Kill the active terminal")).clicked() {
             action = Some(Action::Kill);
         }
         if crate::ui::icons::button(ui, crate::ui::icons::Icon::Search, t!("Find (Ctrl+F)")).clicked() {
@@ -532,7 +535,7 @@ impl Terminals {
         }
         // Right to left: the ▾ of profiles, then the + it belongs to.
         let more = crate::ui::icons::button(ui, crate::ui::icons::Icon::ChevronDown, t!("New Terminal With Profile"));
-        egui::Popup::menu(&more).show(|ui| {
+        egui::Popup::menu(&more).layout(crate::ui::theme::menu_order()).show(|ui| {
             for profile in &self.profiles {
                 if ui.button(&profile.name).on_hover_text(&profile.command).clicked() {
                     action = Some(Action::NewWith(profile.clone()));

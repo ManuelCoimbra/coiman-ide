@@ -46,8 +46,10 @@ impl CodeApp {
         self.fallback_fonts = found
             .into_iter()
             .map(|(name, bytes, index)| {
+                let drop = fonts::drop_to_line(&bytes, index);
                 let mut font = egui::FontData::from_owned(bytes);
                 font.index = index;
+                font.tweak.y_offset_factor = drop;
                 (format!("{name} fallback"), std::sync::Arc::new(font))
             })
             .collect();

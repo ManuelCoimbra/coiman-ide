@@ -228,108 +228,111 @@ impl CodeApp {
             .vscroll(true)
             .default_width(480.0);
         window.default_pos(theme::window_spot(ctx, 480.0)).show(ctx, |ui| {
-            let dim = theme::colors().text_dim;
-            if self.lsp.clients.is_empty() {
-                ui.label(RichText::new(t!("No language server is running.")).color(dim));
-            }
-            if let Some(why) = &self.lsp.room.last_stop {
-                ui.label(RichText::new(why).color(theme::colors().modified));
-                if ui.button(t!("Start Again")).clicked() {
-                    action = Some(Action::RestartAll);
+            crate::ui::theme::reading_page(ui, |ui| {
+                let dim = theme::colors().text_dim;
+                if self.lsp.clients.is_empty() {
+                    ui.label(RichText::new(t!("No language server is running.")).color(dim));
                 }
-            }
-            let working = !self.lsp.progress.is_empty();
-            for (i, client) in self.lsp.clients.iter().enumerate() {
-                let root = client.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                ui.heading(format!("{}: {root}", client.kind.name()));
-                let running = format_duration(client.started.elapsed().as_secs());
-                egui::Grid::new(("lsp_room", i)).num_columns(2).show(ui, |ui| {
-                    ui.label(RichText::new(t!("State")).color(dim));
-                    ui.label(state_of(client, working));
-                    ui.end_row();
-                    ui.label(RichText::new(t!("Running for")).color(dim));
-                    ui.label(running);
-                    ui.end_row();
-                    ui.label(RichText::new(t!("Memory")).color(dim));
-                    ui.label(
-                        client
-                            .pid()
-                            .and_then(|pid| self.lsp.room.memory.get(&pid))
-                            .map_or("…".to_owned(), |b| format_bytes(*b)),
-                    );
-                    ui.end_row();
-                    if let Some((total, own)) = self.lsp.room.sizes.get(&client.root).filter(|s| s.0 > 0) {
-                        ui.label(RichText::new(t!("Build folder")).color(dim));
-                        ui.label(if *own > 0 {
-                            t!(
-                                "{total}, of which rust-analyzer's own {own}",
-                                total = format_bytes(*total),
-                                own = format_bytes(*own)
-                            )
-                        } else {
-                            format_bytes(*total)
-                        });
+                if let Some(why) = &self.lsp.room.last_stop {
+                    ui.label(RichText::new(why).color(theme::colors().modified));
+                    if ui.button(t!("Start Again")).clicked() {
+                        action = Some(Action::RestartAll);
+                    }
+                }
+                let working = !self.lsp.progress.is_empty();
+                for (i, client) in self.lsp.clients.iter().enumerate() {
+                    let root = client.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    ui.heading(format!("{}: {root}", client.kind.name()));
+                    let running = format_duration(client.started.elapsed().as_secs());
+                    egui::Grid::new(("lsp_room", i)).num_columns(2).show(ui, |ui| {
+                        ui.label(RichText::new(t!("State")).color(dim));
+                        ui.label(state_of(client, working));
                         ui.end_row();
-                    }
-                    if let Some(message) = client.status.as_ref().and_then(|s| s.message.as_ref()) {
-                        ui.label(RichText::new(t!("Message")).color(dim));
-                        ui.add(egui::Label::new(message.as_str()).wrap());
+                        ui.label(RichText::new(t!("Running for")).color(dim));
+                        ui.label(running);
                         ui.end_row();
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(t!("Restart")).clicked() {
-                        action = Some(Action::Restart(i));
-                    }
-                    if client.kind.name() != "rust-analyzer" {
-                        return;
-                    }
-                    if ui.button(t!("Reload Workspace")).clicked() {
-                        action = Some(Action::Request(i, "rust-analyzer/reloadWorkspace"));
-                    }
-                    if ui.button(t!("Rebuild Proc Macros")).clicked() {
-                        action = Some(Action::Request(i, "rust-analyzer/rebuildProcMacros"));
-                    }
-                    if ui.button(t!("Run Check")).clicked() {
-                        let params = json!({ "textDocument": null });
-                        action = Some(Action::Notify(i, "rust-analyzer/runFlycheck", params));
-                    }
-                    if ui.button(t!("Cancel Check")).clicked() {
-                        action = Some(Action::Notify(i, "rust-analyzer/cancelFlycheck", Value::Null));
-                    }
-                });
-                if client.kind == ServerKind::RustAnalyzer {
-                    let memory = self.settings.lsp.rust_analyzer_memory.as_str();
-                    let shown = MEMORY_PRESETS.iter().find(|p| p.0 == memory).map_or(t!("Default"), |p| t!(p.1));
-                    egui::ComboBox::new(("lsp_room_memory", i), t!("Memory use")).selected_text(shown).show_ui(
-                        ui,
-                        |ui| {
-                            for (value, name, what) in MEMORY_PRESETS {
-                                if ui.selectable_label(value == memory, t!(name)).on_hover_text(t!(what)).clicked() {
-                                    action = Some(Action::Memory(value));
+                        ui.label(RichText::new(t!("Memory")).color(dim));
+                        ui.label(
+                            client
+                                .pid()
+                                .and_then(|pid| self.lsp.room.memory.get(&pid))
+                                .map_or("…".to_owned(), |b| format_bytes(*b)),
+                        );
+                        ui.end_row();
+                        if let Some((total, own)) = self.lsp.room.sizes.get(&client.root).filter(|s| s.0 > 0) {
+                            ui.label(RichText::new(t!("Build folder")).color(dim));
+                            ui.label(if *own > 0 {
+                                t!(
+                                    "{total}, of which rust-analyzer's own {own}",
+                                    total = format_bytes(*total),
+                                    own = format_bytes(*own)
+                                )
+                            } else {
+                                format_bytes(*total)
+                            });
+                            ui.end_row();
+                        }
+                        if let Some(message) = client.status.as_ref().and_then(|s| s.message.as_ref()) {
+                            ui.label(RichText::new(t!("Message")).color(dim));
+                            ui.add(egui::Label::new(message.as_str()).wrap());
+                            ui.end_row();
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(t!("Restart")).clicked() {
+                            action = Some(Action::Restart(i));
+                        }
+                        if client.kind.name() != "rust-analyzer" {
+                            return;
+                        }
+                        if ui.button(t!("Reload Workspace")).clicked() {
+                            action = Some(Action::Request(i, "rust-analyzer/reloadWorkspace"));
+                        }
+                        if ui.button(t!("Rebuild Proc Macros")).clicked() {
+                            action = Some(Action::Request(i, "rust-analyzer/rebuildProcMacros"));
+                        }
+                        if ui.button(t!("Run Check")).clicked() {
+                            let params = json!({ "textDocument": null });
+                            action = Some(Action::Notify(i, "rust-analyzer/runFlycheck", params));
+                        }
+                        if ui.button(t!("Cancel Check")).clicked() {
+                            action = Some(Action::Notify(i, "rust-analyzer/cancelFlycheck", Value::Null));
+                        }
+                    });
+                    if client.kind == ServerKind::RustAnalyzer {
+                        let memory = self.settings.lsp.rust_analyzer_memory.as_str();
+                        let shown = MEMORY_PRESETS.iter().find(|p| p.0 == memory).map_or(t!("Default"), |p| t!(p.1));
+                        egui::ComboBox::new(("lsp_room_memory", i), t!("Memory use")).selected_text(shown).show_ui(
+                            ui,
+                            |ui| {
+                                for (value, name, what) in MEMORY_PRESETS {
+                                    if ui.selectable_label(value == memory, t!(name)).on_hover_text(t!(what)).clicked()
+                                    {
+                                        action = Some(Action::Memory(value));
+                                    }
                                 }
-                            }
-                        },
-                    );
-                    let mut separate = self.settings.lsp.rust_analyzer_separate_target;
-                    let toggled = ui.checkbox(&mut separate, t!("Own build folder")).on_hover_text(t!(
-                        "Cargo no longer waits for rust-analyzer's checks, but build output is duplicated."
-                    ));
-                    if toggled.changed() {
-                        action = Some(Action::SeparateTarget(separate));
+                            },
+                        );
+                        let mut separate = self.settings.lsp.rust_analyzer_separate_target;
+                        let toggled = ui.checkbox(&mut separate, t!("Own build folder")).on_hover_text(t!(
+                            "Cargo no longer waits for rust-analyzer's checks, but build output is duplicated."
+                        ));
+                        if toggled.changed() {
+                            action = Some(Action::SeparateTarget(separate));
+                        }
+                    }
+                    ui.add_space(8.0);
+                }
+                if working {
+                    ui.separator();
+                    let mut tasks: Vec<_> = self.lsp.progress.values().collect();
+                    tasks.sort_by_key(|t| t.2);
+                    for (title, message, started) in tasks {
+                        let took = format_duration(started.elapsed().as_secs());
+                        ui.label(t!("{took}  {title} {message}", took = took, title = title, message = message));
                     }
                 }
-                ui.add_space(8.0);
-            }
-            if working {
-                ui.separator();
-                let mut tasks: Vec<_> = self.lsp.progress.values().collect();
-                tasks.sort_by_key(|t| t.2);
-                for (title, message, started) in tasks {
-                    let took = format_duration(started.elapsed().as_secs());
-                    ui.label(t!("{took}  {title} {message}", took = took, title = title, message = message));
-                }
-            }
+            })
         });
         self.lsp.room.open = open;
         match action {

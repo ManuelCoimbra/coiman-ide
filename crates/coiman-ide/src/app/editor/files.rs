@@ -888,14 +888,22 @@ impl CodeApp {
     /// Hot exit: on close, unsaved buffers go into the session backup instead of a
     /// "save changes?" prompt. The prompt is only a fallback if the backup fails.
     pub(crate) fn handle_close_request(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) || self.allow_close {
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        if self.allow_close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             return;
         }
         let saved = self.save_session();
         if (!saved || !self.settings.files.hot_exit) && self.docs.iter().any(Document::is_dirty) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.pending_close = Some(PendingClose::App);
+            return;
         }
+        // Everything is kept: the window goes now, and what is left to stop (language servers,
+        // terminals, the page preview) is stopped without it on screen.
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     }
 }
 

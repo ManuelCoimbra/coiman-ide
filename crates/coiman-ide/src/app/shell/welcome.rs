@@ -25,16 +25,19 @@ fn greeting() -> &'static str {
 }
 
 /// Who the greeting is for: `setting` when set (`-` for no one), else the first word of
-/// Git's `user.name`, else the account's name. Git is asked once.
-fn greeted(setting: &str) -> Option<String> {
+/// Git's `user.name`, else the account's name. Git is asked once, in the background: the first
+/// time it runs after a while it can take over a second. No name until it has answered.
+fn greeted(setting: &str, ctx: &egui::Context) -> Option<String> {
     match setting.trim() {
         "-" => return None,
         "" => {}
         name => return Some(name.to_owned()),
     }
     static FOUND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    FOUND
-        .get_or_init(|| {
+    static ASKED: std::sync::Once = std::sync::Once::new();
+    ASKED.call_once(|| {
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
             let git = coiman_core::language::lsp::servers::which("git").and_then(|git| {
                 coiman_core::language::lsp::discovery::quiet_command(&git)
                     .args(["config", "--get", "user.name"])
@@ -45,9 +48,11 @@ fn greeted(setting: &str) -> Option<String> {
                     .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
             });
             let account = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).ok();
-            first_name(git.as_deref()).or_else(|| first_name(account.as_deref()))
-        })
-        .clone()
+            let _ = FOUND.set(first_name(git.as_deref()).or_else(|| first_name(account.as_deref())));
+            ctx.request_repaint();
+        });
+    });
+    FOUND.get().cloned().flatten()
 }
 
 /// The first word of a name, with a capital: "manuel.pereira" and "Manuel Pereira" give "Manuel".
@@ -116,7 +121,7 @@ impl CodeApp {
                         ui.add_space(14.0);
                         theme::reading_column(ui, |ui| {
                             ui.add_space(6.0);
-                            let hello = match greeted(&self.settings.workbench.greeting_name) {
+                            let hello = match greeted(&self.settings.workbench.greeting_name, ui.ctx()) {
                                 Some(name) => t!("{greeting}, {name}.", greeting = greeting(), name = name),
                                 None => format!("{}.", greeting()),
                             };
@@ -349,7 +354,8 @@ mod tests {
         assert_eq!(first_name(Some("Manuel Pereira")).as_deref(), Some("Manuel"));
         assert_eq!(first_name(Some("manuel.pereira")).as_deref(), Some("Manuel"));
         assert_eq!(first_name(Some("  ")), None);
-        assert_eq!(greeted("-"), None);
-        assert_eq!(greeted("Ana").as_deref(), Some("Ana"));
+        let ctx = egui::Context::default();
+        assert_eq!(greeted("-", &ctx), None);
+        assert_eq!(greeted("Ana", &ctx).as_deref(), Some("Ana"));
     }
 }

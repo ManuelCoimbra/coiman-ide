@@ -435,7 +435,7 @@ impl CodeApp {
                     connect = ui.button(t!("Connect")).clicked();
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if connected {
                     disconnect = ui.button(t!("Disconnect")).clicked();
                 }

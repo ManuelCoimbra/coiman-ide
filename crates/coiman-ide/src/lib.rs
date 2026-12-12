@@ -230,6 +230,7 @@ pub fn run_desktop() -> eframe::Result {
             Ok(Box::new(app))
         }),
     );
+    coiman_core::language::lsp::wait_for_stopped();
     coiman_core::applog::close();
     result
 }

@@ -197,95 +197,97 @@ impl CodeApp {
             .default_pos(crate::ui::theme::window_spot(ctx, 520.0));
         // Paths are long: they wrap, rather than the window growing past the screen.
         window.default_width(620.0).max_width(620.0).show(ctx, |ui| {
-            let Some(report) = &report else {
-                ui.label(t!("Looking…"));
-                return;
-            };
-            let pal = theme::colors();
-            let warn = egui::Color32::from_rgb(0xCC, 0xA7, 0x00);
-            egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
-                ui.label(RichText::new(report.headline()).strong());
-                for note in report.notes() {
-                    ui.label(RichText::new(note).color(warn));
-                }
-                ui.add_space(4.0);
-                egui::Grid::new("cpp_state").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
-                    ui.label(t!("clangd"));
-                    let doing = match (running, &state) {
-                        (false, _) => "Not running".to_owned(),
-                        (true, Some(s)) => s.clone(),
-                        (true, None) => "Running".to_owned(),
-                    };
-                    ui.label(doing);
-                    ui.end_row();
-                    if !indexing.is_empty() {
-                        ui.label(t!("Index"));
-                        ui.label(indexing.join(", "));
-                        ui.end_row();
+            crate::ui::theme::reading_page(ui, |ui| {
+                let Some(report) = &report else {
+                    ui.label(t!("Looking…"));
+                    return;
+                };
+                let pal = theme::colors();
+                let warn = egui::Color32::from_rgb(0xCC, 0xA7, 0x00);
+                egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+                    ui.label(RichText::new(report.headline()).strong());
+                    for note in report.notes() {
+                        ui.label(RichText::new(note).color(warn));
                     }
-                    ui.label(t!("Database"));
-                    let shown = report.database.as_ref().map_or("None".to_owned(), |d| d.display().to_string());
-                    ui.add(egui::Label::new(shown).wrap());
-                    ui.end_row();
-                    if !report.candidates.is_empty() || !chosen.is_empty() {
-                        ui.label(t!("Use"));
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.selectable_label(chosen.is_empty(), t!("Where clangd looks")).clicked() {
-                                action = Some(Action::Database(String::new()));
-                            }
-                            for candidate in &report.candidates {
-                                if ui.selectable_label(chosen == candidate.label, &candidate.label).clicked() {
-                                    action = Some(Action::Database(candidate.label.clone()));
-                                }
-                            }
-                        });
-                        ui.end_row();
-                    }
-                    if !report.configs.is_empty() {
-                        ui.label(t!("Configuration"));
-                        ui.horizontal_wrapped(|ui| {
-                            for config in &report.configs {
-                                let on = report.config.as_deref() == Some(*config);
-                                if ui.selectable_label(on, *config).clicked() {
-                                    action = Some(Action::Config((*config).to_owned()));
-                                }
-                            }
-                        });
-                        ui.end_row();
-                    }
-                });
-                if let Some(flags) = &report.flags {
-                    ui.separator();
-                    egui::Grid::new("cpp_flags").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
-                        let row = |ui: &mut egui::Ui, label: &str, text: String| {
-                            if !text.is_empty() {
-                                ui.label(label);
-                                ui.add(egui::Label::new(RichText::new(text).monospace()).wrap());
-                                ui.end_row();
-                            }
+                    ui.add_space(4.0);
+                    egui::Grid::new("cpp_state").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
+                        ui.label(t!("clangd"));
+                        let doing = match (running, &state) {
+                            (false, _) => "Not running".to_owned(),
+                            (true, Some(s)) => s.clone(),
+                            (true, None) => "Running".to_owned(),
                         };
-                        row(ui, t!("Compiler"), flags.compiler.clone().unwrap_or_default());
-                        row(ui, t!("Standard"), flags.standard.clone().unwrap_or_default());
-                        row(ui, t!("Target"), flags.target.clone().unwrap_or_default());
-                        row(ui, "Defines", flags.defines.join("\n"));
-                        row(ui, "Includes", flags.includes.join("\n"));
-                        row(ui, "Other", flags.other.join(" "));
+                        ui.label(doing);
+                        ui.end_row();
+                        if !indexing.is_empty() {
+                            ui.label(t!("Index"));
+                            ui.label(indexing.join(", "));
+                            ui.end_row();
+                        }
+                        ui.label(t!("Database"));
+                        let shown = report.database.as_ref().map_or("None".to_owned(), |d| d.display().to_string());
+                        ui.add(egui::Label::new(shown).wrap());
+                        ui.end_row();
+                        if !report.candidates.is_empty() || !chosen.is_empty() {
+                            ui.label(t!("Use"));
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.selectable_label(chosen.is_empty(), t!("Where clangd looks")).clicked() {
+                                    action = Some(Action::Database(String::new()));
+                                }
+                                for candidate in &report.candidates {
+                                    if ui.selectable_label(chosen == candidate.label, &candidate.label).clicked() {
+                                        action = Some(Action::Database(candidate.label.clone()));
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                        }
+                        if !report.configs.is_empty() {
+                            ui.label(t!("Configuration"));
+                            ui.horizontal_wrapped(|ui| {
+                                for config in &report.configs {
+                                    let on = report.config.as_deref() == Some(*config);
+                                    if ui.selectable_label(on, *config).clicked() {
+                                        action = Some(Action::Config((*config).to_owned()));
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                        }
                     });
-                }
-                if let Some(fix) = &report.fix {
-                    ui.separator();
-                    ui.label(&fix.why);
-                    if let Some(command) = &fix.command {
-                        ui.label(RichText::new(command).monospace().color(pal.editor_fg));
-                        if ui.button(t!("Run in Terminal")).clicked() {
-                            action = Some(Action::Run(command.clone()));
+                    if let Some(flags) = &report.flags {
+                        ui.separator();
+                        egui::Grid::new("cpp_flags").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
+                            let row = |ui: &mut egui::Ui, label: &str, text: String| {
+                                if !text.is_empty() {
+                                    ui.label(label);
+                                    ui.add(egui::Label::new(RichText::new(text).monospace()).wrap());
+                                    ui.end_row();
+                                }
+                            };
+                            row(ui, t!("Compiler"), flags.compiler.clone().unwrap_or_default());
+                            row(ui, t!("Standard"), flags.standard.clone().unwrap_or_default());
+                            row(ui, t!("Target"), flags.target.clone().unwrap_or_default());
+                            row(ui, "Defines", flags.defines.join("\n"));
+                            row(ui, "Includes", flags.includes.join("\n"));
+                            row(ui, "Other", flags.other.join(" "));
+                        });
+                    }
+                    if let Some(fix) = &report.fix {
+                        ui.separator();
+                        ui.label(&fix.why);
+                        if let Some(command) = &fix.command {
+                            ui.label(RichText::new(command).monospace().color(pal.editor_fg));
+                            if ui.button(t!("Run in Terminal")).clicked() {
+                                action = Some(Action::Run(command.clone()));
+                            }
+                        }
+                        if let Some(then) = &fix.then {
+                            ui.label(RichText::new(then).color(pal.text_dim));
                         }
                     }
-                    if let Some(then) = &fix.then {
-                        ui.label(RichText::new(then).color(pal.text_dim));
-                    }
-                }
-            });
+                });
+            })
         });
         match action {
             Some(Action::Database(dir)) => self.cpp_change(ctx, "compile_commands_dir", &dir),

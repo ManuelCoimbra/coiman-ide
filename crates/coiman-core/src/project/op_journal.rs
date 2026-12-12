@@ -633,7 +633,14 @@ mod tests {
         assert_eq!(std::fs::read_dir(d.notes()).unwrap().count(), 0);
         // Nothing begun: nothing to offer, and the note is cleared.
         drop(d.start(&plan));
-        assert!(d.stopped().is_empty());
+        // Waits as `found` does: a program another test starts may hold the lock a moment longer.
+        for _ in 0..250 {
+            assert!(d.stopped().is_empty());
+            if std::fs::read_dir(d.notes()).unwrap().count() == 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         assert_eq!(std::fs::read_dir(d.notes()).unwrap().count(), 0);
         // Broken notes do no harm.
         std::fs::write(d.notes().join("1-1-1.log"), "not json").unwrap();

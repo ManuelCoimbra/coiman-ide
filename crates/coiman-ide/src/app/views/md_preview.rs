@@ -184,6 +184,28 @@ fn baseline(ui: &egui::Ui, size: f32) -> f32 {
     galley.rows.first().and_then(|r| Some(r.glyphs.first()?.pos.y - r.size.y / 2.0)).unwrap_or(size * 0.3)
 }
 
+/// Whether text reads from the right: its first letter with a direction does.
+fn reads_from_right(inlines: &[Inline]) -> bool {
+    inlines
+        .iter()
+        .find_map(|inline| match inline {
+            Inline::Text(text, style) if !style.code => crate::ui::bidi_row::first_direction(text),
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
+/// The same for blocks: what the first text in them does.
+fn blocks_read_from_right(blocks: &[Block]) -> bool {
+    blocks
+        .iter()
+        .find_map(|block| match block {
+            Block::Paragraph(text) | Block::Heading { text, .. } => Some(reads_from_right(text)),
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
 /// A formula's text, for when it can't be drawn.
 fn tex_source(tex: &str, display: bool) -> String {
     if display { format!("$${tex}$$") } else { format!("${tex}$") }
@@ -287,13 +309,14 @@ fn paint_text(
     id: egui::Id,
 ) {
     let links = &laid.links;
-    let rect = egui::Rect::from_min_size(pos, galley.size());
+    // Text read from the right is laid out to the left of `pos`.
+    let rect = galley.rect.translate(pos.to_vec2());
     let response = ui.interact(rect, id, if links.is_empty() { Sense::hover() } else { Sense::click() });
     let mut under = None;
     if !links.is_empty()
         && let Some(pointer) = response.hover_pos()
     {
-        let at = galley.cursor_from_pos(pointer - rect.min).index.0;
+        let at = galley.cursor_from_pos(pointer - pos).index.0;
         under = links.iter().find(|(start, end, _)| (*start..*end).contains(&at)).map(|l| l.2.clone());
     }
     let mut formulas = laid.formulas.iter().peekable();
@@ -302,8 +325,8 @@ fn paint_text(
         for glyph in &row.glyphs {
             if let Some(formula) = formulas.next_if(|f| f.at == at) {
                 let Drawn { texture, width, above, below } = &formula.drawn;
-                let line = rect.top() + row.pos.y + row.size.y / 2.0 + laid.baseline;
-                let left = rect.left() + row.pos.x + glyph.pos.x;
+                let line = pos.y + row.pos.y + row.size.y / 2.0 + laid.baseline;
+                let left = pos.x + row.pos.x + glyph.pos.x;
                 let place =
                     egui::Rect::from_min_size(egui::pos2(left, line - above), egui::vec2(*width, above + below));
                 formula_image(ui, texture, place);
@@ -312,7 +335,7 @@ fn paint_text(
         }
         at += usize::from(row.ends_with_newline);
     }
-    ui.painter().galley(rect.min, galley, theme::colors().text);
+    ui.painter().galley(pos, galley, theme::colors().text);
     if let Some(url) = under {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         let address = shown_address(d, &url);
@@ -365,10 +388,17 @@ fn scroll_here(d: &mut Draw, all: &[Inline], response: &egui::Response) {
 /// Text that wraps to the width it's given.
 fn paragraph(ui: &mut egui::Ui, d: &mut Draw, inlines: &[Inline], size: f32, heading: bool) -> egui::Response {
     let mut laid = layout(ui, d, inlines, size, heading);
-    laid.job.wrap.max_width = ui.available_width();
+    let width = ui.available_width();
+    laid.job.wrap.max_width = width;
+    let from_right = reads_from_right(inlines) && width.is_finite();
+    if from_right {
+        laid.job.halign = Align::RIGHT;
+    }
     let galley = ui.fonts_mut(|f| f.layout_job(laid.job.clone()));
-    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-    paint_text(ui, d, rect.min, galley, &laid, response.id.with("text"));
+    let size = if from_right { egui::vec2(width, galley.size().y) } else { galley.size() };
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let at = if from_right { rect.right_top() } else { rect.min };
+    paint_text(ui, d, at, galley, &laid, response.id.with("text"));
     scroll_here(d, inlines, &response);
     response
 }
@@ -935,11 +965,16 @@ fn table(
 
 fn list(ui: &mut egui::Ui, d: &mut Draw, start: Option<u64>, items: &[Item], depth: usize, salt: usize) {
     let pal = theme::colors();
+    // The whole list goes by its first item, so its marks stay in a line.
+    let from_right = items.first().is_some_and(|item| blocks_read_from_right(&item.blocks));
     for (n, item) in items.iter().enumerate() {
-        ui.horizontal_top(|ui| {
+        let room = egui::vec2(ui.available_width(), d.size * 1.3);
+        ui.allocate_ui_with_layout(room, theme::row_from(from_right), |ui| {
             let marker_width = d.size * 1.6;
             let (rect, _) = ui.allocate_exact_size(egui::vec2(marker_width, d.size * 1.3), Sense::hover());
-            let center = egui::pos2(rect.right() - d.size * 0.6, rect.center().y);
+            let aside = d.size * 0.6;
+            let x = if from_right { rect.left() + aside } else { rect.right() - aside };
+            let center = egui::pos2(x, rect.center().y);
             match (item.task, start) {
                 (Some(done), _) => {
                     let square = egui::Rect::from_center_size(center, egui::Vec2::splat(d.size * 0.8));
@@ -966,10 +1001,15 @@ fn list(ui: &mut egui::Ui, d: &mut Draw, start: Option<u64>, items: &[Item], dep
                     }
                 }
                 (None, Some(first)) => {
-                    let number = format!("{}.", first + n as u64);
+                    let number = first + n as u64;
                     let font = FontId::proportional(d.size);
-                    let at = egui::pos2(rect.right() - 4.0, rect.center().y);
-                    ui.painter().text(at, egui::Align2::RIGHT_CENTER, number, font, pal.text_dim);
+                    if from_right {
+                        let at = egui::pos2(rect.left() + 4.0, rect.center().y);
+                        ui.painter().text(at, egui::Align2::LEFT_CENTER, format!(".{number}"), font, pal.text_dim);
+                    } else {
+                        let at = egui::pos2(rect.right() - 4.0, rect.center().y);
+                        ui.painter().text(at, egui::Align2::RIGHT_CENTER, format!("{number}."), font, pal.text_dim);
+                    }
                 }
                 (None, None) => {
                     let radius = d.size * 0.16;
@@ -1014,7 +1054,13 @@ fn callout_look(kind: Callout) -> (&'static str, Color32) {
 /// Blocks beside a line: a quote, or an alert with its title.
 fn quote(ui: &mut egui::Ui, d: &mut Draw, callout: Option<Callout>, inner: &[Block], depth: usize, salt: usize) {
     let look = callout.map(callout_look);
-    let response = egui::Frame::new().inner_margin(egui::Margin { left: 14, ..Default::default() }).show(ui, |ui| {
+    let from_right = blocks_read_from_right(inner);
+    let margin = if from_right {
+        egui::Margin { right: 14, ..Default::default() }
+    } else {
+        egui::Margin { left: 14, ..Default::default() }
+    };
+    let response = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
         if let (Some(kind), Some((icon, color))) = (callout, look) {
             let title = egui::RichText::new(format!("{icon} {}", kind.title()));
             ui.label(title.font(FontId::proportional(d.size)).color(color));
@@ -1023,7 +1069,8 @@ fn quote(ui: &mut egui::Ui, d: &mut Draw, callout: Option<Callout>, inner: &[Blo
     });
     let r = response.response.rect;
     let color = look.map_or(theme::colors().border, |l| l.1);
-    ui.painter().vline(r.left() + 3.0, r.y_range(), Stroke::new(3.0, color));
+    let x = if from_right { r.right() - 3.0 } else { r.left() + 3.0 };
+    ui.painter().vline(x, r.y_range(), Stroke::new(3.0, color));
     ui.add_space(4.0);
 }
 

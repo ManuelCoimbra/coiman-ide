@@ -960,9 +960,9 @@ impl Explorer {
             let marks = self.marks(&root, focused);
             let response = row(ui, 0, &name, &home_relative(&root), marks, Row::Folder(look));
             self.drawing.push(RowInfo { path: root.clone(), opens: true, expanded, is_dir: true, depth: 0 });
-            response.context_menu(|ui| {
+            crate::ui::theme::context_menu(&response, |ui| {
                 let dir = self.target_folder();
-                ui.menu_button(t!("New"), |ui| self.new_menu(ui, dir));
+                crate::ui::theme::menu_button(ui, t!("New"), |ui| self.new_menu(ui, dir));
                 if self.can_paste() && ui.button(t!("Paste\tCtrl+V")).clicked() {
                     self.action = Some(ExplorerAction::Paste(root.clone()));
                     ui.close();
@@ -1013,9 +1013,9 @@ impl Explorer {
         let marks = self.marks(root, focused);
         let response = row(ui, 0, &name, &home_relative(root), marks, Row::Folder(look));
         self.drawing.push(RowInfo { path: root.to_path_buf(), opens: true, expanded, is_dir: true, depth: 0 });
-        response.context_menu(|ui| {
+        crate::ui::theme::context_menu(&response, |ui| {
             let dir = self.target_folder();
-            ui.menu_button(t!("New"), |ui| self.new_menu(ui, dir));
+            crate::ui::theme::menu_button(ui, t!("New"), |ui| self.new_menu(ui, dir));
             if self.can_paste() && ui.button(t!("Paste\tCtrl+V")).clicked() {
                 self.action = Some(ExplorerAction::Paste(root.to_path_buf()));
                 ui.close();
@@ -1169,10 +1169,10 @@ impl Explorer {
         if response.secondary_clicked() && !self.selection.contains(&path) {
             self.select_only(&path);
         }
-        response.context_menu(|ui| {
+        crate::ui::theme::context_menu(&response, |ui| {
             // New items go in the folder, or next to the file.
             let dir_of = if is_dir { path.clone() } else { path.parent().unwrap_or(&path).to_path_buf() };
-            ui.menu_button(t!("New"), |ui| self.new_menu(ui, Some(dir_of.clone())));
+            crate::ui::theme::menu_button(ui, t!("New"), |ui| self.new_menu(ui, Some(dir_of.clone())));
             ui.separator();
             let rows = self.picked_rows();
             if ui.button(t!("Cut\tCtrl+X")).clicked() {

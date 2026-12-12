@@ -307,32 +307,34 @@ impl CodeApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(t!(
-                    "Remove {calls} dbg! call(s) from {files} file(s)?",
-                    calls = planned.calls,
-                    files = planned.files.len()
-                ));
-                ui.label(
-                    RichText::new(t!("They open in tabs, unsaved, so you can review and undo."))
-                        .color(theme::colors().text_dim),
-                );
-                if planned.skipped > 0 {
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.label(t!(
+                        "Remove {calls} dbg! call(s) from {files} file(s)?",
+                        calls = planned.calls,
+                        files = planned.files.len()
+                    ));
                     ui.label(
-                        RichText::new(t!(
-                            "{skipped} call(s) that hold comments or aren't complete stay.",
-                            skipped = planned.skipped
-                        ))
-                        .color(theme::colors().text_dim),
+                        RichText::new(t!("They open in tabs, unsaved, so you can review and undo."))
+                            .color(theme::colors().text_dim),
                     );
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(t!("Remove")).clicked() {
-                        answer = Some(true);
+                    if planned.skipped > 0 {
+                        ui.label(
+                            RichText::new(t!(
+                                "{skipped} call(s) that hold comments or aren't complete stay.",
+                                skipped = planned.skipped
+                            ))
+                            .color(theme::colors().text_dim),
+                        );
                     }
-                    if ui.button(t!("Cancel")).clicked() {
-                        answer = Some(false);
-                    }
-                });
+                    ui.horizontal(|ui| {
+                        if ui.button(t!("Remove")).clicked() {
+                            answer = Some(true);
+                        }
+                        if ui.button(t!("Cancel")).clicked() {
+                            answer = Some(false);
+                        }
+                    });
+                })
             });
         if let Some(yes) = answer
             && let Some(planned) = self.prints.planned.take()

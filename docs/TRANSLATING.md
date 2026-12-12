@@ -14,6 +14,16 @@ Each language is one file in `crates/coiman-core/locales/`, named by its code:
 | `es.toml` | Spanish |
 | `fr.toml` | French |
 | `zh-Hans.toml` | Simplified Chinese |
+| `ja.toml` | Japanese |
+| `ko.toml` | Korean |
+| `ru.toml` | Russian |
+| `hi.toml` | Hindi |
+| `he.toml` | Hebrew |
+| `ar-arz.toml` | Egyptian Arabic (Masri) |
+| `ur.toml` | Urdu |
+
+Japanese, Korean, Russian, Hindi, Hebrew, Arabic and Urdu were translated by AI and no native
+speaker has read them yet: corrections are very welcome.
 
 Each line is the English text, as the code has it, and its translation:
 
@@ -26,6 +36,9 @@ Each line is the English text, as the code has it, and its translation:
   `{{` and `}}` are a brace.
 - `\t` before a shortcut (`"Copy\tCtrl+C"`) keeps the shortcut in its own column.
 - Text missing from a file shows in English. Nothing breaks.
+- In a right-to-left language, write the text as it reads and add no direction marks: the program
+  adds one when a translation starts with a name or a `{value}`.
+- A message that names a command ("Macro: Save...") uses that command's own translated title.
 - `same.txt` lists texts that stay as written in every language: names such as `clangd`, keys,
   examples.
 
@@ -80,3 +93,11 @@ the joined part English; give each case its own text, or use `tn!` for a count.
 `bare` looks at text given straight to a button, label, hover text, heading, window title or the
 status bar. A line with `i18n: as is` in it (a comment) is left alone: use it for names, codes and
 examples that stay the same in every language.
+
+## The documents on the website
+
+`docs/pt/FEATURES.md` has the sections of [FEATURES.md](FEATURES.md) translated to Portuguese so far;
+`python site/make.py` puts them on the Portuguese side of the website, and the rest stays in English.
+Each section starts with a comment that names the English heading and marks the English text it was
+translated from. When that text changes, `make.py` says so, and the page does too, until the translation
+is brought up to date and takes the new mark. Buttons and commands have the names `pt-PT.toml` gives them.

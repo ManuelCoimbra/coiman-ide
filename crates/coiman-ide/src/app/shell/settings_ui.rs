@@ -54,6 +54,13 @@ const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("es", "Español"),
     ("fr", "Français"),
     ("zh-Hans", "简体中文"),
+    ("ja", "日本語"),
+    ("ko", "한국어"),
+    ("ru", "Русский"),
+    ("hi", "हिन्दी"),
+    ("he", "עברית"),
+    ("ar-arz", "العربية (مصر)"),
+    ("ur", "اردو"),
 ];
 
 const SECTIONS: &[(&str, &[Row])] = &[
@@ -873,7 +880,7 @@ fn literal(value: Value) -> String {
 /// the other settings line up on.)
 fn choice_menu(ui: &mut egui::Ui, shown: &str, options: impl FnOnce(&mut egui::Ui)) {
     let button = ui.button(t!("{shown}  ▾", shown = shown));
-    egui::Popup::menu(&button).show(|ui| {
+    egui::Popup::menu(&button).layout(crate::ui::theme::menu_order()).show(|ui| {
         ui.set_min_width(220.0);
         egui::ScrollArea::vertical().max_height(320.0).show(ui, options);
     });

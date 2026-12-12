@@ -19,5 +19,9 @@ following the Unicode Bidirectional Algorithm through the `unicode-bidi` crate:
 - Each run is shaped in its bidi direction, so brackets in right-to-left text are mirrored. The
   levels are found over the whole text of the job, so a section with no right-to-left letters of
   its own still takes its neighbours' direction.
+- A paragraph goes by its first letter, unless the job says `left_to_right` (a field added to
+  `LayoutJob`): code does, so a comment in Hebrew keeps its `//` at the left.
+- A row aligned to the right or centred is measured from its outermost letters, not from its
+  first to its last.
 
 See docs/RIGHT-TO-LEFT.md.

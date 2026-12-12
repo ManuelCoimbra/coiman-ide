@@ -241,6 +241,14 @@ pub fn load_fallback_fonts() -> Vec<Fallback> {
         .collect()
 }
 
+/// How far down, as a part of its size, a font is drawn to stand level with the others in a row.
+/// Yu Gothic asks for half a letter of room under each line; rows centre each font's height, room
+/// included, so its letters stood a quarter too high.
+pub fn drop_to_line(bytes: &[u8], index: u32) -> f32 {
+    let Ok(face) = ttf_parser::Face::parse(bytes, index) else { return 0.0 };
+    f32::from(face.line_gap().max(0)) / f32::from(face.units_per_em()) / 2.0
+}
+
 /// Sorted family names of the fixed-width fonts, the only ones code lines up in.
 pub fn monospace_families(faces: &[Face]) -> Vec<String> {
     // `@` names are for vertical text.

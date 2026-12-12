@@ -82,85 +82,88 @@ impl CodeApp {
             .default_size([760.0, 560.0])
             .default_pos(ctx.content_rect().center() - egui::vec2(360.0, 260.0))
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    let search = egui::TextEdit::singleline(&mut state.filter).hint_text(t!("Search commands or keys"));
-                    let search = ui.add_enabled(state.capture.is_none(), search.desired_width(320.0));
-                    if opening {
-                        search.request_focus();
-                    }
-                    if ui.button(t!("Edit as File")).clicked() {
-                        action = Some(Action::OpenFile);
-                    }
-                });
-                if let Some((command, strokes)) = &state.capture {
-                    capture_bar(ui, keymap, *command, strokes, &mut action);
-                }
-                ui.separator();
-                let filter = state.filter.to_lowercase();
-                let rows: Vec<(Command, &str, String)> = COMMANDS
-                    .iter()
-                    .map(|(c, name)| (*c, *name, keymap.shortcut_text(*c)))
-                    .filter(|(_, name, keys)| {
-                        filter.is_empty()
-                            || name.to_lowercase().contains(&filter)
-                            || keys.to_lowercase().contains(&filter)
-                    })
-                    .collect();
-                let row_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                let mut change = None;
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
-                    ui,
-                    row_h,
-                    rows.len(),
-                    |ui, range| {
-                        for (command, name, keys) in &rows[range] {
-                            ui.horizontal(|ui| {
-                                let left = egui::Layout::left_to_right(egui::Align::Center);
-                                ui.allocate_ui_with_layout(egui::vec2(360.0, row_h), left, |ui| {
-                                    ui.set_width(360.0);
-                                    ui.add(egui::Label::new(*name).truncate());
-                                });
-                                let text = if keys.is_empty() { "—" } else { keys.as_str() };
-                                // Where the keys work, when not everywhere.
-                                let place = if keys.is_empty() {
-                                    ""
-                                } else if keymap.is_explorer_only(*command) {
-                                    t!("Explorer")
-                                } else if keymap.is_editor_only(*command) {
-                                    t!("Editor")
-                                } else {
-                                    ""
-                                };
-                                ui.allocate_ui_with_layout(egui::vec2(170.0, row_h), left, |ui| {
-                                    ui.set_width(170.0);
-                                    ui.add(egui::Label::new(RichText::new(text).monospace()).truncate());
-                                });
-                                ui.allocate_ui_with_layout(egui::vec2(60.0, row_h), left, |ui| {
-                                    ui.set_width(60.0);
-                                    ui.label(RichText::new(place).small().color(theme::colors().text_dim));
-                                });
-                                if ui.small_button(t!("Change")).clicked() {
-                                    change = Some(*command);
-                                }
-                                if !keys.is_empty() && ui.small_button(t!("Remove")).clicked() {
-                                    action = Some(Action::Change(*command, BindingChange::Remove));
-                                }
-                                if ui.small_button(t!("Reset")).clicked() {
-                                    action = Some(Action::Change(*command, BindingChange::Reset));
-                                }
-                            });
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let search =
+                            egui::TextEdit::singleline(&mut state.filter).hint_text(t!("Search commands or keys"));
+                        let search = ui.add_enabled(state.capture.is_none(), search.desired_width(320.0));
+                        if opening {
+                            search.request_focus();
                         }
-                    },
-                );
-                if let Some(command) = change {
-                    state.capture = Some((command, Vec::new()));
-                    // Keys go to the capture, not to a text box.
-                    ui.memory_mut(|m| {
-                        if let Some(id) = m.focused() {
-                            m.surrender_focus(id);
+                        if ui.button(t!("Edit as File")).clicked() {
+                            action = Some(Action::OpenFile);
                         }
                     });
-                }
+                    if let Some((command, strokes)) = &state.capture {
+                        capture_bar(ui, keymap, *command, strokes, &mut action);
+                    }
+                    ui.separator();
+                    let filter = state.filter.to_lowercase();
+                    let rows: Vec<(Command, &str, String)> = COMMANDS
+                        .iter()
+                        .map(|(c, name)| (*c, *name, keymap.shortcut_text(*c)))
+                        .filter(|(_, name, keys)| {
+                            filter.is_empty()
+                                || name.to_lowercase().contains(&filter)
+                                || keys.to_lowercase().contains(&filter)
+                        })
+                        .collect();
+                    let row_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                    let mut change = None;
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(
+                        ui,
+                        row_h,
+                        rows.len(),
+                        |ui, range| {
+                            for (command, name, keys) in &rows[range] {
+                                ui.horizontal(|ui| {
+                                    let left = egui::Layout::left_to_right(egui::Align::Center);
+                                    ui.allocate_ui_with_layout(egui::vec2(360.0, row_h), left, |ui| {
+                                        ui.set_width(360.0);
+                                        ui.add(egui::Label::new(*name).truncate());
+                                    });
+                                    let text = if keys.is_empty() { "—" } else { keys.as_str() };
+                                    // Where the keys work, when not everywhere.
+                                    let place = if keys.is_empty() {
+                                        ""
+                                    } else if keymap.is_explorer_only(*command) {
+                                        t!("Explorer")
+                                    } else if keymap.is_editor_only(*command) {
+                                        t!("Editor")
+                                    } else {
+                                        ""
+                                    };
+                                    ui.allocate_ui_with_layout(egui::vec2(170.0, row_h), left, |ui| {
+                                        ui.set_width(170.0);
+                                        ui.add(egui::Label::new(RichText::new(text).monospace()).truncate());
+                                    });
+                                    ui.allocate_ui_with_layout(egui::vec2(60.0, row_h), left, |ui| {
+                                        ui.set_width(60.0);
+                                        ui.label(RichText::new(place).small().color(theme::colors().text_dim));
+                                    });
+                                    if ui.small_button(t!("Change")).clicked() {
+                                        change = Some(*command);
+                                    }
+                                    if !keys.is_empty() && ui.small_button(t!("Remove")).clicked() {
+                                        action = Some(Action::Change(*command, BindingChange::Remove));
+                                    }
+                                    if ui.small_button(t!("Reset")).clicked() {
+                                        action = Some(Action::Change(*command, BindingChange::Reset));
+                                    }
+                                });
+                            }
+                        },
+                    );
+                    if let Some(command) = change {
+                        state.capture = Some((command, Vec::new()));
+                        // Keys go to the capture, not to a text box.
+                        ui.memory_mut(|m| {
+                            if let Some(id) = m.focused() {
+                                m.surrender_focus(id);
+                            }
+                        });
+                    }
+                })
             });
         self.keys_ui.open = open;
         if !open {

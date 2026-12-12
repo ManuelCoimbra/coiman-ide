@@ -192,25 +192,29 @@ impl CodeApp {
             .default_width(560.0)
             .default_pos(crate::ui::theme::window_spot(ctx, 560.0))
             .show(ctx, |ui| {
-                egui::Grid::new("doctor").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
-                    for row in &rows {
-                        let (mark, color) = match row.health {
-                            Health::Good => ("OK", egui::Color32::from_rgb(0x89, 0xD1, 0x85)),
-                            Health::Note => ("--", egui::Color32::from_rgb(0xCC, 0xA7, 0x00)),
-                            Health::Bad => ("NO", egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)),
-                        };
-                        ui.label(RichText::new(mark).strong().color(color));
-                        ui.label(RichText::new(row.label).strong());
-                        ui.add(egui::Label::new(&row.text).wrap());
-                        ui.end_row();
-                    }
-                });
-                ui.separator();
-                ui.horizontal(|ui| {
-                    again =
-                        ui.button(t!("Retry")).on_hover_text(t!("Restart language servers and look again")).clicked();
-                    edit = ui.button(t!("Edit languages.toml")).clicked();
-                });
+                crate::ui::theme::reading_page(ui, |ui| {
+                    egui::Grid::new("doctor").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
+                        for row in &rows {
+                            let (mark, color) = match row.health {
+                                Health::Good => ("OK", egui::Color32::from_rgb(0x89, 0xD1, 0x85)),
+                                Health::Note => ("--", egui::Color32::from_rgb(0xCC, 0xA7, 0x00)),
+                                Health::Bad => ("NO", egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+                            };
+                            ui.label(RichText::new(mark).strong().color(color));
+                            ui.label(RichText::new(row.label).strong());
+                            ui.add(egui::Label::new(&row.text).wrap());
+                            ui.end_row();
+                        }
+                    });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        again = ui
+                            .button(t!("Retry"))
+                            .on_hover_text(t!("Restart language servers and look again"))
+                            .clicked();
+                        edit = ui.button(t!("Edit languages.toml")).clicked();
+                    });
+                })
             });
         self.doctor.open = open;
         if again {

@@ -134,7 +134,7 @@ impl CodeApp {
     pub(crate) fn panel_layout_button(&mut self, ui: &mut egui::Ui) -> Option<Command> {
         let button = icons::button(ui, Icon::Menu, t!("Move panel"));
         let mut cmd = None;
-        egui::Popup::menu(&button).show(|ui| {
+        egui::Popup::menu(&button).layout(crate::ui::theme::menu_order()).show(|ui| {
             let floating = self.layout.saved.panel_floating;
             let right = self.rails.panel_right && !floating;
             let bottom = !self.rails.panel_right && !floating;

@@ -19,7 +19,7 @@ use coiman_core::language::lsp::status::waits_for_build_lock;
 use coiman_core::language::lsp::types as lt;
 use coiman_core::launch::matchers;
 use coiman_core::launch::run;
-use egui::{Align, Color32, RichText, Sense};
+use egui::{Color32, RichText, Sense};
 
 use crate::ui::icons::{self, Icon};
 use crate::ui::palette::PickerKind;
@@ -950,7 +950,7 @@ impl CodeApp {
         let mut action = None;
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("TESTING")).small().strong());
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if icons::button(ui, Icon::Refresh, t!("Refresh Tests")).clicked() {
                     action = Some(0);
                 }
@@ -1013,7 +1013,7 @@ impl CodeApp {
                         if ui.add(egui::Label::new(name).sense(Sense::click())).on_hover_text(&item.path).clicked() {
                             open = Some((f.path.clone(), item.line));
                         }
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                             if icons::button(ui, Icon::Bug, t!("Debug")).clicked() {
                                 debug = Some((f.target.clone(), item.clone()));
                             }
@@ -1426,10 +1426,12 @@ impl CodeApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
                 .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(t!("Downloading and unpacking {name}…", name = name));
-                    });
+                    crate::ui::theme::reading_page(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(t!("Downloading and unpacking {name}…", name = name));
+                        });
+                    })
                 });
             return;
         }
@@ -1441,13 +1443,17 @@ impl CodeApp {
             // No .vscroll(): a window that scrolls takes all the height it can, however little it holds.
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
             .show(ctx, |ui| {
-                ui.set_max_width(460.0);
-                ui.label(tool.offer());
-                ui.label(RichText::new(t!("It uses the system's curl and tar, and checks the file's hash.")).small());
-                ui.horizontal(|ui| {
-                    download = ui.button(t!("Download")).clicked();
-                    later = ui.button(t!("Not Now")).clicked();
-                });
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.set_max_width(460.0);
+                    ui.label(tool.offer());
+                    ui.label(
+                        RichText::new(t!("It uses the system's curl and tar, and checks the file's hash.")).small(),
+                    );
+                    ui.horizontal(|ui| {
+                        download = ui.button(t!("Download")).clicked();
+                        later = ui.button(t!("Not Now")).clicked();
+                    });
+                })
             });
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             later = true;

@@ -36,6 +36,13 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "es", name: "Español", catalog: include_str!("../locales/es.toml") },
     Language { code: "fr", name: "Français", catalog: include_str!("../locales/fr.toml") },
     Language { code: "zh-Hans", name: "简体中文", catalog: include_str!("../locales/zh-Hans.toml") },
+    Language { code: "ja", name: "日本語", catalog: include_str!("../locales/ja.toml") },
+    Language { code: "ko", name: "한국어", catalog: include_str!("../locales/ko.toml") },
+    Language { code: "ru", name: "Русский", catalog: include_str!("../locales/ru.toml") },
+    Language { code: "hi", name: "हिन्दी", catalog: include_str!("../locales/hi.toml") },
+    Language { code: "he", name: "עברית", catalog: include_str!("../locales/he.toml") },
+    Language { code: "ar-arz", name: "العربية (مصر)", catalog: include_str!("../locales/ar-arz.toml") },
+    Language { code: "ur", name: "اردو", catalog: include_str!("../locales/ur.toml") },
 ];
 
 /// One translated text: a single form, or one per plural category.
@@ -85,12 +92,40 @@ pub fn plural(code: &str, n: u64) -> Plural {
             (2..=4, r) if !(12..=14).contains(&r) => Plural::Few,
             _ => Plural::Many,
         },
+        "he" if n == 2 => Plural::Two,
+        "hi" if n == 0 => Plural::One,
+        "ar" => match (n, n % 100) {
+            (0, _) => Plural::Zero,
+            (1, _) => Plural::One,
+            (2, _) => Plural::Two,
+            (_, 3..=10) => Plural::Few,
+            (_, 11..=99) => Plural::Many,
+            _ => Plural::Other,
+        },
         _ if n == 1 => Plural::One,
         _ => Plural::Other,
     }
 }
 
 type Catalog = HashMap<&'static str, Entry>;
+
+/// Whether a letter is of a script written from the right (Hebrew, Arabic and their relatives).
+fn is_from_right(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
+}
+
+/// A line takes its direction from its first letter. A translation into Hebrew or Arabic that
+/// begins with a name or a `{value}` would so be laid out from the left, its words out of order:
+/// it gets a right-to-left mark, which isn't seen, in front.
+fn from_its_side(text: &str) -> std::borrow::Cow<'_, str> {
+    let leads = |c: char| c == '{' || c.is_alphabetic() || c == '\u{200F}';
+    match text.chars().find(|c| leads(*c)) {
+        Some(first) if first != '\u{200F}' && !is_from_right(first) && text.chars().any(is_from_right) => {
+            format!("\u{200F}{text}").into()
+        }
+        _ => text.into(),
+    }
+}
 
 /// Reads a catalog. Its strings live as long as the program: each language is read once.
 pub fn parse(text: &'static str) -> Result<(Option<String>, Catalog), String> {
@@ -104,14 +139,14 @@ pub fn parse(text: &'static str) -> Result<(Option<String>, Catalog), String> {
             continue;
         }
         let entry = match value {
-            toml::Value::String(s) => Entry::One(leak(&s)),
+            toml::Value::String(s) => Entry::One(leak(&from_its_side(&s))),
             toml::Value::Table(forms) => {
                 let mut list = Vec::new();
                 for (name, form) in forms {
                     let category =
                         Plural::from_name(&name).ok_or_else(|| format!("{key:?}: no plural form {name:?}"))?;
                     let form = form.as_str().ok_or_else(|| format!("{key:?}: {name} isn't text"))?;
-                    list.push((category, leak(form)));
+                    list.push((category, leak(&from_its_side(form))));
                 }
                 if !list.iter().any(|(c, _)| *c == Plural::Other) {
                     return Err(format!("{key:?}: no `other` form"));
@@ -233,6 +268,10 @@ pub fn closest(tag: &str) -> Option<&'static str> {
         // Traditional Chinese isn't here yet: Taiwan, Hong Kong and Macau stay in English.
         "zh" if rest.iter().any(|r| *r == "hant" || *r == "tw" || *r == "hk" || *r == "mo") => None,
         "zh" => Some("zh-Hans"),
+        // Any country's Arabic: Egypt's, the one understood most widely.
+        "ar" | "arz" => Some("ar-arz"),
+        // Hebrew's code of old, still in use by some systems.
+        "iw" => Some("he"),
         _ => LANGUAGES.iter().find(|l| l.code == first).map(|l| l.code),
     }
 }
@@ -436,6 +475,11 @@ mod tests {
         assert_eq!(closest("pt"), Some("pt-PT"));
         assert_eq!(closest("es-MX"), Some("es"));
         assert_eq!(closest("es_ES.UTF-8"), Some("es"));
+        assert_eq!(closest("ar-EG"), Some("ar-arz"));
+        assert_eq!(closest("ar"), Some("ar-arz"));
+        assert_eq!(closest("iw_IL"), Some("he"));
+        assert_eq!(closest("ja-JP"), Some("ja"));
+        assert_eq!(closest("ur-PK"), Some("ur"));
         assert_eq!(closest("fr-CA"), Some("fr"));
         assert_eq!(closest("fr_FR.UTF-8"), Some("fr"));
         assert_eq!(closest("zh-CN"), Some("zh-Hans"));
@@ -459,7 +503,24 @@ mod tests {
         assert_eq!(plural("ru", 21), Plural::One);
         assert_eq!(plural("ru", 22), Plural::Few);
         assert_eq!(plural("ru", 12), Plural::Many);
+        assert_eq!(plural("he", 2), Plural::Two);
+        assert_eq!(plural("he", 20), Plural::Other);
+        assert_eq!(plural("hi", 0), Plural::One);
+        let arabic = [0, 1, 2, 3, 11, 100, 103].map(|n| plural("ar-arz", n));
+        use Plural::{Few, Many, One, Other, Two, Zero};
+        assert_eq!(arabic, [Zero, One, Two, Few, Many, Other, Few]);
         assert_eq!(plural("en", 1), Plural::One);
+    }
+
+    #[test]
+    fn a_translation_read_from_the_right_starts_there() {
+        // A name first, or a value that may be one: marked. Its own letters first, or none: as it is.
+        assert_eq!(from_its_side("Git: דחיפה"), "\u{200F}Git: דחיפה");
+        assert_eq!(from_its_side("{name} נשמר"), "\u{200F}{name} נשמר");
+        assert_eq!(from_its_side("\u{200F}Git: דחיפה"), "\u{200F}Git: דחיפה");
+        for same in ["שמירת {title}", "12 ק", "Cargo Check", "{n} files", ""] {
+            assert_eq!(from_its_side(same), same);
+        }
     }
 
     #[test]

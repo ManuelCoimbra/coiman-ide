@@ -114,7 +114,7 @@ pub(crate) fn layout(fonts: &mut FontsImpl, pixels_per_point: f32, job: Arc<Layo
         let mut shape_buffer = fonts.take_shape_buffer();
         // Coiman: bidi levels over the whole text, so that a section without right-to-left
         // letters of its own (a bracket between two Arabic words) still takes their direction.
-        let levels = segment_levels(&job.text);
+        let levels = segment_levels(&job.text, job.left_to_right);
         for (section_index, section) in job.sections.iter().enumerate() {
             shape_buffer = layout_section(
                 fonts,
@@ -748,7 +748,7 @@ fn rows_from_paragraphs(
             break;
         }
         // Coiman: the paragraph's direction goes to each of its rows (first row marked).
-        let rtl = paragraph_is_rtl(&paragraph.glyphs);
+        let rtl = !job.left_to_right && paragraph_is_rtl(&paragraph.glyphs);
         let rows_before = rows.len();
         rows_of_paragraph(paragraph, job, pixels_per_point, elided, &mut rows, i + 1 == num_paragraphs);
         for k in rows_before..rows.len() {
@@ -1174,8 +1174,13 @@ fn halign_and_justify_row(
     let num_glyphs_in_range = glyph_range.1 - glyph_range.0;
     assert!(num_glyphs_in_range > 0, "Should have at least one glyph");
 
-    let original_min_x = row.glyphs[glyph_range.0].logical_rect().min.x;
-    let original_max_x = row.glyphs[glyph_range.1 - 1].logical_rect().max.x;
+    // Coiman: the outermost glyphs, which in right-to-left text aren't the first and the last.
+    let (mut original_min_x, mut original_max_x) = (f32::INFINITY, f32::NEG_INFINITY);
+    for glyph in &row.glyphs[glyph_range.0..glyph_range.1] {
+        let rect = glyph.logical_rect();
+        original_min_x = original_min_x.min(rect.min.x);
+        original_max_x = original_max_x.max(rect.max.x);
+    }
     let original_width = original_max_x - original_min_x;
 
     let target_width = if justify && num_glyphs_in_range > 1 {
@@ -1731,11 +1736,12 @@ fn segment_into_runs(
 
 /// Coiman: bidi levels by byte for a segment with right-to-left letters, else `None` (all of it
 /// left to right, the shaper's own guess kept).
-fn segment_levels(text: &str) -> Option<Vec<unicode_bidi::Level>> {
+fn segment_levels(text: &str, left_to_right: bool) -> Option<Vec<unicode_bidi::Level>> {
     if !text.chars().any(is_strong_rtl) {
         return None;
     }
-    let info = unicode_bidi::BidiInfo::new(text, None);
+    let base = left_to_right.then(unicode_bidi::Level::ltr);
+    let info = unicode_bidi::BidiInfo::new(text, base);
     let mut levels = info.levels.clone();
     // Rule L1 per paragraph: trailing whitespace takes the paragraph's level.
     for para in &info.paragraphs {
@@ -2954,6 +2960,40 @@ mod tests {
         assert!(open.pos.x > close.pos.x);
         // Which glyph is drawn can't be told from here (each subpixel offset has its own
         // place in the atlas); that "(" is drawn as ")" was checked on screen.
+    }
+
+    #[test]
+    fn bidi_code_reads_from_the_left() {
+        let mut fonts = test_fonts();
+        let mut first = |left_to_right| {
+            let mut job = LayoutJob::single_section("# אב".into(), TextFormat::default());
+            job.left_to_right = left_to_right;
+            let galley = layout(&mut fonts, 1.0, job.into());
+            galley.rows[0].row.glyphs.iter().map(|g| g.pos.x).collect::<Vec<_>>()
+        };
+        let code = first(true);
+        assert!(code[0] < code[3] && code[3] < code[2], "{code:?}");
+        let text = first(false);
+        assert!(text[0] > text[2] && text[2] > text[3], "{text:?}");
+    }
+
+    #[test]
+    fn bidi_aligned_rows_keep_their_width() {
+        let mut fonts = test_fonts();
+        for text in ["אבג דהו", "abc אבג", "אבג abc"] {
+            let mut width = |halign| {
+                let mut job = LayoutJob::single_section(text.into(), TextFormat::default());
+                job.halign = halign;
+                let galley = layout(&mut fonts, 1.0, job.into());
+                let row = &galley.rows[0];
+                let left = row.row.glyphs.iter().map(|g| g.pos.x).fold(f32::INFINITY, f32::min);
+                (row.row.size.x, row.pos.x + left)
+            };
+            let (plain, _) = width(Align::LEFT);
+            let (right, left_edge) = width(Align::RIGHT);
+            assert!((plain - right).abs() < 1.0, "{text}: {plain} and {right}");
+            assert!((left_edge + plain).abs() < 1.5, "{text} starts at {left_edge}, {plain} wide");
+        }
     }
 
     #[test]

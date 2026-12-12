@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use coiman_core::project::git;
 use coiman_core::project::history::{Entry, History, Limits, Source};
-use egui::{Align, RichText, Sense};
+use egui::{RichText, Sense};
 
 use crate::buffer::Selection;
 use crate::document::Document;
@@ -111,7 +111,7 @@ impl CodeApp {
                     if resp.clicked() {
                         compare = Some(e.clone());
                     }
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                         if icons::button(ui, Icon::Discard, t!("Restore this version")).clicked() {
                             restore = Some(e.clone());
                         }

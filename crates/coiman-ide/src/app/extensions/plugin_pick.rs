@@ -127,64 +127,67 @@ impl CodeApp {
         let run_first = shown.pick.run_first;
         let action = |flip: bool| if run_first != flip { PickAction::Run } else { PickAction::Put };
         window.show(ctx, |ui| {
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut shown.query)
-                    .hint_text(t!("Type to narrow the list"))
-                    .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Monospace),
-            );
-            if std::mem::take(&mut shown.focus) {
-                r.request_focus();
-                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), r.id) {
-                    let end = egui::text::CCursor::new(shown.query.chars().count());
-                    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
-                    state.store(ui.ctx(), r.id);
+            crate::ui::theme::reading_page(ui, |ui| {
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut shown.query)
+                        .hint_text(t!("Type to narrow the list"))
+                        .desired_width(f32::INFINITY)
+                        .font(egui::TextStyle::Monospace),
+                );
+                if std::mem::take(&mut shown.focus) {
+                    r.request_focus();
+                    if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), r.id) {
+                        let end = egui::text::CCursor::new(shown.query.chars().count());
+                        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                        state.store(ui.ctx(), r.id);
+                    }
                 }
-            }
-            if enter && r.lost_focus() {
-                match rows.get(shown.selected) {
-                    Some(&i) => chosen = Some((shown.pick.items[i].text.clone(), action(shift))),
-                    None if !shown.query.trim().is_empty() => chosen = Some((shown.query.clone(), action(shift))),
-                    None => {}
+                if enter && r.lost_focus() {
+                    match rows.get(shown.selected) {
+                        Some(&i) => chosen = Some((shown.pick.items[i].text.clone(), action(shift))),
+                        None if !shown.query.trim().is_empty() => chosen = Some((shown.query.clone(), action(shift))),
+                        None => {}
+                    }
                 }
-            }
-            if rows.is_empty() {
-                ui.label(RichText::new(t!("Nothing fits")).color(pal.text_dim));
-            }
-            egui::ScrollArea::vertical().max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
-                for (n, &i) in rows.iter().enumerate() {
-                    let item = &shown.pick.items[i];
-                    ui.horizontal(|ui| {
-                        let selected = n == shown.selected;
-                        let r = ui
-                            .add(egui::Button::selectable(selected, RichText::new(&item.text).monospace()).truncate());
-                        if selected && (down || up) {
-                            r.scroll_to_me(None);
-                        }
-                        if r.clicked() {
-                            chosen = Some((item.text.clone(), action(ui.input(|i| i.modifiers.shift))));
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if item.can_forget && ui.small_button("✕").on_hover_text(t!("Forget it")).clicked() {
-                                chosen = Some((item.text.clone(), PickAction::Forget));
+                if rows.is_empty() {
+                    ui.label(RichText::new(t!("Nothing fits")).color(pal.text_dim));
+                }
+                egui::ScrollArea::vertical().max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
+                    for (n, &i) in rows.iter().enumerate() {
+                        let item = &shown.pick.items[i];
+                        ui.horizontal(|ui| {
+                            let selected = n == shown.selected;
+                            let r = ui.add(
+                                egui::Button::selectable(selected, RichText::new(&item.text).monospace()).truncate(),
+                            );
+                            if selected && (down || up) {
+                                r.scroll_to_me(None);
                             }
-                            ui.label(RichText::new(&item.kind).small().color(pal.text_dim));
-                            if !item.detail.is_empty() {
-                                ui.add(
-                                    egui::Label::new(RichText::new(&item.detail).small().color(pal.text_dim))
-                                        .truncate(),
-                                );
+                            if r.clicked() {
+                                chosen = Some((item.text.clone(), action(ui.input(|i| i.modifiers.shift))));
                             }
+                            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
+                                if item.can_forget && ui.small_button("✕").on_hover_text(t!("Forget it")).clicked() {
+                                    chosen = Some((item.text.clone(), PickAction::Forget));
+                                }
+                                ui.label(RichText::new(&item.kind).small().color(pal.text_dim));
+                                if !item.detail.is_empty() {
+                                    ui.add(
+                                        egui::Label::new(RichText::new(&item.detail).small().color(pal.text_dim))
+                                            .truncate(),
+                                    );
+                                }
+                            });
                         });
-                    });
-                }
-            });
-            let keys = if run_first {
-                t!("Enter runs it · Shift+Enter puts it on the command line · Esc closes")
-            } else {
-                t!("Enter puts it on the command line · Shift+Enter runs it · Esc closes")
-            };
-            ui.label(RichText::new(keys).small().color(pal.text_dim));
+                    }
+                });
+                let keys = if run_first {
+                    t!("Enter runs it · Shift+Enter puts it on the command line · Esc closes")
+                } else {
+                    t!("Enter puts it on the command line · Shift+Enter runs it · Esc closes")
+                };
+                ui.label(RichText::new(keys).small().color(pal.text_dim));
+            })
         });
         let plugin = shown.plugin.clone();
         let id = shown.pick.id.clone();

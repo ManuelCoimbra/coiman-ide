@@ -13,7 +13,7 @@ use coiman_core::language::lsp::discovery::{kill_tree, quiet_command};
 use coiman_core::language::lsp::types as lt;
 use coiman_core::launch::testing::{self, Adapter, Collect, Format, Outcome, TestResult};
 use coiman_core::{launch::stacktrace, project::trust};
-use eframe::egui::{self, Align, Color32, RichText, Sense};
+use eframe::egui::{self, Color32, RichText, Sense};
 
 use crate::app::cargo::{outcome_icon, shell};
 use crate::app::lsp::path_key;
@@ -661,7 +661,7 @@ impl CodeApp {
         let mut cancel = false;
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("TESTING")).small().strong());
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 rescan = icons::button(ui, Icon::Refresh, t!("Find Tests Again")).clicked();
                 if running.is_some() {
                     cancel = icons::button(ui, Icon::Stop, t!("Cancel Test Run")).clicked();
@@ -735,7 +735,7 @@ impl CodeApp {
                                     if running == Some(*adapter) {
                                         ui.label(RichText::new(t!("running…")).small().color(pal.text_dim));
                                     }
-                                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                         if icons::button(ui, Icon::Play, t!("Run All")).clicked() {
                                             start = Some((*adapter, None));
                                         }
@@ -777,7 +777,7 @@ impl CodeApp {
                                             open = Some((file.clone(), *line));
                                         }
                                     }
-                                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                         if let Some(file) = file
                                             && icons::button(ui, Icon::Play, t!("Run")).clicked()
                                         {

@@ -7,6 +7,7 @@ use egui::{Color32, Event, EventFilter, FontId, Key, Modifiers, Pos2, Rect, Sens
 
 use crate::buffer::{Buffer, Selection, char_width, tab_width, visual_width};
 use crate::document::Document;
+use crate::ui::bidi_row::{self, BidiRow};
 use crate::ui::theme;
 use crate::ui::touch::{self, Gesture};
 use coiman_core::editor::macros::{self, Press, Recorder, Step};
@@ -375,6 +376,8 @@ pub struct ViewState {
     bracket: Option<(CursorKey, Option<(usize, usize)>)>,
     /// Rows whose words were drawn as pictures, by start char, so a click finds its char.
     word_shifts: std::collections::HashMap<usize, Vec<WordShift>>,
+    /// Rows with right-to-left letters as last drawn, by where they start.
+    bidi_rows: std::collections::HashMap<usize, BidiRow>,
     /// Widest line seen so far, in visual columns (for the horizontal scroll range).
     max_cols_seen: usize,
     /// Row layout when word wrap is on, rebuilt when the text or width changes.
@@ -725,7 +728,10 @@ pub fn show(
     let primary = doc.buffer.primary();
     let cursor_row = layout.row_of(doc, view, primary.head);
     let cursor_row_start = layout.row(doc, view, cursor_row).start;
-    let cursor_x = col_x(&doc.buffer, cursor_row_start, primary.head, &m);
+    let cursor_x = match view.bidi_rows.get(&cursor_row_start) {
+        Some(drawn) => drawn.cursor(primary.head.saturating_sub(cursor_row_start)),
+        None => col_x(&doc.buffer, cursor_row_start, primary.head, &m),
+    };
     if reveal {
         let top = cursor_row as f32 * row_h;
         let view_h = text_rect.height();
@@ -790,7 +796,11 @@ pub fn show(
     let hover = pointer.filter(|_| idle && response.hovered()).and_then(|p| {
         let pos = pos_at(doc, view, &layout, &m, text_rect, p - Vec2::new(char_w / 2.0, 0.0));
         let row = layout.row(doc, view, layout.row_of(doc, view, pos));
-        let end_x = text_rect.left() + col_x(&doc.buffer, row.start, row.end, &m) - view.scroll.x;
+        let end = match view.bidi_rows.get(&row.start) {
+            Some(drawn) => drawn.right(),
+            None => col_x(&doc.buffer, row.start, row.end, &m),
+        };
+        let end_x = text_rect.left() + end - view.scroll.x;
         (p.x < end_x).then_some((pos, p))
     });
     // Right click: the cursor moves there, unless it's inside a selection (so the menu acts
@@ -852,6 +862,9 @@ fn inlay_cols(m: &Metrics, line: usize, from: usize, to: usize) -> usize {
 /// Document position under a screen point.
 fn pos_at(doc: &Document, view: &ViewState, layout: &Layout, m: &Metrics, text_rect: Rect, p: Pos2) -> usize {
     let (mut row_start, mut row_end, mut line, mut col) = cell_at(doc, view, layout, m, text_rect, p);
+    if let Some(drawn) = view.bidi_rows.get(&row_start) {
+        return (row_start + drawn.at(p.x - text_rect.left() + view.scroll.x)).min(row_end);
+    }
     if let Some(shifts) = view.word_shifts.get(&row_start) {
         let drawn = p.x - text_rect.left() + view.scroll.x;
         let cells = unshift(shifts, drawn);
@@ -1773,8 +1786,13 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
         }
     }
 
+    view.bidi_rows.clear();
     for (i, row_idx) in (first_row..last_row).enumerate() {
         let row = layout.row(doc, view, row_idx);
+        if let Some(drawn) = bidi_row_of(ui, doc, view, &row, m, opts.ligatures) {
+            view.bidi_rows.insert(row.start, drawn);
+        }
+        let bidi = view.bidi_rows.get(&row.start).cloned();
         let y = rect.top() + y_offset + i as f32 * m.row_h;
         let buf = &doc.buffer;
 
@@ -1807,6 +1825,23 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             view.word_shifts.get(&row.start).cloned().unwrap_or_default()
         };
 
+        // Where characters `a` to `b` are, from the left: in pieces where directions meet.
+        let spans = |buf: &Buffer, a: usize, b: usize| match &bidi {
+            Some(drawn) => {
+                let pieces = drawn.spans(a - row.start, b.max(a) - row.start);
+                pieces.into_iter().map(|(xa, xb)| (x0 + xa, x0 + xb)).collect()
+            }
+            None => vec![(
+                x0 + shifted(&row_shifts, col_x(buf, row.start, a, m)),
+                x0 + shifted(&row_shifts, col_x(buf, row.start, b, m)),
+            )],
+        };
+        // Where the row's text stops.
+        let row_right = |buf: &Buffer| match &bidi {
+            Some(drawn) => x0 + drawn.right(),
+            None => x0 + shifted(&row_shifts, col_x(buf, row.start, row.end, m)),
+        };
+
         // Current line highlight.
         if row_idx == primary_row {
             text_painter.rect_stroke(
@@ -1825,12 +1860,15 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             }
             let a = s.start().max(row.start);
             let b = s.end().min(row.end);
-            let xa = x0 + shifted(&row_shifts, col_x(buf, row.start, a, m));
-            let mut xb = x0 + shifted(&row_shifts, col_x(buf, row.start, b, m));
+            let mut pieces = spans(buf, a, b);
             if s.end() > row.end && row.end == buf.line_end(row.line) {
-                xb += m.char_w * 0.6;
+                let right = row_right(buf);
+                match pieces.last_mut().filter(|last| (last.1 - right).abs() < 0.5) {
+                    Some(last) => last.1 += m.char_w * 0.6,
+                    None => pieces.push((right, right + m.char_w * 0.6)),
+                }
             }
-            if xb > xa {
+            for (xa, xb) in pieces.into_iter().filter(|(xa, xb)| xb > xa) {
                 text_painter.rect_filled(
                     Rect::from_min_max(Pos2::new(xa, y), Pos2::new(xb, y + m.row_h)),
                     0.0,
@@ -1842,9 +1880,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
         // The tag pair the cursor is in: both names framed.
         for (s, e) in tag_pair.into_iter().flatten() {
             let (a, b) = (s.max(row.start), e.min(row.end));
-            if b > a {
-                let xa = x0 + shifted(&row_shifts, col_x(buf, row.start, a, m));
-                let xb = x0 + shifted(&row_shifts, col_x(buf, row.start, b, m));
+            for (xa, xb) in spans(buf, a, b).into_iter().filter(|_| b > a) {
                 text_painter.rect_stroke(
                     Rect::from_min_max(Pos2::new(xa, y), Pos2::new(xb, y + m.row_h)),
                     0.0,
@@ -1858,7 +1894,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
         if let Some((open, close)) = bracket {
             for p in [open, close] {
                 if p >= row.start && p < row.end {
-                    let x = x0 + shifted(&row_shifts, col_x(buf, row.start, p, m));
+                    let x = spans(buf, p, p + 1).first().map_or(x0, |s| s.0);
                     text_painter.rect_stroke(
                         Rect::from_min_size(Pos2::new(x, y), Vec2::new(m.char_w, m.row_h)),
                         0.0,
@@ -1877,7 +1913,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
         let word_images: &[WordImage] = deco
             .word_images
             .as_ref()
-            .filter(|_| row.line != cursor_line)
+            .filter(|_| row.line != cursor_line && bidi.is_none())
             .and_then(|w| w.get(&row.line))
             .map_or(&[], Vec::as_slice);
         for image in word_images {
@@ -1896,11 +1932,8 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             let line_start = buf.line_start(row.line);
             for h in highlights {
                 let (a, b) = ((line_start + h.start).max(row.start), (line_start + h.end).min(row.end));
-                if let (Some(color), true) = (h.background, b > a) {
-                    let (xa, xb) = (
-                        x0 + shifted(&row_shifts, col_x(buf, row.start, a, m)),
-                        x0 + shifted(&row_shifts, col_x(buf, row.start, b, m)),
-                    );
+                let (Some(color), true) = (h.background, b > a) else { continue };
+                for (xa, xb) in spans(buf, a, b) {
                     let chip = Rect::from_min_max(Pos2::new(xa, y + 1.0), Pos2::new(xb, y + m.row_h - 1.0));
                     text_painter.rect_filled(chip, 2.0, color);
                     if let Some(frame) = h.frame {
@@ -1991,28 +2024,37 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             }
             let a = mark.start.max(row.start);
             let b = mark.end.min(row.end);
-            let xa = x0 + shifted(&row_shifts, col_x(buf, row.start, a, m));
-            let xb = if b > a { x0 + shifted(&row_shifts, col_x(buf, row.start, b, m)) } else { xa + m.char_w };
-            squiggle(&text_painter, xa, xb, y + m.row_h - 2.0, severity_color(mark.severity));
+            let color = severity_color(mark.severity);
+            if b > a {
+                for (xa, xb) in spans(buf, a, b) {
+                    squiggle(&text_painter, xa, xb, y + m.row_h - 2.0, color);
+                }
+            } else {
+                let xa = match &bidi {
+                    Some(drawn) => x0 + drawn.cursor(a - row.start),
+                    None => x0 + shifted(&row_shifts, col_x(buf, row.start, a, m)),
+                };
+                squiggle(&text_painter, xa, xa + m.char_w, y + m.row_h - 2.0, color);
+            }
         }
         let printed = deco.values.binary_search_by_key(&row.line, |v| v.0).ok().map(|at| &deco.values[at].1);
         if inline.is_none()
             && row.end == buf.line_end(row.line)
             && let Some(value) = printed
         {
-            let x = x0 + shifted(&row_shifts, col_x(buf, row.start, row.end, m)) + 3.0 * m.char_w;
+            let x = row_right(buf) + 3.0 * m.char_w;
             text_painter.text(Pos2::new(x, y), egui::Align2::LEFT_TOP, value, m.font_id.clone(), pal.accent);
         } else if inline.is_none()
             && row.end == buf.line_end(row.line)
             && let Some((_, blame)) = deco.blame.as_ref().filter(|(line, _)| *line == row.line)
         {
-            let x = x0 + shifted(&row_shifts, col_x(buf, row.start, row.end, m)) + 3.0 * m.char_w;
+            let x = row_right(buf) + 3.0 * m.char_w;
             text_painter.text(Pos2::new(x, y), egui::Align2::LEFT_TOP, blame, m.font_id.clone(), pal.text_dim);
         }
         if let Some(mark) = inline
             && row.end == buf.line_end(row.line)
         {
-            let x = x0 + shifted(&row_shifts, col_x(buf, row.start, row.end, m)) + 3.0 * m.char_w;
+            let x = row_right(buf) + 3.0 * m.char_w;
             let message = mark.message.lines().next().unwrap_or_default();
             text_painter.text(
                 Pos2::new(x, y),
@@ -2068,7 +2110,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             }
             if folded && row.end == buf.line_end(row.line) {
                 // "…" box after the line, like VS Code's folded-region marker.
-                let x = x0 + shifted(&row_shifts, col_x(buf, row.start, row.end, m)) + m.char_w;
+                let x = row_right(buf) + m.char_w;
                 let pill = Rect::from_min_size(Pos2::new(x, y + 2.0), Vec2::new(3.0 * m.char_w, m.row_h - 4.0));
                 text_painter.rect_filled(pill, 3.0, pal.hover_bg);
                 for k in 0..3 {
@@ -2225,11 +2267,21 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             }
             let row = layout.row(doc, view, row_idx);
             let y = rect.top() + y_offset + (row_idx - first_row) as f32 * m.row_h;
-            let x = x0 + col_x(&doc.buffer, row.start, s.head, m);
+            let drawn = view.bidi_rows.get(&row.start);
+            let x = match drawn {
+                Some(drawn) => x0 + drawn.cursor(s.head.saturating_sub(row.start)),
+                None => x0 + col_x(&doc.buffer, row.start, s.head, m),
+            };
             if opts.block_cursor {
                 // A block on the char under the cursor (the last selected char
                 // when a selection extends forward, as in Vim's visual mode).
-                let x = x0 + col_x(&doc.buffer, row.start, block_at.max(row.start), m);
+                let at = block_at.max(row.start);
+                let letter = drawn.and_then(|d| d.spans(at - row.start, at - row.start + 1).first().copied());
+                let x = match (letter, drawn) {
+                    (Some((left, _)), _) => x0 + left,
+                    (None, Some(_)) => x,
+                    (None, None) => x0 + col_x(&doc.buffer, row.start, at, m),
+                };
                 let block = Rect::from_min_size(Pos2::new(x, y), Vec2::new(m.char_w, m.row_h));
                 text_painter.rect_filled(block, 0.0, pal.cursor.gamma_multiply(0.55));
             } else {
@@ -2259,6 +2311,36 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
         }
     }
     sticky_click
+}
+
+/// How the characters of a row with right-to-left letters are drawn. `None` for any other row,
+/// which goes by columns, and for one with inlay hints in it.
+fn bidi_row_of(
+    ui: &egui::Ui,
+    doc: &mut Document,
+    view: &mut ViewState,
+    row: &Row,
+    m: &Metrics,
+    ligatures: bool,
+) -> Option<BidiRow> {
+    let text = doc.buffer.rope().slice(row.start..row.end);
+    if !bidi_row::has_rtl(text.chars()) {
+        return None;
+    }
+    let line_start = doc.buffer.line_start(row.line);
+    let mut col = visual_width(doc.buffer.rope().slice(line_start..row.start).chars());
+    let mut chars = Vec::with_capacity(row.end - row.start);
+    for c in text.chars() {
+        let w = char_width(c, col);
+        chars.push((c, if c == '\t' { w } else { 1 }));
+        col += w;
+    }
+    let job = row_job(doc, view, row, m, None, ligatures);
+    let galley = ui.fonts_mut(|f| {
+        let job = fit_to_cells(job, m.char_w, f);
+        f.layout_job(job)
+    });
+    BidiRow::new(&chars, &galley)
 }
 
 /// A wavy underline from `x0` to `x1` around height `y`.
@@ -2515,7 +2597,7 @@ fn row_job(
         runs = overlay_runs(&runs, highlights, chars.len());
     }
 
-    let mut job = LayoutJob::default();
+    let mut job = LayoutJob { left_to_right: true, ..Default::default() };
     let hint_format =
         TextFormat { font_id: m.font_id.clone(), color: theme::colors().text_dim, italics: true, ..Default::default() };
     let hints: Vec<(usize, String)> = m

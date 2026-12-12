@@ -18,7 +18,7 @@ use coiman_core::extensions::plugin::{
     Block, Decoration, Document, Event, EventKind, PluginHost, Problem, Severity, TerminalLine, TreeItem, Update,
 };
 use coiman_core::language::lsp::types as lt;
-use egui::{Align, RichText, Sense};
+use egui::{RichText, Sense};
 
 use crate::app::lsp::path_key;
 use crate::app::{CodeApp, PanelTab, SidebarView, repaint};
@@ -1203,7 +1203,7 @@ impl CodeApp {
         let pal = theme::colors();
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("EXTENSIONS")).small().strong());
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if icons::button(ui, Icon::Refresh, t!("Check the registry for plugins and updates")).clicked() {
                     self.check_registry(&ctx);
                 }
@@ -1367,7 +1367,7 @@ impl CodeApp {
                 for d in &self.plugins.updates {
                     ui.horizontal(|ui| {
                         ui.label(format!("{} {} to {}", d.name, d.from, d.to));
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                             if ui.small_button(t!("Update…")).clicked() {
                                 update = Some(d.clone());
                             }
@@ -1405,7 +1405,7 @@ impl CodeApp {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&e.name).strong());
                     ui.label(RichText::new(&e.version).small().color(pal.text_dim));
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| match &installed {
+                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| match &installed {
                         Some(v) if *v == e.version && broken => {
                             if ui.small_button(t!("Reinstall…")).clicked() {
                                 install = Some(e.clone());
@@ -1460,7 +1460,7 @@ impl CodeApp {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&m.name).strong());
                 ui.label(RichText::new(&m.version).small().color(pal.text_dim));
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                     let verb = if self.plugins.lock.get(&m.id).is_some() { "Update…" } else { "Install…" };
                     if ui.small_button(verb).clicked() {
                         install = Some(folder.clone());
@@ -1517,7 +1517,7 @@ impl CodeApp {
                 let name = info.manifest.as_ref().map_or(info.id.as_str(), |m| m.name.as_str());
                 ui.label(RichText::new(name).strong());
                 ui.label(RichText::new(&locked.version).small().color(pal.text_dim));
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                     let removable = locked.source != BUILT_IN_SOURCE || !BUILT_IN_IDS.contains(&info.id.as_str());
                     if removable && icons::button(ui, Icon::Trash, t!("Uninstall")).clicked() {
                         actions.push(Action::Uninstall(info.id.clone()));
@@ -2411,7 +2411,7 @@ fn commit_graph_ui(
                 if graph.menu.is_empty() {
                     continue;
                 }
-                resp.context_menu(|ui| {
+                crate::ui::theme::context_menu(&resp, |ui| {
                     for item in &graph.menu {
                         if item.label == "-" {
                             ui.separator();

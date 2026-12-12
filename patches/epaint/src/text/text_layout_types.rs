@@ -94,6 +94,10 @@ pub struct LayoutJob {
     /// If `true`, trailing whitespace is included in the row width used for alignment.
     /// This is desirable for text editors where the user expects to see their spaces.
     pub keep_trailing_whitespace: bool,
+
+    /// Coiman: every paragraph reads from the left, whatever its first letter: for code, where a
+    /// comment in Hebrew must not move `//` to the other end. Default: `false`.
+    pub left_to_right: bool,
 }
 
 impl Default for LayoutJob {
@@ -109,6 +113,7 @@ impl Default for LayoutJob {
             justify: false,
             round_output_to_gui: true,
             keep_trailing_whitespace: false,
+            left_to_right: false,
         }
     }
 }
@@ -317,6 +322,7 @@ impl core::hash::Hash for LayoutJob {
             justify,
             round_output_to_gui,
             keep_trailing_whitespace,
+            left_to_right,
         } = self;
 
         text.hash(state);
@@ -328,6 +334,7 @@ impl core::hash::Hash for LayoutJob {
         justify.hash(state);
         round_output_to_gui.hash(state);
         keep_trailing_whitespace.hash(state);
+        left_to_right.hash(state);
     }
 }
 

@@ -85,129 +85,144 @@ impl CodeApp {
                     .inner_margin(egui::Margin::symmetric(16, 10)),
             )
             .show(ctx, |ui| {
-                if let Some(op) = op {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(t!("In progress: {op}.", op = t!(op.title()))).strong());
-                        if ui
-                            .add_enabled(files.is_empty(), egui::Button::new(t!("Continue")))
-                            .on_disabled_hover_text(t!("Resolve every file first"))
-                            .clicked()
-                        {
-                            op_ask = Some(OpAsk::Continue(op));
-                        }
-                        if ui.button(t!("Abort")).on_hover_text(t!("Give it up: {op}", op = t!(op.title()))).clicked() {
-                            op_ask = Some(OpAsk::Abort(op));
+                crate::ui::theme::reading_page(ui, |ui| {
+                    if let Some(op) = op {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(t!("In progress: {op}.", op = t!(op.title()))).strong());
+                            if ui
+                                .add_enabled(files.is_empty(), egui::Button::new(t!("Continue")))
+                                .on_disabled_hover_text(t!("Resolve every file first"))
+                                .clicked()
+                            {
+                                op_ask = Some(OpAsk::Continue(op));
+                            }
+                            if ui
+                                .button(t!("Abort"))
+                                .on_hover_text(t!("Give it up: {op}", op = t!(op.title())))
+                                .clicked()
+                            {
+                                op_ask = Some(OpAsk::Abort(op));
+                            }
+                        });
+                        ui.separator();
+                    }
+                    if files.is_empty() {
+                        ui.label(RichText::new(t!("No conflicts.")).color(pal.text_dim));
+                        return;
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        for f in &files {
+                            let on = g.conflict_file.as_deref() == Some(f.rel.as_str());
+                            if ui.selectable_label(on, &f.rel).clicked() {
+                                g.conflict_file = Some(f.rel.clone());
+                            }
                         }
                     });
                     ui.separator();
-                }
-                if files.is_empty() {
-                    ui.label(RichText::new(t!("No conflicts.")).color(pal.text_dim));
-                    return;
-                }
-                ui.horizontal_wrapped(|ui| {
-                    for f in &files {
-                        let on = g.conflict_file.as_deref() == Some(f.rel.as_str());
-                        if ui.selectable_label(on, &f.rel).clicked() {
-                            g.conflict_file = Some(f.rel.clone());
+                    let (Some(rel), Some(root)) = (g.conflict_file.clone(), root.as_ref()) else { return };
+                    let path = root.join(&rel);
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    let found = git_graph::conflicts(&text);
+                    ui.horizontal(|ui| {
+                        let left = match found.len() {
+                            1 => "1 conflict left".to_owned(),
+                            n => format!("{n} conflicts left"),
+                        };
+                        ui.label(RichText::new(t!("{rel}: {left}", rel = rel, left = left)).strong());
+                        if ui.button(t!("Open in Editor")).clicked() {
+                            open_file = Some(path.clone());
                         }
-                    }
-                });
-                ui.separator();
-                let (Some(rel), Some(root)) = (g.conflict_file.clone(), root.as_ref()) else { return };
-                let path = root.join(&rel);
-                let text = std::fs::read_to_string(&path).unwrap_or_default();
-                let found = git_graph::conflicts(&text);
-                ui.horizontal(|ui| {
-                    let left = match found.len() {
-                        1 => "1 conflict left".to_owned(),
-                        n => format!("{n} conflicts left"),
-                    };
-                    ui.label(RichText::new(t!("{rel}: {left}", rel = rel, left = left)).strong());
-                    if ui.button(t!("Open in Editor")).clicked() {
-                        open_file = Some(path.clone());
-                    }
-                    if ui
-                        .add_enabled(found.is_empty(), egui::Button::new(t!("Mark as Resolved")))
-                        .on_hover_text(t!("Stage the file as it is now"))
-                        .on_disabled_hover_text(t!("Settle each conflict first, or edit the file"))
-                        .clicked()
-                    {
-                        resolved = Some(rel.clone());
-                    }
-                });
-                let mono = egui::FontId::monospace(12.5);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (i, c) in found.iter().enumerate() {
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(t!("Conflict {number} at line {line}", number = i + 1, line = c.start + 1))
+                        if ui
+                            .add_enabled(found.is_empty(), egui::Button::new(t!("Mark as Resolved")))
+                            .on_hover_text(t!("Stage the file as it is now"))
+                            .on_disabled_hover_text(t!("Settle each conflict first, or edit the file"))
+                            .clicked()
+                        {
+                            resolved = Some(rel.clone());
+                        }
+                    });
+                    let mono = egui::FontId::monospace(12.5);
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        for (i, c) in found.iter().enumerate() {
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(t!(
+                                    "Conflict {number} at line {line}",
+                                    number = i + 1,
+                                    line = c.start + 1
+                                ))
                                 .small()
                                 .color(pal.text_dim),
-                        );
-                        ui.columns(2, |cols| {
-                            for (col, title, lines, color) in [
-                                (
-                                    0,
-                                    format!("Current ({})", c.ours_label),
-                                    &c.ours,
-                                    Color32::from_rgb(0x57, 0xC0, 0x6A),
-                                ),
-                                (1, format!("Incoming ({})", c.theirs_label), &c.theirs, pal.accent),
-                            ] {
-                                let ui = &mut cols[col];
-                                egui::Frame::new()
-                                    .stroke(Stroke::new(1.0, color.gamma_multiply(0.6)))
-                                    .corner_radius(6.0)
-                                    .inner_margin(6.0)
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.label(RichText::new(title).small().color(color));
-                                        let body =
-                                            if lines.is_empty() { "(nothing)".to_owned() } else { lines.join("\n") };
-                                        ui.add(egui::Label::new(RichText::new(body).font(mono.clone())).wrap());
-                                    });
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            for (label, choice) in [
-                                (t!("Accept Current"), Choice::Ours),
-                                (t!("Accept Incoming"), Choice::Theirs),
-                                (t!("Accept Both"), Choice::Both),
-                                (t!("Both, Incoming First"), Choice::BothTheirsFirst),
-                            ] {
-                                if ui.button(label).clicked() {
-                                    choose = Some((rel.clone(), i, choice));
-                                }
-                            }
-                        });
-                        // The result, to write by hand: starts as both sides, current first.
-                        let key = (rel.clone(), i);
-                        let result = g
-                            .results
-                            .entry(key.clone())
-                            .or_insert_with(|| git_graph::chosen(c, Choice::Both).join("\n"));
-                        ui.label(
-                            RichText::new(t!("Result (edit it, then Use This Result)")).small().color(pal.text_dim),
-                        );
-                        ui.add(
-                            egui::TextEdit::multiline(result)
-                                .font(mono.clone())
-                                .desired_rows(2)
-                                .desired_width(f32::INFINITY),
-                        );
-                        if ui.button(t!("Use This Result")).clicked() {
-                            custom = Some((rel.clone(), i, result.lines().map(str::to_owned).collect()));
-                        }
-                        if let Some(base) = &c.base {
-                            ui.label(
-                                RichText::new(t!("Before both: {base}", base = base.join(" ⏎ ")))
-                                    .small()
-                                    .color(pal.text_dim),
                             );
+                            ui.columns(2, |cols| {
+                                for (col, title, lines, color) in [
+                                    (
+                                        0,
+                                        format!("Current ({})", c.ours_label),
+                                        &c.ours,
+                                        Color32::from_rgb(0x57, 0xC0, 0x6A),
+                                    ),
+                                    (1, format!("Incoming ({})", c.theirs_label), &c.theirs, pal.accent),
+                                ] {
+                                    let ui = &mut cols[col];
+                                    egui::Frame::new()
+                                        .stroke(Stroke::new(1.0, color.gamma_multiply(0.6)))
+                                        .corner_radius(6.0)
+                                        .inner_margin(6.0)
+                                        .show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.label(RichText::new(title).small().color(color));
+                                            let body = if lines.is_empty() {
+                                                "(nothing)".to_owned()
+                                            } else {
+                                                lines.join("\n")
+                                            };
+                                            ui.add(egui::Label::new(RichText::new(body).font(mono.clone())).wrap());
+                                        });
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                for (label, choice) in [
+                                    (t!("Accept Current"), Choice::Ours),
+                                    (t!("Accept Incoming"), Choice::Theirs),
+                                    (t!("Accept Both"), Choice::Both),
+                                    (t!("Both, Incoming First"), Choice::BothTheirsFirst),
+                                ] {
+                                    if ui.button(label).clicked() {
+                                        choose = Some((rel.clone(), i, choice));
+                                    }
+                                }
+                            });
+                            // The result, to write by hand: starts as both sides, current first.
+                            let key = (rel.clone(), i);
+                            let result = g
+                                .results
+                                .entry(key.clone())
+                                .or_insert_with(|| git_graph::chosen(c, Choice::Both).join("\n"));
+                            ui.label(
+                                RichText::new(t!("Result (edit it, then Use This Result)")).small().color(pal.text_dim),
+                            );
+                            let mut layouter = theme::code_layouter(mono.clone());
+                            ui.add(
+                                egui::TextEdit::multiline(result)
+                                    .font(mono.clone())
+                                    .layouter(&mut layouter)
+                                    .desired_rows(2)
+                                    .desired_width(f32::INFINITY),
+                            );
+                            if ui.button(t!("Use This Result")).clicked() {
+                                custom = Some((rel.clone(), i, result.lines().map(str::to_owned).collect()));
+                            }
+                            if let Some(base) = &c.base {
+                                ui.label(
+                                    RichText::new(t!("Before both: {base}", base = base.join(" ⏎ ")))
+                                        .small()
+                                        .color(pal.text_dim),
+                                );
+                            }
                         }
-                    }
-                });
+                    });
+                })
             });
         self.merge_conflicts.open = open;
         if let Some((rel, index, choice)) = choose

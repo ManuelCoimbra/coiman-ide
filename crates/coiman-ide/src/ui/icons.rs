@@ -66,6 +66,7 @@ pub enum Icon {
     Agent,
     /// An arrow pointing left: back.
     ArrowLeft,
+    ArrowRight,
     /// An arrow pointing right: send.
     Send,
     /// Two overlapping squares: copy.
@@ -312,6 +313,10 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::ArrowLeft => {
             pen.line(&[(0.85, 0.5), (0.2, 0.5)]);
             pen.line(&[(0.45, 0.28), (0.2, 0.5), (0.45, 0.72)]);
+        }
+        Icon::ArrowRight => {
+            pen.line(&[(0.15, 0.5), (0.8, 0.5)]);
+            pen.line(&[(0.55, 0.28), (0.8, 0.5), (0.55, 0.72)]);
         }
         Icon::Send => {
             pen.line(&[(0.15, 0.5), (0.85, 0.5)]);

@@ -256,7 +256,7 @@ impl CodeApp {
                     .stroke(Stroke::new(1.0, pal.border))
                     .inner_margin(egui::Margin::symmetric(16, 10)),
             )
-            .show(ctx, |ui| self.notebook_ui(ui));
+            .show(ctx, |ui| crate::ui::theme::reading_page(ui, |ui| self.notebook_ui(ui)));
         if !open {
             if self.notebook.dirty {
                 self.notebook.asking_close = true;
@@ -365,7 +365,7 @@ impl CodeApp {
                                     }
                                     ui.label(RichText::new(mark).monospace().color(pal.text_dim));
                                 }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                     if ui.small_button("✕").on_hover_text(t!("Delete the cell")).clicked() {
                                         action = Some(Action::Delete(i));
                                     }
@@ -377,7 +377,7 @@ impl CodeApp {
                                     }
                                     let other =
                                         if cell.kind == CellKind::Code { CellKind::Markdown } else { CellKind::Code };
-                                    let label = if other == CellKind::Code { "To code" } else { "To Markdown" };
+                                    let label = if other == CellKind::Code { t!("To code") } else { t!("To Markdown") };
                                     if ui.small_button(label).clicked() {
                                         action = Some(Action::Kind(i, other));
                                     }
@@ -417,8 +417,10 @@ impl CodeApp {
                                     }
                                 }
                                 _ => {
+                                    let mut layouter = theme::code_layouter(code_font.clone());
                                     let edit = egui::TextEdit::multiline(&mut cell.source)
                                         .font(code_font.clone())
+                                        .layouter(&mut layouter)
                                         .desired_width(f32::INFINITY)
                                         .desired_rows(1)
                                         .lock_focus(true);
@@ -442,49 +444,59 @@ impl CodeApp {
                                     }
                                 }
                             }
-                            for o in &cell.outputs {
-                                match o {
-                                    Output::Stream { text, error } => {
-                                        let t = RichText::new(text.trim_end())
-                                            .font(code_font.clone())
-                                            .color(if *error { red() } else { pal.text });
-                                        ui.add(egui::Label::new(t).wrap());
-                                    }
-                                    Output::Value(text) => {
-                                        ui.add(egui::Label::new(RichText::new(text).font(code_font.clone())).wrap());
-                                    }
-                                    Output::Error(text) => {
-                                        ui.add(
-                                            egui::Label::new(RichText::new(text).font(code_font.clone()).color(red()))
-                                                .wrap(),
-                                        );
-                                    }
-                                    Output::Png(bytes) => {
-                                        let k = key(bytes);
-                                        if !textures.contains_key(&k)
-                                            && let Ok(img) =
-                                                image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
-                                        {
-                                            let rgba = img.to_rgba8();
-                                            let size = [rgba.width() as usize, rgba.height() as usize];
-                                            let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-                                            textures.insert(
-                                                k,
-                                                ui.ctx().load_texture(
-                                                    format!("nb{k}"),
-                                                    image,
-                                                    egui::TextureOptions::LINEAR,
-                                                ),
+                            theme::code_page(ui, |ui| {
+                                for o in &cell.outputs {
+                                    match o {
+                                        Output::Stream { text, error } => {
+                                            let t = RichText::new(text.trim_end())
+                                                .font(code_font.clone())
+                                                .color(if *error { red() } else { pal.text });
+                                            ui.add(egui::Label::new(t).wrap());
+                                        }
+                                        Output::Value(text) => {
+                                            ui.add(
+                                                egui::Label::new(RichText::new(text).font(code_font.clone())).wrap(),
                                             );
                                         }
-                                        if let Some(t) = textures.get(&k) {
-                                            let s = t.size_vec2() / ui.ctx().pixels_per_point();
-                                            let w = s.x.min(ui.available_width());
-                                            ui.add(egui::Image::new((t.id(), egui::vec2(w, s.y * w / s.x.max(1.0)))));
+                                        Output::Error(text) => {
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(text).font(code_font.clone()).color(red()),
+                                                )
+                                                .wrap(),
+                                            );
+                                        }
+                                        Output::Png(bytes) => {
+                                            let k = key(bytes);
+                                            if !textures.contains_key(&k)
+                                                && let Ok(img) =
+                                                    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+                                            {
+                                                let rgba = img.to_rgba8();
+                                                let size = [rgba.width() as usize, rgba.height() as usize];
+                                                let image =
+                                                    egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+                                                textures.insert(
+                                                    k,
+                                                    ui.ctx().load_texture(
+                                                        format!("nb{k}"),
+                                                        image,
+                                                        egui::TextureOptions::LINEAR,
+                                                    ),
+                                                );
+                                            }
+                                            if let Some(t) = textures.get(&k) {
+                                                let s = t.size_vec2() / ui.ctx().pixels_per_point();
+                                                let w = s.x.min(ui.available_width());
+                                                ui.add(egui::Image::new((
+                                                    t.id(),
+                                                    egui::vec2(w, s.y * w / s.x.max(1.0)),
+                                                )));
+                                            }
                                         }
                                     }
                                 }
-                            }
+                            });
                         });
                     ui.horizontal(|ui| {
                         if ui.small_button(t!("+ Code")).clicked() {

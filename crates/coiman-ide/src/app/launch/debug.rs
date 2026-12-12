@@ -17,7 +17,7 @@ use coiman_core::launch::breakpoints::{
 };
 use coiman_core::launch::dap::{self, Adapter, DapClient, DapEvent, DebugKind};
 use coiman_core::launch::run;
-use egui::{Align, Color32, RichText, Sense};
+use egui::{Color32, RichText, Sense};
 use serde_json::{Value, json};
 
 use crate::ui::editor_view::Decorations;
@@ -61,23 +61,27 @@ fn group_menu(
 ) -> Option<Option<String>> {
     let mut chosen = None;
     // Clicking into the name field must leave the menu open.
-    egui::Popup::context_menu(label).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        for name in names.iter().filter(|n| Some(n.as_str()) != current) {
-            if ui.button(t!("Move to {name}", name = name)).clicked() {
-                chosen = Some(Some(name.clone()));
+    egui::Popup::context_menu(label)
+        .layout(crate::ui::theme::menu_order())
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            for name in names.iter().filter(|n| Some(n.as_str()) != current) {
+                if ui.button(t!("Move to {name}", name = name)).clicked() {
+                    chosen = Some(Some(name.clone()));
+                    ui.close();
+                }
+            }
+            let edit =
+                ui.add(egui::TextEdit::singleline(input).hint_text(t!("New group (Enter)")).desired_width(160.0));
+            if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !input.trim().is_empty() {
+                chosen = Some(Some(std::mem::take(input).trim().to_owned()));
                 ui.close();
             }
-        }
-        let edit = ui.add(egui::TextEdit::singleline(input).hint_text(t!("New group (Enter)")).desired_width(160.0));
-        if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !input.trim().is_empty() {
-            chosen = Some(Some(std::mem::take(input).trim().to_owned()));
-            ui.close();
-        }
-        if current.is_some() && ui.button(t!("Out of the group")).clicked() {
-            chosen = Some(None);
-            ui.close();
-        }
-    });
+            if current.is_some() && ui.button(t!("Out of the group")).clicked() {
+                chosen = Some(None);
+                ui.close();
+            }
+        });
     chosen
 }
 
@@ -1941,7 +1945,7 @@ impl CodeApp {
                                     .font(mono.clone())
                                     .color(pal.accent),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                 if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                     remove_watch = Some(i);
                                 }
@@ -2032,7 +2036,7 @@ impl CodeApp {
                                 }
                                 ui.label(RichText::new(name).strong());
                                 ui.label(RichText::new(members.len().to_string()).small().color(pal.text_dim));
-                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                     if icons::button(ui, Icon::Close, t!("Ungroup (the breakpoints stay)")).clicked() {
                                         ungroup = Some(name.clone());
                                     }
@@ -2062,7 +2066,7 @@ impl CodeApp {
                                     if let Some(to) = group_menu(&label, &names, b.group.as_deref(), &mut group_input) {
                                         regroup = Some((BreakpointRef::Line(path.clone(), b.line), to));
                                     }
-                                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                         if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                             remove_bp = Some((path.clone(), b.line));
                                         }
@@ -2091,7 +2095,7 @@ impl CodeApp {
                                 if *verified == Some(false) {
                                     label.on_hover_text(t!("The debugger found no function by this name"));
                                 }
-                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                     if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                         remove_function = Some(i);
                                     }
@@ -2110,7 +2114,7 @@ impl CodeApp {
                                 RichText::new(t!("when {description} changes", description = d.description))
                                     .color(color),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                 if icons::button(ui, Icon::Close, t!("Remove")).clicked() {
                                     change_data = Some((i, None));
                                 }

@@ -32,11 +32,19 @@ pub(crate) struct PagePreview {
     ready: bool,
     #[cfg(windows)]
     helper: Option<Helper>,
+    /// When the preview was closed, while its program waits to be used again.
+    #[cfg(windows)]
+    parked: Option<std::time::Instant>,
     /// What of ours hid it, for the log.
     covered_by: Option<egui::Rect>,
     /// Our window, for the page's to stay above.
     pub(crate) window: Option<isize>,
 }
+
+/// How long a closed preview's program waits, hidden and on a blank page. Starting the system's
+/// web engine takes half a second to over a second; a waiting one shows a page at once.
+#[cfg(windows)]
+const PARKED_FOR: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 #[cfg(windows)]
 struct Helper {
@@ -232,6 +240,7 @@ impl CodeApp {
         self.page_preview.title.clear();
         #[cfg(windows)]
         {
+            self.page_preview.parked = None;
             // One already running shows the new address.
             if self.page_preview.helper.is_some() && self.page_preview.ready {
                 let line = format!("url {}", self.page_preview.url);
@@ -247,9 +256,15 @@ impl CodeApp {
         self.page_preview.note = None;
         #[cfg(windows)]
         {
-            // Its program ends with it.
-            self.page_preview.helper = None;
-            self.page_preview.ready = false;
+            self.page_preview.title.clear();
+            if self.page_preview.helper.is_some() && self.page_preview.ready {
+                self.page_preview.tell("hide");
+                self.page_preview.tell("url about:blank");
+                self.page_preview.parked = Some(std::time::Instant::now());
+            } else {
+                self.page_preview.helper = None;
+                self.page_preview.ready = false;
+            }
             self.page_preview.shown = false;
             self.page_preview.told = None;
         }
@@ -264,6 +279,16 @@ impl CodeApp {
             {
                 let ctx = ui.ctx().clone();
                 self.page_preview.place(&ctx, None);
+                if let Some(since) = self.page_preview.parked {
+                    let left = PARKED_FOR.saturating_sub(since.elapsed());
+                    if left.is_zero() {
+                        self.page_preview.parked = None;
+                        self.page_preview.helper = None;
+                        self.page_preview.ready = false;
+                    } else {
+                        ctx.request_repaint_after(left);
+                    }
+                }
             }
             return;
         }
@@ -280,12 +305,12 @@ impl CodeApp {
             .frame(egui::Frame::new().fill(pal.editor_bg))
             .show(ui, |ui| {
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                crate::ui::theme::reading_row(ui, |ui| {
                     ui.add_space(8.0);
                     let title = &self.page_preview.title;
                     ui.label(RichText::new(if title.is_empty() { t!("Page") } else { title }).strong())
                         .on_hover_text(&self.page_preview.url);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                         ui.add_space(6.0);
                         close = ui.small_button(t!("Close")).clicked();
                         browser = ui
@@ -300,7 +325,7 @@ impl CodeApp {
                     });
                 });
                 if let Some(note) = self.page_preview.note.clone() {
-                    ui.horizontal_wrapped(|ui| {
+                    crate::ui::theme::reading_row_wrapped(ui, |ui| {
                         ui.add_space(8.0);
                         ui.label(RichText::new(note).small().color(pal.modified));
                         #[cfg(windows)]
@@ -311,6 +336,12 @@ impl CodeApp {
                 }
                 let (rect, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
                 area = Some(rect);
+                #[cfg(windows)]
+                if self.page_preview.helper.is_some() && !self.page_preview.ready {
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let middle = egui::Align2::CENTER_CENTER;
+                    ui.painter().text(rect.center(), middle, t!("Loading…"), font, pal.text_dim);
+                }
             });
         // Not while one of our own windows or menus lies over it, or ours is minimized.
         let minimized = ctx.input(|i| i.viewport().minimized).unwrap_or(false);

@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use crate::commands::Command;
 use coiman_core::project::git::{self, Commit, FileChange, Hunk, Repo, Stash, Status};
 use coiman_core::project::leftovers::{self, Leftover};
-use egui::{Align, Color32, Pos2, Rect, RichText, Sense, Vec2};
+use egui::{Color32, Pos2, Rect, RichText, Sense, Vec2};
 
 use crate::document::Document;
 use crate::ui::editor_view::{ChangeKind, ChangeMark, Decorations};
@@ -818,7 +818,7 @@ impl CodeApp {
             ui.label(RichText::new(&view.rel).strong());
             ui.label(RichText::new(t!("({sides})", sides = sides)).small().color(pal.text_dim));
             ui.label(RichText::new(format!("{} change(s)", view.hunks.len())).small().color(pal.text_dim));
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if ui.small_button(t!("Close")).clicked() {
                     close = true;
                 }
@@ -901,9 +901,8 @@ impl CodeApp {
                     && (r == 0 || view.rows[r - 1].hunk != Some(k))
                     && !read_only
                 {
-                    let mut child = ui.new_child(
-                        egui::UiBuilder::new().max_rect(mid).layout(egui::Layout::left_to_right(Align::Center)),
-                    );
+                    let mut child =
+                        ui.new_child(egui::UiBuilder::new().max_rect(mid).layout(crate::ui::theme::reading_order()));
                     if history {
                         if child.small_button(t!("Revert")).on_hover_text(t!("Bring back these lines")).clicked() {
                             action = Some((k, true));
@@ -1021,16 +1020,18 @@ impl CodeApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.label(&c.text);
-                    ui.label(RichText::new(t!("This can't be undone.")).color(theme::colors().text_dim));
-                    ui.horizontal(|ui| {
-                        if ui.button(if c.stash.is_some() { t!("Drop") } else { t!("Discard") }).clicked() {
-                            confirmed = Some(true);
-                        }
-                        if ui.button(t!("Cancel")).clicked() {
-                            confirmed = Some(false);
-                        }
-                    });
+                    crate::ui::theme::reading_page(ui, |ui| {
+                        ui.label(&c.text);
+                        ui.label(RichText::new(t!("This can't be undone.")).color(theme::colors().text_dim));
+                        ui.horizontal(|ui| {
+                            if ui.button(if c.stash.is_some() { t!("Drop") } else { t!("Discard") }).clicked() {
+                                confirmed = Some(true);
+                            }
+                            if ui.button(t!("Cancel")).clicked() {
+                                confirmed = Some(false);
+                            }
+                        });
+                    })
                 });
         }
         if let Some(yes) = confirmed
@@ -1078,36 +1079,38 @@ impl CodeApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.set_max_width(640.0);
-                ui.label(tn!(
-                    "One line looks left from debugging. Click it to see it.",
-                    "{n} lines look left from debugging. Click one to see it.",
-                    found.len()
-                ));
-                egui::ScrollArea::both().max_height(260.0).show(ui, |ui| {
-                    for l in found {
-                        if ui.add(egui::Link::new(format!("{}:{}", l.path, l.line))).clicked() {
-                            open = Some((l.path.clone(), l.line));
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.set_max_width(640.0);
+                    ui.label(tn!(
+                        "One line looks left from debugging. Click it to see it.",
+                        "{n} lines look left from debugging. Click one to see it.",
+                        found.len()
+                    ));
+                    egui::ScrollArea::both().max_height(260.0).show(ui, |ui| {
+                        for l in found {
+                            if ui.add(egui::Link::new(format!("{}:{}", l.path, l.line))).clicked() {
+                                open = Some((l.path.clone(), l.line));
+                            }
+                            ui.horizontal(|ui| {
+                                ui.add_space(12.0);
+                                ui.add(egui::Label::new(RichText::new(&l.text).monospace()).extend());
+                                ui.label(RichText::new(l.why).color(theme::colors().text_dim));
+                            });
                         }
-                        ui.horizontal(|ui| {
-                            ui.add_space(12.0);
-                            ui.add(egui::Label::new(RichText::new(&l.text).monospace()).extend());
-                            ui.label(RichText::new(l.why).color(theme::colors().text_dim));
-                        });
-                    }
-                });
-                ui.label(
-                    RichText::new(t!("A line with leftover:ok in it isn't asked about."))
-                        .color(theme::colors().text_dim),
-                );
-                ui.horizontal(|ui| {
-                    if ui.button(t!("Commit Anyway")).clicked() {
-                        choice = Some(true);
-                    }
-                    if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                        choice = Some(false);
-                    }
-                });
+                    });
+                    ui.label(
+                        RichText::new(t!("A line with leftover:ok in it isn't asked about."))
+                            .color(theme::colors().text_dim),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui.button(t!("Commit Anyway")).clicked() {
+                            choice = Some(true);
+                        }
+                        if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            choice = Some(false);
+                        }
+                    });
+                })
             });
         if let Some((rel, line)) = open {
             let path = self.git.repo.as_ref().map(|r| r.root.join(&rel));
@@ -1261,7 +1264,7 @@ impl CodeApp {
         let pal = theme::colors();
         ui.horizontal(|ui| {
             ui.label(RichText::new(t!("SOURCE CONTROL")).small().strong());
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if self.git.repo.is_some() && icons::button(ui, Icon::Refresh, t!("Refresh")).clicked() {
                     self.git_refresh_soon(&ctx, 0.0);
                 }
@@ -1407,7 +1410,7 @@ impl CodeApp {
                 }
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("{title}  {}", files.len())).small().strong());
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| match kind {
+                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| match kind {
                         1 => {
                             if icons::button(ui, Icon::Minus, t!("Unstage All")).clicked() {
                                 unstage.extend(files.iter().map(|f| f.rel.clone()));
@@ -1436,7 +1439,7 @@ impl CodeApp {
                         } else if resp.clicked() {
                             open = Some((f.path.clone(), kind == 1, f.kind));
                         }
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                             ui.label(RichText::new(f.kind.to_string()).color(kind_color(f.kind)).strong());
                             if kind == 1 {
                                 if icons::button(ui, Icon::Minus, t!("Unstage Changes")).clicked() {
@@ -1463,7 +1466,7 @@ impl CodeApp {
                 ui.label(RichText::new(t!("Stashes  {count}", count = self.git.stashes.len())).small().strong());
                 for stash in &self.git.stashes {
                     ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                             if ui.small_button(t!("Drop")).on_hover_text(t!("Delete this stash")).clicked() {
                                 list_action = Some(ListAction::Drop(stash.clone()));
                             }

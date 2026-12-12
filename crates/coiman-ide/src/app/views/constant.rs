@@ -267,7 +267,7 @@ impl CodeApp {
             }
             let color = if self.constant.failed { red } else { pal.text_dim };
             ui.label(RichText::new(&self.constant.state).color(color));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if self.constant.target.is_some() {
                     stop = ui.button(t!("Stop")).clicked();
                     again = ui.button(t!("Run Again")).clicked();

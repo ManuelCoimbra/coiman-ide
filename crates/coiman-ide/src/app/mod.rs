@@ -309,6 +309,8 @@ pub struct CodeApp {
     pub(crate) startup_probe: Option<(std::time::Instant, std::time::Duration, PathBuf)>,
     /// When the program started, until its first frame is logged.
     pub(crate) first_frame_from: Option<std::time::Instant>,
+    /// When the first frame's last logged step ended (see `first_step`).
+    first_frame_step: Option<std::time::Instant>,
     /// Whether the window was checked against the screen once the screen's size was known.
     fitted_to_screen: bool,
     pub(crate) pending_session: Option<coiman_core::project::session::Session>,
@@ -489,6 +491,7 @@ impl CodeApp {
             last_title: String::new(),
             startup_probe: None,
             first_frame_from: None,
+            first_frame_step: None,
             fitted_to_screen: false,
             pending_session: None,
             pending_docs: std::collections::VecDeque::new(),
@@ -571,6 +574,8 @@ impl CodeApp {
     /// One frame of the window.
     fn draw_frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // Its clock starts here.
+        self.first_step("");
         let mono = crate::ui::theme::style() == crate::ui::theme::Style::Terminal;
         if mono != self.mono_ui {
             self.mono_ui = mono;
@@ -598,6 +603,7 @@ impl CodeApp {
         self.pump_run_preview(&ctx);
         self.pump_zoom(&ctx);
         self.pump_bookmarks();
+        self.first_step("reading what changed");
         self.pump_prints(&ctx);
         self.pump_auto_save(&ctx);
         self.pump_font_load(&ctx);
@@ -616,16 +622,19 @@ impl CodeApp {
         self.pump_coverage(&ctx);
         self.periodic_backup(&ctx);
         self.pump_syntax(&ctx);
+        self.first_step("checking files");
         self.pump_watcher(&ctx);
         self.pump_lsp(&ctx);
         self.pump_tag_rename();
         self.pump_git(&ctx);
+        self.first_step("language servers and Git");
         self.pump_cargo(&ctx);
         self.pump_stale_problems();
         self.pump_maven(&ctx);
         self.pump_vscode_report();
         self.pump_debug(&ctx);
         self.pump_plugins(&ctx);
+        self.first_step("running and extensions");
         // The last terminal's shell exited: close the panel, as VS Code does.
         if self.terminal.pump(&ctx) {
             if self.panel_tab == PanelTab::Terminal {
@@ -654,6 +663,7 @@ impl CodeApp {
         self.pump_system_theme(&ctx);
         self.pump_background(&ctx);
         self.log_what_changed(&ctx);
+        self.first_step("the theme");
         // What islands stand on.
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::colors().activity_bg);
         // The title bar stays in Zen mode: it holds the window buttons.
@@ -668,6 +678,7 @@ impl CodeApp {
                 .show(ui, |ui| self.trust_bar(ui));
             trust_island = Some(bar.response.rect - gaps);
         }
+        self.first_step("the title bar");
         let dock = theme::dock();
         // The dock strip spaces itself from what's above: no gap of their own below them, or
         // the dock sits off the middle of the space it seems to have.
@@ -719,6 +730,7 @@ impl CodeApp {
             }
         }
 
+        self.first_step("the dock or status bar");
         let classic = !theme::islands();
         let mut islands: Vec<egui::Rect> = trust_island.into_iter().collect();
         let (mut sides, mut panels) = (Vec::new(), Vec::new());
@@ -776,6 +788,7 @@ impl CodeApp {
             islands.extend(place);
         }
 
+        self.first_step("the side bar");
         self.agents_prepare();
         // In the Dock layout an unpinned Agents window floats over the code instead (agents_sheet).
         let agents_right = self.agents.is_open()
@@ -817,6 +830,7 @@ impl CodeApp {
             }
         }
 
+        self.first_step("the Agents panel");
         let right_view = self.rails.right_view.filter(|_| !zen && !classic && !dock && !agents_right);
         if right_view.is_some() {
             self.rails.right_last = right_view;
@@ -932,6 +946,7 @@ impl CodeApp {
             islands.extend(place);
         }
 
+        self.first_step("the panels");
         // In the Dock layout nothing stands to the editor's left (no tool rail) unless the side
         // bar does: then it keeps the window's edge itself.
         let side_in_layout = left_open && !floating;
@@ -1086,6 +1101,7 @@ impl CodeApp {
                 self.other_pane(ui, rect, opts);
             }
         });
+        self.first_step("the editor");
         if floating && !zen {
             self.side_sheet(&ctx, central.response.rect - gaps, left_open);
         }
@@ -1101,6 +1117,7 @@ impl CodeApp {
             islands.push(central.response.rect - gaps);
             theme::round_island_corners(&ctx, &islands);
         }
+        self.first_step("the background");
         let mark = self.macro_mark();
         self.lsp_popups(&ctx);
         self.macro_watch(mark);
@@ -1129,6 +1146,7 @@ impl CodeApp {
         self.find_overlay(&ctx);
         self.pump_session();
 
+        self.first_step("the windows");
         if self.palette.open {
             self.palette.plugin_commands = self.plugin_commands();
             self.palette.packs_off =
@@ -1204,6 +1222,7 @@ impl CodeApp {
             _ => {}
         }
 
+        self.first_step("the palette");
         self.preview_theme(&ctx);
         self.recolor_semantic_tokens();
         self.restore_terminals(&ctx);
@@ -1213,6 +1232,7 @@ impl CodeApp {
         self.stopped_work_ui(&ctx);
         self.can_run_window(&ctx);
         self.terminal.paste_prompt(&ctx);
+        self.first_step("restoring");
         self.take_file_drops(&ctx);
         cmd = cmd.or(self.tour_ui(&ctx));
 
@@ -1225,8 +1245,10 @@ impl CodeApp {
             self.refocus_after_palette = true;
             ctx.request_repaint();
         }
+        self.first_step("commands");
         self.update_title(&ctx);
         self.fit_to_screen(&ctx);
+        self.first_step("the window's title");
         if let Some(started) = self.first_frame_from.take() {
             coiman_core::applog::info(&format!("startup: first frame after {} ms", started.elapsed().as_millis()));
         }
@@ -1240,6 +1262,14 @@ impl CodeApp {
 }
 
 impl CodeApp {
+    /// Logs what of the first frame took long, up to here since the last call. Nothing later.
+    fn first_step(&mut self, what: &str) {
+        if self.first_frame_from.is_some() {
+            let clock = self.first_frame_step.get_or_insert_with(std::time::Instant::now);
+            slow_step(what, clock);
+        }
+    }
+
     /// A window opened larger than the screen (the default size, or one saved on a bigger
     /// screen) is maximized instead of running off its edges. Checked once, as soon as the
     /// screen's size is known.

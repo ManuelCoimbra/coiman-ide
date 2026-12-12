@@ -60,80 +60,83 @@ impl CodeApp {
             .default_width(420.0)
             .default_pos(theme::window_spot(ctx, 420.0))
             .show(ctx, |ui| {
-                match &shown.read {
-                    Err(e) => {
-                        ui.label(t!("Couldn't read {path}: {e}", path = shown.path.display(), e = e));
-                    }
-                    Ok(p) => {
-                        let date =
-                            |t: Option<std::time::SystemTime>| t.map_or_else(|| "-".to_owned(), dir_listing::date_text);
-                        let size = match (p.size, &shown.counted) {
-                            (Some(bytes), _) => format!("{} ({bytes} bytes)", dir_listing::human_size(bytes)),
-                            (None, Some(c)) => {
-                                let more = if c.stopped { " (counting stopped: there is more)" } else { "" };
-                                format!(
-                                    "{}, in {} file{} and {} folder{}{more}",
-                                    dir_listing::human_size(c.bytes),
-                                    c.files,
-                                    if c.files == 1 { "" } else { "s" },
-                                    c.folders,
-                                    if c.folders == 1 { "" } else { "s" },
-                                )
-                            }
-                            (None, None) => "Counting…".to_owned(),
-                        };
-                        egui::Grid::new("properties_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                            let row = |ui: &mut egui::Ui, label: &str, value: String| {
-                                ui.label(RichText::new(label).color(pal.text_dim));
-                                ui.add(egui::Label::new(value).wrap().selectable(true));
-                                ui.end_row();
+                crate::ui::theme::reading_page(ui, |ui| {
+                    match &shown.read {
+                        Err(e) => {
+                            ui.label(t!("Couldn't read {path}: {e}", path = shown.path.display(), e = e));
+                        }
+                        Ok(p) => {
+                            let date = |t: Option<std::time::SystemTime>| {
+                                t.map_or_else(|| "-".to_owned(), dir_listing::date_text)
                             };
-                            row(ui, t!("Name"), p.name.clone());
-                            row(ui, t!("Kind"), p.kind.clone());
-                            if let Some(dir) = &p.location {
-                                row(ui, t!("Location"), dir.display().to_string());
+                            let size = match (p.size, &shown.counted) {
+                                (Some(bytes), _) => format!("{} ({bytes} bytes)", dir_listing::human_size(bytes)),
+                                (None, Some(c)) => {
+                                    let more = if c.stopped { " (counting stopped: there is more)" } else { "" };
+                                    format!(
+                                        "{}, in {} file{} and {} folder{}{more}",
+                                        dir_listing::human_size(c.bytes),
+                                        c.files,
+                                        if c.files == 1 { "" } else { "s" },
+                                        c.folders,
+                                        if c.folders == 1 { "" } else { "s" },
+                                    )
+                                }
+                                (None, None) => "Counting…".to_owned(),
+                            };
+                            egui::Grid::new("properties_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                                let row = |ui: &mut egui::Ui, label: &str, value: String| {
+                                    ui.label(RichText::new(label).color(pal.text_dim));
+                                    ui.add(egui::Label::new(value).wrap().selectable(true));
+                                    ui.end_row();
+                                };
+                                row(ui, t!("Name"), p.name.clone());
+                                row(ui, t!("Kind"), p.kind.clone());
+                                if let Some(dir) = &p.location {
+                                    row(ui, t!("Location"), dir.display().to_string());
+                                }
+                                if let Some(to) = &p.link {
+                                    row(ui, t!("Link to"), to.display().to_string());
+                                }
+                                row(ui, t!("Size"), size);
+                                row(ui, t!("Modified"), date(p.modified));
+                                row(ui, t!("Created"), date(p.created));
+                                row(ui, t!("Opened"), date(p.accessed));
+                                let mut flags = Vec::new();
+                                if p.readonly {
+                                    flags.push("read-only");
+                                }
+                                if p.hidden {
+                                    flags.push("hidden");
+                                }
+                                row(ui, "Marked", if flags.is_empty() { "-".to_owned() } else { flags.join(", ") });
+                                if let Some(mode) = &p.mode {
+                                    row(ui, t!("Permissions"), mode.clone());
+                                }
+                            });
+                            if let Some(c) = shown.counted.filter(|c| c.unreadable > 0) {
+                                ui.label(
+                                    RichText::new(t!(
+                                        "{unreadable} folder(s) inside couldn't be read.",
+                                        unreadable = c.unreadable
+                                    ))
+                                    .small()
+                                    .color(pal.text_dim),
+                                );
                             }
-                            if let Some(to) = &p.link {
-                                row(ui, t!("Link to"), to.display().to_string());
-                            }
-                            row(ui, t!("Size"), size);
-                            row(ui, t!("Modified"), date(p.modified));
-                            row(ui, t!("Created"), date(p.created));
-                            row(ui, t!("Opened"), date(p.accessed));
-                            let mut flags = Vec::new();
-                            if p.readonly {
-                                flags.push("read-only");
-                            }
-                            if p.hidden {
-                                flags.push("hidden");
-                            }
-                            row(ui, "Marked", if flags.is_empty() { "-".to_owned() } else { flags.join(", ") });
-                            if let Some(mode) = &p.mode {
-                                row(ui, t!("Permissions"), mode.clone());
-                            }
-                        });
-                        if let Some(c) = shown.counted.filter(|c| c.unreadable > 0) {
-                            ui.label(
-                                RichText::new(t!(
-                                    "{unreadable} folder(s) inside couldn't be read.",
-                                    unreadable = c.unreadable
-                                ))
-                                .small()
-                                .color(pal.text_dim),
-                            );
                         }
                     }
-                }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button(t!("Copy path")).clicked() {
-                        ui.ctx().copy_text(shown.path.display().to_string());
-                    }
-                    if ui.button(t!("Show in File Manager")).clicked() {
-                        show_in = Some(shown.path.clone());
-                    }
-                    close = ui.button(t!("Close")).clicked();
-                });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button(t!("Copy path")).clicked() {
+                            ui.ctx().copy_text(shown.path.display().to_string());
+                        }
+                        if ui.button(t!("Show in File Manager")).clicked() {
+                            show_in = Some(shown.path.clone());
+                        }
+                        close = ui.button(t!("Close")).clicked();
+                    });
+                })
             });
         if let Some(path) = show_in {
             self.reveal_in_file_manager(&path);

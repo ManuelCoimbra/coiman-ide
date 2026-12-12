@@ -12,8 +12,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
   language services milestone. Works on Android too.
 - **Right to left, first part**: Settings > Look > Direction mirrors the window's edges (activity
   bar, rails, side bar, side panels), the title bar and the window's buttons, the explorer and
-  the other side bar views, the tab strip, the menus, Settings, the Welcome page, the dock and the
-  status bar; Automatic follows the interface language.
+  the other side bar views, the tab strip, the menus, Settings, the Welcome page, the dock, the
+  status bar, the right-click menus, the dialogs, the bottom panels, the Agents panel and the
+  notebook. Automatic follows the interface language. In the editor, the cursor, the selection and
+  clicks land on the letter they belong to on lines with right-to-left text. The Markdown preview
+  lays out each paragraph, list and quote by the direction of its own text.
+- **The interface in Hebrew, Egyptian Arabic, Urdu, Hindi, Japanese, Korean and Russian**: not read
+  by native speakers yet, so corrections are welcome
+  ([docs/TRANSLATING.md](docs/TRANSLATING.md)). The Agents panel is translated too, in every
+  language.
 - **HolyC and CURSED**: colors, comments and Coiman's own completion and Go to Definition for
   `.HC`/`.HH` and `.💀` files.
 - **Android terminal**: the APK can carry its own Linux system (bash, python, git), unpacked into
@@ -51,6 +58,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Opening**: the Welcome page asked Git for your name and held the window until it answered, over
+  a second the first time Git runs in a while. Git is now asked in the background.
+- **Closing**: the window goes as soon as everything is kept. It used to stay until the language
+  servers had stopped, up to half a second for each.
+- **Page preview**: closing it keeps its web engine ready for five minutes, so opening it again
+  shows the page at once. While the engine starts, the panel says it's loading.
+- **Code with Hebrew or Arabic in it** always reads from the left, in the editor, the search results
+  and the notebook: a comment that began in Hebrew had its `<!--` and `-->` swapped.
+- **Japanese text** stood higher than the rest of its line (with Windows' Yu Gothic font).
 - **Long sessions slowed down**: every file opened left a drawing layer behind, so frames took
   longer the more files had been opened. Found by the two-hour soak test.
 - **Closed files stayed in memory**: their colors, hints and checks were kept until Coiman was

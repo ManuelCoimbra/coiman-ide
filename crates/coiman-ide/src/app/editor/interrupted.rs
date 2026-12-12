@@ -58,7 +58,7 @@ impl CodeApp {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 110.0))
-            .show(ctx, |ui| {
+            .show(ctx, |ui| crate::ui::theme::reading_page(ui, |ui| {
                 ui.set_max_width(600.0);
                 ui.label(
                     "Coiman stopped while this work was going on. Finish it, or put back what was done: nothing is \
@@ -123,7 +123,7 @@ to {}", to.display()));
                         ui.label(t!("Working…"));
                     }
                 });
-            });
+            }));
         if later {
             self.stopped_work.list.clear();
         }
@@ -189,34 +189,43 @@ to {}", to.display()));
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 80.0))
             .show(ctx, |ui| {
-                ui.set_max_width(560.0);
-                ui.label(
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.set_max_width(560.0);
+                    ui.label(
                     "Saving these stopped half way, so the files may be part old and part new. The whole text of each \
                      was kept.",
                 );
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for (i, save) in self.interrupted_saves.iter().enumerate() {
-                        ui.separator();
-                        ui.label(egui::RichText::new(save.path.display().to_string()).strong());
-                        if save.changed_since {
-                            ui.label(t!("The file was changed after that: look at the kept text before restoring it."));
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for (i, save) in self.interrupted_saves.iter().enumerate() {
+                            ui.separator();
+                            ui.label(egui::RichText::new(save.path.display().to_string()).strong());
+                            if save.changed_since {
+                                ui.label(t!(
+                                    "The file was changed after that: look at the kept text before restoring it."
+                                ));
+                            }
+                            ui.horizontal(|ui| {
+                                let restore =
+                                    ui.button(t!("Restore")).on_hover_text(t!("Put the kept text in the file"));
+                                if restore.clicked() {
+                                    chosen = Some((i, Choice::Restore));
+                                }
+                                if ui
+                                    .button(t!("Show the Kept Text"))
+                                    .on_hover_text(t!("In a tab of its own"))
+                                    .clicked()
+                                {
+                                    chosen = Some((i, Choice::Show));
+                                }
+                                if ui.button(t!("Discard")).on_hover_text(t!("Keep the file as it is")).clicked() {
+                                    chosen = Some((i, Choice::Discard));
+                                }
+                            });
                         }
-                        ui.horizontal(|ui| {
-                            let restore = ui.button(t!("Restore")).on_hover_text(t!("Put the kept text in the file"));
-                            if restore.clicked() {
-                                chosen = Some((i, Choice::Restore));
-                            }
-                            if ui.button(t!("Show the Kept Text")).on_hover_text(t!("In a tab of its own")).clicked() {
-                                chosen = Some((i, Choice::Show));
-                            }
-                            if ui.button(t!("Discard")).on_hover_text(t!("Keep the file as it is")).clicked() {
-                                chosen = Some((i, Choice::Discard));
-                            }
-                        });
-                    }
-                });
-                ui.separator();
-                later = ui.button(t!("Later")).on_hover_text(t!("Asked again on the next start")).clicked();
+                    });
+                    ui.separator();
+                    later = ui.button(t!("Later")).on_hover_text(t!("Asked again on the next start")).clicked();
+                })
             });
         if later {
             self.interrupted_saves.clear();

@@ -435,7 +435,7 @@ impl CodeApp {
         let (mut pause, mut pin, mut unpin, mut go) = (false, false, None, None);
         let (mut move_it, mut close) = (false, false);
         ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                 if state.beside {
                     close = ui.button(t!("Close")).clicked();
                 }

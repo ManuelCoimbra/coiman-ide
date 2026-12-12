@@ -143,12 +143,14 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
    none fits; the first languages through it on Windows, Linux, macOS and Android. Then the
    HolyC and CURSED programming languages on it.
 2. **Right-to-left interface**: the window mirrored, then the interface in Hebrew, Arabic
-   (Darija, Masri, Levantine), Hindi and Urdu ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)).
+   (Darija, Masri, Levantine), Hindi and Urdu ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)). Darija and
+   Levantine are left.
 3. **Environment and changes**: health and drift, missing settings, saving to slow, locked or
    full drives, why it was slow; order of a review, what is reviewed kept, moved code, tests that
    reach changed lines, lines an agent wrote.
+   Planned step by step in [ENVIRONMENT-AND-CHANGES.md](ENVIRONMENT-AND-CHANGES.md).
 4. **The editor**: tab groups, undo as a tree, settings per project, mouse shortcuts, spelling,
-   problems in every file. Interface in Japanese, Korean, Russian.
+   problems in every file. The interface in Japanese, Korean and Russian is done.
 5. **Access**: larger targets, spacing, less motion, colour vision. Interface in Indonesian,
    Turkish, German.
 6. **Converting code** between languages: research first, then both sides shown and checked to

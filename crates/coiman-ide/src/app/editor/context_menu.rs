@@ -101,10 +101,13 @@ impl CodeApp {
                             (_, Some(c)) => self.keymap.shortcut_text(c),
                             _ => String::new(),
                         };
-                        let button = egui::Button::new(label)
-                            .right_text(RichText::new(keys).color(pal.text_dim))
-                            .frame(false)
-                            .min_size(egui::vec2(ui.available_width(), 0.0));
+                        let keys = RichText::new(keys).color(pal.text_dim);
+                        let button = if coiman_core::i18n::right_to_left() {
+                            egui::Button::new((keys, egui::Atom::grow(), label))
+                        } else {
+                            egui::Button::new(label).right_text(keys)
+                        };
+                        let button = button.frame(false).min_size(egui::vec2(ui.available_width(), 0.0));
                         if ui.add_enabled(enabled, button).clicked() {
                             chosen = Some(i);
                         }

@@ -96,113 +96,116 @@ impl CodeApp {
                     .inner_margin(egui::Margin::symmetric(18, 12)),
             )
             .show(ctx, |ui| {
-                ui.set_max_width(size.x - 36.0);
-                ui.label(
-                    RichText::new(
-                        "Color and icon themes from open-vsx.org, fetched with curl. Only an extension's themes \
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.set_max_width(size.x - 36.0);
+                    ui.label(
+                        RichText::new(
+                            "Color and icon themes from open-vsx.org, fetched with curl. Only an extension's themes \
                          are taken: never its code, snippets or languages.",
-                    )
-                    .color(pal.text_dim),
-                );
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let edit = ui.add(
-                        egui::TextEdit::singleline(&mut state.query)
-                            .hint_text(t!("Search themes: nord, catppuccin, icons..."))
-                            .desired_width((ui.available_width() - 90.0).max(100.0)),
+                        )
+                        .color(pal.text_dim),
                     );
-                    let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if ui.add_enabled(state.searching.is_none(), egui::Button::new(t!("Search"))).clicked() || enter {
-                        ask = Some(Ask::Search);
-                    }
-                    if state.searching.is_some() {
-                        ui.spinner();
-                    }
-                });
-                if let Some((id, result)) = &state.done {
                     ui.add_space(6.0);
-                    match result {
-                        Ok(added) => {
-                            ui.label(RichText::new(t!("Installed from {id}:", id = id)).strong());
-                            ui.horizontal_wrapped(|ui| {
-                                for label in &added.themes {
-                                    if ui.button(t!("Use {label}", label = label)).clicked() {
-                                        ask = Some(Ask::UseTheme(label.clone()));
+                    ui.horizontal(|ui| {
+                        let edit = ui.add(
+                            egui::TextEdit::singleline(&mut state.query)
+                                .hint_text(t!("Search themes: nord, catppuccin, icons..."))
+                                .desired_width((ui.available_width() - 90.0).max(100.0)),
+                        );
+                        let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if ui.add_enabled(state.searching.is_none(), egui::Button::new(t!("Search"))).clicked() || enter
+                        {
+                            ask = Some(Ask::Search);
+                        }
+                        if state.searching.is_some() {
+                            ui.spinner();
+                        }
+                    });
+                    if let Some((id, result)) = &state.done {
+                        ui.add_space(6.0);
+                        match result {
+                            Ok(added) => {
+                                ui.label(RichText::new(t!("Installed from {id}:", id = id)).strong());
+                                ui.horizontal_wrapped(|ui| {
+                                    for label in &added.themes {
+                                        if ui.button(t!("Use {label}", label = label)).clicked() {
+                                            ask = Some(Ask::UseTheme(label.clone()));
+                                        }
                                     }
-                                }
-                                for (pack, label) in &added.icon_packs {
-                                    if ui.button(t!("Use {label} icons", label = label)).clicked() {
-                                        ask = Some(Ask::UseIcons(pack.clone()));
+                                    for (pack, label) in &added.icon_packs {
+                                        if ui.button(t!("Use {label} icons", label = label)).clicked() {
+                                            ask = Some(Ask::UseIcons(pack.clone()));
+                                        }
                                     }
+                                });
+                                for why in &added.skipped {
+                                    ui.label(RichText::new(why).small().color(pal.text_dim));
                                 }
-                            });
-                            for why in &added.skipped {
-                                ui.label(RichText::new(why).small().color(pal.text_dim));
+                            }
+                            Err(e) => {
+                                ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), format!("{id}: {e}"));
                             }
                         }
-                        Err(e) => {
-                            ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), format!("{id}: {e}"));
+                    }
+                    ui.separator();
+                    let installing = state.installing.as_ref().map(|(id, _)| id.clone());
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match &state.results {
+                        None if state.searching.is_some() => {
+                            ui.label(RichText::new(t!("Searching...")).color(pal.text_dim));
                         }
-                    }
-                }
-                ui.separator();
-                let installing = state.installing.as_ref().map(|(id, _)| id.clone());
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match &state.results {
-                    None if state.searching.is_some() => {
-                        ui.label(RichText::new(t!("Searching...")).color(pal.text_dim));
-                    }
-                    None => {
-                        ui.label(
-                            RichText::new(t!(
-                                "Nothing is fetched until you search. An empty search lists the most downloaded."
-                            ))
-                            .color(pal.text_dim),
-                        );
-                    }
-                    Some(Err(e)) => {
-                        ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), e);
-                    }
-                    Some(Ok(found)) if found.is_empty() => {
-                        ui.label(RichText::new(t!("No themes found.")).color(pal.text_dim));
-                    }
-                    Some(Ok(found)) => {
-                        for item in found {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.set_width((ui.available_width() - 110.0).max(120.0));
-                                    let mut title = RichText::new(&item.display_name).strong();
-                                    if item.display_name.is_empty() {
-                                        title = RichText::new(item.id()).strong();
-                                    }
-                                    ui.label(title);
-                                    let mut by =
-                                        format!("{} · {} · {} downloads", item.id(), item.version, item.downloads);
-                                    if item.verified {
-                                        by.push_str(" · verified publisher");
-                                    }
-                                    ui.label(RichText::new(by).small().color(pal.text_dim));
-                                    if !item.description.is_empty() {
-                                        ui.add(
-                                            egui::Label::new(RichText::new(&item.description).color(pal.text_dim))
-                                                .wrap(),
-                                        );
-                                    }
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if installing.as_deref() == Some(item.id().as_str()) {
-                                        ui.spinner();
-                                    } else if ui
-                                        .add_enabled(installing.is_none(), egui::Button::new(t!("Install")))
-                                        .clicked()
-                                    {
-                                        ask = Some(Ask::Install(Box::new(item.clone())));
-                                    }
-                                });
-                            });
-                            ui.add_space(6.0);
+                        None => {
+                            ui.label(
+                                RichText::new(t!(
+                                    "Nothing is fetched until you search. An empty search lists the most downloaded."
+                                ))
+                                .color(pal.text_dim),
+                            );
                         }
-                    }
-                });
+                        Some(Err(e)) => {
+                            ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), e);
+                        }
+                        Some(Ok(found)) if found.is_empty() => {
+                            ui.label(RichText::new(t!("No themes found.")).color(pal.text_dim));
+                        }
+                        Some(Ok(found)) => {
+                            for item in found {
+                                ui.horizontal(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width((ui.available_width() - 110.0).max(120.0));
+                                        let mut title = RichText::new(&item.display_name).strong();
+                                        if item.display_name.is_empty() {
+                                            title = RichText::new(item.id()).strong();
+                                        }
+                                        ui.label(title);
+                                        let mut by =
+                                            format!("{} · {} · {} downloads", item.id(), item.version, item.downloads);
+                                        if item.verified {
+                                            by.push_str(" · verified publisher");
+                                        }
+                                        ui.label(RichText::new(by).small().color(pal.text_dim));
+                                        if !item.description.is_empty() {
+                                            ui.add(
+                                                egui::Label::new(RichText::new(&item.description).color(pal.text_dim))
+                                                    .wrap(),
+                                            );
+                                        }
+                                    });
+                                    ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
+                                        if installing.as_deref() == Some(item.id().as_str()) {
+                                            ui.spinner();
+                                        } else if ui
+                                            .add_enabled(installing.is_none(), egui::Button::new(t!("Install")))
+                                            .clicked()
+                                        {
+                                            ask = Some(Ask::Install(Box::new(item.clone())));
+                                        }
+                                    });
+                                });
+                                ui.add_space(6.0);
+                            }
+                        }
+                    });
+                })
             });
         self.open_vsx.open = open;
         match ask {

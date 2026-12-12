@@ -304,7 +304,7 @@ impl AgentsUi {
     fn delete_session(&mut self, session: SessionInfo) {
         self.delete_pending = None;
         if self.running || self.session_loading {
-            self.status = Some("Stop the active task before deleting a session".to_owned());
+            self.status = Some(t!("Stop the active task before deleting a session").to_owned());
             return;
         }
         self.deleting = true;
@@ -315,7 +315,7 @@ impl AgentsUi {
     /// Opens a past session.
     fn open_session(&mut self, session: SessionInfo) {
         if self.running || self.session_loading {
-            self.status = Some("Stop the active task before switching sessions".to_owned());
+            self.status = Some(t!("Stop the active task before switching sessions").to_owned());
             return;
         }
         self.last_changed_files.clear();
@@ -337,7 +337,7 @@ impl AgentsUi {
             && at.elapsed() < std::time::Duration::from_secs(2)
         {
             self.input.clear();
-            self.status = Some("Duplicate prompt ignored".to_owned());
+            self.status = Some(t!("Duplicate prompt ignored").to_owned());
             return;
         }
         if let Some(command) = text.strip_prefix('/') {
@@ -345,11 +345,11 @@ impl AgentsUi {
             return;
         }
         if !root.is_some_and(trust::is_trusted) {
-            self.status = Some("The working folder is restricted. Trust it before starting an agent.".to_owned());
+            self.status = Some(t!("The working folder is restricted. Trust it before starting an agent.").to_owned());
             return;
         }
         if self.plugin.is_none() {
-            self.status = Some("The Agents extension isn't running".to_owned());
+            self.status = Some(t!("The Agents extension isn't running").to_owned());
             return;
         }
         let rendered = self.with_attachments(&text);
@@ -357,7 +357,7 @@ impl AgentsUi {
             self.messages.last().is_some_and(|message| message.role == Role::User && message_text(message) == rendered);
         if duplicate_last {
             self.input.clear();
-            self.status = Some("Duplicate prompt ignored".to_owned());
+            self.status = Some(t!("Duplicate prompt ignored").to_owned());
             return;
         }
         let attachments = std::mem::take(&mut self.attached);
@@ -397,7 +397,7 @@ impl AgentsUi {
     /// Starts a fresh chat.
     fn new_chat(&mut self) -> bool {
         if self.running || self.session_loading {
-            self.status = Some("Stop the active task before starting a new session".to_owned());
+            self.status = Some(t!("Stop the active task before starting a new session").to_owned());
             return false;
         }
         self.act("new", "", Vec::new());
@@ -414,7 +414,7 @@ impl AgentsUi {
         self.last_turn_seconds = None;
         self.last_sent = None;
         self.focus_input = true;
-        self.status = Some("New session".to_owned());
+        self.status = Some(t!("New session").to_owned());
         true
     }
 
@@ -426,19 +426,21 @@ impl AgentsUi {
             "model" => {
                 self.input.clear();
                 self.model_search.clear();
-                self.status = Some("Pick a model with the chip in the composer".to_owned());
+                self.status = Some(t!("Pick a model with the chip in the composer").to_owned());
             }
             "help" => {
                 self.messages.push(Message {
                     role: Role::Agent,
                     parts: vec![Part::Text(
-                        "Commands: /clear (new chat), /model (choose a model), /help (this text).\nEnter sends; Shift+Enter adds a newline.".to_owned(),
+                        t!("Commands: /clear (new chat), /model (choose a model), /help (this text).
+Enter sends; Shift+Enter adds a newline.")
+                        .to_owned(),
                     )],
                 });
                 self.input.clear();
             }
             other => {
-                self.status = Some(format!("Unknown command /{other}"));
+                self.status = Some(t!("Unknown command /{other}", other = other));
                 self.input.clear();
             }
         }
@@ -457,7 +459,7 @@ impl AgentsUi {
             self.load_history();
         }
 
-        ui.allocate_ui_with_layout(egui::vec2(total, height), egui::Layout::top_down(Align::Min), |ui| {
+        ui.allocate_ui_with_layout(egui::vec2(total, height), theme::column_order(), |ui| {
             if self.history_open {
                 self.sessions_column(ui, pal, total);
             } else {
@@ -501,74 +503,80 @@ impl AgentsUi {
             0.0,
             pal.sidebar_bg,
         );
-        ui.allocate_ui_with_layout(
-            egui::vec2(width, CHAT_CONTEXT_HEIGHT),
-            egui::Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                if bar_icon_button(ui, crate::ui::icons::Icon::ArrowLeft, "Back to sessions", pal).clicked()
-                    && !sessions_visible
-                {
-                    self.history_open = true;
-                    self.load_history();
-                }
-                let title = self.session_title.clone().unwrap_or_else(|| "New Session".to_owned());
-                let prefix = format!("{} · ", if self.name.is_empty() { "Agents" } else { self.name.as_str() });
-                ui.add(
-                    egui::Label::new(RichText::new(prefix).size(11.0).color(pal.text_dim))
-                        .wrap_mode(egui::TextWrapMode::Truncate),
-                );
-                ui.add(
-                    egui::Label::new(RichText::new(title).size(11.0).strong().color(pal.text))
-                        .wrap_mode(egui::TextWrapMode::Truncate),
-                );
+        ui.allocate_ui_with_layout(egui::vec2(width, CHAT_CONTEXT_HEIGHT), theme::reading_order(), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if bar_icon_button(
+                ui,
+                if coiman_core::i18n::right_to_left() {
+                    crate::ui::icons::Icon::ArrowRight
+                } else {
+                    crate::ui::icons::Icon::ArrowLeft
+                },
+                t!("Back to sessions"),
+                pal,
+            )
+            .clicked()
+                && !sessions_visible
+            {
+                self.history_open = true;
+                self.load_history();
+            }
+            let title = self.session_title.clone().unwrap_or_else(|| t!("New session").to_owned());
+            let prefix = format!("{} · ", if self.name.is_empty() { t!("Agents") } else { self.name.as_str() });
+            ui.add(
+                egui::Label::new(RichText::new(prefix).size(11.0).color(pal.text_dim))
+                    .wrap_mode(egui::TextWrapMode::Truncate),
+            );
+            ui.add(
+                egui::Label::new(RichText::new(title).size(11.0).strong().color(pal.text))
+                    .wrap_mode(egui::TextWrapMode::Truncate),
+            );
 
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if bar_icon_button(ui, crate::ui::icons::Icon::Close, "Close panel", pal).clicked() {
-                        self.open = false;
-                    }
-                    let (icon, tip) = if self.maximized {
-                        (crate::ui::icons::Icon::Restore, "Restore size")
-                    } else {
-                        (crate::ui::icons::Icon::Maximize, "Maximize panel")
-                    };
-                    if bar_icon_button(ui, icon, tip, pal).clicked() {
-                        self.maximized = !self.maximized;
-                    }
-                    let more = bar_icon_button(ui, crate::ui::icons::Icon::Menu, "More actions", pal);
-                    egui::Popup::menu(&more).show(|ui| {
-                        if ui.button("New session").clicked() {
-                            self.new_chat();
-                            ui.close();
-                        }
-                        if ui.button("Continue last session").clicked() {
-                            self.continue_session();
-                            ui.close();
-                        }
-                        if ui.button("Copy conversation").clicked() {
-                            ui.ctx().copy_text(transcript_markdown(&self.messages));
-                            self.status = Some("Conversation copied".to_owned());
-                            ui.close();
-                        }
-                        if ui.button("MCP servers").clicked() {
-                            self.requests_mcp = true;
-                            ui.close();
-                        }
-                        if ui.button("Chat settings").clicked() {
-                            self.requests_settings = true;
-                            ui.close();
-                        }
-                    });
-                    if bar_icon_button(ui, crate::ui::icons::Icon::Plus, "New session", pal).clicked() {
+            ui.with_layout(theme::from_the_end(), |ui| {
+                if bar_icon_button(ui, crate::ui::icons::Icon::Close, t!("Close panel"), pal).clicked() {
+                    self.open = false;
+                }
+                let (icon, tip) = if self.maximized {
+                    (crate::ui::icons::Icon::Restore, t!("Restore size"))
+                } else {
+                    (crate::ui::icons::Icon::Maximize, t!("Maximize panel"))
+                };
+                if bar_icon_button(ui, icon, tip, pal).clicked() {
+                    self.maximized = !self.maximized;
+                }
+                let more = bar_icon_button(ui, crate::ui::icons::Icon::Menu, t!("More actions"), pal);
+                egui::Popup::menu(&more).layout(theme::menu_order()).show(|ui| {
+                    if ui.button(t!("New session")).clicked() {
                         self.new_chat();
+                        ui.close();
                     }
-                    if bar_icon_button(ui, crate::ui::icons::Icon::Copy, "Copy conversation", pal).clicked() {
+                    if ui.button(t!("Continue last session")).clicked() {
+                        self.continue_session();
+                        ui.close();
+                    }
+                    if ui.button(t!("Copy conversation")).clicked() {
                         ui.ctx().copy_text(transcript_markdown(&self.messages));
-                        self.status = Some("Conversation copied".to_owned());
+                        self.status = Some(t!("Conversation copied").to_owned());
+                        ui.close();
+                    }
+                    if ui.button(t!("MCP servers")).clicked() {
+                        self.requests_mcp = true;
+                        ui.close();
+                    }
+                    if ui.button(t!("Chat settings")).clicked() {
+                        self.requests_settings = true;
+                        ui.close();
                     }
                 });
-            },
-        );
+                if bar_icon_button(ui, crate::ui::icons::Icon::Plus, t!("New session"), pal).clicked() {
+                    self.new_chat();
+                }
+                if bar_icon_button(ui, crate::ui::icons::Icon::Copy, t!("Copy conversation"), pal).clicked() {
+                    ui.ctx().copy_text(transcript_markdown(&self.messages));
+                    self.status = Some(t!("Conversation copied").to_owned());
+                }
+            });
+        });
         let bottom = ui.cursor().top();
         ui.painter().line_segment(
             [egui::pos2(left, bottom - 1.0), egui::pos2(left + width, bottom - 1.0)],
@@ -578,10 +586,10 @@ impl AgentsUi {
         if self.plugin.is_none() || self.missing.is_some() {
             // No agent: a centered notice fills the column.
             let (headline, how) = match &self.missing {
-                Some(how) => (format!("{} isn't installed", self.name), format!("Install it with: {how}")),
+                Some(how) => (t!("{name} isn't installed", name = self.name), t!("Install it with: {how}", how = how)),
                 None => (
-                    "The Agents extension isn't running".to_owned(),
-                    "Install the Agents pack from the Extensions view".to_owned(),
+                    t!("The Agents extension isn't running").to_owned(),
+                    t!("Install the Agents pack from the Extensions view").to_owned(),
                 ),
             };
             let height = ui.available_height();
@@ -595,7 +603,7 @@ impl AgentsUi {
                     ui.label(RichText::new(headline).strong());
                     ui.label(RichText::new(how).small().color(pal.text_dim));
                     ui.label(
-                        RichText::new("Coiman runs the program on this computer; it has no AI of its own.")
+                        RichText::new(t!("Coiman runs the program on this computer; it has no AI of its own."))
                             .small()
                             .color(pal.text_dim),
                     );
@@ -617,7 +625,7 @@ impl AgentsUi {
         let spacing = ui.spacing().item_spacing.y;
         let composer_h = self.composer_height.clamp(COMPOSER_MIN_HEIGHT, (avail - 100.0).max(COMPOSER_MIN_HEIGHT));
         let rest = (avail - composer_h - spacing).max(60.0);
-        ui.allocate_ui_with_layout(egui::vec2(width, rest), egui::Layout::top_down(Align::Min), |ui| {
+        ui.allocate_ui_with_layout(egui::vec2(width, rest), theme::column_order(), |ui| {
             self.transcript(ui, pal, running, jump);
         });
         self.composer_rect = Some(self.composer(ui, pal, running));
@@ -640,7 +648,7 @@ impl AgentsUi {
                             ui.add_space(40.0);
                             ui.vertical_centered(|ui| {
                                 ui.spinner();
-                                ui.label(RichText::new("Opening session…").small().color(pal.text_dim));
+                                ui.label(RichText::new(t!("Opening session…")).small().color(pal.text_dim));
                             });
                             return;
                         }
@@ -650,11 +658,11 @@ impl AgentsUi {
                                 ui.label(RichText::new("✧").size(23.0).color(pal.text_dim));
                                 ui.add_space(7.0);
                                 ui.label(
-                                    RichText::new("What can I help you with?").size(13.0).strong().color(pal.text),
+                                    RichText::new(t!("What can I help you with?")).size(13.0).strong().color(pal.text),
                                 );
                                 ui.add_space(3.0);
                                 ui.label(
-                                    RichText::new("Ask a question or describe a task for your project.")
+                                    RichText::new(t!("Ask a question or describe a task for your project."))
                                         .size(11.0)
                                         .color(pal.text_dim),
                                 );
@@ -712,7 +720,7 @@ impl AgentsUi {
         if running {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(RichText::new("Working…").size(10.5).color(pal.text_dim));
+                ui.label(RichText::new(t!("Working…")).size(10.5).color(pal.text_dim));
             });
             ui.add_space(8.0);
             return;
@@ -738,22 +746,25 @@ impl AgentsUi {
                     if tools > 0 {
                         crate::ui::icons::paint(
                             ui.painter(),
-                            egui::Rect::from_min_size(
-                                egui::pos2(ui.cursor().left(), ui.cursor().top() + 5.0),
-                                egui::vec2(10.0, 10.0),
+                            theme::placed(
+                                ui.cursor(),
+                                egui::Rect::from_min_size(
+                                    ui.cursor().left_top() + egui::vec2(0.0, 5.0),
+                                    egui::vec2(10.0, 10.0),
+                                ),
                             ),
                             crate::ui::icons::Icon::Check,
                             pal.accent,
                         );
                         ui.add_space(13.0);
-                        let mut label = format!("Completed {tools} steps");
-                        if let Some(seconds) = self.last_turn_seconds {
-                            if seconds >= 60 {
-                                label.push_str(&format!(" in {}m {}s", seconds / 60, seconds % 60));
-                            } else {
-                                label.push_str(&format!(" in {seconds}s"));
+                        let steps = tn!("Completed {n} step", "Completed {n} steps", tools);
+                        let label = match self.last_turn_seconds {
+                            Some(s) if s >= 60 => {
+                                t!("{steps} in {min}m {sec}s", steps = steps, min = s / 60, sec = s % 60)
                             }
-                        }
+                            Some(s) => t!("{steps} in {sec}s", steps = steps, sec = s),
+                            None => steps,
+                        };
                         ui.label(RichText::new(label).size(10.5).color(pal.text_dim));
                     }
                     if changed > 0 {
@@ -780,6 +791,7 @@ impl AgentsUi {
                 egui::pos2(composer.right() - size.x - 10.0, composer.top() - size.y - 8.0),
                 size,
             );
+            let pill = theme::placed(composer, pill);
             let response = ui.interact(pill, egui::Id::unique("agents_jump_pill"), Sense::click());
             ui.painter().circle_filled(
                 pill.center(),
@@ -805,102 +817,87 @@ impl AgentsUi {
         let width = width.min(ui.available_width());
         let left = ui.cursor().left();
         ui.painter().rect_filled(ui.max_rect(), 0.0, pal.sidebar_bg);
-        ui.allocate_ui_with_layout(
-            egui::vec2(width, ui.available_height()),
-            egui::Layout::top_down(Align::Min),
-            |ui| {
-                // Aligns with the context bar above the conversation.
-                ui.allocate_ui_with_layout(
-                    egui::vec2(width, SESSIONS_TOP_HEIGHT),
-                    egui::Layout::left_to_right(Align::Center),
-                    |_ui| {},
-                );
-                ui.painter().line_segment(
-                    [egui::pos2(left, ui.cursor().top() - 1.0), egui::pos2(left + width, ui.cursor().top() - 1.0)],
-                    egui::Stroke::new(1.0, pal.border),
-                );
+        ui.allocate_ui_with_layout(egui::vec2(width, ui.available_height()), theme::column_order(), |ui| {
+            // Aligns with the context bar above the conversation.
+            ui.allocate_ui_with_layout(egui::vec2(width, SESSIONS_TOP_HEIGHT), theme::reading_order(), |_ui| {});
+            ui.painter().line_segment(
+                [egui::pos2(left, ui.cursor().top() - 1.0), egui::pos2(left + width, ui.cursor().top() - 1.0)],
+                egui::Stroke::new(1.0, pal.border),
+            );
 
-                ui.allocate_ui_with_layout(
-                    egui::vec2(width, SESSIONS_HEADER_HEIGHT),
-                    egui::Layout::left_to_right(Align::Center),
-                    |ui| {
-                        ui.add_space(12.0);
-                        if width > 180.0 {
-                            ui.label(RichText::new("Sessions").size(11.0).strong().color(pal.text));
+            ui.allocate_ui_with_layout(egui::vec2(width, SESSIONS_HEADER_HEIGHT), theme::reading_order(), |ui| {
+                ui.add_space(12.0);
+                if width > 180.0 {
+                    ui.label(RichText::new(t!("Sessions")).size(11.0).strong().color(pal.text));
+                }
+                ui.with_layout(theme::from_the_end(), |ui| {
+                    if bar_icon_button(ui, crate::ui::icons::Icon::Lines, t!("Toggle Sessions pane"), pal).clicked() {
+                        self.history_open = false;
+                    }
+                    if bar_icon_button(ui, crate::ui::icons::Icon::Search, t!("Search sessions"), pal).clicked() {
+                        self.session_search_open = !self.session_search_open;
+                        if self.session_search_open {
+                            self.focus_session_search = true;
+                        } else {
+                            self.session_search.clear();
                         }
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if bar_icon_button(ui, crate::ui::icons::Icon::Lines, "Toggle Sessions pane", pal).clicked()
-                            {
-                                self.history_open = false;
-                            }
-                            if bar_icon_button(ui, crate::ui::icons::Icon::Search, "Search sessions", pal).clicked() {
-                                self.session_search_open = !self.session_search_open;
-                                if self.session_search_open {
-                                    self.focus_session_search = true;
-                                } else {
-                                    self.session_search.clear();
-                                }
-                            }
-                            if bar_icon_button(ui, crate::ui::icons::Icon::Refresh, "Refresh sessions", pal).clicked() {
-                                self.load_history();
-                            }
-                        });
-                    },
-                );
-
-                let new_session = ui.add_sized(
-                    [width - 14.0, 23.0],
-                    egui::Button::new(RichText::new("New Session").size(10.5).color(pal.text)),
-                );
-                if new_session.clicked() {
-                    self.new_chat();
-                }
-                ui.add_space(9.0);
-
-                ui.horizontal(|ui| {
-                    ui.add_space(13.0);
-                    ui.label(RichText::new("Older").size(10.5).color(pal.text_dim));
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(self.matching_sessions().len().to_string()).size(10.5).color(pal.text_dim),
-                        );
-                    });
+                    }
+                    if bar_icon_button(ui, crate::ui::icons::Icon::Refresh, t!("Refresh sessions"), pal).clicked() {
+                        self.load_history();
+                    }
                 });
+            });
+
+            let new_session = ui.add_sized(
+                [width - 14.0, 23.0],
+                egui::Button::new(RichText::new(t!("New session")).size(10.5).color(pal.text)),
+            );
+            if new_session.clicked() {
+                self.new_chat();
+            }
+            ui.add_space(9.0);
+
+            ui.horizontal(|ui| {
+                ui.add_space(13.0);
+                ui.label(RichText::new(t!("Older")).size(10.5).color(pal.text_dim));
+                ui.with_layout(theme::from_the_end(), |ui| {
+                    ui.label(RichText::new(self.matching_sessions().len().to_string()).size(10.5).color(pal.text_dim));
+                });
+            });
+            ui.add_space(3.0);
+
+            if self.session_search_open {
+                let search = ui.add_sized(
+                    [width - 16.0, 0.0],
+                    TextEdit::singleline(&mut self.session_search)
+                        .id(egui::Id::unique("agents_sidebar_session_search"))
+                        .hint_text(t!("Search sessions")),
+                );
+                if std::mem::take(&mut self.focus_session_search) {
+                    search.request_focus();
+                }
                 ui.add_space(3.0);
+            }
 
-                if self.session_search_open {
-                    let search = ui.add_sized(
-                        [width - 16.0, 0.0],
-                        TextEdit::singleline(&mut self.session_search)
-                            .id(egui::Id::unique("agents_sidebar_session_search"))
-                            .hint_text("Search sessions"),
-                    );
-                    if std::mem::take(&mut self.focus_session_search) {
-                        search.request_focus();
-                    }
-                    ui.add_space(3.0);
+            let sessions = self.matching_sessions();
+            let current = self.session.clone();
+            ScrollArea::vertical().id_salt("agents_sessions_rail").auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if self.history_loading {
+                    ui.horizontal(|ui| {
+                        ui.add_space(13.0);
+                        ui.spinner();
+                        ui.label(RichText::new(t!("Loading sessions…")).small().color(pal.text_dim));
+                    });
+                } else if sessions.is_empty() {
+                    ui.add_space(12.0);
+                    ui.label(RichText::new(t!("No sessions yet")).small().color(pal.text_dim));
                 }
-
-                let sessions = self.matching_sessions();
-                let current = self.session.clone();
-                ScrollArea::vertical().id_salt("agents_sessions_rail").auto_shrink([false, false]).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if self.history_loading {
-                        ui.horizontal(|ui| {
-                            ui.add_space(13.0);
-                            ui.spinner();
-                            ui.label(RichText::new("Loading sessions…").small().color(pal.text_dim));
-                        });
-                    } else if sessions.is_empty() {
-                        ui.add_space(12.0);
-                        ui.label(RichText::new("No sessions yet").small().color(pal.text_dim));
-                    }
-                    for session in &sessions {
-                        self.session_row(ui, session, pal, session.id == current);
-                    }
-                });
-            },
-        );
+                for session in &sessions {
+                    self.session_row(ui, session, pal, session.id == current);
+                }
+            });
+        });
         let top = ui.cursor().top();
         ui.painter().line_segment(
             [egui::pos2(left + width - 1.0, top), egui::pos2(left + width - 1.0, top + ui.available_height())],
@@ -922,19 +919,20 @@ impl AgentsUi {
         };
         ui.painter().rect_filled(rect, 3.0, fill);
 
-        let dot = egui::pos2(rect.left() + 8.0, rect.top() + 14.0);
+        let (dot, align) = theme::text_start(rect, 8.0, 14.0);
         ui.painter().circle_filled(dot, 2.0, if selected { pal.accent } else { pal.text_dim });
-        let name_x = rect.left() + 17.0;
+        let (name_at, _) = theme::text_start(rect, 17.0, 8.0);
+        let (time_at, _) = theme::row_start(rect, 17.0);
         ui.painter().text(
-            egui::pos2(name_x, rect.top() + 8.0),
-            Align2::LEFT_TOP,
+            name_at,
+            align,
             fit_text(ui, &truncate(&session.title, 64), FontId::proportional(11.0), pal.text, rect.width() - 40.0),
             FontId::proportional(11.0),
             pal.text,
         );
         ui.painter().text(
-            egui::pos2(name_x, rect.bottom() - 12.0),
-            Align2::LEFT_CENTER,
+            egui::pos2(time_at.x, rect.bottom() - 12.0),
+            theme::row_start(rect, 17.0).1,
             session_time_label(session.updated),
             FontId::proportional(9.5),
             pal.text_dim,
@@ -942,6 +940,7 @@ impl AgentsUi {
 
         let delete_rect =
             egui::Rect::from_min_size(egui::pos2(rect.right() - 25.0, rect.top() + 9.0), egui::vec2(19.0, 19.0));
+        let delete_rect = theme::placed(rect, delete_rect);
         if hovered {
             crate::ui::icons::paint(ui.painter(), delete_rect.shrink(3.0), crate::ui::icons::Icon::Close, pal.text_dim);
         }
@@ -963,15 +962,15 @@ impl AgentsUi {
     fn delete_modal(&mut self, ctx: &egui::Context, pal: theme::Palette) {
         let Some(session) = self.delete_pending.clone() else { return };
         let modal = egui::Modal::new(egui::Id::unique("agents_delete_session")).show(ctx, |ui| {
-            ui.label(RichText::new("Delete session?").strong());
+            ui.label(RichText::new(t!("Delete session?")).strong());
             ui.label(RichText::new(&session.title).small().color(pal.text_dim));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Delete").clicked() {
+                if ui.button(t!("Delete")).clicked() {
                     self.delete_session(session.clone());
                     ui.close();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("Cancel")).clicked() {
                     self.delete_pending = None;
                     ui.close();
                 }
@@ -985,7 +984,7 @@ impl AgentsUi {
     /// Opens the most recent session; the extension loads the list first if it must.
     fn continue_session(&mut self) {
         if self.running || self.session_loading {
-            self.status = Some("Stop the active task before switching sessions".to_owned());
+            self.status = Some(t!("Stop the active task before switching sessions").to_owned());
             return;
         }
         self.history_open = false;
@@ -1023,11 +1022,11 @@ impl AgentsUi {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        RichText::new(format!("Queued · {}", truncate(&text, 28)))
+                                        RichText::new(t!("Queued · {text}", text = truncate(&text, 28)))
                                             .size(10.5)
                                             .color(pal.text_dim),
                                     );
-                                    if bar_icon_button(ui, crate::ui::icons::Icon::Close, "Remove from queue", pal)
+                                    if bar_icon_button(ui, crate::ui::icons::Icon::Close, t!("Remove from queue"), pal)
                                         .clicked()
                                     {
                                         self.queue.remove(index);
@@ -1054,9 +1053,12 @@ impl AgentsUi {
                                     ui.horizontal(|ui| {
                                         crate::ui::icons::paint_file(
                                             ui.painter(),
-                                            egui::Rect::from_min_size(
-                                                egui::pos2(ui.cursor().left(), ui.cursor().top() + 2.0),
-                                                egui::vec2(10.0, 10.0),
+                                            theme::placed(
+                                                ui.cursor(),
+                                                egui::Rect::from_min_size(
+                                                    ui.cursor().left_top() + egui::vec2(0.0, 2.0),
+                                                    egui::vec2(10.0, 10.0),
+                                                ),
                                             ),
                                             &path,
                                         );
@@ -1065,7 +1067,7 @@ impl AgentsUi {
                                         if bar_icon_button(
                                             ui,
                                             crate::ui::icons::Icon::Close,
-                                            "Remove attached context",
+                                            t!("Remove attached context"),
                                             pal,
                                         )
                                         .clicked()
@@ -1100,7 +1102,7 @@ impl AgentsUi {
                                     .id(egui::Id::unique("agents_prompt"))
                                     .desired_rows(1)
                                     .frame(egui::Frame::NONE)
-                                    .hint_text("Chat with OpenCode")
+                                    .hint_text(t!("Chat with OpenCode"))
                                     .desired_width(avail)
                                     .show(ui)
                             })
@@ -1178,7 +1180,7 @@ impl AgentsUi {
                             if !text.is_empty() {
                                 if running {
                                     self.queue.push(text);
-                                    self.status = Some("Queued — it sends when this turn finishes".to_owned());
+                                    self.status = Some(t!("Queued — it sends when this turn finishes").to_owned());
                                 } else {
                                     self.input = text;
                                     self.send(root.as_deref());
@@ -1197,14 +1199,14 @@ impl AgentsUi {
 
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            let add_context = bar_icon_button(ui, crate::ui::icons::Icon::Plus, "Add context", pal);
-                            egui::Popup::menu(&add_context).show(|ui| {
+                            let add_context = bar_icon_button(ui, crate::ui::icons::Icon::Plus, t!("Add context"), pal);
+                            egui::Popup::menu(&add_context).layout(theme::menu_order()).show(|ui| {
                                 if let Some(file) = self.active_file.clone() {
                                     let name = file.file_name().map_or_else(
                                         || file.display().to_string(),
                                         |n| n.to_string_lossy().into_owned(),
                                     );
-                                    if ui.button(format!("Add context: {name}")).clicked() {
+                                    if ui.button(t!("Add context: {name}", name = name)).clicked() {
                                         self.attach(&file);
                                         ui.close();
                                     }
@@ -1214,22 +1216,22 @@ impl AgentsUi {
                                         || root.display().to_string(),
                                         |n| n.to_string_lossy().into_owned(),
                                     );
-                                    if ui.button(format!("Add context: {folder}")).clicked() {
+                                    if ui.button(t!("Add context: {name}", name = folder)).clicked() {
                                         self.attach(&root);
                                         ui.close();
                                     }
                                 }
                             });
 
-                            let mode = if self.mode == "plan" { "Plan" } else { "Agent" };
+                            let mode = if self.mode == "plan" { t!("Plan") } else { t!("Agent") };
                             let mode_resp = chip(ui, pal, mode, true, Some(crate::ui::icons::Icon::Agent));
-                            egui::Popup::menu(&mode_resp).show(|ui| {
-                                if ui.selectable_label(self.mode != "plan", "Agent — edits files").clicked() {
+                            egui::Popup::menu(&mode_resp).layout(theme::menu_order()).show(|ui| {
+                                if ui.selectable_label(self.mode != "plan", t!("Agent — edits files")).clicked() {
                                     self.mode = "build".to_owned();
                                     self.save_prefs();
                                     ui.close();
                                 }
-                                if ui.selectable_label(self.mode == "plan", "Plan — discuss only").clicked() {
+                                if ui.selectable_label(self.mode == "plan", t!("Plan — discuss only")).clicked() {
                                     self.mode = "plan".to_owned();
                                     self.save_prefs();
                                     ui.close();
@@ -1241,28 +1243,29 @@ impl AgentsUi {
                                 .model
                                 .as_deref()
                                 .map(|name| truncate(&model_label(name), 50))
-                                .unwrap_or_else(|| "Auto".to_owned());
+                                .unwrap_or_else(|| t!("Auto").to_owned());
                             let model_resp = chip(ui, pal, &model, true, None);
                             if model_resp.clicked() {
                                 self.focus_model_search = true;
                                 self.model_search.clear();
                             }
-                            egui::Popup::menu(&model_resp).show(|ui| {
+                            egui::Popup::menu(&model_resp).layout(theme::menu_order()).show(|ui| {
                                 let search = ui.add(
                                     TextEdit::singleline(&mut self.model_search)
                                         .id(egui::Id::unique("agents_model_search"))
-                                        .hint_text("Search models"),
+                                        .hint_text(t!("Search models")),
                                 );
                                 if std::mem::take(&mut self.focus_model_search) {
                                     search.request_focus();
                                 }
-                                if ui.selectable_label(self.model.is_none(), "Auto — let OpenCode choose").clicked() {
+                                if ui.selectable_label(self.model.is_none(), t!("Auto — let OpenCode choose")).clicked()
+                                {
                                     self.model = None;
                                     self.save_prefs();
                                     ui.close();
                                 }
                                 if self.models_loading {
-                                    ui.label(RichText::new("Loading models…").small().color(pal.text_dim));
+                                    ui.label(RichText::new(t!("Loading models…")).small().color(pal.text_dim));
                                 }
                                 let query = self.model_search.clone();
                                 if self.model_results_query.as_deref() != Some(query.as_str()) {
@@ -1295,7 +1298,7 @@ impl AgentsUi {
                                         }
                                         if self.model_results.len() >= 80 {
                                             ui.label(
-                                                RichText::new("Showing 80 matches — keep typing to narrow")
+                                                RichText::new(t!("Showing 80 matches — keep typing to narrow"))
                                                     .size(9.5)
                                                     .color(pal.text_dim),
                                             );
@@ -1303,7 +1306,7 @@ impl AgentsUi {
                                     });
                             });
 
-                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            ui.with_layout(theme::from_the_end(), |ui| {
                                 let can_send = !self.input.trim().is_empty() && !self.session_loading;
                                 if running && can_send {
                                     let (send_rect, send_resp) =
@@ -1320,7 +1323,7 @@ impl AgentsUi {
                                     if send_resp.clicked() {
                                         self.send_now(root.as_deref());
                                     }
-                                    send_resp.on_hover_text("Stop and send now (Enter queues)");
+                                    send_resp.on_hover_text(t!("Stop and send now (Enter queues)"));
                                 }
                                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(24.0, 23.0), Sense::click());
                                 if resp.hovered() {
@@ -1336,7 +1339,7 @@ impl AgentsUi {
                                     if resp.clicked() {
                                         self.stop();
                                     }
-                                    resp.on_hover_text("Stop");
+                                    resp.on_hover_text(t!("Stop"));
                                 } else {
                                     crate::ui::icons::paint(
                                         ui.painter(),
@@ -1347,69 +1350,65 @@ impl AgentsUi {
                                     if resp.clicked() && can_send {
                                         self.send(root.as_deref());
                                     }
-                                    resp.on_hover_text("Send (Enter)");
+                                    resp.on_hover_text(t!("Send (Enter)"));
                                 }
                             });
                         });
                     });
                 // The 20px footer from the reference.
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), 20.0),
-                    egui::Layout::left_to_right(Align::Center),
-                    |ui| {
-                        ui.add_space(2.0);
-                        ui.label(
-                            RichText::new(if self.mode == "plan" { "Plan" } else { "Interactive" })
-                                .size(10.0)
-                                .color(pal.text_dim),
-                        );
-                        ui.label(RichText::new("•").size(10.0).color(pal.text_dim));
-                        let permissions = ui.add(
-                            egui::Label::new(
-                                RichText::new(if self.permissions == "manual" {
-                                    "Manual permissions"
-                                } else {
-                                    "Auto permissions"
-                                })
-                                .size(10.0)
-                                .color(pal.text_dim),
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 20.0), theme::reading_order(), |ui| {
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new(if self.mode == "plan" { t!("Plan") } else { t!("Interactive") })
+                            .size(10.0)
+                            .color(pal.text_dim),
+                    );
+                    ui.label(RichText::new("•").size(10.0).color(pal.text_dim));
+                    let permissions = ui.add(
+                        egui::Label::new(
+                            RichText::new(if self.permissions == "manual" {
+                                t!("Manual permissions")
+                            } else {
+                                t!("Auto permissions")
+                            })
+                            .size(10.0)
+                            .color(pal.text_dim),
+                        )
+                        .sense(Sense::click()),
+                    );
+                    egui::Popup::menu(&permissions).layout(theme::menu_order()).show(|ui| {
+                        if ui.selectable_label(self.permissions != "manual", t!("Auto — approve tool calls")).clicked()
+                        {
+                            self.permissions = "auto".to_owned();
+                            self.save_prefs();
+                            ui.close();
+                        }
+                        if ui
+                            .selectable_label(
+                                self.permissions == "manual",
+                                t!("Manual — approval-requiring calls are rejected by opencode run"),
                             )
-                            .sense(Sense::click()),
-                        );
-                        egui::Popup::menu(&permissions).show(|ui| {
-                            if ui.selectable_label(self.permissions != "manual", "Auto — approve tool calls").clicked()
-                            {
-                                self.permissions = "auto".to_owned();
-                                self.save_prefs();
-                                ui.close();
-                            }
-                            if ui
-                                .selectable_label(
-                                    self.permissions == "manual",
-                                    "Manual — approval-requiring calls are rejected by opencode run",
-                                )
-                                .clicked()
-                            {
-                                self.permissions = "manual".to_owned();
-                                self.save_prefs();
-                                self.status = Some(
-                                    "Manual mode: tool calls needing approval are rejected by opencode run".to_owned(),
-                                );
-                                ui.close();
-                            }
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            let path = root
-                                .as_ref()
-                                .map(|root| root.display().to_string())
-                                .unwrap_or_else(|| "no folder".to_owned());
-                            ui.add(
-                                egui::Label::new(RichText::new(truncate(&path, 42)).size(10.0).color(pal.text_dim))
-                                    .wrap_mode(egui::TextWrapMode::Truncate),
+                            .clicked()
+                        {
+                            self.permissions = "manual".to_owned();
+                            self.save_prefs();
+                            self.status = Some(
+                                t!("Manual mode: tool calls needing approval are rejected by opencode run").to_owned(),
                             );
-                        });
-                    },
-                );
+                            ui.close();
+                        }
+                    });
+                    ui.with_layout(theme::from_the_end(), |ui| {
+                        let path = root
+                            .as_ref()
+                            .map(|root| root.display().to_string())
+                            .unwrap_or_else(|| t!("no folder").to_owned());
+                        ui.add(
+                            egui::Label::new(RichText::new(truncate(&path, 42)).size(10.0).color(pal.text_dim))
+                                .wrap_mode(egui::TextWrapMode::Truncate),
+                        );
+                    });
+                });
             });
         self.composer_height = outer.response.rect.height();
         outer.response.rect
@@ -1530,9 +1529,12 @@ fn ref_tag(ui: &mut egui::Ui, name: &str, pal: theme::Palette) {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 crate::ui::icons::paint_file(
                     ui.painter(),
-                    egui::Rect::from_min_size(
-                        egui::pos2(ui.cursor().left(), ui.cursor().top() + 2.0),
-                        egui::vec2(10.0, 10.0),
+                    theme::placed(
+                        ui.cursor(),
+                        egui::Rect::from_min_size(
+                            ui.cursor().left_top() + egui::vec2(0.0, 2.0),
+                            egui::vec2(10.0, 10.0),
+                        ),
                     ),
                     name,
                 );
@@ -1550,7 +1552,7 @@ fn user_bubble(ui: &mut egui::Ui, message: &Message, pal: theme::Palette, index:
         .vertical(|ui| {
             ui.set_width(ui.available_width());
             for name in &refs {
-                ui.with_layout(egui::Layout::right_to_left(Align::TOP), |ui| {
+                ui.with_layout(theme::from_the_end().with_cross_align(Align::TOP), |ui| {
                     ref_tag(ui, name, pal);
                 });
                 ui.add_space(4.0);
@@ -1558,7 +1560,7 @@ fn user_bubble(ui: &mut egui::Ui, message: &Message, pal: theme::Palette, index:
             if body.is_empty() {
                 return None;
             }
-            ui.with_layout(egui::Layout::right_to_left(Align::TOP), |ui| -> Option<UserAction> {
+            ui.with_layout(theme::from_the_end().with_cross_align(Align::TOP), |ui| -> Option<UserAction> {
                 ui.set_max_width((ui.available_width() * 0.95).max(120.0));
                 let bubble = egui::Frame::new()
                     .fill(pal.selection)
@@ -1640,7 +1642,7 @@ fn agent_message(ui: &mut egui::Ui, message: &Message, pal: theme::Palette, live
                     .inner_margin(egui::Margin::symmetric(8, 5))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        egui::CollapsingHeader::new(RichText::new("Thinking").small().strong().color(pal.text_dim))
+                        egui::CollapsingHeader::new(RichText::new(t!("Thinking")).small().strong().color(pal.text_dim))
                             .id_salt(format!("agents_thinking_{index}_{part_index}"))
                             .default_open(live)
                             .show(ui, |ui| {
@@ -1686,18 +1688,22 @@ fn tool_card(ui: &mut egui::Ui, tool: &ToolPart, pal: theme::Palette) {
 
     // The vertical activity line from the mock-up.
     ui.painter().line_segment(
-        [egui::pos2(head.left() + 6.0, head.top()), egui::pos2(head.left() + 6.0, head.bottom())],
+        [theme::text_start(head, 6.0, 0.0).0, theme::text_start(head, 6.0, head.height()).0],
         egui::Stroke::new(1.0, pal.border),
     );
     crate::ui::icons::paint(
         ui.painter(),
-        egui::Rect::from_min_size(egui::pos2(head.left() + 11.0, head.center().y - 5.0), egui::vec2(10.0, 10.0)),
-        if open { crate::ui::icons::Icon::ChevronDown } else { crate::ui::icons::Icon::ChevronRight },
+        theme::placed(
+            head,
+            egui::Rect::from_min_size(egui::pos2(head.left() + 11.0, head.center().y - 5.0), egui::vec2(10.0, 10.0)),
+        ),
+        if open { crate::ui::icons::Icon::ChevronDown } else { crate::ui::icons::chevron_closed() },
         pal.text_dim,
     );
 
     let icon_rect =
         egui::Rect::from_min_size(egui::pos2(head.left() + 27.0, head.center().y - 6.0), egui::vec2(12.0, 12.0));
+    let icon_rect = theme::placed(head, icon_rect);
     crate::ui::icons::paint(ui.painter(), icon_rect, tool_icon(&tool.name), pal.text_dim);
 
     let label = if tool.title.is_empty() || tool.title == tool.name {
@@ -1705,9 +1711,10 @@ fn tool_card(ui: &mut egui::Ui, tool: &ToolPart, pal: theme::Palette) {
     } else {
         format!("{} · {}", tool.name, tool.title)
     };
+    let (label_at, label_align) = theme::row_start(head, 45.0);
     ui.painter().text(
-        egui::pos2(head.left() + 45.0, head.center().y),
-        Align2::LEFT_CENTER,
+        label_at,
+        label_align,
         fit_text(ui, &label, FontId::proportional(10.5), pal.text, head.width() - 70.0),
         FontId::proportional(10.5),
         pal.text,
@@ -1718,16 +1725,17 @@ fn tool_card(ui: &mut egui::Ui, tool: &ToolPart, pal: theme::Palette) {
         "error" => (pal.modified, "×"),
         _ => (pal.accent, "…"),
     };
+    let mark_at = egui::Rect::from_center_size(egui::pos2(head.right() - 12.0, head.center().y), egui::vec2(8.0, 8.0));
     ui.painter().text(
-        egui::pos2(head.right() - 8.0, head.center().y),
-        Align2::RIGHT_CENTER,
+        theme::placed(head, mark_at).center(),
+        Align2::CENTER_CENTER,
         mark,
         FontId::proportional(11.0),
         color,
     );
 
     if open {
-        tool_details(ui, tool, pal);
+        theme::code_page(ui, |ui| tool_details(ui, tool, pal));
     }
 }
 
@@ -1758,14 +1766,14 @@ fn shell_details(ui: &mut egui::Ui, tool: &ToolPart, pal: theme::Palette) -> boo
     }
     let (command, rest) = shell_input(&tool.input);
     if !command.is_empty() {
-        ui.label(RichText::new("Command").size(9.5).strong().color(pal.text_dim));
+        ui.label(RichText::new(t!("Command")).size(9.5).strong().color(pal.text_dim));
         code_block(ui, &command, pal, "bash");
     }
     for (key, value) in rest {
         ui.label(RichText::new(format!("{key}: {value}")).size(9.5).color(pal.text_dim));
     }
     if !tool.output.is_empty() {
-        ui.label(RichText::new("Output").size(9.5).strong().color(pal.text_dim));
+        ui.label(RichText::new(t!("Output")).size(9.5).strong().color(pal.text_dim));
         let plain = coiman_core::terminal::strip_colors(&tool.output).replace("\r\n", "\n").replace('\r', "\n");
         code_block(ui, plain.trim_end_matches(['\n', ' ']), pal, "text");
     }
@@ -1790,12 +1798,12 @@ fn tool_details(ui: &mut egui::Ui, tool: &ToolPart, pal: theme::Palette) {
                 return;
             }
             if !tool.input.is_empty() {
-                ui.label(RichText::new("Input").size(9.5).strong().color(pal.text_dim));
+                ui.label(RichText::new(t!("Input")).size(9.5).strong().color(pal.text_dim));
                 tool_payload(ui, &tool.input, pal);
                 ui.add_space(3.0);
             }
             if !tool.output.is_empty() {
-                ui.label(RichText::new("Output").size(9.5).strong().color(pal.text_dim));
+                ui.label(RichText::new(t!("Output")).size(9.5).strong().color(pal.text_dim));
                 tool_payload(ui, &tool.output, pal);
             }
         });
@@ -1880,16 +1888,19 @@ fn edit_diff(ui: &mut egui::Ui, tool: &ToolPart, pal: theme::Palette) -> bool {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 crate::ui::icons::paint_file(
                     ui.painter(),
-                    egui::Rect::from_min_size(
-                        egui::pos2(ui.cursor().left(), ui.cursor().top() + 2.0),
-                        egui::vec2(11.0, 11.0),
+                    theme::placed(
+                        ui.cursor(),
+                        egui::Rect::from_min_size(
+                            ui.cursor().left_top() + egui::vec2(0.0, 2.0),
+                            egui::vec2(11.0, 11.0),
+                        ),
                     ),
                     path,
                 );
                 ui.add_space(14.0);
                 ui.label(RichText::new(path_label).size(10.0).strong().color(pal.text));
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{} lines", rows.len())).size(9.5).color(pal.text_dim));
+                ui.with_layout(theme::from_the_end(), |ui| {
+                    ui.label(RichText::new(tn!("{n} line", "{n} lines", rows.len())).size(9.5).color(pal.text_dim));
                 });
             });
             ui.add_space(3.0);
@@ -2101,17 +2112,24 @@ fn chip(
     if let Some(icon) = icon {
         crate::ui::icons::paint(
             ui.painter(),
-            egui::Rect::from_min_size(egui::pos2(x, rect.center().y - 5.0), egui::vec2(10.0, 10.0)),
+            theme::placed(
+                rect,
+                egui::Rect::from_min_size(egui::pos2(x, rect.center().y - 5.0), egui::vec2(10.0, 10.0)),
+            ),
             icon,
             pal.text_dim,
         );
         x += 12.0;
     }
-    ui.painter().text(egui::pos2(x, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(10.5), pal.text);
+    let (at, align) = theme::row_start(rect, x - rect.left());
+    ui.painter().text(at, align, label, FontId::proportional(10.5), pal.text);
     if caret {
         crate::ui::icons::paint(
             ui.painter(),
-            egui::Rect::from_min_size(egui::pos2(rect.right() - 13.0, rect.center().y - 4.0), egui::vec2(8.0, 8.0)),
+            theme::placed(
+                rect,
+                egui::Rect::from_min_size(egui::pos2(rect.right() - 13.0, rect.center().y - 4.0), egui::vec2(8.0, 8.0)),
+            ),
             crate::ui::icons::Icon::ChevronDown,
             pal.text_dim,
         );
@@ -2217,7 +2235,7 @@ fn markdown_blocks(ui: &mut egui::Ui, blocks: Vec<coiman_core::language::markdow
                 ui.add_space(2.0);
             }
             Block::Code { lang, text } => {
-                code_block(ui, &text, pal, &lang);
+                theme::code_page(ui, |ui| code_block(ui, &text, pal, &lang));
                 ui.add_space(2.0);
             }
             Block::List { items, .. } => {
@@ -2230,7 +2248,9 @@ fn markdown_blocks(ui: &mut egui::Ui, blocks: Vec<coiman_core::language::markdow
                                     Block::Paragraph(text) => {
                                         ui.add(egui::Label::new(inline_text(&text, pal, 11.8)).wrap());
                                     }
-                                    Block::Code { lang, text } => code_block(ui, &text, pal, &lang),
+                                    Block::Code { lang, text } => {
+                                        theme::code_page(ui, |ui| code_block(ui, &text, pal, &lang))
+                                    }
                                     _ => {}
                                 }
                             }
@@ -2246,7 +2266,7 @@ fn markdown_blocks(ui: &mut egui::Ui, blocks: Vec<coiman_core::language::markdow
                 }
             }
             Block::Math(tex) => {
-                code_block(ui, &tex, pal, "math");
+                theme::code_page(ui, |ui| code_block(ui, &tex, pal, "math"));
                 ui.add_space(2.0);
             }
             Block::Callout { kind, blocks } => {
@@ -2356,17 +2376,17 @@ fn session_time_label(updated: u64) -> String {
     let date = local_date(updated);
     let minutes = (chrono::Local::now() - date).num_minutes().max(0);
     if minutes < 1 {
-        "now".to_owned()
+        t!("now").to_owned()
     } else if minutes < 60 {
-        format!("{minutes}m ago")
+        t!("{n}m ago", n = minutes)
     } else if minutes < 60 * 24 {
-        format!("{}h ago", minutes / 60)
+        t!("{n}h ago", n = minutes / 60)
     } else if minutes < 60 * 24 * 7 {
-        format!("{}d ago", minutes / (60 * 24))
+        t!("{n}d ago", n = minutes / (60 * 24))
     } else if minutes < 60 * 24 * 30 {
-        format!("{}w ago", minutes / (60 * 24 * 7))
+        t!("{n}w ago", n = minutes / (60 * 24 * 7))
     } else if minutes < 60 * 24 * 365 {
-        format!("{}mo ago", minutes / (60 * 24 * 30))
+        t!("{n}mo ago", n = minutes / (60 * 24 * 30))
     } else {
         date.format("%b %-d").to_string()
     }
@@ -2395,7 +2415,7 @@ fn message_text(message: &Message) -> String {
         .join("\n\n")
 }
 
-/// The whole conversation as markdown, for "Copy conversation".
+/// The whole conversation as markdown, for t!("Copy conversation").
 fn transcript_markdown(messages: &[Message]) -> String {
     let mut out = String::new();
     for message in messages {

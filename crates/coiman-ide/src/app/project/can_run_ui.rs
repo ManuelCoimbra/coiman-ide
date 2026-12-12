@@ -59,69 +59,74 @@ impl CodeApp {
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(ctx.content_rect().center())
             .show(ctx, |ui| {
-                let dim = theme::colors().text_dim;
-                let Some(report) = &view.report else {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(t!("Reading the folder. Nothing in it is run."));
-                    });
-                    return;
-                };
-                ui.label(RichText::new(
+                crate::ui::theme::reading_page(ui, |ui| {
+                    let dim = theme::colors().text_dim;
+                    let Some(report) = &view.report else {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(t!("Reading the folder. Nothing in it is run."));
+                        });
+                        return;
+                    };
+                    ui.label(RichText::new(
                     "Read as text, from the files known to run programs. It may miss some: a program can hide one in \
                      any file it reads. Installed packages and built folders weren't looked into.",
                 ).color(dim));
-                if report.cut {
-                    ui.colored_label(
-                        theme::colors().modified,
-                        t!("The folder is large or deep: part of it wasn't looked at."),
-                    );
-                }
-                if report.found.is_empty() {
-                    ui.label(t!("Nothing known to run programs was found."));
-                }
-                let room = (ui.available_height() - 44.0).max(120.0);
-                egui::ScrollArea::both().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
-                    for (when, title) in [
-                        (When::Along, t!("Can run along with opening, building, installing, committing or an agent")),
-                        (When::Asked, t!("Runs when asked for")),
-                    ] {
-                        let of: Vec<_> = report.found.iter().filter(|f| f.when == when).collect();
-                        if of.is_empty() {
-                            continue;
-                        }
-                        egui::CollapsingHeader::new(RichText::new(format!("{title}: {}", of.len())).strong())
-                            .id_salt(title)
-                            .default_open(when == When::Along)
-                            .show(ui, |ui| {
-                                let mut group = "";
-                                for f in of {
-                                    if f.group != group {
-                                        group = f.group;
-                                        ui.add_space(4.0);
-                                        ui.label(RichText::new(group).color(dim));
-                                    }
-                                    ui.horizontal(|ui| {
-                                        if ui.link(format!("{}:{}", f.path, f.line)).clicked() {
-                                            shown = Some((view.folder.join(&f.path), f.line));
+                    if report.cut {
+                        ui.colored_label(
+                            theme::colors().modified,
+                            t!("The folder is large or deep: part of it wasn't looked at."),
+                        );
+                    }
+                    if report.found.is_empty() {
+                        ui.label(t!("Nothing known to run programs was found."));
+                    }
+                    let room = (ui.available_height() - 44.0).max(120.0);
+                    egui::ScrollArea::both().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+                        for (when, title) in [
+                            (
+                                When::Along,
+                                t!("Can run along with opening, building, installing, committing or an agent"),
+                            ),
+                            (When::Asked, t!("Runs when asked for")),
+                        ] {
+                            let of: Vec<_> = report.found.iter().filter(|f| f.when == when).collect();
+                            if of.is_empty() {
+                                continue;
+                            }
+                            egui::CollapsingHeader::new(RichText::new(format!("{title}: {}", of.len())).strong())
+                                .id_salt(title)
+                                .default_open(when == When::Along)
+                                .show(ui, |ui| {
+                                    let mut group = "";
+                                    for f in of {
+                                        if f.group != group {
+                                            group = f.group;
+                                            ui.add_space(4.0);
+                                            ui.label(RichText::new(group).color(dim));
                                         }
-                                        ui.add(egui::Label::new(RichText::new(&f.what).monospace()).extend());
-                                    });
-                                }
-                            });
-                    }
-                });
-                ui.horizontal(|ui| {
-                    if !trusted {
-                        if ui.button(t!("Trust Folder")).clicked() {
-                            choice = Some(true);
+                                        ui.horizontal(|ui| {
+                                            if ui.link(format!("{}:{}", f.path, f.line)).clicked() {
+                                                shown = Some((view.folder.join(&f.path), f.line));
+                                            }
+                                            ui.add(egui::Label::new(RichText::new(&f.what).monospace()).extend());
+                                        });
+                                    }
+                                });
                         }
-                        if ui.button(t!("Stay Restricted")).clicked() {
-                            choice = Some(false);
+                    });
+                    ui.horizontal(|ui| {
+                        if !trusted {
+                            if ui.button(t!("Trust Folder")).clicked() {
+                                choice = Some(true);
+                            }
+                            if ui.button(t!("Stay Restricted")).clicked() {
+                                choice = Some(false);
+                            }
                         }
-                    }
-                    again = ui.button(t!("Look Again")).clicked();
-                });
+                        again = ui.button(t!("Look Again")).clicked();
+                    });
+                })
             });
         let folder = view.folder.clone();
         if let Some((path, line)) = shown

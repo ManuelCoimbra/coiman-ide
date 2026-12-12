@@ -10,5 +10,5 @@ pub mod servers;
 pub mod status;
 pub mod transport;
 
-pub use client::{Client, Event, language_id};
+pub use client::{Client, Event, language_id, wait_for_stopped};
 pub use lsp_types as types;

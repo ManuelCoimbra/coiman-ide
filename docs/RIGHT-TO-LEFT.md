@@ -51,10 +51,10 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 
 1. Fonts, so the letters show at all. **Done.**
 2. Bidi in `epaint`: labels, menus and wrapped text first, then the cursor and selection in the
-   editor. **Order done**: the cursor and selection are next.
-3. Mirroring, area by area. **The window, its menus and its pages done**: right-click menus,
-   dialogs and the bottom panels are next.
-4. The translations: French needs none of the above and is done first. **French done.**
+   editor. **Done.**
+3. Mirroring, area by area. **Done.**
+4. The translations: French needs none of the above and is done first. **Done:** French, Hebrew, Egyptian Arabic, Hindi and Urdu. Darija and Levantine
+   are next.
 
 ## What was done
 
@@ -71,8 +71,13 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
   Settings: each option's name and help at the right, its control at the left, and the
   search and category chips above them. The menus (names at the right, keys at the left, smaller
   menus opening to the left), the Welcome page, the dock, the status bar and the Restricted Mode
-  bar. Checked in the Dock, Islands and classic layouts on 2026-12-12. Still left to right: the
-  right-click menus, the dialogs, the bottom panels and the editor.
+  bar. Checked in the Dock, Islands and classic layouts on 2026-12-12. Then the right-click menus,
+  the dialogs, the bottom panels, the Agents panel, the notebook and the page preview's bar. Code,
+  diffs, code blocks and the terminal stay left to right on purpose.
+- The Markdown preview goes by the text, not by the interface: a paragraph, list or quote whose
+  first letter reads from the right is laid out from the right.
+- A translation that starts with a name or a `{value}` gets a right-to-left mark when the catalog is
+  read (`from_its_side` in `i18n.rs`), or the whole line would run from the left.
 
 - `patches/epaint` (see [patches/README.md](../patches/README.md)) puts each row in display order
   with the `unicode-bidi` crate, after wrapping, and shapes each run in its own direction, so
@@ -81,8 +86,10 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 - A paragraph's direction comes from its first letter (rule P2): a tab named "ملاحظات (2).md"
   reads from the right. When the interface is in a right-to-left language this is what it
   should do; in an English interface a file name starting in Arabic still reads from the right.
-  The interface's own direction may decide this later, with mirroring.
+  The interface's own direction may decide this later, with mirroring. Code always reads from the
+  left (`left_to_right`), so `// הערה` keeps its slashes at the left and only the words turn.
 - The editor keeps letters that join or combine (Arabic, Hebrew points, Devanagari and the other
   scripts of India, Thai) in one piece, so the font shapes them, and pads the piece to its
-  columns. The cursor and selection still go by columns from the left, so on a line with
-  right-to-left text they don't sit on the letter they belong to yet.
+  columns. On a line with right-to-left text the cursor, the selection, clicks and marks go by
+  where each letter is drawn (`ui/bidi_row.rs`). Left and Right still move in reading order, and a
+  line with inlay hints still goes by columns.

@@ -56,6 +56,38 @@ struct OpenDoc {
 enum Server {
     Process(Child),
     Socket(TcpStream),
+    /// Being stopped (see `stopping`).
+    Gone,
+}
+
+/// The threads ending the servers of clients that were dropped.
+fn stopping() -> std::sync::MutexGuard<'static, Vec<std::thread::JoinHandle<()>>> {
+    static THREADS: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+    THREADS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Waits until every server a dropped client started is gone. For the end of the program: its
+/// threads end with it, and a server that doesn't leave by itself would stay behind.
+pub fn wait_for_stopped() {
+    let threads = std::mem::take(&mut *stopping());
+    for thread in threads {
+        let _ = thread.join();
+    }
+}
+
+/// Gives a server that was asked to exit half a second, then ends it.
+fn end(mut child: Child, asked: bool) {
+    if asked {
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < deadline {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Connects to a server that's already running. Only ever on this computer.
@@ -237,7 +269,7 @@ impl Client {
     pub fn pid(&self) -> Option<u32> {
         match &self.server {
             Server::Process(child) => Some(child.id()),
-            Server::Socket(_) => None,
+            Server::Socket(_) | Server::Gone => None,
         }
     }
 
@@ -363,28 +395,24 @@ impl Client {
 }
 
 impl Drop for Client {
-    /// Asks the server to exit, then makes sure the process is gone.
+    /// Asks the server to exit. A thread makes sure the process is gone, so the window doesn't
+    /// wait for it (`wait_for_stopped` does, as the program ends).
     fn drop(&mut self) {
         // It isn't ours to stop: only hang up, which also ends the reader thread.
         if let Server::Socket(stream) = &self.server {
             let _ = stream.shutdown(std::net::Shutdown::Both);
         }
-        let Server::Process(child) = &mut self.server else { return };
+        let Server::Process(child) = std::mem::replace(&mut self.server, Server::Gone) else { return };
         if !self.exited {
             let _ = self
                 .out
                 .send(encode(&json!({ "jsonrpc": "2.0", "id": self.next_id, "method": "shutdown", "params": null })));
             let _ = self.out.send(encode(&json!({ "jsonrpc": "2.0", "method": "exit", "params": null })));
-            let deadline = Instant::now() + Duration::from_millis(500);
-            while Instant::now() < deadline {
-                if matches!(child.try_wait(), Ok(Some(_))) {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        let asked = !self.exited;
+        let mut threads = stopping();
+        threads.retain(|t| !t.is_finished());
+        threads.push(std::thread::spawn(move || end(child, asked)));
     }
 }
 

@@ -20,8 +20,9 @@ A whole IDE written in Rust, without Electron. It opens no connection unless you
 - **Understand a project**: diagrams from the code, dependencies, duplicates, complexity.
 - **Data and web**: databases, tables and charts, HTTP, GraphQL and WebSocket, previews, Markdown with math.
 - **Yours**: VS Code themes, snippets and keys, any code font, and extensions in WebAssembly.
-- **In your language**: the interface in English, French, Portuguese (Portugal and Brazil), Spanish
-  and Simplified Chinese, with more coming in each 0.x release.
+- **In your language**: the interface in English, French, Portuguese (Portugal and Brazil), Spanish,
+  Simplified Chinese, Japanese, Korean, Russian, Hindi, Hebrew, Egyptian Arabic and Urdu.
+  The last seven are AI translations no native speaker has read yet.
 
 Larger features are extensions that come with Coiman, in packs: install what you use.
 [docs/FEATURES.md](docs/FEATURES.md) has all of it.

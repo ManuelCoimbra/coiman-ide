@@ -59,7 +59,7 @@ pub fn menu_button<R>(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui:
     use egui::containers::menu::{SubMenuButton, is_in_menu};
     if coiman_core::i18n::right_to_left() && is_in_menu(ui) {
         let name = (egui::RichText::new("‹").weak(), egui::Atom::grow(), text);
-        SubMenuButton::from_button(egui::Button::new(name)).ui(ui, add).0
+        SubMenuButton::from_button(egui::Button::new(name)).ui(ui, |ui| ui.with_layout(menu_order(), add)).0
     } else {
         ui.menu_button(text, add).response
     }
@@ -106,6 +106,60 @@ pub fn reading_column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R
     } else {
         ui.vertical(add)
     }
+}
+
+/// A dialog's or a panel's contents. Read from the right, its lines start at the right, and so
+/// do the rows in it: `ui.horizontal` follows the column it's in.
+pub fn reading_page<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if coiman_core::i18n::right_to_left() {
+        ui.with_layout(egui::Layout::top_down(egui::Align::Max), add).inner
+    } else {
+        add(ui)
+    }
+}
+
+/// Code, and what a program wrote, inside a panel: from the left in any language.
+pub fn code_page<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if coiman_core::i18n::right_to_left() {
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), add).inner
+    } else {
+        add(ui)
+    }
+}
+
+/// Lays out the text of a field that holds code: each line from the left, whatever its first
+/// letter, as the editor does.
+pub fn code_layouter(
+    font: egui::FontId,
+) -> impl FnMut(&egui::Ui, &dyn egui::TextBuffer, f32) -> std::sync::Arc<egui::Galley> {
+    move |ui, text, width| {
+        let color = ui.visuals().override_text_color.unwrap_or(ui.visuals().widgets.inactive.text_color());
+        let mut job = egui::text::LayoutJob::simple(text.as_str().to_owned(), font.clone(), color, width);
+        job.left_to_right = true;
+        job.keep_trailing_whitespace = true;
+        ui.fonts_mut(|f| f.layout_job(job))
+    }
+}
+
+/// A row starting at its top, whichever side it's read from.
+pub fn row_from(right: bool) -> egui::Layout {
+    if right { egui::Layout::right_to_left(egui::Align::TOP) } else { egui::Layout::left_to_right(egui::Align::TOP) }
+}
+
+/// The layout of a column whose lines start at the side the interface reads from.
+pub fn column_order() -> egui::Layout {
+    egui::Layout::top_down(if coiman_core::i18n::right_to_left() { egui::Align::Max } else { egui::Align::Min })
+}
+
+/// The layout of a menu's items.
+pub fn menu_order() -> egui::Layout {
+    let start = if coiman_core::i18n::right_to_left() { egui::Align::Max } else { egui::Align::Min };
+    egui::Layout::top_down_justified(start)
+}
+
+/// The menu of a right click.
+pub fn context_menu(on: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Popup::context_menu(on).layout(menu_order()).show(add);
 }
 
 /// The layout of a row filled from its end: buttons that take their width before a box that
@@ -362,9 +416,12 @@ pub fn set(ctx: &egui::Context, theme: Theme) {
 /// The window's icon takes the theme's accent, as the logo in the window does.
 fn set_window_icon(ctx: &egui::Context) {
     let accent = current().palette.accent;
+    let mut clock = std::time::Instant::now();
     if let Some(icon) = crate::ui::icons::window_icon(accent) {
+        crate::app::slow_step("drawing the window's icon", &mut clock);
         #[cfg(windows)]
         crate::ui::icons::set_taskbar_icon(&icon);
+        crate::app::slow_step("the taskbar's icon", &mut clock);
         ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(icon))));
     }
 }

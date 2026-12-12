@@ -48,7 +48,7 @@ pub fn row(ui: &mut egui::Ui, row: &Row, mono: &egui::FontId, extra: impl FnOnce
         })
         .response
         .interact(Sense::click());
-    response.context_menu(|ui| {
+    crate::ui::theme::context_menu(&response, |ui| {
         if ui.button(t!("Copy Value")).clicked() {
             ui.ctx().copy_text(row.value.to_owned());
             ui.close();

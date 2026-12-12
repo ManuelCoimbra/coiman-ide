@@ -448,7 +448,7 @@ impl Palette {
             // In All each kind gets a few; a tab shows everything it has.
             let cap = |few: usize, many: usize| if all { few } else { many };
             let wanted = |one: EverywhereTab| all || tab == one;
-            empty_text = if q.is_empty() { "Type to search" } else { "No matching results" };
+            empty_text = if q.is_empty() { t!("Type to search") } else { t!("No matching results") };
             if wanted(EverywhereTab::Files) {
                 finder.set_query(&q);
                 for m in finder.results(cap(8, 200) as u32) {
@@ -586,186 +586,193 @@ impl Palette {
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0 - 10.0 * (1.0 - arrived)))
             .show(ctx, |ui| {
-                palette_frame(ui).show(ui, |ui| {
-                    ui.set_width(width);
-                    let hint = self.picker.as_ref().map_or(
-                        if self.everywhere.is_some() {
-                            t!("Search everything (Tab changes what)")
-                        } else {
-                            t!("Search files by name (> commands, : line, # symbols)")
-                        },
-                        |p| p.placeholder,
-                    );
-                    let edit = search_box(ui, &mut self.query, hint);
-                    // A click's release can hand focus back to the editor, and Enter would go there too.
-                    if !self.just_opened && !edit.has_focus() {
-                        edit.request_focus();
-                    }
-                    if self.just_opened {
-                        edit.request_focus();
-                        // Put the cursor at the end of the prefilled text.
-                        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit.id) {
-                            let end = egui::text::CCursor::new(self.query.chars().count());
-                            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
-                            state.store(ui.ctx(), edit.id);
+                crate::ui::theme::reading_page(ui, |ui| {
+                    palette_frame(ui).show(ui, |ui| {
+                        ui.set_width(width);
+                        let hint = self.picker.as_ref().map_or(
+                            if self.everywhere.is_some() {
+                                t!("Search everything (Tab changes what)")
+                            } else {
+                                t!("Search files by name (> commands, : line, # symbols)")
+                            },
+                            |p| p.placeholder,
+                        );
+                        let edit = search_box(ui, &mut self.query, hint);
+                        // A click's release can hand focus back to the editor, and Enter would go there too.
+                        if !self.just_opened && !edit.has_focus() {
+                            edit.request_focus();
                         }
-                        self.just_opened = false;
-                    }
-                    if edit.changed() {
-                        self.selected = 0;
-                        self.hover = None;
-                    }
-                    ui.add_space(6.0);
-                    if let Some(tab) = shown_tab {
-                        ui.horizontal(|ui| {
-                            for (one, name) in EVERYWHERE_TABS {
-                                if ui.selectable_label(one == tab, t!(name)).clicked() {
-                                    self.everywhere = Some(one);
-                                    self.selected = 0;
-                                }
+                        if self.just_opened {
+                            edit.request_focus();
+                            // Put the cursor at the end of the prefilled text.
+                            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit.id) {
+                                let end = egui::text::CCursor::new(self.query.chars().count());
+                                state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                                state.store(ui.ctx(), edit.id);
                             }
-                            // Replacing goes on in the search sheet, which takes what's typed along.
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let keys = keymap.shortcut_text(Command::ReplaceInFiles);
-                                let tip = if keys.is_empty() {
-                                    "Replace in files".to_owned()
-                                } else {
-                                    format!("Replace in files ({keys})")
-                                };
-                                let replace = ui.add(egui::Button::new(t!("Replace…")).small()).on_hover_text(tip);
-                                if replace.clicked() {
-                                    replace_clicked = true;
+                            self.just_opened = false;
+                        }
+                        if edit.changed() {
+                            self.selected = 0;
+                            self.hover = None;
+                        }
+                        ui.add_space(6.0);
+                        if let Some(tab) = shown_tab {
+                            ui.horizontal(|ui| {
+                                for (one, name) in EVERYWHERE_TABS {
+                                    if ui.selectable_label(one == tab, t!(name)).clicked() {
+                                        self.everywhere = Some(one);
+                                        self.selected = 0;
+                                    }
                                 }
+                                // Replacing goes on in the search sheet, which takes what's typed along.
+                                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
+                                    let keys = keymap.shortcut_text(Command::ReplaceInFiles);
+                                    let tip = if keys.is_empty() {
+                                        "Replace in files".to_owned()
+                                    } else {
+                                        format!("Replace in files ({keys})")
+                                    };
+                                    let replace = ui.add(egui::Button::new(t!("Replace…")).small()).on_hover_text(tip);
+                                    if replace.clicked() {
+                                        replace_clicked = true;
+                                    }
+                                });
                             });
-                        });
-                        ui.separator();
-                    }
+                            ui.separator();
+                        }
 
-                    // Room for every item up to the cap (the list otherwise keeps its first, smaller size).
-                    let row_h = ROW_HEIGHT + ui.spacing().item_spacing.y;
-                    let wanted = (items.len().max(1) as f32 * row_h).min(360.0);
-                    let list = egui::ScrollArea::vertical().auto_shrink([false, true]);
-                    list.max_height(360.0).min_scrolled_height(wanted).show(ui, |ui| {
-                        let mut group = "";
-                        for (i, (label, detail, outcome, hl)) in items.iter().enumerate() {
-                            if shown_tab == Some(EverywhereTab::All) && group_name(outcome) != group {
-                                group = group_name(outcome);
-                                ui.label(RichText::new(group).small().strong().color(theme::colors().text_dim));
-                            }
-                            let selected = i == self.selected;
-                            // The whole row is one target, with its background painted under it.
-                            let background = ui.painter().add(egui::Shape::Noop);
-                            let mut cross = None;
-                            let resp = ui.horizontal(|ui| {
-                                ui.set_min_width(ui.available_width());
-                                ui.set_min_height(ROW_HEIGHT);
-                                ui.add_space(8.0);
-                                // A removable row: its × at the far right, then the note, then
-                                // the label in what's left.
-                                if removable {
+                        // Room for every item up to the cap (the list otherwise keeps its first, smaller size).
+                        let row_h = ROW_HEIGHT + ui.spacing().item_spacing.y;
+                        let wanted = (items.len().max(1) as f32 * row_h).min(360.0);
+                        let list = egui::ScrollArea::vertical().auto_shrink([false, true]);
+                        list.max_height(360.0).min_scrolled_height(wanted).show(ui, |ui| {
+                            let mut group = "";
+                            for (i, (label, detail, outcome, hl)) in items.iter().enumerate() {
+                                if shown_tab == Some(EverywhereTab::All) && group_name(outcome) != group {
+                                    group = group_name(outcome);
+                                    ui.label(RichText::new(group).small().strong().color(theme::colors().text_dim));
+                                }
+                                let selected = i == self.selected;
+                                // The whole row is one target, with its background painted under it.
+                                let background = ui.painter().add(egui::Shape::Noop);
+                                let mut cross = None;
+                                let resp = ui.horizontal(|ui| {
+                                    ui.set_min_width(ui.available_width());
+                                    ui.set_min_height(ROW_HEIGHT);
+                                    ui.add_space(8.0);
+                                    // A removable row: its × at the far right, then the note, then
+                                    // the label in what's left.
+                                    if removable {
+                                        let size = ui.text_style_height(&egui::TextStyle::Body);
+                                        let from_the_end = crate::ui::theme::from_the_end();
+                                        ui.with_layout(from_the_end, |ui| {
+                                            let (spot, _) = ui.allocate_exact_size(
+                                                egui::vec2(size * 1.4, size),
+                                                egui::Sense::hover(),
+                                            );
+                                            cross = Some(egui::Rect::from_center_size(
+                                                spot.center(),
+                                                egui::vec2(size * 1.2, size * 1.2),
+                                            ));
+                                            ui.label(RichText::new(detail).small().color(theme::colors().text_dim));
+                                            ui.with_layout(crate::ui::theme::reading_order(), |ui| {
+                                                let text = highlight_label(ui, label, hl);
+                                                ui.add(egui::Label::new(text).truncate().selectable(false));
+                                            });
+                                        });
+                                        return;
+                                    }
                                     let size = ui.text_style_height(&egui::TextStyle::Body);
-                                    let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
-                                    ui.with_layout(right_to_left, |ui| {
-                                        let (spot, _) =
-                                            ui.allocate_exact_size(egui::vec2(size * 1.4, size), egui::Sense::hover());
-                                        cross = Some(egui::Rect::from_center_size(
-                                            spot.center(),
-                                            egui::vec2(size * 1.2, size * 1.2),
-                                        ));
-                                        ui.label(RichText::new(detail).small().color(theme::colors().text_dim));
-                                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    match outcome {
+                                        PaletteResult::OpenFile(_) => {
+                                            crate::ui::icons::show_file(ui, &format!("{detail}/{label}"), size);
+                                        }
+                                        PaletteResult::OpenAt(path, ..) => {
+                                            crate::ui::icons::show_file(ui, &path.to_string_lossy(), size);
+                                        }
+                                        PaletteResult::OpenSetting(_) => {
+                                            let color = theme::colors().text_dim;
+                                            crate::ui::icons::show(ui, crate::ui::icons::Icon::Gear, size, color);
+                                        }
+                                        _ => {}
+                                    }
+                                    let shortcut =
+                                        matches!(outcome, PaletteResult::Run(_) | PaletteResult::RunPlugin(_));
+                                    let from_the_end = crate::ui::theme::from_the_end();
+                                    ui.with_layout(from_the_end, |ui| {
+                                        ui.add_space(6.0);
+                                        if shortcut {
+                                            key_caps(ui, detail);
+                                        } else {
+                                            let note = RichText::new(detail).small().color(theme::colors().text_dim);
+                                            ui.add(egui::Label::new(note).truncate().selectable(false));
+                                        }
+                                        ui.with_layout(crate::ui::theme::reading_order(), |ui| {
                                             let text = highlight_label(ui, label, hl);
                                             ui.add(egui::Label::new(text).truncate().selectable(false));
                                         });
                                     });
-                                    return;
-                                }
-                                let size = ui.text_style_height(&egui::TextStyle::Body);
-                                match outcome {
-                                    PaletteResult::OpenFile(_) => {
-                                        crate::ui::icons::show_file(ui, &format!("{detail}/{label}"), size);
-                                    }
-                                    PaletteResult::OpenAt(path, ..) => {
-                                        crate::ui::icons::show_file(ui, &path.to_string_lossy(), size);
-                                    }
-                                    PaletteResult::OpenSetting(_) => {
-                                        let color = theme::colors().text_dim;
-                                        crate::ui::icons::show(ui, crate::ui::icons::Icon::Gear, size, color);
-                                    }
-                                    _ => {}
-                                }
-                                let shortcut = matches!(outcome, PaletteResult::Run(_) | PaletteResult::RunPlugin(_));
-                                let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
-                                ui.with_layout(right_to_left, |ui| {
-                                    ui.add_space(6.0);
-                                    if shortcut {
-                                        key_caps(ui, detail);
-                                    } else {
-                                        let note = RichText::new(detail).small().color(theme::colors().text_dim);
-                                        ui.add(egui::Label::new(note).truncate().selectable(false));
-                                    }
-                                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                        let text = highlight_label(ui, label, hl);
-                                        ui.add(egui::Label::new(text).truncate().selectable(false));
-                                    });
                                 });
-                            });
-                            let row = resp.response.rect.expand2(egui::vec2(0.0, ui.spacing().item_spacing.y / 2.0));
-                            let row = ui.interact(row, ui.scope_id().with(("palette_row", i)), egui::Sense::click());
-                            let pal = theme::colors();
-                            let fill = if selected {
-                                Some(pal.accent.gamma_multiply(0.2))
-                            } else {
-                                row.hovered().then_some(pal.hover_bg)
-                            };
-                            if let Some(fill) = fill {
-                                let mut shapes = vec![egui::Shape::rect_filled(row.rect, 6.0, fill)];
-                                if selected {
-                                    // A bar in the accent color marks the row Enter takes.
-                                    let bar = egui::Rect::from_min_size(
-                                        row.rect.left_top() + egui::vec2(0.0, 5.0),
-                                        egui::vec2(3.0, row.rect.height() - 10.0),
+                                let row =
+                                    resp.response.rect.expand2(egui::vec2(0.0, ui.spacing().item_spacing.y / 2.0));
+                                let row =
+                                    ui.interact(row, ui.scope_id().with(("palette_row", i)), egui::Sense::click());
+                                let pal = theme::colors();
+                                let fill = if selected {
+                                    Some(pal.accent.gamma_multiply(0.2))
+                                } else {
+                                    row.hovered().then_some(pal.hover_bg)
+                                };
+                                if let Some(fill) = fill {
+                                    let mut shapes = vec![egui::Shape::rect_filled(row.rect, 6.0, fill)];
+                                    if selected {
+                                        // A bar in the accent color marks the row Enter takes.
+                                        let bar = egui::Rect::from_min_size(
+                                            row.rect.left_top() + egui::vec2(0.0, 5.0),
+                                            egui::vec2(3.0, row.rect.height() - 10.0),
+                                        );
+                                        shapes.push(egui::Shape::rect_filled(bar, 1.5, pal.accent));
+                                    }
+                                    ui.painter().set(background, egui::Shape::Vec(shapes));
+                                }
+                                if selected && (up || down) {
+                                    row.scroll_to_me(None);
+                                }
+                                if let Some(cross) = cross.filter(|_| selected || row.hovered()) {
+                                    let on = row.hover_pos().is_some_and(|p| cross.contains(p));
+                                    let color = if on { pal.text } else { pal.text_dim };
+                                    if on {
+                                        ui.painter().rect_filled(cross, 3.0, pal.hover_bg);
+                                    }
+                                    ui.painter().text(
+                                        cross.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "×",
+                                        egui::FontId::proportional(cross.height() * 0.9),
+                                        color,
                                     );
-                                    shapes.push(egui::Shape::rect_filled(bar, 1.5, pal.accent));
                                 }
-                                ui.painter().set(background, egui::Shape::Vec(shapes));
-                            }
-                            if selected && (up || down) {
-                                row.scroll_to_me(None);
-                            }
-                            if let Some(cross) = cross.filter(|_| selected || row.hovered()) {
-                                let on = row.hover_pos().is_some_and(|p| cross.contains(p));
-                                let color = if on { pal.text } else { pal.text_dim };
-                                if on {
-                                    ui.painter().rect_filled(cross, 3.0, pal.hover_bg);
+                                let on_cross =
+                                    cross.is_some_and(|c| row.interact_pointer_pos().is_some_and(|p| c.contains(p)));
+                                if row.hovered()
+                                    && let PaletteResult::Picked(kind, label) = &items[i].2
+                                {
+                                    hovered_now = Some((*kind, label.clone()));
                                 }
-                                ui.painter().text(
-                                    cross.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    "×",
-                                    egui::FontId::proportional(cross.height() * 0.9),
-                                    color,
-                                );
+                                if row.clicked() && on_cross {
+                                    remove = Some(i);
+                                } else if row.clicked() {
+                                    self.selected = i;
+                                    result = Some(i);
+                                }
                             }
-                            let on_cross =
-                                cross.is_some_and(|c| row.interact_pointer_pos().is_some_and(|p| c.contains(p)));
-                            if row.hovered()
-                                && let PaletteResult::Picked(kind, label) = &items[i].2
-                            {
-                                hovered_now = Some((*kind, label.clone()));
+                            if items.is_empty() {
+                                ui.label(RichText::new(empty_text).color(theme::colors().text_dim));
                             }
-                            if row.clicked() && on_cross {
-                                remove = Some(i);
-                            } else if row.clicked() {
-                                self.selected = i;
-                                result = Some(i);
-                            }
-                        }
-                        if items.is_empty() {
-                            ui.label(RichText::new(empty_text).color(theme::colors().text_dim));
-                        }
+                        });
                     });
-                });
+                })
             });
 
         if enter && !items.is_empty() {
@@ -821,30 +828,32 @@ impl Palette {
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0))
             .show(ctx, |ui| {
-                palette_frame(ui).show(ui, |ui| {
-                    ui.set_width(width);
-                    let edit = search_box(ui, &mut self.query, "");
-                    if !self.just_opened && !edit.has_focus() {
-                        edit.request_focus();
-                    }
-                    if self.just_opened {
-                        edit.request_focus();
-                        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit.id) {
-                            let all = egui::text::CCursorRange::two(
-                                egui::text::CCursor::new(0),
-                                egui::text::CCursor::new(self.query.chars().count()),
-                            );
-                            state.cursor.set_char_range(Some(all));
-                            state.store(ui.ctx(), edit.id);
+                crate::ui::theme::reading_page(ui, |ui| {
+                    palette_frame(ui).show(ui, |ui| {
+                        ui.set_width(width);
+                        let edit = search_box(ui, &mut self.query, "");
+                        if !self.just_opened && !edit.has_focus() {
+                            edit.request_focus();
                         }
-                        self.just_opened = false;
-                    }
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
+                        if self.just_opened {
+                            edit.request_focus();
+                            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit.id) {
+                                let all = egui::text::CCursorRange::two(
+                                    egui::text::CCursor::new(0),
+                                    egui::text::CCursor::new(self.query.chars().count()),
+                                );
+                                state.cursor.set_char_range(Some(all));
+                                state.store(ui.ctx(), edit.id);
+                            }
+                            self.just_opened = false;
+                        }
                         ui.add_space(4.0);
-                        ui.label(RichText::new(placeholder).small().color(theme::colors().text_dim));
+                        ui.horizontal(|ui| {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(placeholder).small().color(theme::colors().text_dim));
+                        });
                     });
-                });
+                })
             });
         self.close_on_click_outside(ctx, area.response.rect);
         if enter && !self.query.trim().is_empty() {
@@ -890,6 +899,7 @@ fn search_box(ui: &mut egui::Ui, query: &mut String, hint: &str) -> egui::Respon
                     .id(id)
                     .hint_text(RichText::new(hint).color(pal.text_dim))
                     .frame(egui::Frame::NONE)
+                    .align(theme::reading_start())
                     .desired_width(f32::INFINITY);
                 ui.add(edit)
             })
@@ -945,11 +955,11 @@ fn highlight_label(ui: &egui::Ui, label: &str, highlights: &[usize]) -> egui::te
 /// Which part of Search Everywhere's All tab a result is in.
 fn group_name(outcome: &PaletteResult) -> &'static str {
     match outcome {
-        PaletteResult::OpenFile(_) => "FILES",
-        PaletteResult::WorkspaceSymbol(_) => "SYMBOLS",
-        PaletteResult::Run(_) | PaletteResult::RunPlugin(_) => "COMMANDS",
-        PaletteResult::OpenSetting(_) => "SETTINGS",
-        PaletteResult::OpenAt(..) => "TEXT",
+        PaletteResult::OpenFile(_) => t!("Files"),
+        PaletteResult::WorkspaceSymbol(_) => t!("Symbols"),
+        PaletteResult::Run(_) | PaletteResult::RunPlugin(_) => t!("Commands"),
+        PaletteResult::OpenSetting(_) => t!("Settings"),
+        PaletteResult::OpenAt(..) => t!("Text"),
         _ => "",
     }
 }

@@ -13,7 +13,7 @@ use coiman_core::build::build_tools::BuildTool;
 use coiman_core::build::maven::{self, DepNode, DepState, Found, Mvn, Plugin, Project};
 use coiman_core::language::lsp::discovery::quiet_command;
 use coiman_core::launch::run::RunPlan;
-use egui::{Align, RichText, Sense};
+use egui::{RichText, Sense};
 
 use crate::app::{CodeApp, SidebarView, repaint};
 use crate::ui::icons::{self, Icon};
@@ -676,7 +676,7 @@ impl CodeApp {
         if resp.double_clicked() {
             actions.push(Action::Open(pom.clone()));
         }
-        resp.context_menu(|ui| {
+        crate::ui::theme::context_menu(&resp, |ui| {
             if ui.button(t!("Run Goal...")).clicked() {
                 actions.push(Action::Picker(pom.clone()));
             }
@@ -776,7 +776,7 @@ impl CodeApp {
         if t || r.clicked() {
             actions.push(Action::Toggle(dk.clone()));
         }
-        r.context_menu(|ui| {
+        crate::ui::theme::context_menu(&r, |ui| {
             if ui.button(t!("Resolve Dependencies")).clicked() {
                 actions.push(Action::Resolve(pom.clone()));
             }
@@ -918,10 +918,10 @@ fn goal_row(ui: &mut egui::Ui, depth: usize, goal: &str, pom: &Path, actions: &m
     let pal = theme::colors();
     ui.horizontal(|ui| {
         // The button first, from the right: a long goal is cut short before it.
-        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+        ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
             let run = icons::button(ui, Icon::Play, t!("Run"));
             let r = ui
-                .with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                .with_layout(crate::ui::theme::reading_order(), |ui| {
                     row(ui, depth, None, RichText::new(goal).color(pal.text), None).0
                 })
                 .inner;

@@ -67,6 +67,7 @@ impl CodeApp {
             let galley = ui.painter().layout_no_wrap(button.label.to_owned(), font.clone(), color);
             let size = egui::vec2(galley.size().x + PADDING, (height - 10.0).max(18.0));
             let rect = egui::Rect::from_min_size(egui::pos2(x, top + (height - size.y) / 2.0), size);
+            let rect = theme::placed(ui.max_rect(), rect);
             let response = ui.interact(rect, ui.scope_id().with(button.label), Sense::click());
             let fill = if on { pal.selection } else { pal.hover_bg };
             let shown = theme::eased(ui.ctx(), response.id.with("shown"), on || response.hovered());

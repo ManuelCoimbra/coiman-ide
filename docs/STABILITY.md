@@ -148,6 +148,11 @@ Python, in Rust).
     layer was added each round. Tab layers are now named by place, and stay at about 13.
   - Closing a tab now also drops what was worked out for that file (colors, hints, what was last
     checked), which stayed until Coiman was closed (2026-12-12).
+  - One hour with both changes (2026-12-12): 2,148 rounds, no failure, files unchanged, 13 layers
+    throughout. Handles stayed at 166 and threads at 19; memory went from 87 MB after the first
+    quarter to 99 MB. Frames took 65 ms on average in the first minutes, then 79 to 90 ms from
+    minute 18 to 54. In the last six they reached 114 ms, with a browser and the website's pages
+    open on the same computer, so whether they still grow needs a longer run on an idle one.
 - **Window snapshot tests** drawn off screen, kept out of the normal test run (`#[ignore]`) and
   run on their own, so the look of a panel is checked without slowing every build.
 - **Integration tests against the real tools** (an SDK, a language server, a debugger) on fixture

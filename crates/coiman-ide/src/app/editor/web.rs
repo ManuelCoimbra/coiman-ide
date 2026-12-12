@@ -158,49 +158,51 @@ impl CodeApp {
         let place = picker.place + egui::vec2(0.0, 24.0);
         let window = egui::Window::new(t!("Color")).open(&mut open).resizable(false).collapsible(false);
         window.default_pos(place).show(ctx, |ui| {
-            let format = picker.color.format;
-            let mut shown = to_color32(&picker.color);
-            if egui::color_picker::color_picker_color32(ui, &mut shown, egui::color_picker::Alpha::OnlyBlend) {
-                picker.color = from_color32(shown, format);
-            }
-            let [mut l, mut c, mut h] = picker.color.oklch();
-            ui.horizontal(|ui| {
-                ui.label(t!("OKLCH"));
-                let mut changed = ui.add(egui::DragValue::new(&mut l).range(0.0..=1.0).speed(0.002)).changed();
-                changed |= ui.add(egui::DragValue::new(&mut c).range(0.0..=0.5).speed(0.001)).changed();
-                changed |= ui.add(egui::DragValue::new(&mut h).range(0.0..=360.0).speed(0.5)).changed();
-                if changed {
-                    picker.color = Color::from_oklch([l, c, h], picker.color.alpha, format);
+            crate::ui::theme::reading_page(ui, |ui| {
+                let format = picker.color.format;
+                let mut shown = to_color32(&picker.color);
+                if egui::color_picker::color_picker_color32(ui, &mut shown, egui::color_picker::Alpha::OnlyBlend) {
+                    picker.color = from_color32(shown, format);
                 }
-            });
-            ui.label(RichText::new(picker.color.to_css()).monospace());
-            if let Some(note) = gamut_note(picker.color.gamut()) {
-                ui.label(RichText::new(note).color(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)));
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(t!("Against"));
-                let mut against = to_color32(&picker.against);
-                if egui::color_picker::color_edit_button_srgba(ui, &mut against, egui::color_picker::Alpha::Opaque)
-                    .changed()
-                {
-                    picker.against = from_color32(against, Format::Hex);
-                }
-                egui::Frame::new().fill(to_color32(&picker.against)).inner_margin(6.0).show(ui, |ui| {
-                    ui.label(RichText::new(t!("Sample text")).color(to_color32(&picker.color)));
+                let [mut l, mut c, mut h] = picker.color.oklch();
+                ui.horizontal(|ui| {
+                    ui.label(t!("OKLCH"));
+                    let mut changed = ui.add(egui::DragValue::new(&mut l).range(0.0..=1.0).speed(0.002)).changed();
+                    changed |= ui.add(egui::DragValue::new(&mut c).range(0.0..=0.5).speed(0.001)).changed();
+                    changed |= ui.add(egui::DragValue::new(&mut h).range(0.0..=360.0).speed(0.5)).changed();
+                    if changed {
+                        picker.color = Color::from_oklch([l, c, h], picker.color.alpha, format);
+                    }
                 });
-            });
-            let ratio = picker.color.contrast(&picker.against);
-            let grade = |needed: f64| if ratio >= needed { "pass" } else { "fail" };
-            ui.label(t!(
-                "Contrast {ratio}:1. AA {grade}, AA large {grade2}, AAA {grade3}",
-                ratio = format!("{:.2}", ratio),
-                grade = grade(4.5),
-                grade2 = grade(3.0),
-                grade3 = grade(7.0)
-            ));
-            ui.add_space(4.0);
-            apply = ui.button(if picker.inserting { t!("Insert") } else { t!("Apply") }).clicked();
+                ui.label(RichText::new(picker.color.to_css()).monospace());
+                if let Some(note) = gamut_note(picker.color.gamut()) {
+                    ui.label(RichText::new(note).color(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)));
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(t!("Against"));
+                    let mut against = to_color32(&picker.against);
+                    if egui::color_picker::color_edit_button_srgba(ui, &mut against, egui::color_picker::Alpha::Opaque)
+                        .changed()
+                    {
+                        picker.against = from_color32(against, Format::Hex);
+                    }
+                    egui::Frame::new().fill(to_color32(&picker.against)).inner_margin(6.0).show(ui, |ui| {
+                        ui.label(RichText::new(t!("Sample text")).color(to_color32(&picker.color)));
+                    });
+                });
+                let ratio = picker.color.contrast(&picker.against);
+                let grade = |needed: f64| if ratio >= needed { "pass" } else { "fail" };
+                ui.label(t!(
+                    "Contrast {ratio}:1. AA {grade}, AA large {grade2}, AAA {grade3}",
+                    ratio = format!("{:.2}", ratio),
+                    grade = grade(4.5),
+                    grade2 = grade(3.0),
+                    grade3 = grade(7.0)
+                ));
+                ui.add_space(4.0);
+                apply = ui.button(if picker.inserting { t!("Insert") } else { t!("Apply") }).clicked();
+            })
         });
         if apply {
             self.apply_picked();

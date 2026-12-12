@@ -444,12 +444,12 @@ impl CodeApp {
         let width = ui.available_width();
         let row_h = ui.spacing().interact_size.y;
         for (name, url) in &info.remotes {
-            let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
-            ui.allocate_ui_with_layout(egui::vec2(width, row_h), right_to_left, |ui| {
+            let from_the_end = crate::ui::theme::from_the_end();
+            ui.allocate_ui_with_layout(egui::vec2(width, row_h), from_the_end, |ui| {
                 if ui.small_button("×").on_hover_text(t!("Remove the remote {name}", name = name)).clicked() {
                     remove = Some(name.clone());
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.with_layout(crate::ui::theme::reading_order(), |ui| {
                     ui.label(RichText::new(name).strong());
                     ui.add(egui::Label::new(RichText::new(url).small().color(pal.text_dim)).truncate())
                         .on_hover_text(url);
@@ -463,7 +463,7 @@ impl CodeApp {
             });
             self.git_setup_stale();
         }
-        let left_to_right = egui::Layout::left_to_right(egui::Align::Center);
+        let left_to_right = crate::ui::theme::reading_order();
         ui.allocate_ui_with_layout(egui::vec2(width, row_h), left_to_right, |ui| {
             let name_hint = if info.remotes.is_empty() { "origin" } else { "name" };
             ui.add(

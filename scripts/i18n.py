@@ -60,7 +60,8 @@ def texts():
             if f.name == "i18n.rs":
                 continue  # its examples aren't interface text
             src = f.read_text(encoding="utf-8")
-            cut = src.find("#[cfg(test)]")
+            # The tests at the end, not a test-only item inside the code.
+            cut = src.rfind("\n#[cfg(test)]\n")
             src = src if cut < 0 else src[:cut]
             rel = f.relative_to(ROOT).as_posix()
             for m in re.finditer(r"\bt[x]?!\(\s*" + LIT, src):
@@ -86,7 +87,7 @@ def texts():
 # Calls whose text arguments people read: a literal given to one of them is shown as it is.
 SHOWN = (
     "button|small_button|label|heading|selectable_label|checkbox|radio|radio_value|on_hover_text|"
-    "on_disabled_hover_text|hint_text|menu_button|collapsing|RichText::new"
+    "on_disabled_hover_text|hint_text|menu_button|collapsing|RichText::new|small"
 )
 # A line holding this is text that stays as it is (a name, a code, an example).
 AS_IS = "i18n: as is"
@@ -154,7 +155,8 @@ def bare():
     status = re.compile(r"\b(?:status|notice|message)\s*=\s*Some\(\s*(format!\(\s*)?" + LIT)
     for f in sorted((ROOT / "crates" / "coiman-ide" / "src").rglob("*.rs")):
         src = f.read_text(encoding="utf-8")
-        cut = src.find("#[cfg(test)]")
+        # The tests at the end, not a test-only item inside the code.
+        cut = src.rfind("\n#[cfg(test)]\n")
         src = src if cut < 0 else src[:cut]
         rel = f.relative_to(ROOT).as_posix()
         if rel.endswith("shell/settings_ui.rs"):

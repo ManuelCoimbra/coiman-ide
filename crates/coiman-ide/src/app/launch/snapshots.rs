@@ -88,7 +88,7 @@ impl CodeApp {
                     .stroke(Stroke::new(1.0, pal.border))
                     .inner_margin(egui::Margin::symmetric(16, 10)),
             )
-            .show(ctx, |ui| action = self.snapshots_ui(ui));
+            .show(ctx, |ui| action = crate::ui::theme::reading_page(ui, |ui| self.snapshots_ui(ui)));
         self.snapshots.open = open;
         match action {
             Some(Action::Accept(list)) => self.settle_snapshots(&list, true),

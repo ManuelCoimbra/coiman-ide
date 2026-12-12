@@ -6,8 +6,10 @@ so the site is whole without its script; with it, pages open as tabs without loa
 
 Each text here is written as [[English||Português]]. The documents in the repository (FEATURES.md,
 CHANGELOG.md and the others) become pages when the site is built: one source, so the site and GitHub
-never disagree. They are in English on both sides.
+never disagree. They are in English, with the sections translated so far (docs/pt) in Portuguese on
+that side.
 """
+import hashlib
 import html
 import json
 import posixpath
@@ -76,9 +78,11 @@ class Doc:
     def __init__(self, path, link):
         self.path, self.link = path, link
         self.seen, self.found, self.heading = set(), [], ("", "")
+        self.anchors = {}  # a translated heading's English one, whose anchor it keeps
 
     def slug(self, text):
-        s = html.unescape(re.sub(r"<[^>]+>", "", text)).lower().strip()
+        s = html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
+        s = self.anchors.get(s, s).lower()
         s = re.sub(r"[^\w\- ]", "", s).replace(" ", "-")
         base, n = s, 1
         while s in self.seen:
@@ -223,7 +227,7 @@ def a_list(lines, i, doc, out):
         anchor = ""
         if bold and not ordered:
             name = html.unescape(re.sub(r"<[^>]+>", "", inline(bold[1], doc))).rstrip(".:")
-            a = "i-" + doc.slug(name)
+            a = doc.slug("i-" + name)
             anchor = f' id="{a}"'
             doc.found.append((name, a))
         parts.append(f"<li{anchor}>{inner}</li>")
@@ -261,10 +265,52 @@ def linker(source, page):
     return link
 
 
-def markdown(source, page):
+def read(path):
+    return path.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def sections(text):
+    """A document cut before each `## ` and `### ` heading: [(heading, text)], the top of it under "(top)"."""
+    parts = re.split(r"(?m)^(?=###? )", text)
+    return [(m[1].strip() if (m := re.match(r"###? (.*)", p)) else "(top)", p) for p in parts]
+
+
+def portuguese(source):
+    """The sections of a document translated in docs/pt: {English heading: (mark, text)}."""
+    path = ROOT / "docs/pt" / posixpath.basename(source)
+    if not path.exists():
+        return {}
+    found = re.split(r"(?m)^<!-- en: (.+?) \| (\w+) -->\n", read(path))
+    return {found[i]: (found[i + 1], found[i + 2]) for i in range(1, len(found), 3)}
+
+
+def markdown(source, page, pt=False):
     doc = Doc(source, linker(source, page))
-    text = (ROOT / source).read_text(encoding="utf-8").replace("\r\n", "\n")
-    return blocks(text.split("\n"), doc), doc
+    text = read(ROOT / source)
+    ours = portuguese(source) if pt else {}
+    if not ours:
+        return blocks(text.split("\n"), doc), doc
+    out, english = [], ""
+    for heading, part in sections(text):
+        if heading not in ours:
+            english += part
+            continue
+        if english:
+            out.append(f'<div lang="en">{blocks(english.split(chr(10)), doc)}</div>')
+            english = ""
+        mark, translated = ours.pop(heading)
+        if heading != "(top)":
+            doc.anchors[re.match(r"###? (.*)", translated)[1].strip()] = heading
+        body = blocks(translated.split("\n"), doc)
+        now = hashlib.sha256(part.strip().encode()).hexdigest()[:12]
+        if mark != now:
+            print(f"docs/pt/{posixpath.basename(source)}: \"{heading}\" changed in English since; when translated: {now}")
+            body = re.sub(r"(</h[123]>)", r'\1<p class="en-only">O texto em inglês desta secção mudou depois de ser traduzido.</p>', body, count=1)
+        out.append(body)
+    if english:
+        out.append(f'<div lang="en">{blocks(english.split(chr(10)), doc)}</div>')
+    assert not ours, f"docs/pt/{posixpath.basename(source)}: no such section in English: {list(ours)}"
+    return "".join(out), doc
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -698,7 +744,7 @@ def bases(text, assets, pages):
 
 def outline(body, n):
     found = re.findall(r'<h([23]) id="([^"]+)">(.*?)</h\1>', body, re.S)
-    if sum(1 for f in found if f[0] == "3") + len(found) > 70:
+    if len(found) > 100:
         found = [f for f in found if f[0] == "2"]
     return "<ul>" + "".join(
         f'<li class="o{lvl}"><a href="#{a}">{re.sub(r"<[^>]+>", "", t)}</a></li>' for lvl, a, t in found
@@ -715,9 +761,10 @@ for n, lang in ((0, ""), (1, "pt/")):
         crumb_parts = ["coiman-ide"] + ([folder] if folder else []) + [name_t]
         crumb = "".join(f"<span>{c}</span>" for c in crumb_parts) + '<span class="at"></span>'
         if show == "doc":
-            html_body, doc = markdown(body, path)
+            html_body, doc = markdown(body, path, pt=n == 1)
             if n == 1:
-                html_body = '<p class="en-only">Este documento está em inglês: é o mesmo que está no repositório, no GitHub.</p>' + html_body
+                some = "Este documento está a ser traduzido aos poucos: as secções que faltam estão em inglês." if portuguese(body) else "Este documento está em inglês: é o mesmo que está no repositório, no GitHub."
+                html_body = f'<p class="en-only">{some}</p>' + html_body
             found = doc.found
         else:
             html_body = translate(n, body)

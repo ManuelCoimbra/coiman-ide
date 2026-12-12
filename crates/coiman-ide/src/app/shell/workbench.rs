@@ -217,7 +217,7 @@ impl CodeApp {
                 } else {
                     tool_button(ui, Icon::Menu, pal.text, t!("Main Menu"))
                 };
-                egui::Popup::menu(&menu).show(|ui| cmd = self.menus(ui).0);
+                egui::Popup::menu(&menu).layout(crate::ui::theme::menu_order()).show(|ui| cmd = self.menus(ui).0);
 
                 let lead = if dockbar { 16.0 } else { 30.0 };
                 let project = text_chip(ui, name.as_deref().unwrap_or(t!("No Folder")), lead, |painter, rect| {
@@ -233,114 +233,118 @@ impl CodeApp {
                 let project =
                     project.on_hover_text(root.as_ref().map_or_else(String::new, |r| r.display().to_string()));
                 // Open while entries are removed; a click outside, or opening one, closes it.
-                egui::Popup::menu(&project).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    if ui.button(t!("Open Folder...")).clicked() {
-                        cmd = Some(Command::OpenFolder);
-                        ui.close();
-                    }
-                    // Recent projects as the bar shows the open one: its badge, its name, a
-                    // Git mark for a repository, and an × that takes it off the list. One that
-                    // is gone shows struck through, still removable.
-                    let others: Vec<_> = self
-                        .recent
-                        .projects
-                        .iter()
-                        .filter(|e| Some(&e.path) != root.as_ref())
-                        .take(8)
-                        .map(|e| (e.path.clone(), e.name(), e.exists(), e.path.join(".git").exists()))
-                        .collect();
-                    if !others.is_empty() {
-                        ui.separator();
-                    }
-                    // Rows as wide as the longest name needs, not the menu's width.
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    let row_h = ui.spacing().interact_size.y;
-                    let badge_w = row_h * 0.8;
-                    let longest = others
-                        .iter()
-                        .map(|(_, name, ..)| {
-                            ui.fonts_mut(|f| f.layout_no_wrap(name.clone(), font.clone(), pal.text).size().x)
-                        })
-                        .fold(0.0_f32, f32::max);
-                    let any_git = others.iter().any(|(.., git)| *git);
-                    let git_w = if any_git { row_h * 0.75 + 6.0 } else { 0.0 };
-                    let cross_w = row_h;
-                    let width = 4.0 + badge_w + 8.0 + longest + 10.0 + git_w + cross_w;
-                    for (folder, name, there, git) in others {
-                        let (rect, row) = ui.allocate_exact_size(egui::vec2(width, row_h), Sense::click());
-                        let cross = egui::Rect::from_min_size(
-                            egui::pos2(rect.right() - cross_w, rect.top()),
-                            egui::vec2(cross_w, row_h),
-                        );
-                        let cross = theme::placed(rect, cross);
-                        let on_cross = row.hover_pos().is_some_and(|p| cross.contains(p));
-                        let painter = ui.painter();
-                        if row.hovered() {
-                            painter.rect_filled(rect, 4.0, pal.hover_bg);
-                        }
-                        // The badge, in the project's color.
-                        let (letters, [r, g, b]) = project_tree::project_badge(&name);
-                        let badge = egui::Rect::from_min_size(
-                            egui::pos2(rect.left() + 4.0, rect.center().y - badge_w / 2.0),
-                            egui::vec2(badge_w, badge_w),
-                        );
-                        let badge = theme::placed(rect, badge);
-                        let fill = if there { Color32::from_rgb(r, g, b) } else { pal.text_dim.gamma_multiply(0.5) };
-                        painter.rect_filled(badge, 4.0, fill);
-                        let small = egui::FontId::proportional(badge_w * 0.5);
-                        painter.text(badge.center(), egui::Align2::CENTER_CENTER, letters, small, Color32::WHITE);
-                        // The name.
-                        let color = if there { pal.text } else { pal.text_dim };
-                        let (at, align) = theme::row_start(rect, 4.0 + badge_w + 8.0);
-                        let shown = painter.text(at, align, &name, font.clone(), color);
-                        if !there {
-                            let y = shown.center().y;
-                            painter.line_segment(
-                                [egui::pos2(shown.left(), y), egui::pos2(shown.right(), y)],
-                                (1.0, color),
-                            );
-                        }
-                        // Git, when the project is a repository.
-                        if git {
-                            let size = row_h * 0.75;
-                            let mark = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    rect.left() + 4.0 + badge_w + 8.0 + longest + 10.0,
-                                    rect.center().y - size / 2.0,
-                                ),
-                                egui::vec2(size, size),
-                            );
-                            icons::paint(painter, theme::placed(rect, mark), Icon::SourceControl, pal.text_dim);
-                        }
-                        // The ×, brighter under the pointer.
-                        if on_cross {
-                            painter.rect_filled(cross.shrink(2.0), 3.0, pal.widget_bg);
-                        }
-                        let cross_color = if on_cross { pal.text } else { pal.text_dim };
-                        painter.text(cross.center(), egui::Align2::CENTER_CENTER, "×", font.clone(), cross_color);
-                        let tip = match (there, on_cross) {
-                            (_, true) => "Remove from Recent".to_owned(),
-                            (true, false) => folder.display().to_string(),
-                            (false, false) => format!("{} (not found)", folder.display()),
-                        };
-                        let row = row.on_hover_text(tip);
-                        if row.clicked() && on_cross {
-                            remove_folder = Some(folder.clone());
-                        } else if row.clicked() {
-                            open_folder = Some(folder.clone());
+                egui::Popup::menu(&project)
+                    .layout(crate::ui::theme::menu_order())
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| {
+                        if ui.button(t!("Open Folder...")).clicked() {
+                            cmd = Some(Command::OpenFolder);
                             ui.close();
                         }
-                    }
-                    ui.separator();
-                    if ui
-                        .button(t!("Manage Recent..."))
-                        .on_hover_text(t!("Open Recent: remove or clear entries"))
-                        .clicked()
-                    {
-                        cmd = Some(Command::OpenRecent);
-                        ui.close();
-                    }
-                });
+                        // Recent projects as the bar shows the open one: its badge, its name, a
+                        // Git mark for a repository, and an × that takes it off the list. One that
+                        // is gone shows struck through, still removable.
+                        let others: Vec<_> = self
+                            .recent
+                            .projects
+                            .iter()
+                            .filter(|e| Some(&e.path) != root.as_ref())
+                            .take(8)
+                            .map(|e| (e.path.clone(), e.name(), e.exists(), e.path.join(".git").exists()))
+                            .collect();
+                        if !others.is_empty() {
+                            ui.separator();
+                        }
+                        // Rows as wide as the longest name needs, not the menu's width.
+                        let font = egui::TextStyle::Button.resolve(ui.style());
+                        let row_h = ui.spacing().interact_size.y;
+                        let badge_w = row_h * 0.8;
+                        let longest = others
+                            .iter()
+                            .map(|(_, name, ..)| {
+                                ui.fonts_mut(|f| f.layout_no_wrap(name.clone(), font.clone(), pal.text).size().x)
+                            })
+                            .fold(0.0_f32, f32::max);
+                        let any_git = others.iter().any(|(.., git)| *git);
+                        let git_w = if any_git { row_h * 0.75 + 6.0 } else { 0.0 };
+                        let cross_w = row_h;
+                        let width = 4.0 + badge_w + 8.0 + longest + 10.0 + git_w + cross_w;
+                        for (folder, name, there, git) in others {
+                            let (rect, row) = ui.allocate_exact_size(egui::vec2(width, row_h), Sense::click());
+                            let cross = egui::Rect::from_min_size(
+                                egui::pos2(rect.right() - cross_w, rect.top()),
+                                egui::vec2(cross_w, row_h),
+                            );
+                            let cross = theme::placed(rect, cross);
+                            let on_cross = row.hover_pos().is_some_and(|p| cross.contains(p));
+                            let painter = ui.painter();
+                            if row.hovered() {
+                                painter.rect_filled(rect, 4.0, pal.hover_bg);
+                            }
+                            // The badge, in the project's color.
+                            let (letters, [r, g, b]) = project_tree::project_badge(&name);
+                            let badge = egui::Rect::from_min_size(
+                                egui::pos2(rect.left() + 4.0, rect.center().y - badge_w / 2.0),
+                                egui::vec2(badge_w, badge_w),
+                            );
+                            let badge = theme::placed(rect, badge);
+                            let fill =
+                                if there { Color32::from_rgb(r, g, b) } else { pal.text_dim.gamma_multiply(0.5) };
+                            painter.rect_filled(badge, 4.0, fill);
+                            let small = egui::FontId::proportional(badge_w * 0.5);
+                            painter.text(badge.center(), egui::Align2::CENTER_CENTER, letters, small, Color32::WHITE);
+                            // The name.
+                            let color = if there { pal.text } else { pal.text_dim };
+                            let (at, align) = theme::row_start(rect, 4.0 + badge_w + 8.0);
+                            let shown = painter.text(at, align, &name, font.clone(), color);
+                            if !there {
+                                let y = shown.center().y;
+                                painter.line_segment(
+                                    [egui::pos2(shown.left(), y), egui::pos2(shown.right(), y)],
+                                    (1.0, color),
+                                );
+                            }
+                            // Git, when the project is a repository.
+                            if git {
+                                let size = row_h * 0.75;
+                                let mark = egui::Rect::from_min_size(
+                                    egui::pos2(
+                                        rect.left() + 4.0 + badge_w + 8.0 + longest + 10.0,
+                                        rect.center().y - size / 2.0,
+                                    ),
+                                    egui::vec2(size, size),
+                                );
+                                icons::paint(painter, theme::placed(rect, mark), Icon::SourceControl, pal.text_dim);
+                            }
+                            // The ×, brighter under the pointer.
+                            if on_cross {
+                                painter.rect_filled(cross.shrink(2.0), 3.0, pal.widget_bg);
+                            }
+                            let cross_color = if on_cross { pal.text } else { pal.text_dim };
+                            painter.text(cross.center(), egui::Align2::CENTER_CENTER, "×", font.clone(), cross_color);
+                            let tip = match (there, on_cross) {
+                                (_, true) => "Remove from Recent".to_owned(),
+                                (true, false) => folder.display().to_string(),
+                                (false, false) => format!("{} (not found)", folder.display()),
+                            };
+                            let row = row.on_hover_text(tip);
+                            if row.clicked() && on_cross {
+                                remove_folder = Some(folder.clone());
+                            } else if row.clicked() {
+                                open_folder = Some(folder.clone());
+                                ui.close();
+                            }
+                        }
+                        ui.separator();
+                        if ui
+                            .button(t!("Manage Recent..."))
+                            .on_hover_text(t!("Open Recent: remove or clear entries"))
+                            .clicked()
+                        {
+                            cmd = Some(Command::OpenRecent);
+                            ui.close();
+                        }
+                    });
 
                 if let Some(branch) = self.git_branch_label() {
                     // The branch mark as tall as the text beside it.
@@ -810,8 +814,7 @@ impl CodeApp {
             full.min + egui::vec2(header_pad, 0.0),
             egui::vec2((full.width() - 2.0 * header_pad).max(80.0), (text + 10.0).max(26.0)),
         );
-        let mut right =
-            ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(Align::Center)));
+        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(theme::from_the_end()));
         let (mut action, used) = self.panel_buttons(&mut right);
         let header = |ui: &mut egui::Ui| {
             let mut tabs = vec![
@@ -887,45 +890,47 @@ impl CodeApp {
                 ui.add_space(if pills { 0.0 } else { 8.0 });
             }
         };
-        let tabs_rect = row.with_max_x((row.right() - used - 12.0).max(row.left() + 60.0));
-        let mut left =
-            ui.new_child(egui::UiBuilder::new().max_rect(tabs_rect).layout(egui::Layout::left_to_right(Align::Center)));
+        let tabs_rect = theme::placed(row, row.with_max_x((row.right() - used - 12.0).max(row.left() + 60.0)));
+        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(tabs_rect).layout(theme::reading_order()));
         egui::ScrollArea::horizontal()
             .id_salt("panel_tabs")
             .max_width(tabs_rect.width())
             .auto_shrink([false, true])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .show(&mut left, |ui| ui.horizontal(header));
+            .show(&mut left, |ui| theme::reading_row(ui, header));
         ui.allocate_rect(row, Sense::hover());
         ui.add_space(4.0);
-        match self.panel_tab {
-            PanelTab::Problems => self.problems_panel(ui),
-            PanelTab::References => self.references_panel(ui),
-            PanelTab::Output => self.output_panel(ui),
-            PanelTab::DebugConsole => self.debug_console(ui),
-            PanelTab::Prints => self.prints_panel(ui),
-            PanelTab::Plugin(i) => self.plugin_panel(ui, i),
-            PanelTab::Terminal if self.terminal.detached => {
-                ui.label(RichText::new(t!("The terminal is in its own window.")).color(theme::colors().text_dim));
-                if ui.button(t!("Move It Back to the Panel")).clicked() {
-                    action = Some(TerminalAction::Attach);
+        // The terminal is a grid of its own, the same in any language.
+        if self.panel_tab == PanelTab::Terminal && !self.terminal.detached {
+            let font_size = self.terminal_font();
+            self.terminal.highlight = self.settings.terminal.highlight_commands;
+            self.terminal.ask_paste = self.settings.terminal.ask_before_paste;
+            self.terminal.body(ui, font_size);
+            self.open_terminal_link();
+        } else {
+            theme::reading_page(ui, |ui| match self.panel_tab {
+                PanelTab::Problems => self.problems_panel(ui),
+                PanelTab::References => self.references_panel(ui),
+                PanelTab::Output => self.output_panel(ui),
+                PanelTab::DebugConsole => self.debug_console(ui),
+                PanelTab::Prints => self.prints_panel(ui),
+                PanelTab::Plugin(i) => self.plugin_panel(ui, i),
+                PanelTab::Terminal if self.terminal.detached => {
+                    ui.label(RichText::new(t!("The terminal is in its own window.")).color(theme::colors().text_dim));
+                    if ui.button(t!("Move It Back to the Panel")).clicked() {
+                        action = Some(TerminalAction::Attach);
+                    }
                 }
-            }
-            PanelTab::PageConsole => self.page_console(ui),
-            PanelTab::Live => self.live_panel(ui),
-            PanelTab::Constant => self.constant_panel(ui),
-            PanelTab::TreeSearch => self.tree_search_panel(ui),
-            PanelTab::AtCursor => self.at_cursor_panel(ui),
-            PanelTab::Coverage => self.coverage_panel(ui),
-            PanelTab::StackTrace => self.stack_trace_panel(ui),
-            PanelTab::Profile => self.profile_panel(ui),
-            PanelTab::Terminal => {
-                let font_size = self.terminal_font();
-                self.terminal.highlight = self.settings.terminal.highlight_commands;
-                self.terminal.ask_paste = self.settings.terminal.ask_before_paste;
-                self.terminal.body(ui, font_size);
-                self.open_terminal_link();
-            }
+                PanelTab::PageConsole => self.page_console(ui),
+                PanelTab::Live => self.live_panel(ui),
+                PanelTab::Constant => self.constant_panel(ui),
+                PanelTab::TreeSearch => self.tree_search_panel(ui),
+                PanelTab::AtCursor => self.at_cursor_panel(ui),
+                PanelTab::Coverage => self.coverage_panel(ui),
+                PanelTab::StackTrace => self.stack_trace_panel(ui),
+                PanelTab::Profile => self.profile_panel(ui),
+                PanelTab::Terminal => {}
+            });
         }
         self.terminal_action(ui.ctx(), action);
     }
@@ -935,7 +940,7 @@ impl CodeApp {
     fn panel_buttons(&mut self, ui: &mut egui::Ui) -> (Option<TerminalAction>, f32) {
         let mut action = None;
         let width = ui
-            .with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            .with_layout(theme::from_the_end(), |ui| {
                 if icons::button(ui, Icon::Close, t!("Close Panel")).clicked() {
                     self.panel_visible = false;
                 }
@@ -1187,7 +1192,9 @@ impl CodeApp {
                             }
                             let new = icons::button(ui, Icon::Plus, t!("New..."));
                             let dir = self.explorer.target_folder();
-                            egui::Popup::menu(&new).show(|ui| self.explorer.new_menu(ui, dir));
+                            egui::Popup::menu(&new)
+                                .layout(crate::ui::theme::menu_order())
+                                .show(|ui| self.explorer.new_menu(ui, dir));
                         }
                     });
                 });
@@ -1262,297 +1269,310 @@ impl CodeApp {
         // The bar's rows (a horizontal scroll area doesn't clip up and down).
         let top = ui.max_rect().top();
         let rows = egui::Rangef::new(top, top + bar_height);
-        egui::ScrollArea::horizontal()
-            .id_salt("tabs")
-            .max_width((ui.available_width() - buttons_width).max(80.0))
-            .auto_shrink([false, true])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .show(ui, |ui| {
-                // Read from the right, the first tab is at the right.
-                theme::reading_row(ui, |ui| {
-                    // The Tabs setting picks the shape; "layout" keeps each layout's own.
-                    let shape = theme::chrome().tabs;
-                    let cards = match shape {
-                        theme::TabStyle::Layout => theme::dock(),
-                        theme::TabStyle::Chips => true,
-                        _ => false,
-                    };
-                    let underline = match shape {
-                        theme::TabStyle::Layout => theme::islands(),
-                        theme::TabStyle::Underline => true,
-                        _ => false,
-                    };
-                    let slanted = shape == theme::TabStyle::Slanted;
-                    ui.spacing_mut().item_spacing.x = if cards { 6.0 } else { 0.0 };
-                    if cards {
-                        ui.add_space(8.0);
-                    }
-                    // Painted under the cards once their places are known.
-                    let glow = ui.painter().add(egui::Shape::Noop);
-                    let mut lit = None;
-                    // Each tab is painted on a layer of its own so it can slide: the dragged one
-                    // under the pointer, the others over to their new places, as in a browser.
-                    // Off the bar, the tab goes back to its place and a card follows the pointer instead.
-                    let pointer_x = ui.input(|i| i.pointer.latest_pos()).filter(|p| rows.contains(p.y)).map(|p| p.x);
-                    let parent = ui.layer_id();
-                    // File tabs live on their own layers; paint their active
-                    // marker above those layers, as on the file and view tabs.
-                    let marks = ui
-                        .ctx()
-                        .layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("tab_markers")));
-                    let span = ui.clip_rect().x_range();
-                    for (i, doc) in self.docs.iter().enumerate() {
-                        let dragged = self.tab_drag == Some(doc.uid);
-                        let order = if dragged { egui::Order::Foreground } else { parent.order };
-                        // By place, not by file: egui keeps every layer it was given, so one per
-                        // file opened would pile up over a long session and slow each frame.
-                        let layer = egui::LayerId::new(order, egui::Id::unique(("tab_layer", i)));
-                        let active = i == self.active && !view_showing;
-                        let pal = theme::colors();
-                        let frame = if cards {
-                            // A card: lit when it's the file in front, an outline otherwise.
-                            let edge = if active { Color32::TRANSPARENT } else { pal.border };
-                            // Picked up, a card is solid and lifted, so the ones it passes don't show through.
-                            let (fill, edge, shadow) = if dragged {
-                                let bg = theme::tab_bar_bg();
-                                let fill = if active { bg.lerp_to_gamma(pal.accent, 0.18) } else { bg };
-                                let shadow = egui::Shadow {
-                                    offset: [0, 2],
-                                    blur: 8,
-                                    spread: 0,
-                                    color: Color32::from_black_alpha(90),
+        // What the buttons leave: at the right of them when the interface reads from the right.
+        let mut room = ui.available_rect_before_wrap();
+        if coiman_core::i18n::right_to_left() {
+            room.min.x += buttons_width;
+        } else {
+            room.max.x -= buttons_width;
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            egui::ScrollArea::horizontal()
+                .id_salt("tabs")
+                .max_width(room.width().max(80.0))
+                .auto_shrink([false, true])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    // Read from the right, the first tab is at the right.
+                    theme::reading_row(ui, |ui| {
+                        // The Tabs setting picks the shape; "layout" keeps each layout's own.
+                        let shape = theme::chrome().tabs;
+                        let cards = match shape {
+                            theme::TabStyle::Layout => theme::dock(),
+                            theme::TabStyle::Chips => true,
+                            _ => false,
+                        };
+                        let underline = match shape {
+                            theme::TabStyle::Layout => theme::islands(),
+                            theme::TabStyle::Underline => true,
+                            _ => false,
+                        };
+                        let slanted = shape == theme::TabStyle::Slanted;
+                        ui.spacing_mut().item_spacing.x = if cards { 6.0 } else { 0.0 };
+                        if cards {
+                            ui.add_space(8.0);
+                        }
+                        // Painted under the cards once their places are known.
+                        let glow = ui.painter().add(egui::Shape::Noop);
+                        let mut lit = None;
+                        // Each tab is painted on a layer of its own so it can slide: the dragged one
+                        // under the pointer, the others over to their new places, as in a browser.
+                        // Off the bar, the tab goes back to its place and a card follows the pointer instead.
+                        let pointer_x =
+                            ui.input(|i| i.pointer.latest_pos()).filter(|p| rows.contains(p.y)).map(|p| p.x);
+                        let parent = ui.layer_id();
+                        // File tabs live on their own layers; paint their active
+                        // marker above those layers, as on the file and view tabs.
+                        let marks = ui.ctx().layer_painter(egui::LayerId::new(
+                            egui::Order::Foreground,
+                            egui::Id::unique("tab_markers"),
+                        ));
+                        let span = ui.clip_rect().x_range();
+                        for (i, doc) in self.docs.iter().enumerate() {
+                            let dragged = self.tab_drag == Some(doc.uid);
+                            let order = if dragged { egui::Order::Foreground } else { parent.order };
+                            // By place, not by file: egui keeps every layer it was given, so one per
+                            // file opened would pile up over a long session and slow each frame.
+                            let layer = egui::LayerId::new(order, egui::Id::unique(("tab_layer", i)));
+                            let active = i == self.active && !view_showing;
+                            let pal = theme::colors();
+                            let frame = if cards {
+                                // A card: lit when it's the file in front, an outline otherwise.
+                                let edge = if active { Color32::TRANSPARENT } else { pal.border };
+                                // Picked up, a card is solid and lifted, so the ones it passes don't show through.
+                                let (fill, edge, shadow) = if dragged {
+                                    let bg = theme::tab_bar_bg();
+                                    let fill = if active { bg.lerp_to_gamma(pal.accent, 0.18) } else { bg };
+                                    let shadow = egui::Shadow {
+                                        offset: [0, 2],
+                                        blur: 8,
+                                        spread: 0,
+                                        color: Color32::from_black_alpha(90),
+                                    };
+                                    (fill, pal.accent, shadow)
+                                } else {
+                                    (Color32::TRANSPARENT, edge, egui::Shadow::NONE)
                                 };
-                                (fill, pal.accent, shadow)
+                                egui::Frame::new()
+                                    .fill(fill)
+                                    .shadow(shadow)
+                                    .stroke(Stroke::new(1.0, edge))
+                                    .corner_radius(9.0)
+                                    .inner_margin(egui::Margin::symmetric(11, 5))
+                                    .outer_margin(egui::Margin::symmetric(0, 6))
+                            } else if slanted {
+                                // The folder shape is painted under it once its place is known.
+                                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 7))
                             } else {
-                                (Color32::TRANSPARENT, edge, egui::Shadow::NONE)
+                                let fill = if active { pal.tab_active_bg } else { pal.tab_inactive_bg };
+                                egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 7))
                             };
-                            egui::Frame::new()
-                                .fill(fill)
-                                .shadow(shadow)
-                                .stroke(Stroke::new(1.0, edge))
-                                .corner_radius(9.0)
-                                .inner_margin(egui::Margin::symmetric(11, 5))
-                                .outer_margin(egui::Margin::symmetric(0, 6))
-                        } else if slanted {
-                            // The folder shape is painted under it once its place is known.
-                            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 7))
-                        } else {
-                            let fill = if active { pal.tab_active_bg } else { pal.tab_inactive_bg };
-                            egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 7))
-                        };
-                        let folder = ui.painter().add(egui::Shape::Noop);
-                        let resp = ui
-                            .scope_builder(egui::UiBuilder::new().layer_id(layer), |ui| {
-                                frame
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            let color = if active {
-                                                theme::colors().tab_active_fg
-                                            } else {
-                                                theme::colors().text_dim
-                                            };
-                                            let icon_size = ui.text_style_height(&egui::TextStyle::Body);
-                                            let inside = doc.path.as_deref().zip(self.explorer.root.as_deref());
-                                            let place = inside.and_then(|(p, r)| p.strip_prefix(r).ok());
-                                            let place =
-                                                place.map_or_else(|| doc.title(), |p| p.to_string_lossy().into_owned());
-                                            let role = match &doc.path {
-                                                Some(path) => self.explorer.role_of(path, &place),
-                                                None => FileRole::of_name(&place),
-                                            };
-                                            icons::show_source(ui, &place, role, icon_size);
-                                            ui.add_space(4.0);
-                                            let label = ui.add(
-                                                egui::Label::new(RichText::new(doc.title()).color(color))
-                                                    .sense(Sense::click_and_drag())
-                                                    .selectable(false),
-                                            );
-                                            if label.clicked() {
-                                                select = Some(i);
-                                            }
-                                            if label.drag_started() {
-                                                drag_started = Some(doc.uid);
-                                            }
-                                            if label.middle_clicked() {
-                                                close = Some(i);
-                                            }
-                                            // Unsaved: a dot that turns into × on hover, like VS Code.
-                                            let size = ui.text_style_height(&egui::TextStyle::Body);
-                                            let (rect, resp) =
-                                                ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
-                                            let hovered = resp.hovered();
-                                            if hovered {
-                                                ui.painter().rect_filled(rect, 3.0, theme::colors().hover_bg);
-                                            }
-                                            let (glyph, color) = match (doc.is_dirty(), hovered) {
-                                                (true, false) => (Icon::Dot, theme::colors().modified),
-                                                (_, true) => (Icon::Close, theme::colors().tab_active_fg),
-                                                _ => (Icon::Close, theme::colors().text_dim),
-                                            };
-                                            icons::paint(ui.painter(), rect.shrink(size * 0.12), glyph, color);
-                                            if resp.on_hover_text(t!("Close (Ctrl+W)")).clicked() {
-                                                close = Some(i);
-                                            }
-                                        });
-                                    })
-                                    .response
-                            })
-                            .inner;
-                        tabs.push(resp.rect);
-                        let natural = resp.rect;
-                        if drag_started == Some(doc.uid) {
-                            let from = ui.input(|i| i.pointer.press_origin()).map_or(natural.left(), |p| p.x);
-                            grab = Some(from - natural.left());
-                        }
-                        let ctx = ui.ctx().clone();
-                        // Tabs take their new places at once. A separate slide here
-                        // trailed the side sheet's animation and looked out of step.
-                        let x = match (dragged, pointer_x) {
-                            (true, Some(px)) => {
-                                (px - self.tab_grab).clamp(span.min, (span.max - natural.width()).max(span.min))
+                            let folder = ui.painter().add(egui::Shape::Noop);
+                            let resp = ui
+                                .scope_builder(egui::UiBuilder::new().layer_id(layer), |ui| {
+                                    frame
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
+                                                let color = if active {
+                                                    theme::colors().tab_active_fg
+                                                } else {
+                                                    theme::colors().text_dim
+                                                };
+                                                let icon_size = ui.text_style_height(&egui::TextStyle::Body);
+                                                let inside = doc.path.as_deref().zip(self.explorer.root.as_deref());
+                                                let place = inside.and_then(|(p, r)| p.strip_prefix(r).ok());
+                                                let place = place
+                                                    .map_or_else(|| doc.title(), |p| p.to_string_lossy().into_owned());
+                                                let role = match &doc.path {
+                                                    Some(path) => self.explorer.role_of(path, &place),
+                                                    None => FileRole::of_name(&place),
+                                                };
+                                                icons::show_source(ui, &place, role, icon_size);
+                                                ui.add_space(4.0);
+                                                let label = ui.add(
+                                                    egui::Label::new(RichText::new(doc.title()).color(color))
+                                                        .sense(Sense::click_and_drag())
+                                                        .selectable(false),
+                                                );
+                                                if label.clicked() {
+                                                    select = Some(i);
+                                                }
+                                                if label.drag_started() {
+                                                    drag_started = Some(doc.uid);
+                                                }
+                                                if label.middle_clicked() {
+                                                    close = Some(i);
+                                                }
+                                                // Unsaved: a dot that turns into × on hover, like VS Code.
+                                                let size = ui.text_style_height(&egui::TextStyle::Body);
+                                                let (rect, resp) =
+                                                    ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
+                                                let hovered = resp.hovered();
+                                                if hovered {
+                                                    ui.painter().rect_filled(rect, 3.0, theme::colors().hover_bg);
+                                                }
+                                                let (glyph, color) = match (doc.is_dirty(), hovered) {
+                                                    (true, false) => (Icon::Dot, theme::colors().modified),
+                                                    (_, true) => (Icon::Close, theme::colors().tab_active_fg),
+                                                    _ => (Icon::Close, theme::colors().text_dim),
+                                                };
+                                                icons::paint(ui.painter(), rect.shrink(size * 0.12), glyph, color);
+                                                if resp.on_hover_text(t!("Close (Ctrl+W)")).clicked() {
+                                                    close = Some(i);
+                                                }
+                                            });
+                                        })
+                                        .response
+                                })
+                                .inner;
+                            tabs.push(resp.rect);
+                            let natural = resp.rect;
+                            if drag_started == Some(doc.uid) {
+                                let from = ui.input(|i| i.pointer.press_origin()).map_or(natural.left(), |p| p.x);
+                                grab = Some(from - natural.left());
                             }
-                            _ => natural.left(),
-                        };
-                        let dx = x - natural.left();
-                        if layer.order == parent.order {
-                            ctx.set_sublayer(parent, layer);
-                        }
-                        ctx.transform_layer_shapes(
-                            layer,
-                            egui::emath::TSTransform::from_translation(egui::vec2(dx, 0.0)),
-                        );
-                        if dx != 0.0 {
-                            ctx.request_repaint();
-                        }
-                        let r = natural.translate(egui::vec2(dx, 0.0));
-                        if slanted {
-                            ui.painter().set(folder, slanted_tab(r, active));
-                            if active {
-                                marks.hline(
-                                    r.shrink2(egui::vec2(8.0, 0.0)).x_range(),
-                                    r.top() + 3.0,
-                                    Stroke::new(2.0, pal.accent),
-                                );
-                            }
-                        } else if cards {
-                            if active {
-                                lit = Some((r, dragged));
-                            }
-                        } else if active && underline {
-                            // The active tab's underline follows the tab immediately.
-                            let (left, right) = (r.left(), r.right());
-                            let y = r.bottom() - 2.0;
-                            let line = egui::Rect::from_x_y_ranges(left + 4.0..=right - 4.0, y..=y + 2.0);
-                            marks.rect_filled(line, 1.0, theme::colors().accent);
-                        } else if active {
-                            marks.hline(r.x_range(), r.top(), Stroke::new(1.0, theme::colors().accent));
-                        } else if !underline {
-                            ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, theme::colors().border));
-                        }
-                    }
-                    for (tab, title, shown) in &view_tabs {
-                        let pal = theme::colors();
-                        // Views use the same tab chrome as files, in every style:
-                        // a card in Dock, a filled tab in Islands and Classic.
-                        let frame = if cards {
-                            let fill = if *shown {
-                                theme::tab_bar_bg().lerp_to_gamma(pal.accent, 0.18)
-                            } else {
-                                Color32::TRANSPARENT
+                            let ctx = ui.ctx().clone();
+                            // Tabs take their new places at once. A separate slide here
+                            // trailed the side sheet's animation and looked out of step.
+                            let x = match (dragged, pointer_x) {
+                                (true, Some(px)) => {
+                                    (px - self.tab_grab).clamp(span.min, (span.max - natural.width()).max(span.min))
+                                }
+                                _ => natural.left(),
                             };
-                            let edge = if *shown { Color32::TRANSPARENT } else { pal.border };
-                            egui::Frame::new()
-                                .fill(fill)
-                                .stroke(Stroke::new(1.0, edge))
-                                .corner_radius(9.0)
-                                .inner_margin(egui::Margin::symmetric(11, 5))
-                                .outer_margin(egui::Margin::symmetric(0, 6))
-                        } else if slanted {
-                            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 7))
-                        } else {
-                            let fill = if *shown { pal.tab_active_bg } else { pal.tab_inactive_bg };
-                            egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 7))
-                        };
-                        let folder = ui.painter().add(egui::Shape::Noop);
-                        let settings = matches!(tab, ViewTab::Settings);
-                        let resp = frame
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    let color = if *shown { pal.tab_active_fg } else { pal.text_dim };
-                                    let size = ui.text_style_height(&egui::TextStyle::Body);
-                                    if settings {
-                                        let (icon_rect, _) =
-                                            ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
-                                        icons::paint(ui.painter(), icon_rect, Icon::Gear, color);
-                                    } else {
-                                        icons::show_file(ui, title, size);
-                                    }
-                                    ui.add_space(4.0);
-                                    let label = ui.add(
-                                        egui::Label::new(RichText::new(title).color(color))
-                                            .sense(Sense::click())
-                                            .selectable(false),
-                                    );
-                                    if label.clicked() {
-                                        view_select = Some(tab.clone());
-                                    }
-                                    if label.middle_clicked() {
-                                        view_close = Some(tab.clone());
-                                    }
-                                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
-                                    let hovered = resp.hovered();
-                                    if hovered {
-                                        ui.painter().rect_filled(rect, 3.0, pal.hover_bg);
-                                    }
-                                    let glyph = if hovered { pal.tab_active_fg } else { pal.text_dim };
-                                    icons::paint(ui.painter(), rect.shrink(size * 0.12), Icon::Close, glyph);
-                                    if resp.on_hover_text(t!("Close (Ctrl+W)")).clicked() {
-                                        view_close = Some(tab.clone());
-                                    }
-                                });
-                            })
-                            .response;
-                        let r = resp.rect;
-                        if slanted {
-                            ui.painter().set(folder, slanted_tab(r, *shown));
-                            if *shown {
-                                marks.hline(
-                                    r.shrink2(egui::vec2(8.0, 0.0)).x_range(),
-                                    r.top() + 3.0,
-                                    Stroke::new(2.0, pal.accent),
-                                );
+                            let dx = x - natural.left();
+                            if layer.order == parent.order {
+                                ctx.set_sublayer(parent, layer);
                             }
-                        } else if *shown && cards {
-                            lit = Some((r, false));
-                        } else if *shown && underline {
-                            let y = r.bottom() - 2.0;
-                            marks.rect_filled(
-                                egui::Rect::from_x_y_ranges(r.left() + 4.0..=r.right() - 4.0, y..=y + 2.0),
-                                1.0,
-                                pal.accent,
+                            ctx.transform_layer_shapes(
+                                layer,
+                                egui::emath::TSTransform::from_translation(egui::vec2(dx, 0.0)),
                             );
-                        } else if *shown {
-                            marks.hline(r.x_range(), r.top(), Stroke::new(1.0, pal.accent));
-                        } else if !cards {
-                            ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, pal.border));
+                            if dx != 0.0 {
+                                ctx.request_repaint();
+                            }
+                            let r = natural.translate(egui::vec2(dx, 0.0));
+                            if slanted {
+                                ui.painter().set(folder, slanted_tab(r, active));
+                                if active {
+                                    marks.hline(
+                                        r.shrink2(egui::vec2(8.0, 0.0)).x_range(),
+                                        r.top() + 3.0,
+                                        Stroke::new(2.0, pal.accent),
+                                    );
+                                }
+                            } else if cards {
+                                if active {
+                                    lit = Some((r, dragged));
+                                }
+                            } else if active && underline {
+                                // The active tab's underline follows the tab immediately.
+                                let (left, right) = (r.left(), r.right());
+                                let y = r.bottom() - 2.0;
+                                let line = egui::Rect::from_x_y_ranges(left + 4.0..=right - 4.0, y..=y + 2.0);
+                                marks.rect_filled(line, 1.0, theme::colors().accent);
+                            } else if active {
+                                marks.hline(r.x_range(), r.top(), Stroke::new(1.0, theme::colors().accent));
+                            } else if !underline {
+                                ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, theme::colors().border));
+                            }
                         }
-                    }
-                    if let Some((r, _dragged)) = lit {
-                        // The glow follows its tab at once, file or Settings alike.
-                        let (left, right) = (r.left(), r.right());
-                        let at = egui::Rect::from_x_y_ranges(left..=right, r.shrink2(egui::vec2(0.0, 6.0)).y_range());
-                        let pal = theme::colors();
-                        let shape = egui::epaint::RectShape::new(
-                            at,
-                            9.0,
-                            pal.accent.gamma_multiply(0.18),
-                            Stroke::new(1.0, pal.accent.gamma_multiply(0.7)),
-                            egui::StrokeKind::Inside,
-                        );
-                        ui.painter().set(glow, shape);
-                    }
+                        for (tab, title, shown) in &view_tabs {
+                            let pal = theme::colors();
+                            // Views use the same tab chrome as files, in every style:
+                            // a card in Dock, a filled tab in Islands and Classic.
+                            let frame = if cards {
+                                let fill = if *shown {
+                                    theme::tab_bar_bg().lerp_to_gamma(pal.accent, 0.18)
+                                } else {
+                                    Color32::TRANSPARENT
+                                };
+                                let edge = if *shown { Color32::TRANSPARENT } else { pal.border };
+                                egui::Frame::new()
+                                    .fill(fill)
+                                    .stroke(Stroke::new(1.0, edge))
+                                    .corner_radius(9.0)
+                                    .inner_margin(egui::Margin::symmetric(11, 5))
+                                    .outer_margin(egui::Margin::symmetric(0, 6))
+                            } else if slanted {
+                                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 7))
+                            } else {
+                                let fill = if *shown { pal.tab_active_bg } else { pal.tab_inactive_bg };
+                                egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(10, 7))
+                            };
+                            let folder = ui.painter().add(egui::Shape::Noop);
+                            let settings = matches!(tab, ViewTab::Settings);
+                            let resp = frame
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        let color = if *shown { pal.tab_active_fg } else { pal.text_dim };
+                                        let size = ui.text_style_height(&egui::TextStyle::Body);
+                                        if settings {
+                                            let (icon_rect, _) =
+                                                ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
+                                            icons::paint(ui.painter(), icon_rect, Icon::Gear, color);
+                                        } else {
+                                            icons::show_file(ui, title, size);
+                                        }
+                                        ui.add_space(4.0);
+                                        let label = ui.add(
+                                            egui::Label::new(RichText::new(title).color(color))
+                                                .sense(Sense::click())
+                                                .selectable(false),
+                                        );
+                                        if label.clicked() {
+                                            view_select = Some(tab.clone());
+                                        }
+                                        if label.middle_clicked() {
+                                            view_close = Some(tab.clone());
+                                        }
+                                        let (rect, resp) =
+                                            ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
+                                        let hovered = resp.hovered();
+                                        if hovered {
+                                            ui.painter().rect_filled(rect, 3.0, pal.hover_bg);
+                                        }
+                                        let glyph = if hovered { pal.tab_active_fg } else { pal.text_dim };
+                                        icons::paint(ui.painter(), rect.shrink(size * 0.12), Icon::Close, glyph);
+                                        if resp.on_hover_text(t!("Close (Ctrl+W)")).clicked() {
+                                            view_close = Some(tab.clone());
+                                        }
+                                    });
+                                })
+                                .response;
+                            let r = resp.rect;
+                            if slanted {
+                                ui.painter().set(folder, slanted_tab(r, *shown));
+                                if *shown {
+                                    marks.hline(
+                                        r.shrink2(egui::vec2(8.0, 0.0)).x_range(),
+                                        r.top() + 3.0,
+                                        Stroke::new(2.0, pal.accent),
+                                    );
+                                }
+                            } else if *shown && cards {
+                                lit = Some((r, false));
+                            } else if *shown && underline {
+                                let y = r.bottom() - 2.0;
+                                marks.rect_filled(
+                                    egui::Rect::from_x_y_ranges(r.left() + 4.0..=r.right() - 4.0, y..=y + 2.0),
+                                    1.0,
+                                    pal.accent,
+                                );
+                            } else if *shown {
+                                marks.hline(r.x_range(), r.top(), Stroke::new(1.0, pal.accent));
+                            } else if !cards {
+                                ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, pal.border));
+                            }
+                        }
+                        if let Some((r, _dragged)) = lit {
+                            // The glow follows its tab at once, file or Settings alike.
+                            let (left, right) = (r.left(), r.right());
+                            let at =
+                                egui::Rect::from_x_y_ranges(left..=right, r.shrink2(egui::vec2(0.0, 6.0)).y_range());
+                            let pal = theme::colors();
+                            let shape = egui::epaint::RectShape::new(
+                                at,
+                                9.0,
+                                pal.accent.gamma_multiply(0.18),
+                                Stroke::new(1.0, pal.accent.gamma_multiply(0.7)),
+                                egui::StrokeKind::Inside,
+                            );
+                            ui.painter().set(glow, shape);
+                        }
+                    });
                 });
-            });
+        });
         if let Some(i) = select {
             self.hide_view_tabs();
             self.active = i;
@@ -2009,6 +2029,7 @@ impl CodeApp {
                         .interact(Sense::click())
                         .on_hover_text(t!("Zoom"));
                     egui::Popup::menu(&zoom)
+                        .layout(crate::ui::theme::menu_order())
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| self.zoom_menu(ui));
                 }
@@ -2100,11 +2121,11 @@ impl CodeApp {
         let (message, index) = match pending {
             PendingClose::Tab(i) => {
                 let title = self.docs.get(*i).map(Document::title).unwrap_or_default();
-                (format!("Do you want to save the changes you made to {title}?"), Some(*i))
+                (t!("Do you want to save the changes you made to {title}?", title = title), Some(*i))
             }
             PendingClose::App => {
                 let n = self.docs.iter().filter(|d| d.is_dirty()).count();
-                (format!("Do you want to save the changes to {n} file(s) before exiting?"), None)
+                (t!("Do you want to save the changes to {n} file(s) before exiting?", n = n), None)
             }
         };
 
@@ -2114,23 +2135,25 @@ impl CodeApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                ui.label(&message);
-                ui.label(
-                    RichText::new(t!("Your changes will be lost if you don't save them."))
-                        .color(theme::colors().text_dim),
-                );
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button(t!("Save")).clicked() {
-                        choice = Some(0);
-                    }
-                    if ui.button(t!("Don't Save")).clicked() {
-                        choice = Some(1);
-                    }
-                    if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        choice = Some(2);
-                    }
-                });
+                crate::ui::theme::reading_page(ui, |ui| {
+                    ui.label(&message);
+                    ui.label(
+                        RichText::new(t!("Your changes will be lost if you don't save them."))
+                            .color(theme::colors().text_dim),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button(t!("Save")).clicked() {
+                            choice = Some(0);
+                        }
+                        if ui.button(t!("Don't Save")).clicked() {
+                            choice = Some(1);
+                        }
+                        if ui.button(t!("Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                            choice = Some(2);
+                        }
+                    });
+                })
             });
 
         match (choice, index) {
@@ -2421,10 +2444,12 @@ pub(crate) fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return t;
     }
+    let mut clock = std::time::Instant::now();
     let svg = coiman_core::appearance::logo::svg(accent);
     let image = icons::draw_svg(&svg, 128).unwrap_or_else(|| egui::ColorImage::new([1, 1], vec![Color32::TRANSPARENT]));
     let texture = ctx.load_texture("coiman_logo", image, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    crate::app::slow_step("drawing the logo", &mut clock);
     texture
 }
 

@@ -88,36 +88,40 @@ impl CodeApp {
                     .inner_margin(egui::Margin::symmetric(16, 12)),
             )
             .show(ctx, |ui| {
-                let dim = |s: String| RichText::new(s).small().color(pal.text_dim);
-                egui::Grid::new("new_plugin_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label(t!("Name"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut form.name).hint_text(t!("Line Counter")).desired_width(340.0),
-                    );
-                    ui.end_row();
-                    ui.label(t!("Folder in"));
-                    ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut form.parent).desired_width(270.0));
-                        browse = ui.button(t!("Choose…")).clicked();
+                crate::ui::theme::reading_page(ui, |ui| {
+                    let dim = |s: String| RichText::new(s).small().color(pal.text_dim);
+                    egui::Grid::new("new_plugin_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label(t!("Name"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.name)
+                                .hint_text(t!("Line Counter"))
+                                .desired_width(340.0),
+                        );
+                        ui.end_row();
+                        ui.label(t!("Folder in"));
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(&mut form.parent).desired_width(270.0));
+                            browse = ui.button(t!("Choose…")).clicked();
+                        });
+                        ui.end_row();
                     });
-                    ui.end_row();
-                });
-                ui.add_space(6.0);
-                ui.label(t!("Start from"));
-                for t in Template::ALL {
-                    ui.radio_value(&mut form.template, t, t.title());
-                    ui.label(dim(format!("      {}", t.describe())));
-                }
-                ui.add_space(6.0);
-                if !slug.is_empty() {
-                    ui.label(dim(t!("Creates {folder} (id dev.{slug})", folder = folder.display(), slug = slug)));
-                }
-                ui.label(dim(
-                    "Building needs Rust's wasm32 target: rustup target add wasm32-unknown-unknown".to_owned()
-                ));
-                ui.add_space(4.0);
-                let ready = !slug.is_empty() && !form.parent.trim().is_empty();
-                create = ui.add_enabled(ready, egui::Button::new(t!("Create and open"))).clicked();
+                    ui.add_space(6.0);
+                    ui.label(t!("Start from"));
+                    for t in Template::ALL {
+                        ui.radio_value(&mut form.template, t, t.title());
+                        ui.label(dim(format!("      {}", t.describe())));
+                    }
+                    ui.add_space(6.0);
+                    if !slug.is_empty() {
+                        ui.label(dim(t!("Creates {folder} (id dev.{slug})", folder = folder.display(), slug = slug)));
+                    }
+                    ui.label(dim(
+                        "Building needs Rust's wasm32 target: rustup target add wasm32-unknown-unknown".to_owned()
+                    ));
+                    ui.add_space(4.0);
+                    let ready = !slug.is_empty() && !form.parent.trim().is_empty();
+                    create = ui.add_enabled(ready, egui::Button::new(t!("Create and open"))).clicked();
+                })
             });
         if browse {
             let title = t!("Choose the folder to make the plugin in");

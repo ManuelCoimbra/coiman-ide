@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use coiman_core::extensions::plugin::registry;
 use coiman_core::packs::{PACKS, Pack};
-use egui::{Align, RichText};
+use egui::RichText;
 
 use super::{Consent, SHIPPED_SOURCE};
 use crate::app::CodeApp;
@@ -147,7 +147,7 @@ impl CodeApp {
                 if on {
                     ui.label(RichText::new(t!("installed")).small().color(pal.text_dim));
                 }
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                     if on {
                         if ui.small_button(t!("Remove")).clicked() {
                             remove = Some(pack);
