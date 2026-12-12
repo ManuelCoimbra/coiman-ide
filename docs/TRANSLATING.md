@@ -20,10 +20,13 @@ Each language is one file in `crates/coiman-core/locales/`, named by its code:
 | `hi.toml` | Hindi |
 | `he.toml` | Hebrew |
 | `ar-arz.toml` | Egyptian Arabic (Masri) |
+| `ar-ary.toml` | Moroccan Arabic (Darija): only where it differs from `ar-arz.toml` |
+| `ar-apc.toml` | Levantine Arabic (Syria, Lebanon, Jordan, Palestine): only where it differs from `ar-arz.toml` |
 | `ur.toml` | Urdu |
 
 Japanese, Korean, Russian, Hindi, Hebrew, Arabic and Urdu were translated by AI and no native
-speaker has read them yet: corrections are very welcome.
+speaker has read them yet: corrections are very welcome. Darija and Levantine were made from the
+Egyptian texts, mostly by rule, so they need a reader most.
 
 Each line is the English text, as the code has it, and its translation:
 

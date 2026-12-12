@@ -42,6 +42,10 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "hi", name: "हिन्दी", catalog: include_str!("../locales/hi.toml") },
     Language { code: "he", name: "עברית", catalog: include_str!("../locales/he.toml") },
     Language { code: "ar-arz", name: "العربية (مصر)", catalog: include_str!("../locales/ar-arz.toml") },
+    Language { code: "ar-ary", name: "العربية (المغرب)", catalog: include_str!("../locales/ar-ary.toml") },
+    Language {
+        code: "ar-apc", name: "العربية (بلاد الشام)", catalog: include_str!("../locales/ar-apc.toml")
+    },
     Language { code: "ur", name: "اردو", catalog: include_str!("../locales/ur.toml") },
 ];
 
@@ -268,7 +272,12 @@ pub fn closest(tag: &str) -> Option<&'static str> {
         // Traditional Chinese isn't here yet: Taiwan, Hong Kong and Macau stay in English.
         "zh" if rest.iter().any(|r| *r == "hant" || *r == "tw" || *r == "hk" || *r == "mo") => None,
         "zh" => Some("zh-Hans"),
-        // Any country's Arabic: Egypt's, the one understood most widely.
+        // Morocco's Arabic, and that of Syria, Lebanon, Jordan and Palestine.
+        "ary" => Some("ar-ary"),
+        "ar" if rest.contains(&"ma") => Some("ar-ary"),
+        "apc" | "ajp" => Some("ar-apc"),
+        "ar" if rest.iter().any(|r| matches!(*r, "sy" | "lb" | "jo" | "ps")) => Some("ar-apc"),
+        // Any other country's: Egypt's, the one understood most widely.
         "ar" | "arz" => Some("ar-arz"),
         // Hebrew's code of old, still in use by some systems.
         "iw" => Some("he"),
@@ -477,6 +486,11 @@ mod tests {
         assert_eq!(closest("es_ES.UTF-8"), Some("es"));
         assert_eq!(closest("ar-EG"), Some("ar-arz"));
         assert_eq!(closest("ar"), Some("ar-arz"));
+        assert_eq!(closest("ar-MA"), Some("ar-ary"));
+        assert_eq!(closest("ary"), Some("ar-ary"));
+        assert_eq!(closest("ar_LB.UTF-8"), Some("ar-apc"));
+        assert_eq!(closest("ar-PS"), Some("ar-apc"));
+        assert_eq!(closest("ar-SA"), Some("ar-arz"));
         assert_eq!(closest("iw_IL"), Some("he"));
         assert_eq!(closest("ja-JP"), Some("ja"));
         assert_eq!(closest("ur-PK"), Some("ur"));

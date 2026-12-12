@@ -53,8 +53,8 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 2. Bidi in `epaint`: labels, menus and wrapped text first, then the cursor and selection in the
    editor. **Done.**
 3. Mirroring, area by area. **Done.**
-4. The translations: French needs none of the above and is done first. **Done:** French, Hebrew, Egyptian Arabic, Hindi and Urdu. Darija and Levantine
-   are next.
+4. The translations: French needs none of the above and is done first. **Done:** French, Hebrew, Arabic
+   (Egyptian, Darija and Levantine), Hindi and Urdu.
 
 ## What was done
 
