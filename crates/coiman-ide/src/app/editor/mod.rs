@@ -18,6 +18,7 @@ pub(crate) mod outline;
 pub(crate) mod profile;
 pub(crate) mod snippets_ui;
 pub(crate) mod split;
+pub(crate) mod tab_groups_ui;
 pub(crate) mod tag_rename;
 pub(crate) mod tree_tools;
 pub(crate) mod undo_files;

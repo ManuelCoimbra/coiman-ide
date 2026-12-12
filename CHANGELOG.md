@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Tab groups**: tabs kept together under a name and a color, or only a color. They fold with a click
+  on the name, move by dragging, and come back on the next launch. Right-click a tab, or use the Tabs
+  commands.
 - **Languages without a language server** get Coiman's own Go to Definition (the lines that
   declare the word, across the project) and completion from the file's words: the start of the
   language services milestone. Works on Android too.
@@ -66,6 +69,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Coiman's own tests** keep their settings and recent files in a temporary folder. They used to add
+  their files to the recent list of whoever ran them, pushing the real ones off it.
 - **Opening**: the Welcome page asked Git for your name and held the window until it answered, over
   a second the first time Git runs in a while. Git is now asked in the background.
 - **Closing**: the window goes as soon as everything is kept. It used to stay until the language

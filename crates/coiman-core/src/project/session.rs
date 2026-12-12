@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::editor::document::Document;
+use crate::editor::tab_groups::TabGroup;
 
 const VERSION: u32 = 1;
 /// Unsaved buffers larger than this are not backed up, to keep saves cheap.
@@ -54,6 +55,9 @@ pub struct Session {
     /// The shells that were open in the terminal, started again in their folders.
     #[serde(default)]
     pub terminals: SavedTerminals,
+    /// The tab groups; each tab says which it is in.
+    #[serde(default)]
+    pub tab_groups: Vec<TabGroup>,
 }
 
 /// The terminal's shells (not the programs run in it), to start again next time.
@@ -126,6 +130,9 @@ pub struct SessionDoc {
     pub untitled_index: usize,
     /// Unsaved buffer content; `None` means the document matches the file on disk.
     pub backup: Option<String>,
+    /// The tab group it is in, by id.
+    #[serde(default)]
+    pub group: Option<u32>,
 }
 
 impl Session {
@@ -140,6 +147,7 @@ impl Session {
                 untitled_index: d.untitled_index(),
                 backup: (include_unsaved && d.is_dirty() && d.buffer.rope().len_bytes() <= MAX_BACKUP_BYTES)
                     .then(|| d.text()),
+                group: d.tab_group,
             })
             .collect();
         Self {
@@ -159,6 +167,7 @@ impl Session {
             layout: SavedLayout::default(),
             breakpoints: Default::default(),
             terminals: Default::default(),
+            tab_groups: Vec::new(),
         }
     }
 
@@ -170,7 +179,7 @@ impl Session {
             .filter_map(|d| {
                 let on_disk = d.path.as_ref().and_then(|p| std::fs::read(p).ok());
                 let decoded = on_disk.map(crate::editor::encoding::detect_and_decode);
-                match (d.path, decoded, d.backup) {
+                let mut doc = match (d.path, decoded, d.backup) {
                     (Some(path), Some(decoded), backup) => {
                         let text = backup.unwrap_or_else(|| decoded.text.clone());
                         let mut doc = Document::restored(Some(path), 0, decoded.text, text);
@@ -183,7 +192,9 @@ impl Session {
                     (None, _, backup) => {
                         Some(Document::restored(None, d.untitled_index, String::new(), backup.unwrap_or_default()))
                     }
-                }
+                }?;
+                doc.tab_group = d.group;
+                Some(doc)
             })
             .collect()
     }
@@ -236,6 +247,7 @@ mod tests {
         untitled.buffer.insert("scratch");
         let empty_untitled = Document::untitled(4);
         clean.uid = 1;
+        untitled.tab_group = Some(2);
 
         let docs = vec![clean, dirty_file, untitled, empty_untitled];
         let session = Session::capture(Some(&dir), &docs, 1, true);
@@ -252,6 +264,7 @@ mod tests {
         assert!(restored[1].is_dirty());
         assert_eq!(restored[2].text(), "scratch");
         assert_eq!(restored[2].untitled_index(), 3);
+        assert_eq!((restored[0].tab_group, restored[2].tab_group), (None, Some(2)));
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -278,12 +291,14 @@ mod tests {
                 active: 0,
                 split: None,
             },
+            tab_groups: Vec::new(),
             docs: vec![
-                SessionDoc { path: Some("Z:/does/not/exist.txt".into()), untitled_index: 0, backup: None },
+                SessionDoc { path: Some("Z:/does/not/exist.txt".into()), untitled_index: 0, backup: None, group: None },
                 SessionDoc {
                     path: Some("Z:/does/not/exist2.txt".into()),
                     untitled_index: 0,
                     backup: Some("keep me".into()),
+                    group: None,
                 },
             ],
         };

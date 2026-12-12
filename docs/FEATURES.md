@@ -495,6 +495,11 @@ Writing, reading and finding text.
 - Split the editor with `Ctrl+\\` or by dragging a tab onto the right half of the editor; each pane
   scrolls on its own. `Ctrl+1` / `Ctrl+2` move between them, `Shift+Alt+0` flips the layout, the
   divider drags, and **View > Single Editor** goes back to one. Drag tabs to reorder them
+- **Tab groups**: right-click a tab, or run **Tabs: Add to New Group...**, to keep tabs together under
+  a name and a color, or only a color. A click on the name folds the group; the tab in front stays in
+  sight. Drag a tab in among a group's to add it and past the group's end to take it out, or drag the
+  name to move the whole group. A right click on the name renames it, changes its color, ungroups it or
+  closes its tabs, asking about unsaved ones. Groups come back on the next launch
 - **Right-click menu** in the text: Go to Definition, Type Definition, Implementations and
   References; Rename Symbol, Quick Fix, Format Document; Undo, Redo; Cut, Copy, Paste; Toggle Line
   Comment, Select All Occurrences; the Command Palette. A right click outside the selection

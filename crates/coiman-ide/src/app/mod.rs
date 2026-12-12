@@ -190,6 +190,14 @@ pub struct CodeApp {
     tab_drag: Option<u64>,
     /// Where on the dragged tab it was picked up, from its left edge.
     tab_grab: f32,
+    /// Tabs kept together under a name and a color.
+    tab_groups: coiman_core::editor::tab_groups::TabGroups,
+    /// The group being dragged by its name.
+    group_drag: Option<u32>,
+    /// The tab a group's name is being asked for.
+    group_asked: Option<u64>,
+    /// Tabs of a group being closed, still to close.
+    closing_tabs: std::collections::VecDeque<u64>,
     bookmarks: bookmarks::BookmarkState,
     prints: prints::Prints,
     preview: preview::Preview,
@@ -361,6 +369,8 @@ pub struct CodeApp {
 }
 impl CodeApp {
     pub fn new(start_path: Option<PathBuf>, ctx: &egui::Context) -> Self {
+        #[cfg(test)]
+        coiman_core::settings::keep_config_apart();
         // Before anything reads a folder's settings or runs a tool for it.
         coiman_core::project::trust::enforce();
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -407,6 +417,10 @@ impl CodeApp {
             split: None,
             tab_drag: None,
             tab_grab: 0.0,
+            tab_groups: Default::default(),
+            group_drag: None,
+            group_asked: None,
+            closing_tabs: Default::default(),
             bookmarks: Default::default(),
             prints: Default::default(),
             preview: Default::default(),
@@ -1201,6 +1215,8 @@ impl CodeApp {
             Some(PaletteResult::Input(InputKind::NewFile, name)) => self.finish_new_path(&name, false),
             Some(PaletteResult::Input(InputKind::NewFolder, name)) => self.finish_new_path(&name, true),
             Some(PaletteResult::Input(InputKind::RenamePath, name)) => self.finish_rename_path(&name),
+            Some(PaletteResult::Input(InputKind::TabGroupNew, name)) => self.tab_group_named(true, &name),
+            Some(PaletteResult::Input(InputKind::TabGroupRename, name)) => self.tab_group_named(false, &name),
             Some(PaletteResult::Input(InputKind::NewBranch, name)) => self.switch_branch(&ctx, name, true),
             Some(PaletteResult::Input(InputKind::CloneUrl, url)) => self.git_clone_to(&ctx, &url),
             Some(PaletteResult::Input(InputKind::GitHubName, name)) => self.git_publish_named(&name),

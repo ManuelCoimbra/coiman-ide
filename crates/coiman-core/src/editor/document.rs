@@ -39,6 +39,8 @@ pub struct Document {
     pub insert_final_newline: bool,
     /// Unique id for the editor widget state; assigned by the app.
     pub uid: u64,
+    /// The tab group it is in, by id (see `tab_groups`).
+    pub tab_group: Option<u32>,
     pub path: Option<PathBuf>,
     pub buffer: Buffer,
     /// Buffer version at the last save/load, used to compute the dirty flag.
@@ -114,6 +116,7 @@ impl Document {
             trim_trailing_whitespace: false,
             insert_final_newline: false,
             uid: 0,
+            tab_group: None,
             saved_version: buffer.version(),
             buffer,
             highlighter: Highlighter::new(&ext, false),

@@ -11,6 +11,7 @@ use coiman_core::editor::find;
 use coiman_core::project::project_tree::{self, FileRole};
 use egui::{Align, Color32, Key, RichText, Sense, Stroke};
 
+use crate::app::editor::tab_groups_ui::{self, TabAction};
 use crate::app::views::view_tabs::ViewTab;
 use crate::app::{CodeApp, FindCache, PanelTab, PendingClose, SidebarView};
 
@@ -1257,6 +1258,9 @@ impl CodeApp {
         let mut tabs = Vec::with_capacity(self.docs.len());
         let mut drag_started = None;
         let mut grab = None;
+        let mut group_names = Vec::new();
+        let mut group_drag = None;
+        let mut action = None;
         let view_tabs = self.view_tabs();
         let view_showing = view_tabs.iter().any(|t| t.2);
         let (mut view_select, mut view_close) = (None, None);
@@ -1319,6 +1323,27 @@ impl CodeApp {
                         ));
                         let span = ui.clip_rect().x_range();
                         for (i, doc) in self.docs.iter().enumerate() {
+                            let group = doc.tab_group.and_then(|id| self.tab_groups.get(id));
+                            let before = i.checked_sub(1).and_then(|i| self.docs[i].tab_group);
+                            if let Some(group) = group
+                                && before != Some(group.id)
+                            {
+                                let count = self.docs.iter().filter(|d| d.tab_group == Some(group.id)).count();
+                                let name = tab_groups_ui::group_name(ui, group, count);
+                                if name.clicked() {
+                                    action = Some(TabAction::Fold(group.id));
+                                }
+                                if name.drag_started() {
+                                    group_drag = Some(group.id);
+                                }
+                                action = tab_groups_ui::group_menu(&name, group, doc.uid).or(action.take());
+                                group_names.push((group.id, name.rect));
+                            }
+                            // A folded group's tabs are where its name is, for what is dragged past.
+                            if self.tab_groups.hides(doc, i == self.active) {
+                                tabs.push(group_names.last().map_or(egui::Rect::NOTHING, |n| n.1));
+                                continue;
+                            }
                             let dragged = self.tab_drag == Some(doc.uid);
                             let order = if dragged { egui::Order::Foreground } else { parent.order };
                             // By place, not by file: egui keeps every layer it was given, so one per
@@ -1393,6 +1418,9 @@ impl CodeApp {
                                                 if label.middle_clicked() {
                                                     close = Some(i);
                                                 }
+                                                let (uid, groups) = (doc.uid, &self.tab_groups.list);
+                                                let menu = tab_groups_ui::tab_menu(&label, uid, doc.tab_group, groups);
+                                                action = menu.or(action.take());
                                                 // Unsaved: a dot that turns into × on hover, like VS Code.
                                                 let size = ui.text_style_height(&egui::TextStyle::Body);
                                                 let (rect, resp) =
@@ -1442,6 +1470,18 @@ impl CodeApp {
                                 ctx.request_repaint();
                             }
                             let r = natural.translate(egui::vec2(dx, 0.0));
+                            if let Some(group) = group {
+                                // In the group's color, on the edge the tab in front doesn't mark.
+                                let (across, y) = match (cards, underline) {
+                                    // Inside the card, which has 6 of margin below it.
+                                    (true, _) => (r.x_range().shrink(11.0), r.bottom() - 8.0),
+                                    (_, true) => (r.x_range(), r.top() + 1.0),
+                                    _ => (r.x_range(), r.bottom() - 1.5),
+                                };
+                                // On the tab's own layer: the markers' one is over open menus.
+                                let on_tab = ui.ctx().layer_painter(layer).with_clip_rect(ui.clip_rect());
+                                on_tab.hline(across, y, Stroke::new(2.0, tab_groups_ui::line_color(group)));
+                            }
                             if slanted {
                                 ui.painter().set(folder, slanted_tab(r, active));
                                 if active {
@@ -1586,6 +1626,10 @@ impl CodeApp {
         if let Some(i) = close {
             self.request_close_tab(i);
         }
+        if let Some(action) = action {
+            let ctx = ui.ctx().clone();
+            self.tab_action(&ctx, action);
+        }
         if let Some(grab) = grab {
             self.tab_grab = grab;
         }
@@ -1595,6 +1639,11 @@ impl CodeApp {
         if let Some(uid) = self.tab_drag {
             let bar = ui.min_rect();
             self.drag_tab(ui, uid, &tabs, bar);
+        }
+        self.group_drag = group_drag.or(self.group_drag);
+        if let Some(id) = self.group_drag {
+            let bar = ui.min_rect();
+            self.drag_tab_group(ui, id, &tabs, &group_names, bar);
         }
     }
 
@@ -2128,7 +2177,9 @@ impl CodeApp {
     }
 
     pub(crate) fn close_dialog(&mut self, ctx: &egui::Context) {
-        let Some(pending) = &self.pending_close else { return };
+        let Some(pending) = &self.pending_close else {
+            return self.close_next_tabs();
+        };
         let (message, index) = match pending {
             PendingClose::Tab(i) => {
                 let title = self.docs.get(*i).map(Document::title).unwrap_or_default();
@@ -2171,6 +2222,8 @@ impl CodeApp {
             (Some(0), Some(i)) => {
                 if self.save_doc(i) {
                     self.close_tab(i);
+                } else {
+                    self.closing_tabs.clear();
                 }
                 self.pending_close = None;
             }
@@ -2196,7 +2249,11 @@ impl CodeApp {
                 self.allow_close = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            (Some(_), _) => self.pending_close = None,
+            (Some(_), _) => {
+                self.pending_close = None;
+                // Not this one: nor the rest of its group.
+                self.closing_tabs.clear();
+            }
             (None, _) => {}
         }
     }

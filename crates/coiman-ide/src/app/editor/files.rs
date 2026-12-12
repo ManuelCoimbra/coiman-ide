@@ -108,6 +108,7 @@ impl CodeApp {
         self.terminals_to_restore = Some(saved.terminals.clone());
         self.sheet_pinned = saved.layout.side_pinned;
         self.pending_active = saved.active;
+        self.tab_groups.list = saved.tab_groups.clone();
         self.pending_docs = saved.restore_docs().into();
     }
 
@@ -116,6 +117,7 @@ impl CodeApp {
         if let Some(saved) = self.pending_session.take() {
             self.restore_session(saved);
         }
+        let restoring = !self.pending_docs.is_empty();
         let mut opened = 0usize;
         while opened < 3
             && let Some(doc) = self.pending_docs.pop_front()
@@ -127,6 +129,9 @@ impl CodeApp {
         if self.pending_docs.is_empty() && self.pending_active > 0 {
             self.active = self.pending_active.min(self.docs.len().saturating_sub(1));
             self.pending_active = 0;
+        }
+        if restoring && self.pending_docs.is_empty() {
+            self.tidy_tab_groups();
         }
     }
 
@@ -150,6 +155,7 @@ impl CodeApp {
         if self.settings.terminal.restore {
             session.terminals = self.terminal.saved();
         }
+        session.tab_groups = self.tab_groups.list.clone();
         let json = session::to_json(&session);
         if json == self.last_session_json {
             return true;
@@ -887,6 +893,9 @@ impl CodeApp {
         if let Some(path) = doc.path {
             self.closed_editors.retain(|p| p != &path);
             self.closed_editors.push(path);
+        }
+        if self.pending_docs.is_empty() {
+            self.tab_groups.drop_empty(&self.docs);
         }
         let closed_active = index == self.active;
         if self.active > index || self.active >= self.docs.len() {

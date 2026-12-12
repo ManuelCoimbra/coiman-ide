@@ -55,6 +55,9 @@ pub enum InputKind {
     MacroTimes,
     /// What to call a macro.
     MacroName,
+    /// What to call a new tab group, or one there is.
+    TabGroupNew,
+    TabGroupRename,
 }
 
 /// What a picker list is choosing.
@@ -100,6 +103,8 @@ pub enum PickerKind {
     SampleProject,
     /// A saved macro to run.
     Macro,
+    /// The group a tab goes into.
+    TabGroup,
 }
 
 struct Picker {
@@ -856,7 +861,9 @@ impl Palette {
                 })
             });
         self.close_on_click_outside(ctx, area.response.rect);
-        if enter && !self.query.trim().is_empty() {
+        // A tab group's color is enough to tell it: its name may be left out.
+        let may_be_empty = matches!(kind, InputKind::TabGroupNew | InputKind::TabGroupRename);
+        if enter && (may_be_empty || !self.query.trim().is_empty()) {
             self.open = false;
             return Some(PaletteResult::Input(kind, self.query.trim().to_owned()));
         }

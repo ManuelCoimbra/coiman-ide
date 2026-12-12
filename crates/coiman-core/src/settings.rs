@@ -703,7 +703,20 @@ fn current_platform() -> &'static str {
     }
 }
 
+static TEST_BASE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// For tests: from here on this process keeps its settings, session and recent files in a
+/// temporary folder, never in those of whoever runs the tests.
+pub fn keep_config_apart() {
+    TEST_BASE.get_or_init(|| std::env::temp_dir().join(format!("coiman-test-config-{}", std::process::id())));
+}
+
 fn config_base() -> Option<PathBuf> {
+    #[cfg(test)]
+    keep_config_apart();
+    if let Some(base) = TEST_BASE.get() {
+        return Some(base.clone());
+    }
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from))

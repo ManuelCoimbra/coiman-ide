@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 242, partial 217, missing 379,
+**Summary:** 864 items. Done 243, partial 217, missing 378,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -46,7 +46,7 @@ network 13, rules that hold 13.
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
-| 30. What people have long asked editors for | 6 | 7 | 18 |  |  |
+| 30. What people have long asked editors for | 7 | 7 | 17 |  |  |
 | 31. Reading changes | 2 | 2 | 7 |  |  |
 | 32. Debugging and testing as people do it | 2 | 2 | 8 |  |  |
 | 33. Learning, teaching and showing |  | 4 | 8 |  |  |
@@ -1011,7 +1011,7 @@ year asked are in the note. Those in other sections aren't repeated.
 | Formatted text in problem messages | Missing | VS Code 1051, 2018 |
 | Own settings for a project, not shared | Partial | The project's and yours; no third, private layer (VS Code 1048, 2017) |
 | Several projects in one window | Partial | More folders; one project leads (VS Code 948, 2018) |
-| Tab groups, named and coloured | Missing | VS Code 858, 2020 |
+| Tab groups, named and coloured | Done | Right-click a tab, or the Tabs commands; folded by a click on the name, moved by dragging, kept between runs (VS Code 858, 2020) |
 | Tabs down the side | Missing | VS Code 663, 2020 |
 | Views in windows of their own | Partial | The terminal and the panel (VS Code 810, 2017; Zed 474 and 298, 2024) |
 | Reading inside zip archives | Missing | VS Code 645, 2019 |

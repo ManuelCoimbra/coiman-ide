@@ -422,7 +422,7 @@ Abrir, mover e guardar ficheiros, e recuperar o que tinha.
 
 Escrever, ler e encontrar texto.
 
-<!-- en: Writing code | da569c9dde3a -->
+<!-- en: Writing code | 0248f02dbdc2 -->
 ### Escrever código
 
 - Edição como no VS Code: indentação automática com Enter (separa `{|}`), Home inteligente, `Ctrl+L` seleciona
@@ -441,6 +441,12 @@ Escrever, ler e encontrar texto.
 - Divida o editor com `Ctrl+\\` ou arrastando um separador para a metade direita; cada lado desliza por si.
   `Ctrl+1` / `Ctrl+2` passam de um para o outro, `Shift+Alt+0` muda a disposição, a divisória arrasta-se, e
   **Ver > Editor único** volta a um só. Arraste os separadores para os reordenar
+- **Grupos de separadores**: clique com o botão direito num separador, ou execute **Separadores: Adicionar a
+  um grupo novo...**, para juntar separadores sob um nome e uma cor, ou só uma cor. Um clique no nome recolhe
+  o grupo; o separador que está à frente continua à vista. Arraste um separador para o meio dos de um grupo
+  para o juntar, e para lá do fim do grupo para o retirar, ou arraste o nome para mover o grupo inteiro. Um
+  clique com o botão direito no nome muda-lhe o nome ou a cor, desagrupa, ou fecha os separadores, perguntando
+  pelos que têm texto por guardar. Os grupos voltam no arranque seguinte
 - **Menu do botão direito** no texto: Ir para definição, definição do tipo, implementações e referências;
   Mudar o nome do símbolo, Correção rápida, Formatar documento; Anular, Refazer; Cortar, Copiar, Colar;
   Comentar/descomentar linha, Selecionar todas as ocorrências; a Paleta de comandos. Um clique com o botão

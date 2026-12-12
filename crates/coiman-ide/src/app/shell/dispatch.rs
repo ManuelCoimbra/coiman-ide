@@ -723,6 +723,13 @@ impl CodeApp {
                     }
                 }
             }
+            Command::TabGroupNew
+            | Command::TabGroupAdd
+            | Command::TabGroupLeave
+            | Command::TabGroupRename
+            | Command::TabGroupFold
+            | Command::TabGroupUngroup
+            | Command::TabGroupClose => self.tab_group_command_in_front(ctx, cmd),
             Command::ReopenClosedEditor => {
                 if let Some(path) = self.closed_editors.pop() {
                     self.open_file(&path);
@@ -855,6 +862,7 @@ impl CodeApp {
             PickerKind::CodeAction => self.pick_code_action(label),
             PickerKind::CodeLens => self.pick_code_lens(ctx, label),
             PickerKind::Branch => self.pick_branch(ctx, label),
+            PickerKind::TabGroup => self.tab_group_picked(label),
             PickerKind::RunConfig => self.picked_run_config(ctx, label),
             PickerKind::RunMode => self.picked_run_mode(label),
             PickerKind::Python => self.picked_python(ctx, label),

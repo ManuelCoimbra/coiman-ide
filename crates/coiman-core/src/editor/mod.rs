@@ -19,6 +19,7 @@ pub mod safe_save;
 pub mod snippets;
 pub mod structure;
 pub mod symbols;
+pub mod tab_groups;
 pub mod tree_edit;
 pub mod unicode;
 pub mod vim;

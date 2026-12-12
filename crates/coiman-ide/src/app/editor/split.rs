@@ -212,19 +212,14 @@ impl CodeApp {
             tabs.get(n)
                 .is_some_and(|r| if r.center().x > own.center().x { right > r.center().x } else { left < r.center().x })
         };
-        let to = if passes(from + 1) {
-            from + 1
+        let forward = if passes(from + 1) {
+            true
         } else if from > 0 && passes(from - 1) {
-            from - 1
+            false
         } else {
             return;
         };
-        {
-            let active = self.docs.get(self.active).map(|d| d.uid);
-            let doc = self.docs.remove(from);
-            self.docs.insert(to, doc);
-            self.active = self.docs.iter().position(|d| Some(d.uid) == active).unwrap_or(to);
-        }
+        self.with_tabs(|groups, docs| groups.step(docs, uid, forward));
     }
 
     /// What a tab drag will do, beyond the tab sliding along the bar: over the right half of
