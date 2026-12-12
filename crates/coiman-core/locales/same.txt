@@ -32,6 +32,10 @@ Français
 Deutsch
 Italiano
 Polski
+Nederlands
+Čeština
+Українська
+Svenska
 Türkçe
 Bahasa Indonesia
 Vim

@@ -23,7 +23,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   language. Moroccan (Darija) and Levantine Arabic were made from the Egyptian texts, mostly by rule.
   A computer set to Morocco's Arabic, or to Syria's, Lebanon's, Jordan's or Palestine's, starts in
   its own; any other country's starts in Egyptian.
-- **The interface in German, Italian, Polish, Turkish and Indonesian**: not read by native speakers yet either.
+- **The interface in German, Italian, Dutch, Polish, Czech, Ukrainian, Swedish, Turkish and
+  Indonesian**: not read by native speakers yet either.
 - **Keyboard shortcuts**: the list shows the commands' names in the interface's language, and its
   filter finds them by either name.
 - **Settings in a tab**: in a right-to-left language the labels no longer run off the right edge, and

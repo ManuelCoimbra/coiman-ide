@@ -233,12 +233,13 @@ num ficheiro próprio.
   programa não abre ligações; só ficam os temas da extensão, nunca o código, os snippets ou as linguagens dela (ver
   PRIVACY.md).
 
-<!-- en: Interface languages | 6ef6f0fa92ff -->
+<!-- en: Interface languages | 1d979026ba29 -->
 ### Línguas da interface
 
 - **Línguas da interface**: inglês, francês, português (de Portugal e do Brasil), espanhol, chinês
-  simplificado, alemão, italiano, polaco, turco, indonésio, japonês, coreano, russo, hindi, hebraico,
-  árabe (egípcio, marroquino e levantino) e urdu (as últimas catorze ainda não foram lidas por falantes nativos).
+  simplificado, alemão, italiano, neerlandês, polaco, checo, ucraniano, sueco, turco, indonésio,
+  japonês, coreano, russo, hindi, hebraico, árabe (egípcio, marroquino e levantino) e urdu (as
+  últimas dezoito ainda não foram lidas por falantes nativos).
   - Da primeira vez usa a língua do computador (no Windows a língua de apresentação do utilizador,
     no macOS a primeira língua preferida, nos outros `LANG`); **Definições > Aspeto > Língua**
     (`workbench.language`) muda-a logo.

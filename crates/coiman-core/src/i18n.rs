@@ -36,8 +36,12 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "es", name: "Español", catalog: include_str!("../locales/es.toml") },
     Language { code: "fr", name: "Français", catalog: include_str!("../locales/fr.toml") },
     Language { code: "de", name: "Deutsch", catalog: include_str!("../locales/de.toml") },
+    Language { code: "nl", name: "Nederlands", catalog: include_str!("../locales/nl.toml") },
     Language { code: "it", name: "Italiano", catalog: include_str!("../locales/it.toml") },
     Language { code: "pl", name: "Polski", catalog: include_str!("../locales/pl.toml") },
+    Language { code: "cs", name: "Čeština", catalog: include_str!("../locales/cs.toml") },
+    Language { code: "uk", name: "Українська", catalog: include_str!("../locales/uk.toml") },
+    Language { code: "sv", name: "Svenska", catalog: include_str!("../locales/sv.toml") },
     Language { code: "tr", name: "Türkçe", catalog: include_str!("../locales/tr.toml") },
     Language { code: "id", name: "Bahasa Indonesia", catalog: include_str!("../locales/id.toml") },
     Language { code: "zh-Hans", name: "简体中文", catalog: include_str!("../locales/zh-Hans.toml") },
@@ -96,7 +100,7 @@ pub fn plural(code: &str, n: u64) -> Plural {
         "pt" | "es" | "fr" | "it" if n == 1 => Plural::One,
         "pt" | "es" | "fr" | "it" if n != 0 && n.is_multiple_of(1_000_000) => Plural::Many,
         "fr" if n == 0 => Plural::One,
-        "ru" => match (n % 10, n % 100) {
+        "ru" | "uk" => match (n % 10, n % 100) {
             (1, r) if r != 11 => Plural::One,
             (2..=4, r) if !(12..=14).contains(&r) => Plural::Few,
             _ => Plural::Many,
@@ -107,6 +111,7 @@ pub fn plural(code: &str, n: u64) -> Plural {
             (2..=4, r) if !(12..=14).contains(&r) => Plural::Few,
             _ => Plural::Many,
         },
+        "cs" if (2..=4).contains(&n) => Plural::Few,
         "he" if n == 2 => Plural::Two,
         "hi" if n == 0 => Plural::One,
         "ar" => match (n, n % 100) {
@@ -537,7 +542,11 @@ mod tests {
         assert_eq!(closest("in_ID"), Some("id"));
         assert_eq!(closest("it-IT"), Some("it"));
         assert_eq!(closest("pl_PL.UTF-8"), Some("pl"));
-        assert_eq!(closest("nl-NL"), None);
+        assert_eq!(closest("nl-BE"), Some("nl"));
+        assert_eq!(closest("uk_UA.UTF-8"), Some("uk"));
+        assert_eq!(closest("sv-SE"), Some("sv"));
+        assert_eq!(closest("cs-CZ"), Some("cs"));
+        assert_eq!(closest("fi-FI"), None);
     }
 
     #[test]
@@ -574,6 +583,10 @@ mod tests {
         assert_eq!(["tr", "de"].map(|l| plural(l, 1)), [One, One]);
         assert_eq!(["tr", "de"].map(|l| plural(l, 0)), [Other, Other]);
         assert_eq!([0, 1, 2].map(|n| plural("it", n)), [Other, One, Other]);
+        assert_eq!([0, 1, 2].map(|n| plural("nl", n)), [Other, One, Other]);
+        assert_eq!([1, 3, 5, 11, 21].map(|n| plural("uk", n)), [One, Few, Many, Many, One]);
+        assert_eq!([0, 1, 2].map(|n| plural("sv", n)), [Other, One, Other]);
+        assert_eq!([0, 1, 4, 5, 22].map(|n| plural("cs", n)), [Other, One, Few, Other, Other]);
         assert_eq!([0, 1, 2, 5, 12, 21, 22].map(|n| plural("pl", n)), [Many, One, Few, Many, Many, Many, Few]);
     }
 
