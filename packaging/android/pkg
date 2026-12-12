@@ -1,0 +1,51 @@
+#!/data/data/io.github.manuelcoimbra.coimanide/files/usr/bin/bash
+# Installs packages in Coiman's terminal, from Coiman's own repository. It takes the place of
+# Termux's `pkg`, which picks one of Termux's servers: their packages name Termux's folder and
+# don't run here.
+set -eu
+
+PREFIX=/data/data/io.github.manuelcoimbra.coimanide/files/usr
+
+usage() {
+	cat <<-'END'
+	Usage: pkg <command> [packages]
+
+	  install <packages>     Install packages
+	  uninstall <packages>   Remove packages
+	  reinstall <packages>   Install packages again
+	  upgrade                Bring every package up to date
+	  update                 Read the list of packages again
+	  search <text>          Find packages
+	  show <packages>        What a package is and what it needs
+	  files <packages>       The files a package installed
+	  list-all               Every package there is
+	  list-installed         The packages installed
+	  clean                  Delete downloaded package files
+	END
+}
+
+# Says so when this build of Coiman has no repository to ask.
+need_source() {
+	if ! grep -qs '^deb ' "$PREFIX/etc/apt/sources.list"; then
+		echo "This version of Coiman has no package repository yet." >&2
+		exit 1
+	fi
+}
+
+command="${1-help}"
+[ $# -eq 0 ] || shift
+case "$command" in
+	install|add) need_source; apt update; apt install "$@";;
+	uninstall|remove|rm) apt remove "$@";;
+	reinstall) need_source; apt update; apt install --reinstall "$@";;
+	upgrade|up) need_source; apt update; apt full-upgrade "$@";;
+	update) need_source; apt update;;
+	search) need_source; apt update; apt search "$@";;
+	show|info) apt show "$@";;
+	files) dpkg -L "$@";;
+	list-all) apt list "$@";;
+	list-installed) apt list --installed "$@";;
+	clean) apt clean;;
+	help|-h|--help) usage;;
+	*) echo "Unknown command: '$command'" >&2; usage >&2; exit 1;;
+esac

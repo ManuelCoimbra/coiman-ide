@@ -96,8 +96,45 @@ APK has no terminal yet.
   `PATH`, `TMPDIR` set before anything else starts). An APK without it uses `/system/bin/sh`.
 - Target SDK 28, so Android 10 and later start programs from the app's folder.
 
-Still to do for step 4: packages beyond the zip (`pkg install`, from a package repository built
-the same way), and the check on the phone.
+Still to do for step 4: the check on the phone, and the package repository below.
+
+### Packages on request (a draft, 2026-12-12)
+
+Termux's servers can't be used: their packages name Termux's folder. As built, though, the system
+asks them: `apt`'s source is Termux's, and Termux's `pkg` picks one of its servers each time. So:
+
+- `packaging/android/pkg` is Coiman's own `pkg`: `install`, `uninstall`, `upgrade`, `search` and
+  the rest, through `apt`. It connects only when one of them is typed.
+- `scripts/android_repo.py` puts it and Coiman's source in the system (in the zip when the APK is
+  packed, and in the recipes when packages are built). With no key in the repository yet, there is
+  no source, and `pkg install` says so.
+- `.github/workflows/android-packages.yml` (run by hand) builds the packages asked for, and what
+  they need to run, from the same termux-packages commit as the system. It makes a repository of
+  them and has a real `apt` read it. Without **publish** it stops there, signed with a key made for
+  the run. With it, the packages go on a release of their own, `android-packages`, marked as a
+  pre-release. Packages published before stay in the list, if the key really signed it.
+- The build runs other people's scripts, so it has neither the key nor the right to write here.
+
+To turn it on, once the terminal works on the phone:
+
+1. The owner makes the signing key on their own computer, and keeps a copy somewhere safe. Without
+   it, no update can reach the terminals that trust it:
+
+       gpg --quick-generate-key "Coiman IDE packages" ed25519 sign never
+       gpg --output packaging/android/coiman-packages.gpg --export "Coiman IDE packages"
+       gpg --armor --export-secret-keys "Coiman IDE packages"
+
+   The second file is public and goes into Git. What the third prints is secret: it goes into the
+   GitHub secret `ANDROID_REPO_KEY` and nowhere else. A GitHub runner can't type a passphrase, so
+   this key has none.
+2. Run the workflow without **publish**, then with it, for a few small packages. Then one large one
+   at a time: a job may last 6 hours, and clang or Node.js may not fit.
+3. Build the bootstrap and the APK again, so they carry the key, and try `pkg install make`.
+
+Open questions: whether clang fits in 6 hours; a move to a newer termux-packages commit (the system
+and every package have to be built again together); a release holds 1,000 files, and old versions
+are kept. Packages' install scripts haven't been tried on the phone either: the bootstrap leaves
+its own for the first login shell to run.
 
 ## Step 1: what was built
 

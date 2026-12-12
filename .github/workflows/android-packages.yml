@@ -1,0 +1,190 @@
+# The Android terminal's package repository: what `pkg install` gets (docs/ANDROID-APP.md,
+# "Packages on request"). Run by hand. It builds the packages asked for, and what they need to
+# run, from termux-packages for Coiman's own folder, then makes and tests a repository of them.
+# Only with "publish" does it sign it with the owner's key and put it on the android-packages
+# release.
+name: Android packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Packages to build (comma-separated; a large one, such as clang, by itself)
+        default: make,openssh,ripgrep
+      publish:
+        description: Sign them and put them on the android-packages release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: android-packages
+
+env:
+  # The same as in android-bootstrap.yml, or the packages and the system won't fit together.
+  TERMUX_PACKAGES_COMMIT: 50bbf2772525568076e229083a1d3f085e3975ca
+  PACKAGE_NAME: io.github.manuelcoimbra.coimanide
+  PACKAGES: ${{ inputs.packages }}
+
+jobs:
+  # Runs other people's build scripts, so it has no key and can't write to this repository.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Names only
+        run: '[[ "$PACKAGES" =~ ^[a-z0-9][a-z0-9+.-]*(,[a-z0-9][a-z0-9+.-]*)*$ ]]'
+      - name: Room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: ${{ env.TERMUX_PACKAGES_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: coiman
+          sparse-checkout: |
+            scripts
+            packaging/android
+            .github/workflows
+          persist-credentials: false
+      - name: Coiman's package name and repository instead of Termux's
+        run: |
+          grep -q "TERMUX_PACKAGES_COMMIT: $TERMUX_PACKAGES_COMMIT" coiman/.github/workflows/android-bootstrap.yml
+          sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"/" scripts/properties.sh
+          grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
+          python3 coiman/scripts/android_repo.py --test
+          python3 coiman/scripts/android_runtime_debs.py --test
+          python3 coiman/scripts/android_repo.py recipes .
+          git diff
+          bash -n packages/apt/build.sh packages/termux-tools/build.sh coiman/packaging/android/pkg
+          mkdir -p output
+      - name: Build (aarch64)
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "::group::attempt $attempt"
+            ./scripts/run-docker.sh ./build-package.sh -a aarch64 ${PACKAGES//,/ } > "build-$attempt.log" 2>&1
+            status=$?
+            tail -n 60 "build-$attempt.log"
+            echo "::endgroup::"
+            [ "$status" -eq 0 ] && exit 0
+            echo "attempt $attempt failed ($status); waiting before the next"
+            sleep $((attempt * 120))
+          done
+          exit 1
+      - name: Only what they need to run
+        run: |
+          mkdir debs
+          cp output/*.deb debs/
+          python3 coiman/scripts/android_runtime_debs.py debs ${PACKAGES//,/ }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-logs
+          path: build-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debs
+          path: debs
+          retention-days: 7
+
+  repository:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: android-packages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            packaging/android
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: debs
+          path: debs
+      # What is published stays in the list, but only if the key really signed it: the list is
+      # signed again below.
+      - name: What is published already
+        run: |
+          mkdir previous
+          key=packaging/android/coiman-packages.gpg
+          if [ -f "$key" ] && gh release view "$TAG" > /dev/null 2>&1; then
+            gh release download "$TAG" --dir previous --pattern InRelease --pattern Packages
+            gpgv --keyring "./$key" --output previous/Release previous/InRelease
+          fi
+      - name: Make the repository
+        run: |
+          if [ -f previous/Release ]; then
+            python3 scripts/android_repo.py index debs out --previous previous
+          else
+            python3 scripts/android_repo.py index debs out
+          fi
+      # The key is in the keyring for this step only. A trial run signs with a key made here.
+      - name: Sign
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          SIGNING_KEY: ${{ secrets.ANDROID_REPO_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          if [ "$PUBLISH" = true ]; then
+            [ -n "$SIGNING_KEY" ] || { echo "::error::no ANDROID_REPO_KEY secret"; exit 1; }
+            [ -f packaging/android/coiman-packages.gpg ] || { echo "::error::no public key in packaging/android"; exit 1; }
+            printf '%s' "$SIGNING_KEY" | gpg --batch --quiet --import
+            cp packaging/android/coiman-packages.gpg "$RUNNER_TEMP/public.gpg"
+          else
+            gpg --batch --quiet --passphrase '' --quick-generate-key 'Trial run' ed25519 sign 1d
+            gpg --batch --export > "$RUNNER_TEMP/public.gpg"
+          fi
+          gpg --batch --yes --digest-algo SHA256 --clearsign --output out/InRelease out/Release
+          gpgv --keyring "$RUNNER_TEMP/public.gpg" out/InRelease
+      # A real apt reads it, checks the signature and finds all that the packages need.
+      - name: Try it with apt
+        run: |
+          root="$RUNNER_TEMP/apt"
+          mkdir -p "$root"/{lists/partial,archives/partial,etc}
+          touch "$root/status"
+          (cd out && exec python3 -m http.server 8765 --bind 127.0.0.1) > /dev/null 2>&1 &
+          server=$!
+          trap 'kill $server' EXIT
+          sleep 2
+          echo "deb [signed-by=$RUNNER_TEMP/public.gpg] http://127.0.0.1:8765 /" > "$root/etc/sources.list"
+          options=(-o APT::Architecture=aarch64 -o APT::Architectures::=aarch64
+            -o Dir::State::status="$root/status" -o Dir::State::Lists="$root/lists"
+            -o Dir::Cache="$root" -o Dir::Etc::sourcelist="$root/etc/sources.list"
+            -o Dir::Etc::sourceparts=/dev/null -o Acquire::Languages=none -o Debug::NoLocking=1)
+          apt-get "${options[@]}" -o APT::Update::Error-Mode=any update
+          apt-get "${options[@]}" -y --print-uris install ${PACKAGES//,/ }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repository
+          path: out
+          retention-days: 7
+      # The .deb files first and the signed list last, so a phone never reads a list that names
+      # a file that isn't there yet. Files of older versions stay, for phones with an older list.
+      - name: Publish
+        if: inputs.publish
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Packages for the Android terminal" \
+              --notes "What \`pkg install\` gets in Coiman's Android terminal. Nothing here is meant to be downloaded by hand. Built from termux-packages $TERMUX_PACKAGES_COMMIT, whose recipes name each package's source and licence."
+          fi
+          for deb in out/*.deb; do gh release upload "$TAG" "$deb" --clobber; done
+          gh release upload "$TAG" out/Packages --clobber
+          gh release upload "$TAG" out/InRelease --clobber

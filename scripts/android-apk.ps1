@@ -54,7 +54,13 @@ $base = Join-Path $work 'base.apk'
 # The terminal's Linux system (made by the Android bootstrap workflow), when it is in
 # target\android\assets\bootstrap-aarch64.zip: the app unpacks it on its first start.
 $assets = Join-Path $work 'assets'
-$withAssets = if (Test-Path (Join-Path $assets 'bootstrap-aarch64.zip')) { @('-A', $assets) } else { @() }
+$bootstrap = Join-Path $assets 'bootstrap-aarch64.zip'
+$withAssets = if (Test-Path $bootstrap) { @('-A', $assets) } else { @() }
+if ($withAssets) {
+    # Coiman's packages, not Termux's: those name Termux's folder and don't run here.
+    & py (Join-Path $PSScriptRoot 'android_repo.py') zip $bootstrap
+    if ($LASTEXITCODE) { throw 'the bootstrap could not be pointed at Coiman''s packages' }
+}
 & $aapt2 link -o $base -I (Join-Path $platform.FullName 'android.jar') --manifest (Join-Path $work 'AndroidManifest.xml') @withAssets $flats
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 

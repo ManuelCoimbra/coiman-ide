@@ -36,12 +36,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: coiman
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            packaging/android
       - name: Coiman's package name instead of Termux's
         run: |
           sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"/" scripts/properties.sh
           grep -n '^TERMUX_APP__PACKAGE_NAME=' scripts/properties.sh
           grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
+          # Its `pkg` and its package source too, as android-packages.yml does.
+          python3 coiman/scripts/android_repo.py recipes .
       # The build's container may write only under output/ (its AppArmor profile says so, whatever
       # the folder's permissions), so the zip goes there. And only what the system needs to run
       # goes in it: the script would unpack everything that was built, build tools included.

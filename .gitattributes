@@ -8,3 +8,5 @@ plugins/extensions/web-extras/src/*.py text eol=lf
 # The website: the same bytes on every system.
 site/** text=auto eol=lf
 *.png binary
+# A key, not text: converting its line endings would break it.
+*.gpg binary
