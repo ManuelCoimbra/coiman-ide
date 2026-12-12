@@ -188,7 +188,7 @@ impl FileFinder {
 /// Labels that match `query`, best first, each with the indices of its matched chars.
 /// Words match in any order. Equal scores keep the labels' order.
 pub fn rank<'a>(labels: impl IntoIterator<Item = &'a str>, query: &str) -> Vec<(usize, Vec<usize>)> {
-    let query = query.trim();
+    let query = &*crate::i18n::plain_i(query.trim());
     if query.is_empty() {
         return labels.into_iter().enumerate().map(|(i, _)| (i, Vec::new())).collect();
     }
@@ -201,7 +201,9 @@ pub fn rank<'a>(labels: impl IntoIterator<Item = &'a str>, query: &str) -> Vec<(
     MATCHER.with_borrow_mut(|matcher| {
         for (i, label) in labels.into_iter().enumerate() {
             let mut indices = Vec::new();
-            if let Some(score) = pattern.indices(Utf32Str::new(label, &mut buf), matcher, &mut indices) {
+            if let Some(score) =
+                pattern.indices(Utf32Str::new(&crate::i18n::plain_i(label), &mut buf), matcher, &mut indices)
+            {
                 indices.sort_unstable();
                 indices.dedup();
                 found.push((score, i, indices.into_iter().map(|c| c as usize).collect()));
@@ -228,6 +230,8 @@ mod tests {
         assert!(rank(labels, "zzz").is_empty());
         assert_eq!(rank(labels, " ").len(), labels.len());
         assert_eq!(rank(["Git: Commit"], "gc")[0].1, [0, 5]);
+        // Turkish's own i, found from its place in the label.
+        assert_eq!(rank(["Yazı", "İçe aktar"], "içe"), [(1, vec![0, 1, 2])]);
     }
 
     #[test]

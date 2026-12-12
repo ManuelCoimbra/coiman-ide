@@ -542,19 +542,13 @@ impl CodeApp {
                     self.docs[self.active].request_focus = true;
                 }
             }
-            Command::OpenUserSettings => {
-                self.settings_ui.workspace = false;
-                self.settings_ui.tab = self.settings.workbench.settings_in_tab;
-                self.settings_ui.open = true;
-            }
+            Command::OpenUserSettings => self.open_settings(false),
             Command::OpenSettingsFile => {
                 self.open_config_file(settings::user_settings_path(), settings::default_file_contents());
             }
             Command::OpenWorkspaceSettings => {
                 if self.explorer.root.is_some() {
-                    self.settings_ui.workspace = true;
-                    self.settings_ui.tab = self.settings.workbench.settings_in_tab;
-                    self.settings_ui.open = true;
+                    self.open_settings(true);
                 } else {
                     self.status = Some(t!("Open a folder to use workspace settings").to_owned());
                 }

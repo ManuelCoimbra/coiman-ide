@@ -27,7 +27,7 @@ impl CodeApp {
         tabs.extend(self.image_tab().map(|(title, shown)| (ViewTab::Image, title, shown)));
         tabs.extend(self.file_manager_tab().map(|(title, shown)| (ViewTab::Files, title, shown)));
         if self.settings_tab_open() {
-            tabs.push((ViewTab::Settings, "Settings".to_owned(), self.showing_settings_tab()));
+            tabs.push((ViewTab::Settings, t!("Settings").to_owned(), self.showing_settings_tab()));
         }
         tabs
     }
