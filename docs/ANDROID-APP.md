@@ -85,8 +85,9 @@ APK has no terminal yet.
 
 - `.github/workflows/android-bootstrap.yml` (run by hand) builds the Linux system from
   termux-packages at a fixed commit, with Coiman's package name, for 64-bit ARM: the base
-  system (bash, coreutils, apt and the rest) plus python and git. Its artifact has the zip, its
-  SHA-256 and each package's version and licence (`PACKAGES.txt`).
+  system (bash, coreutils, apt and the rest) plus python and git. Only what those need to run goes
+  in (`scripts/android_runtime_debs.py`), not what was built to build them. Its artifact has the
+  zip, its SHA-256 and each package's version and licence (`PACKAGES.txt`).
 - `scripts/android-apk.ps1` puts the zip in the APK when it is in
   `target\android\assets\bootstrap-aarch64.zip`.
 - On the first start the app unpacks it into `files/usr` (`coiman_core::terminal::bootstrap`):

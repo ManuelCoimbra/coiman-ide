@@ -33,13 +33,32 @@ jobs:
         with:
           repository: termux/termux-packages
           ref: ${{ env.TERMUX_PACKAGES_COMMIT }}
+      - uses: actions/checkout@v4
+        with:
+          path: coiman
+          sparse-checkout: scripts
       - name: Coiman's package name instead of Termux's
         run: |
           sed -i "s/^TERMUX_APP__PACKAGE_NAME=\"com.termux\"/TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"/" scripts/properties.sh
           grep -n '^TERMUX_APP__PACKAGE_NAME=' scripts/properties.sh
           grep -q "^TERMUX_APP__PACKAGE_NAME=\"$PACKAGE_NAME\"" scripts/properties.sh
-          # The build runs as another user in its container and moves the zip into this folder.
-          chmod a+rwx .
+      # The build's container may write only under output/ (its AppArmor profile says so, whatever
+      # the folder's permissions), so the zip goes there. And only what the system needs to run
+      # goes in it: the script would unpack everything that was built, build tools included.
+      - name: Where the zip goes, and what goes in it
+        run: |
+          python3 coiman/scripts/android_runtime_debs.py --test
+          sed -i 's|^\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"$|\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"|' scripts/build-bootstraps.sh
+          sed -i 's|^\t\textract_debs "$TERMUX_ARCH" .*$|\t\tpython3 "$TERMUX_PACKAGES_DIRECTORY/coiman/scripts/android_runtime_debs.py" "$TERMUX_BUILT_DEBS_DIRECTORY" "${PACKAGES[@]}" \|\| return $?\n&|' scripts/build-bootstraps.sh
+          git diff scripts/build-bootstraps.sh
+          grep -q 'bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"' scripts/build-bootstraps.sh
+          grep -q 'android_runtime_debs.py" "$TERMUX_BUILT_DEBS_DIRECTORY"' scripts/build-bootstraps.sh
+          bash -n scripts/build-bootstraps.sh
+          # Checked now, not after an hour of building: the container can write there, and has
+          # what the script above runs.
+          mkdir -p output
+          ./scripts/run-docker.sh bash -c 'touch /tmp/probe && mv -f /tmp/probe ~/termux-packages/output/ && python3 --version && dpkg-deb --version | head -1'
+          rm output/probe
       # Sources come from many servers, and some refuse a shared runner now and then (timeouts,
       # 429 Too Many Requests). The container keeps what was built, so a retry goes on from there.
       - name: Build the bootstrap (aarch64)
@@ -53,7 +72,7 @@ jobs:
             echo "::endgroup::"
             cat "build-$attempt.log" >> build.log
             # It can say it finished and still not have put the zip here.
-            [ "$status" -eq 0 ] && [ -f bootstrap-aarch64.zip ] && exit 0
+            [ "$status" -eq 0 ] && [ -f output/bootstrap-aarch64.zip ] && exit 0
             echo "attempt $attempt failed ($status); waiting before the next"
             sleep $((attempt * 120))
           done
@@ -61,7 +80,7 @@ jobs:
       - name: Checksum and licences
         run: |
           mkdir -p out
-          mv bootstrap-aarch64.zip out/
+          mv output/bootstrap-aarch64.zip out/
           (cd out && sha256sum bootstrap-aarch64.zip > SHA256SUMS.txt)
           {
             echo "Built from termux-packages $TERMUX_PACKAGES_COMMIT for $PACKAGE_NAME."
@@ -72,8 +91,16 @@ jobs:
             done | sort -u
           } > out/PACKAGES.txt
           cp build.log out/
+          grep "Nothing was built for" build.log | sort -u | sed 's/^/::warning::/' || true
           ls -l out
           cat out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap-aarch64
