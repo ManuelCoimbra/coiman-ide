@@ -22,4 +22,5 @@ pub(crate) mod tab_groups_ui;
 pub(crate) mod tag_rename;
 pub(crate) mod tree_tools;
 pub(crate) mod undo_files;
+pub(crate) mod undo_tree_ui;
 pub(crate) mod web;

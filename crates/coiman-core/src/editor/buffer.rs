@@ -12,6 +12,9 @@ use crate::editor::edit_ops::{Edit, Sel};
 use crate::editor::indent_rules::{self, IndentRules};
 use tree_sitter::{InputEdit, Point};
 
+pub mod undo_tree;
+use undo_tree::Branch;
+
 pub const TAB_WIDTH: usize = 4;
 
 /// Columns a tab takes on screen (`editor.tab_size`).
@@ -71,12 +74,15 @@ struct Snapshot {
     selections: Vec<Selection>,
     primary: usize,
     version: u64,
+    /// When this text was made. None for the one opened.
+    at: Option<std::time::SystemTime>,
 }
 
 /// What undo and redo held before a group of edits, see [`Buffer::begin_group`].
 pub struct Group {
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
+    branches: Vec<Branch>,
     start: Snapshot,
 }
 
@@ -175,6 +181,11 @@ pub struct Buffer {
     next_version: u64,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
+    /// What was undone before something else was typed, see [`undo_tree`].
+    branches: Vec<Branch>,
+    branch_jumps: u64,
+    /// When the last edit to this text was made.
+    edited_at: Option<std::time::SystemTime>,
     last_edit: EditKind,
     /// Whether the last typed text was whitespace (for undo grouping).
     last_typed_space: bool,
@@ -207,6 +218,9 @@ impl Buffer {
             next_version: 1,
             undo: Vec::new(),
             redo: Vec::new(),
+            branches: Vec::new(),
+            branch_jumps: 0,
+            edited_at: None,
             last_edit: EditKind::None,
             last_typed_space: false,
             edited_from_line: None,
@@ -782,6 +796,7 @@ impl Buffer {
             selections: self.selections.clone(),
             primary: self.primary,
             version: self.version,
+            at: self.edited_at,
         }
     }
 
@@ -795,9 +810,10 @@ impl Buffer {
             self.undo.push(self.snapshot());
             if self.undo.len() > MAX_UNDO {
                 self.undo.remove(0);
+                self.prune_branches();
             }
         }
-        self.redo.clear();
+        self.set_redo_aside();
         self.last_edit = kind;
     }
 
@@ -807,6 +823,7 @@ impl Buffer {
         }
         self.version = self.next_version;
         self.next_version += 1;
+        self.edited_at = Some(std::time::SystemTime::now());
         self.edited_from_line = Some(self.edited_from_line.map_or(first_line, |l| l.min(first_line)));
     }
 
@@ -958,9 +975,9 @@ impl Buffer {
             })
             .collect();
         let kind_before = self.last_edit;
-        if joined && !self.undo.is_empty() {
-            self.redo.clear();
-        } else {
+        // With something to redo there is no step going on: this edit is its own.
+        let joined = joined && !self.undo.is_empty() && self.redo.is_empty();
+        if !joined {
             self.begin_edit(EditKind::Other);
         }
         let first_line = self.char_to_line(edits[0].0);
@@ -1478,6 +1495,7 @@ impl Buffer {
         self.selections = snap.selections;
         self.primary = snap.primary;
         self.version = snap.version;
+        self.edited_at = snap.at;
         self.last_edit = EditKind::None;
         // Undo can change any line; re-highlight everything after the first line.
         self.edited_from_line = Some(0);
@@ -1494,22 +1512,34 @@ impl Buffer {
     /// undoing goes no further back than here.
     pub fn begin_group(&mut self) -> Group {
         self.end_undo_run();
-        Group { undo: std::mem::take(&mut self.undo), redo: std::mem::take(&mut self.redo), start: self.snapshot() }
+        Group {
+            undo: std::mem::take(&mut self.undo),
+            redo: std::mem::take(&mut self.redo),
+            branches: std::mem::take(&mut self.branches),
+            start: self.snapshot(),
+        }
     }
 
     pub fn end_group(&mut self, group: Group) {
         self.end_undo_run();
         self.undo = group.undo;
+        // Those made inside grew out of texts that are gone.
+        self.branches = group.branches;
         if self.version == group.start.version {
             // Nothing changed, so what was undone before can still be redone.
             self.redo = group.redo;
             return;
         }
         self.redo.clear();
+        let from = group.start.version;
         self.undo.push(group.start);
+        if !group.redo.is_empty() {
+            self.branches.push(Branch::new(from, group.redo));
+        }
         if self.undo.len() > MAX_UNDO {
             self.undo.remove(0);
         }
+        self.prune_branches();
     }
 
     /// Number of undo steps available (Vim groups changes by these).

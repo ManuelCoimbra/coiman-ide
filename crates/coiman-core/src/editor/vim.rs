@@ -327,6 +327,8 @@ pub struct Vim {
     /// Buffer undo depths before/after each change, so `u` undoes a whole change.
     undo_groups: Vec<(usize, usize)>,
     redo_groups: Vec<(usize, usize)>,
+    /// The buffer's `branch_jumps` the groups count from: on another branch they mean nothing.
+    branch_jumps: u64,
     change_depth: Option<usize>,
     /// Count of the insert in progress and the keys typed in it (`3ihi<Esc>`).
     insert_count: usize,
@@ -372,6 +374,7 @@ impl Vim {
             expected: None,
             undo_groups: Vec::new(),
             redo_groups: Vec::new(),
+            branch_jumps: 0,
             change_depth: None,
             insert_count: 1,
             insert_keys: Vec::new(),
@@ -1337,7 +1340,16 @@ impl Vim {
 
     // ----- undo / repeat --------------------------------------------------------------
 
+    fn check_branch(&mut self, buf: &Buffer) {
+        if self.branch_jumps != buf.branch_jumps() {
+            self.branch_jumps = buf.branch_jumps();
+            self.undo_groups.clear();
+            self.redo_groups.clear();
+        }
+    }
+
     fn undo(&mut self, buf: &mut Buffer) {
+        self.check_branch(buf);
         match self.undo_groups.pop() {
             Some((before, after)) => {
                 while buf.undo_depth() > before && buf.undo() {}
@@ -1351,6 +1363,7 @@ impl Vim {
     }
 
     fn redo(&mut self, buf: &mut Buffer) {
+        self.check_branch(buf);
         match self.redo_groups.pop() {
             Some((before, after)) => {
                 while buf.undo_depth() < after && buf.redo() {}

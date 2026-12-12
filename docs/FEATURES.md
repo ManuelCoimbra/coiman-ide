@@ -495,6 +495,11 @@ Writing, reading and finding text.
 - Split the editor with `Ctrl+\\` or by dragging a tab onto the right half of the editor; each pane
   scrolls on its own. `Ctrl+1` / `Ctrl+2` move between them, `Shift+Alt+0` flips the layout, the
   divider drags, and **View > Single Editor** goes back to one. Drag tabs to reorder them
+- **Undo tree**: what you undo isn't lost when you type something else. **Edit: Show Undo Tree** lists
+  every text the file has had since it was opened, the latest first, with what each changed and when,
+  and a line to the text it was made from. A click goes to one, and `Ctrl+Z` and `Ctrl+Y` follow its
+  branch from there. **Edit: Go to Earlier Text** and **Go to Later Text** pass through all of them in
+  the order they were made. It lasts until the file is closed
 - **Tab groups**: right-click a tab, or run **Tabs: Add to New Group...**, to keep tabs together under
   a name and a color, or only a color. A click on the name folds the group; the tab in front stays in
   sight. Drag a tab in among a group's to add it and past the group's end to take it out, or drag the

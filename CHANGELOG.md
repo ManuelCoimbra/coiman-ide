@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Undo tree**: what you undo isn't lost when you type something else. **Edit: Show Undo Tree** shows every
+  text the file has had since it was opened, and a click goes to one.
 - **Tab groups**: tabs kept together under a name and a color, or only a color. They fold with a click
   on the name, move by dragging, and come back on the next launch. Right-click a tab, or use the Tabs
   commands.

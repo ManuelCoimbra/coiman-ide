@@ -422,7 +422,7 @@ Abrir, mover e guardar ficheiros, e recuperar o que tinha.
 
 Escrever, ler e encontrar texto.
 
-<!-- en: Writing code | 0248f02dbdc2 -->
+<!-- en: Writing code | ad072b75a654 -->
 ### Escrever código
 
 - Edição como no VS Code: indentação automática com Enter (separa `{|}`), Home inteligente, `Ctrl+L` seleciona
@@ -441,6 +441,11 @@ Escrever, ler e encontrar texto.
 - Divida o editor com `Ctrl+\\` ou arrastando um separador para a metade direita; cada lado desliza por si.
   `Ctrl+1` / `Ctrl+2` passam de um para o outro, `Shift+Alt+0` muda a disposição, a divisória arrasta-se, e
   **Ver > Editor único** volta a um só. Arraste os separadores para os reordenar
+- **Árvore do anular**: o que anula não se perde ao escrever outra coisa. **Editar: Mostrar a árvore do
+  anular** lista todos os textos que o ficheiro teve desde que foi aberto, o mais recente primeiro, com o que
+  cada um mudou e quando, e uma linha até ao texto de onde veio. Um clique vai para um deles, e `Ctrl+Z` e
+  `Ctrl+Y` seguem esse ramo a partir daí. **Editar: Ir para o texto anterior** e **Ir para o texto seguinte**
+  passam por todos, pela ordem em que foram feitos. Dura até o ficheiro ser fechado
 - **Grupos de separadores**: clique com o botão direito num separador, ou execute **Separadores: Adicionar a
   um grupo novo...**, para juntar separadores sob um nome e uma cor, ou só uma cor. Um clique no nome recolhe
   o grupo; o separador que está à frente continua à vista. Arraste um separador para o meio dos de um grupo

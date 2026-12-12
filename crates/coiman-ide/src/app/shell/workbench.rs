@@ -584,6 +584,8 @@ impl CodeApp {
                 item(ui, t!("Exit"), Command::Quit);
             });
             theme::menu_button(ui, t!("Edit"), |ui| {
+                item(ui, t!("Undo tree"), Command::ShowUndoTree);
+                ui.separator();
                 item(ui, t!("Find"), Command::Find);
                 item(ui, t!("Find in Files"), Command::ShowSearch);
                 ui.separator();
@@ -848,6 +850,9 @@ impl CodeApp {
             if self.constant_tab_shown() {
                 tabs.push((PanelTab::Constant, t!("Preview").to_owned()));
             }
+            if self.undo_tree_used {
+                tabs.push((PanelTab::UndoTree, t!("Undo tree").to_owned()));
+            }
             if analysis && self.has_coverage() {
                 tabs.push((PanelTab::Coverage, t!("Coverage").to_owned()));
             }
@@ -928,6 +933,7 @@ impl CodeApp {
                 PanelTab::TreeSearch => self.tree_search_panel(ui),
                 PanelTab::AtCursor => self.at_cursor_panel(ui),
                 PanelTab::Coverage => self.coverage_panel(ui),
+                PanelTab::UndoTree => self.undo_tree_panel(ui),
                 PanelTab::StackTrace => self.stack_trace_panel(ui),
                 PanelTab::Profile => self.profile_panel(ui),
                 PanelTab::Terminal => {}

@@ -80,6 +80,8 @@ pub(crate) enum PanelTab {
     AtCursor,
     /// Files by how much of them ran.
     Coverage,
+    /// Every text a file has had, by what it was made from.
+    UndoTree,
     /// Stack Trace: Analyze.
     StackTrace,
     /// Where a profiled program's time went.
@@ -192,6 +194,10 @@ pub struct CodeApp {
     tab_grab: f32,
     /// Tabs kept together under a name and a color.
     tab_groups: coiman_core::editor::tab_groups::TabGroups,
+    /// The undo tree was asked for.
+    undo_tree_used: bool,
+    /// The file and text last shown in it, to keep the row in sight when they change.
+    undo_tree_seen: (u64, u64),
     /// The group being dragged by its name.
     group_drag: Option<u32>,
     /// The tab a group's name is being asked for.
@@ -418,6 +424,8 @@ impl CodeApp {
             tab_drag: None,
             tab_grab: 0.0,
             tab_groups: Default::default(),
+            undo_tree_used: false,
+            undo_tree_seen: (0, 0),
             group_drag: None,
             group_asked: None,
             closing_tabs: Default::default(),

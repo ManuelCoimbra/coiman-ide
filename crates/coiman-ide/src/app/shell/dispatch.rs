@@ -723,6 +723,8 @@ impl CodeApp {
                     }
                 }
             }
+            Command::ShowUndoTree => self.show_undo_tree(),
+            Command::EarlierText | Command::LaterText => self.go_in_time(cmd == Command::LaterText),
             Command::TabGroupNew
             | Command::TabGroupAdd
             | Command::TabGroupLeave

@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 243, partial 217, missing 378,
+**Summary:** 864 items. Done 244, partial 217, missing 377,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -46,7 +46,7 @@ network 13, rules that hold 13.
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
-| 30. What people have long asked editors for | 7 | 7 | 17 |  |  |
+| 30. What people have long asked editors for | 8 | 7 | 16 |  |  |
 | 31. Reading changes | 2 | 2 | 7 |  |  |
 | 32. Debugging and testing as people do it | 2 | 2 | 8 |  |  |
 | 33. Learning, teaching and showing |  | 4 | 8 |  |  |
@@ -1021,7 +1021,7 @@ year asked are in the note. Those in other sections aren't repeated.
 | Focus that follows the mouse | Missing | VS Code 353, 2020 |
 | Smooth scrolling | Done | `editor.smooth_scrolling` (Zed 922, 2023) |
 | Jumping to any place by two letters | Missing | Zed 479 and 403 |
-| Undo as a tree | Missing | Zed 127, 2024; Helix 51, 2021 |
+| Undo as a tree | Done | Edit: Show Undo Tree; until the file is closed (Zed 127, 2024; Helix 51, 2021) |
 | Undo of cursor moves and selections | Missing | Helix 96, 2022 |
 | Spelling in comments and text | Missing | Helix 66, 2024 |
 | Saving as administrator when needed | Missing | Zed 152, 2024; Neovim 99, 2020 |
