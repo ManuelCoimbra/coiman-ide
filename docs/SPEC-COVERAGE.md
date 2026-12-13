@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 245, partial 216, missing 377,
+**Summary:** 864 items. Done 246, partial 216, missing 376,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -46,7 +46,7 @@ network 13, rules that hold 13.
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
-| 30. What people have long asked editors for | 9 | 6 | 16 |  |  |
+| 30. What people have long asked editors for | 10 | 6 | 15 |  |  |
 | 31. Reading changes | 2 | 2 | 7 |  |  |
 | 32. Debugging and testing as people do it | 2 | 2 | 8 |  |  |
 | 33. Learning, teaching and showing |  | 4 | 8 |  |  |
@@ -1003,7 +1003,7 @@ year asked are in the note. Those in other sections aren't repeated.
 | Item | Status | Note |
 |---|---|---|
 | Interface font size apart from the code's | Done | `workbench.ui_font_size`; the font itself can't be chosen (VS Code 3808, 2015) |
-| Mouse shortcuts of one's own | Missing | VS Code 1938, 2016; Zed 202 |
+| Mouse shortcuts of one's own | Done | Any button or the wheel, in Keyboard Shortcuts or `keybindings.toml` (VS Code 1938, 2016; Zed 202) |
 | Problems in every file, not only open ones | Partial | Rust and build tools; not every language server (VS Code 1511, 2016) |
 | Settings built on other settings files | Done | `extends` (VS Code 1375, 2016) |
 | Settings per system | Done | `[windows]`, `[macos]`, `[linux]` (VS Code 1152, 2016) |

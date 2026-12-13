@@ -1457,6 +1457,7 @@ fn handle_mouse(
     grid: &Grid,
     project: &Path,
 ) -> Option<(PathBuf, u32, u32)> {
+    super::mouse::mark(ui, super::mouse::Place::Terminal, response.rect);
     let size = tab.session.size();
     let mode = *tab.session.term().mode();
     if !mode.intersects(TermMode::MOUSE_MODE) {

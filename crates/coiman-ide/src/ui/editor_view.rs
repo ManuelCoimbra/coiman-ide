@@ -338,6 +338,8 @@ pub struct Output {
     pub bulb_click: bool,
     /// The text was right-clicked here: the app shows its menu.
     pub context_click: Option<Pos2>,
+    /// A mouse shortcut put the cursor here.
+    pub placed: bool,
     /// What Vim/Helix mode asked for this frame (`:w`, `:q`, clipboard).
     pub vim_effects: Vec<coiman_core::editor::vim::Effect>,
     /// Screen rectangle of the primary cursor.
@@ -817,6 +819,17 @@ pub fn show(
     } else {
         None
     };
+    // A click that is a shortcut moves the cursor the same way, for its command to act there.
+    super::mouse::mark(ui, super::mouse::Place::Code, text_rect);
+    let placed = super::mouse::take_cursor(ui.ctx(), text_rect);
+    if let Some(p) = placed {
+        let pos = pos_at(doc, view, &layout, &m, text_rect, p);
+        let inside = doc.buffer.selections().iter().any(|s| !s.is_empty() && s.start() <= pos && pos <= s.end());
+        if !inside {
+            doc.buffer.set_selections(vec![Selection::cursor(pos)], 0);
+        }
+        response.request_focus();
+    }
     if has_focus {
         publish_selection(
             ui,
@@ -832,6 +845,7 @@ pub fn show(
     Output {
         hover,
         context_click,
+        placed: placed.is_some(),
         ctrl_click: view.ctrl_click.take(),
         change_click: view.change_click.take(),
         run_click: view.run_click.take(),

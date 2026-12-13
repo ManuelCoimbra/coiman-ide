@@ -105,7 +105,7 @@ um `.git` que aponte para outro lado, escreve por extenso os caracteres que não
 dentro dos pacotes instalados nem das pastas de compilação. Pode escapar-lhe o que um programa esconda
 num ficheiro próprio.
 
-<!-- en: Settings, keybindings and themes | 113a310e7591 -->
+<!-- en: Settings, keybindings and themes | 2e6b31a53255 -->
 ### Definições, atalhos e temas
 
 - **Definições** (`Ctrl+,`): TOML, em camadas: as de origem → as do utilizador
@@ -123,6 +123,12 @@ num ficheiro próprio.
   combinações de duas teclas seguidas, `when = "editorTextFocus"`, e `-command` para retirar um de
   origem.
   - Os menus e a paleta mostram os atalhos ativos.
+  - **O rato também**: `key = "ctrl+middleclick"` executa um comando com um clique. `click`, `middleclick`,
+    `rightclick`, `mouseback`, `mouseforward`, `wheelup` e `wheeldown`, com Ctrl, Shift ou Alt; o botão do
+    meio e os laterais também funcionam sozinhos. **Alterar**, em Atalhos de teclado, tem uma caixa onde clicar.
+    - No código, um clique põe primeiro o cursor onde cai, a não ser dentro de uma seleção, por isso Ir
+      para definição vai ao que foi clicado. O comando mantém as teclas, e esse clique deixa de fazer o que
+      fazia. Os cliques em menus e caixas de diálogo ficam como estão.
   - O `<folder>/.coiman/keybindings.toml` de um projeto, na mesma forma, passa por cima do seu: os
     atalhos dele ganham, e as entradas `-command` dele retiram os seus ou os de origem.
   - Guardá-lo aplica-o.

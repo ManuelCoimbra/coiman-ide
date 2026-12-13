@@ -15,6 +15,10 @@
 //! key = "ctrl+alt+1"
 //! command = "macros.runSaved"
 //! name = "Quote line"
+//!
+//! [[bindings]]                     # the mouse: click, middleclick, rightclick, mouseback,
+//! key = "ctrl+middleclick"         # mouseforward, wheelup, wheeldown
+//! command = "editor.action.revealDefinition"
 //! ```
 
 use std::path::Path;
@@ -23,6 +27,7 @@ use egui::{Key, KeyboardShortcut, Modifiers};
 use serde::Deserialize;
 
 use crate::commands::{Command, command_from_id, command_id, runs_in_terminal};
+use crate::ui::mouse::{Click, MouseStroke, Place};
 
 /// VS Code's default keybindings on Windows for the commands we have.
 /// `true` = only while the editor has focus (`editorTextFocus`).
@@ -194,14 +199,21 @@ fn consume_stroke(input: &mut egui::InputState, shortcut: &KeyboardShortcut) -> 
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Binding {
-    /// One stroke, or two for a chord like `Ctrl+K Ctrl+O`.
+    /// One stroke, or two for a chord like `Ctrl+K Ctrl+O`. None for the mouse.
     pub keys: Vec<KeyboardShortcut>,
+    pub mouse: Option<MouseStroke>,
     pub command: Command,
     pub editor_only: bool,
     /// Only while the Explorer has the keyboard (`filesExplorerFocus`).
     pub explorer_only: bool,
     /// The saved macro this runs, for `macros.runSaved`.
     pub name: Option<String>,
+}
+
+impl Binding {
+    fn text(&self) -> String {
+        self.mouse.map_or_else(|| format_keys(&self.keys), format_mouse)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -233,6 +245,7 @@ impl Keymap {
             .iter()
             .map(|(k, c, e)| Binding {
                 keys: parse_keys(k).expect("valid default key"),
+                mouse: None,
                 command: *c,
                 editor_only: *e,
                 explorer_only: false,
@@ -240,6 +253,7 @@ impl Keymap {
             })
             .chain(EXPLORER_DEFAULTS.iter().map(|(k, c)| Binding {
                 keys: parse_keys(k).expect("valid default key"),
+                mouse: None,
                 command: *c,
                 editor_only: false,
                 explorer_only: true,
@@ -250,7 +264,7 @@ impl Keymap {
     }
 
     fn from_bindings(bindings: Vec<Binding>) -> Self {
-        let mut order: Vec<usize> = (0..bindings.len()).collect();
+        let mut order: Vec<usize> = (0..bindings.len()).filter(|&i| !bindings[i].keys.is_empty()).collect();
         let weight = |b: &Binding| {
             let m = b.keys[0].modifiers;
             usize::from(m.command || m.ctrl) + usize::from(m.alt) + usize::from(m.shift)
@@ -272,8 +286,29 @@ impl Keymap {
 
     /// Shortcut shown in menus and the palette (the highest-priority binding).
     pub fn shortcut_text(&self, cmd: Command) -> String {
-        let mut own = self.bindings.iter().rev().filter(|b| b.command == cmd && b.name.is_none());
-        own.next().map(|b| format_keys(&b.keys)).unwrap_or_default()
+        let own = || self.bindings.iter().rev().filter(|b| b.command == cmd && b.name.is_none());
+        let keys = own().find(|b| b.mouse.is_none());
+        keys.or_else(|| own().next()).map(|b| b.text()).unwrap_or_default()
+    }
+
+    /// Its keys, then what the mouse does for it.
+    pub fn all_text(&self, cmd: Command) -> String {
+        let mouse = self.bindings.iter().filter(|b| b.command == cmd && b.name.is_none() && b.mouse.is_some());
+        let mut texts = vec![self.shortcut_text(cmd)];
+        texts.extend(mouse.map(Binding::text));
+        texts.dedup();
+        texts.join(", ")
+    }
+
+    /// What `stroke` runs at `place`: the last binding that applies there.
+    pub fn at_mouse(&self, stroke: MouseStroke, place: Place) -> Option<(Command, Option<String>)> {
+        let here = |b: &&Binding| {
+            b.mouse == Some(stroke)
+                && (!b.editor_only || place == Place::Code)
+                && (!b.explorer_only || place == Place::Explorer)
+                && (place != Place::Terminal || runs_in_terminal(b.command))
+        };
+        self.bindings.iter().rev().find(here).map(|b| (b.command, b.name.clone()))
     }
 
     pub fn is_editor_only(&self, cmd: Command) -> bool {
@@ -286,7 +321,12 @@ impl Keymap {
 
     /// Commands these exact keys run.
     pub fn commands_using(&self, keys: &[KeyboardShortcut]) -> Vec<Command> {
-        self.bindings.iter().filter(|b| b.keys == keys).map(|b| b.command).collect()
+        self.bindings.iter().filter(|b| b.mouse.is_none() && b.keys == keys).map(|b| b.command).collect()
+    }
+
+    /// Commands this click or turn of the wheel runs.
+    pub fn commands_at_mouse(&self, stroke: MouseStroke) -> Vec<Command> {
+        self.bindings.iter().filter(|b| b.mouse == Some(stroke)).map(|b| b.command).collect()
     }
 
     /// Consumes a matching shortcut from this frame's input. `chord` holds the
@@ -359,6 +399,8 @@ impl Keymap {
              #   key = \"ctrl+shift+d\"\n\
              #   command = \"editor.action.duplicateSelection\"\n\
              #   when = \"editorTextFocus\"   # optional\n\
+             # The mouse too, with or without keys held: click, middleclick, rightclick,
+             # mouseback, mouseforward, wheelup, wheeldown (key = \"ctrl+middleclick\")
              # Remove a default: command = \"-editor.action.addSelectionToNextFindMatch\"\n\
              #\n\
              # Defaults:\n",
@@ -394,7 +436,7 @@ pub fn is_modifier(key: egui::Key) -> bool {
 
 /// A change to one command's keys in the keybindings file.
 pub enum BindingChange {
-    /// Replaces its keys.
+    /// Replaces its keys, or what the mouse does for it: the other stays.
     Set { keys: String, editor_only: bool, explorer_only: bool },
     /// Leaves it with no keys.
     Remove,
@@ -412,10 +454,18 @@ pub fn set_binding_in_text(text: &str, id: &str, change: &BindingChange) -> Resu
         _ => Vec::new(),
     };
     let removal = format!("-{id}");
+    let is_mouse = |b: &Value| b.get("key").and_then(Value::as_str).is_some_and(|k| parse_mouse(k).is_some());
     // A saved macro's key isn't its command's.
-    bindings.retain(|b| {
-        b.get("name").is_some() || b.get("command").and_then(Value::as_str).is_none_or(|c| c != id && c != removal)
-    });
+    let ours = |b: &Value| {
+        b.get("name").is_none() && b.get("command").and_then(Value::as_str).is_some_and(|c| c == id || c == removal)
+    };
+    let for_mouse = matches!(change, BindingChange::Set { keys, .. } if parse_mouse(keys).is_some());
+    let (old, others): (Vec<_>, Vec<_>) = bindings.into_iter().partition(ours);
+    bindings = others;
+    if for_mouse {
+        // Its keys stay as they are.
+        bindings.extend(old.iter().filter(|b| !is_mouse(b)).cloned());
+    }
     let binding = |pairs: &[(&str, &str)]| {
         Value::Table(pairs.iter().map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned()))).collect())
     };
@@ -423,7 +473,9 @@ pub fn set_binding_in_text(text: &str, id: &str, change: &BindingChange) -> Resu
         BindingChange::Reset => {}
         BindingChange::Remove => bindings.push(binding(&[("command", &removal)])),
         BindingChange::Set { keys, editor_only, explorer_only } => {
-            bindings.push(binding(&[("command", &removal)]));
+            if !for_mouse {
+                bindings.push(binding(&[("command", &removal)]));
+            }
             let mut pairs = vec![("key", keys.as_str()), ("command", id)];
             if *editor_only {
                 pairs.push(("when", "editorTextFocus"));
@@ -431,6 +483,10 @@ pub fn set_binding_in_text(text: &str, id: &str, change: &BindingChange) -> Resu
                 pairs.push(("when", "filesExplorerFocus"));
             }
             bindings.push(binding(&pairs));
+            if !for_mouse {
+                // After the removal, which would take them too.
+                bindings.extend(old.into_iter().filter(is_mouse));
+            }
         }
     }
     if !bindings.is_empty() {
@@ -459,7 +515,16 @@ fn apply_file(path: &Path, bindings: &mut Vec<Binding>, problems: &mut Vec<Strin
         }
     };
     for b in file.bindings {
-        let keys = match b.key.as_deref().map(parse_keys).transpose() {
+        let mouse = match b.key.as_deref().and_then(parse_mouse).transpose() {
+            Ok(m) => m,
+            Err(e) => {
+                problems.push(format!("keybindings: {e}"));
+                continue;
+            }
+        };
+        let keys = b.key.as_deref().filter(|_| mouse.is_none()).map(parse_keys).transpose();
+        let keys = match keys {
+            Ok(_) if mouse.is_some() => Some(Vec::new()),
             Ok(k) => k,
             Err(e) => {
                 problems.push(format!("keybindings: {e}"));
@@ -471,7 +536,8 @@ fn apply_file(path: &Path, bindings: &mut Vec<Binding>, problems: &mut Vec<Strin
                 problems.push(format!("keybindings: unknown command `{id}`"));
                 continue;
             };
-            bindings.retain(|x| !(x.command == cmd && x.name == b.name && keys.as_ref().is_none_or(|k| *k == x.keys)));
+            let same = |x: &Binding| keys.as_ref().is_none_or(|k| *k == x.keys && mouse == x.mouse);
+            bindings.retain(|x| !(x.command == cmd && x.name == b.name && same(x)));
             continue;
         }
         let Some(cmd) = command_from_id(&b.command) else {
@@ -501,8 +567,47 @@ fn apply_file(path: &Path, bindings: &mut Vec<Binding>, problems: &mut Vec<Strin
         // A macro edits the text, so its key is the editor's.
         let editor_only = editor_only || name.is_some();
         let explorer_only = explorer_only && name.is_none();
-        bindings.push(Binding { keys, command: cmd, editor_only, explorer_only, name });
+        bindings.push(Binding { keys, mouse, command: cmd, editor_only, explorer_only, name });
     }
+}
+
+/// Parses "ctrl+middleclick". `None` when it isn't the mouse.
+pub fn parse_mouse(s: &str) -> Option<Result<MouseStroke, String>> {
+    let lower = s.trim().to_lowercase();
+    let (held, name) = lower.rsplit_once('+').map_or(("", lower.as_str()), |(h, n)| (h, n));
+    let click = Click::named(name)?;
+    let mut modifiers = Modifiers::NONE;
+    for part in held.split('+').filter(|p| !p.is_empty()) {
+        match modifier_named(part) {
+            Some(m) => modifiers |= m,
+            None => return Some(Err(format!("`{s}`: `{part}` isn't Ctrl, Shift or Alt"))),
+        }
+    }
+    if modifiers.is_none() && click.needs_key() {
+        return Some(Err(format!("`{s}` needs Ctrl, Shift or Alt")));
+    }
+    Some(Ok(MouseStroke { modifiers, click }))
+}
+
+/// As written in the file: "ctrl+middleclick".
+pub fn mouse_for_file(stroke: MouseStroke) -> String {
+    let m = stroke.modifiers;
+    let held = [(m.command || m.ctrl, "ctrl+"), (m.shift, "shift+"), (m.alt, "alt+")];
+    held.iter().filter(|h| h.0).map(|h| h.1).collect::<String>() + stroke.click.file_name()
+}
+
+/// "Ctrl+Middle click", in the interface's language.
+pub fn format_mouse(stroke: MouseStroke) -> String {
+    format_held(stroke.modifiers, cfg!(target_os = "macos")) + &stroke.click.title()
+}
+
+fn modifier_named(name: &str) -> Option<Modifiers> {
+    Some(match name {
+        "ctrl" | "cmd" | "meta" => Modifiers::COMMAND,
+        "shift" => Modifiers::SHIFT,
+        "alt" | "option" => Modifiers::ALT,
+        _ => return None,
+    })
 }
 
 /// Parses "ctrl+shift+k" or a chord "ctrl+k ctrl+o".
@@ -525,17 +630,14 @@ fn parse_stroke(s: &str) -> Result<KeyboardShortcut, String> {
         parts.push("plus");
     }
     for part in parts {
-        match part {
-            "ctrl" | "cmd" | "meta" => mods |= Modifiers::COMMAND,
-            "shift" => mods |= Modifiers::SHIFT,
-            "alt" | "option" => mods |= Modifiers::ALT,
-            name => {
-                if key.is_some() {
-                    return Err(format!("`{s}`: more than one key"));
-                }
-                key = Some(key_from_name(name).ok_or_else(|| format!("`{s}`: unknown key `{name}`"))?);
-            }
+        if let Some(m) = modifier_named(part) {
+            mods |= m;
+            continue;
         }
+        if key.is_some() {
+            return Err(format!("`{s}`: more than one key"));
+        }
+        key = Some(key_from_name(part).ok_or_else(|| format!("`{s}`: unknown key `{part}`"))?);
     }
     let key = key.ok_or_else(|| format!("`{s}`: missing key"))?;
     Ok(KeyboardShortcut::new(mods, key))
@@ -593,17 +695,22 @@ pub fn format_keys_on(keys: &[KeyboardShortcut], mac: bool) -> String {
     keys.iter().map(|k| format_stroke(k, mac)).collect::<Vec<_>>().join(" ")
 }
 
-fn format_stroke(k: &KeyboardShortcut, mac: bool) -> String {
+fn format_held(modifiers: Modifiers, mac: bool) -> String {
     let mut s = String::new();
-    if k.modifiers.command || k.modifiers.ctrl {
+    if modifiers.command || modifiers.ctrl {
         s.push_str(if mac { "Cmd+" } else { "Ctrl+" });
     }
-    if k.modifiers.shift {
+    if modifiers.shift {
         s.push_str("Shift+");
     }
-    if k.modifiers.alt {
+    if modifiers.alt {
         s.push_str(if mac { "Option+" } else { "Alt+" });
     }
+    s
+}
+
+fn format_stroke(k: &KeyboardShortcut, mac: bool) -> String {
+    let mut s = format_held(k.modifiers, mac);
     let name = match k.logical_key {
         Key::Backtick => "`".to_owned(),
         Key::Slash => "/".to_owned(),
@@ -677,6 +784,70 @@ mod tests {
         // A broken file is reported, not overwritten.
         assert!(set_binding_in_text("[[[", id, &BindingChange::Reset).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_mouse_runs_commands_where_they_belong() {
+        let path = std::env::temp_dir().join(format!("coiman-mouse-keys-{}.toml", std::process::id()));
+        let text = r#"
+[[bindings]]
+key = "ctrl+middleclick"
+command = "editor.action.revealDefinition"
+when = "editorTextFocus"
+
+[[bindings]]
+key = "mouseback"
+command = "workbench.action.previousEditor"
+
+[[bindings]]
+key = "mouseforward"
+command = "editor.action.deleteLines"
+
+[[bindings]]
+key = "click"
+command = "workbench.action.previousEditor"
+
+[[bindings]]
+key = "ctrl+k+wheelup"
+command = "workbench.action.previousEditor"
+"#;
+        std::fs::write(&path, text).unwrap();
+        let load = || Keymap::load_layers(&[Some(&path)]);
+        let (km, problems) = load();
+        assert_eq!(
+            problems,
+            [
+                "keybindings: `click` needs Ctrl, Shift or Alt",
+                "keybindings: `ctrl+k+wheelup`: `k` isn't Ctrl, Shift or Alt"
+            ]
+        );
+        let stroke = |s: &str| parse_mouse(s).unwrap().unwrap();
+        let at = |km: &Keymap, s: &str, place| km.at_mouse(stroke(s), place).map(|c| c.0);
+        assert_eq!(at(&km, "ctrl+middleclick", Place::Code), Some(Command::GoToDefinition));
+        assert_eq!(at(&km, "ctrl+middleclick", Place::Window), None);
+        assert_eq!(at(&km, "middleclick", Place::Code), None);
+        assert_eq!(at(&km, "mouseback", Place::Explorer), Some(Command::PreviousEditor));
+        // Over the terminal, only what its keys may run too.
+        assert_eq!(at(&km, "mouseback", Place::Terminal), Some(Command::PreviousEditor));
+        assert_eq!(at(&km, "mouseforward", Place::Terminal), None);
+        // Menus go on showing the keys; the window lists both.
+        assert_eq!(km.shortcut_text(Command::GoToDefinition), "F12");
+        assert_eq!(km.all_text(Command::GoToDefinition), named("F12, Ctrl+Middle click"));
+
+        // New keys leave the mouse, and the mouse leaves the keys.
+        let set = |keys: &str| BindingChange::Set { keys: keys.to_owned(), editor_only: true, explorer_only: false };
+        let id = command_id(Command::GoToDefinition);
+        let text = set_binding_in_text("", id, &set("F7")).unwrap();
+        let text = set_binding_in_text(&text, id, &set("alt+rightclick")).unwrap();
+        std::fs::write(&path, &text).unwrap();
+        assert_eq!(load().0.all_text(Command::GoToDefinition), named("F7, Alt+Right click"));
+        let text = set_binding_in_text(&text, id, &set("F6")).unwrap();
+        let text = set_binding_in_text(&text, id, &set(&mouse_for_file(stroke("shift+wheeldown")))).unwrap();
+        std::fs::write(&path, &text).unwrap();
+        assert_eq!(load().0.all_text(Command::GoToDefinition), "F6, Shift+Wheel down");
+        std::fs::write(&path, set_binding_in_text(&text, id, &BindingChange::Remove).unwrap()).unwrap();
+        assert_eq!(load().0.all_text(Command::GoToDefinition), "");
+        std::fs::remove_file(&path).unwrap();
     }
 
     /// A saved macro runs by its name, from the editor only, and the Keyboard Shortcuts

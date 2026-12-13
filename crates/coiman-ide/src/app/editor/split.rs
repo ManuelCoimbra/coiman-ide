@@ -178,9 +178,9 @@ impl CodeApp {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         let doc = &mut self.docs[i];
         let opts = editor_view::Options { pane, active: false, word_wrap: opts.word_wrap && !doc.large, ..opts };
-        editor_view::show(&mut child, doc, &mut split.other_view, opts, &deco, None);
+        let out = editor_view::show(&mut child, doc, &mut split.other_view, opts, &deco, None);
         let pressed = ui.input(|i| i.pointer.any_pressed());
-        if pressed && ui.rect_contains_pointer(rect) {
+        if out.placed || pressed && ui.rect_contains_pointer(rect) {
             self.focus_other_pane();
         }
     }

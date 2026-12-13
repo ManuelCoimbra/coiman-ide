@@ -942,6 +942,7 @@ impl Explorer {
         let filtering = self.filter_open && !self.filter.trim().is_empty();
         let area = ui.available_rect_before_wrap();
         ui.interact(area, focus_id(), Sense::focusable_noninteractive());
+        super::mouse::mark(ui, super::mouse::Place::Explorer, area);
         super::os_files::spot(ui.ctx(), area, super::os_files::Spot::Folder(root.clone()));
         self.drawing.clear();
 

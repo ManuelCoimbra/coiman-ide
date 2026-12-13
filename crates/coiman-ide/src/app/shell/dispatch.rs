@@ -20,6 +20,14 @@ use coiman_core::editor::tree_edit;
 /// The widths the indentation picker offers.
 const INDENT_SIZES: [usize; 3] = [2, 4, 8];
 
+/// Clicks and turns of the wheel that run commands.
+#[derive(Default)]
+pub(crate) struct MouseShortcuts {
+    taker: crate::ui::mouse::Taker,
+    /// Commands to run, with a saved macro's name and the frames to wait first.
+    waiting: Vec<(Command, Option<String>, usize)>,
+}
+
 impl CodeApp {
     /// Applies a text edit to the active document and moves its selection.
     /// Runs a line command on the active document as a small, incremental edit.
@@ -945,6 +953,50 @@ impl CodeApp {
         }
     }
 
+    /// Takes the clicks and turns of the wheel that are shortcuts, before the window sees them.
+    pub(crate) fn take_mouse_shortcuts(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        use crate::ui::mouse::{Place, place_at, place_cursor};
+        if raw.viewport_id != egui::ViewportId::ROOT {
+            return;
+        }
+        let capturing = self.keys_ui.capturing();
+        if !capturing && (self.pending_close.is_some() || self.palette.open) {
+            return;
+        }
+        let (keymap, keys_ui, waiting) = (&self.keymap, &mut self.keys_ui, &mut self.mouse.waiting);
+        self.mouse.taker.take(ctx, &mut raw.events, |stroke, pos, act| {
+            if capturing {
+                return keys_ui.capture_mouse(stroke, pos);
+            }
+            let Some(place) = place_at(ctx, pos) else { return false };
+            let Some((command, name)) = keymap.at_mouse(stroke, place) else { return false };
+            if act {
+                // The code is drawn after commands run: the cursor goes there in this frame, and
+                // the command acts on it in the next.
+                let moves = place == Place::Code && stroke.click.points();
+                if moves {
+                    place_cursor(ctx, pos);
+                }
+                waiting.push((command, name, usize::from(moves)));
+            }
+            true
+        });
+    }
+
+    /// Runs what the mouse asked for, once its cursor is in place.
+    pub(crate) fn run_mouse_shortcuts(&mut self, ctx: &egui::Context) {
+        for (command, name, frames) in std::mem::take(&mut self.mouse.waiting) {
+            if frames > 0 {
+                self.mouse.waiting.push((command, name, frames - 1));
+                ctx.request_repaint();
+            } else if let Some(name) = name {
+                self.macro_run_saved(ctx, &name);
+            } else {
+                self.run_command(ctx, command);
+            }
+        }
+    }
+
     pub(crate) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let (shift, other, now) = ctx.input(|i| {
             let mods = i.modifiers;
@@ -1072,4 +1124,96 @@ impl CodeApp {
 /// Whether Open File and Open Folder use the port's picker: on Android, when it set one.
 fn android_picker() -> bool {
     cfg!(target_os = "android") && crate::hooks::file_picker().is_some()
+}
+
+#[cfg(test)]
+mod mouse_tests {
+    use eframe::egui;
+
+    use crate::app::CodeApp;
+    use crate::ui::keymap::Keymap;
+
+    struct Screen {
+        ctx: egui::Context,
+        app: CodeApp,
+        texts: Vec<(String, egui::Rect)>,
+    }
+
+    impl Screen {
+        fn frames(&mut self, count: usize, mut events: Vec<egui::Event>) {
+            for _ in 0..count {
+                let mut raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))),
+                    events: std::mem::take(&mut events),
+                    ..Default::default()
+                };
+                self.app.take_mouse_shortcuts(&self.ctx, &mut raw);
+                let mut output = self.ctx.run_ui(raw, |ui| self.app.draw_frame(ui));
+                let texts = output.shapes.iter().filter_map(|s| match &s.shape {
+                    egui::epaint::Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
+                    _ => None,
+                });
+                let texts: Vec<_> = texts.collect();
+                if !texts.is_empty() {
+                    self.texts = texts;
+                }
+                output.textures_delta.clear();
+            }
+        }
+
+        fn click(&mut self, pos: egui::Pos2, button: egui::PointerButton, modifiers: egui::Modifiers) {
+            for pressed in [true, false] {
+                let event = egui::Event::PointerButton { pos, button, pressed, modifiers };
+                self.frames(1, vec![egui::Event::PointerMoved(pos), event]);
+            }
+            self.frames(2, Vec::new());
+        }
+    }
+
+    #[test]
+    fn a_click_runs_its_command_where_it_lands() {
+        let file = std::env::temp_dir().join(format!("coiman-mouse-run-{}.toml", std::process::id()));
+        let keys = "[[bindings]]\nkey = \"ctrl+middleclick\"\ncommand = \"editor.action.deleteLines\"\n\
+                    when = \"editorTextFocus\"\n[[bindings]]\nkey = \"alt+wheeldown\"\n\
+                    command = \"editor.action.deleteLines\"\n";
+        std::fs::write(&file, keys).unwrap();
+        let ctx = egui::Context::default();
+        // The first app made on a thread paints no text: one to warm up.
+        for _ in 0..2 {
+            let mut app = CodeApp::new(None, &ctx);
+            app.docs.clear();
+            app.add_doc(coiman_core::editor::document::Document::untitled(1));
+            app.docs[0].buffer.insert("one\ntwo\nthree\nfour");
+            let (keymap, problems) = Keymap::load_layers(&[Some(&file)]);
+            assert_eq!(problems, Vec::<String>::new());
+            app.keymap = keymap;
+            let mut screen = Screen { ctx: ctx.clone(), app, texts: Vec::new() };
+            screen.frames(6, Vec::new());
+            let Some(two) = screen.texts.iter().find(|t| t.0 == "two").map(|t| t.1) else { continue };
+            let (middle, ctrl) = (egui::PointerButton::Middle, egui::Modifiers::COMMAND);
+            let text = |s: &Screen| s.app.docs[0].buffer.text();
+            screen.click(two.center(), middle, ctrl);
+            assert_eq!(text(&screen), "one\nthree\nfour");
+            // With nothing held, or outside the code, it does what it always did.
+            screen.click(two.center(), middle, egui::Modifiers::NONE);
+            screen.click(egui::pos2(600.0, 5.0), middle, ctrl);
+            assert_eq!(text(&screen), "one\nthree\nfour");
+            // Half a notch isn't a notch, and the wheel leaves the cursor where it is.
+            let turn = |y: f32| egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, y),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::ALT,
+            };
+            screen.app.docs[0].buffer.set_single(coiman_core::editor::buffer::Selection::cursor(0));
+            screen.frames(2, vec![turn(-0.5)]);
+            assert_eq!(text(&screen), "one\nthree\nfour");
+            screen.frames(2, vec![turn(-0.5)]);
+            assert_eq!(text(&screen), "three\nfour");
+            std::fs::remove_file(&file).unwrap();
+            return;
+        }
+        panic!("no text was drawn");
+    }
 }

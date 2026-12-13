@@ -306,6 +306,7 @@ pub struct CodeApp {
     chord: Option<KeyboardShortcut>,
     settings: Settings,
     keymap: Keymap,
+    mouse: crate::app::shell::dispatch::MouseShortcuts,
     /// Themes found for the Color Theme picker (scanned on first use).
     themes: Vec<theme::ThemeEntry>,
     /// Reload settings at the start of the next frame (a config file was saved).
@@ -504,6 +505,7 @@ impl CodeApp {
             chord: None,
             settings: Settings::default(),
             keymap: Keymap::defaults(),
+            mouse: Default::default(),
             themes: Vec::new(),
             settings_reload: false,
             settings_applied: false,
@@ -574,6 +576,7 @@ impl CodeApp {
 impl eframe::App for CodeApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.files_paste_key(ctx, raw_input);
+        self.take_mouse_shortcuts(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -676,6 +679,7 @@ impl CodeApp {
             }
             self.handle_shortcuts(&ctx);
             self.macro_watch(mark);
+            self.run_mouse_shortcuts(&ctx);
         }
 
         let mut cmd = None;

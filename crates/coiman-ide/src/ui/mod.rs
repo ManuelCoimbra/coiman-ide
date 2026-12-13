@@ -11,6 +11,7 @@ pub mod keymap;
 pub mod ligatures;
 pub mod look;
 pub mod lsp_ui;
+pub mod mouse;
 pub mod os_files;
 pub mod palette;
 pub mod search_panel;

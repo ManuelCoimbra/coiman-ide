@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Mouse shortcuts**: any command can have a click of any button, or a turn of the wheel, with or without
+  Ctrl, Shift or Alt. In Keyboard Shortcuts, **Change** has a box to click in.
 - **Your own settings for a folder**: Settings > **This folder, only me** changes settings for the open
   folder alone and keeps them on your computer, out of the project.
 - **Undo tree**: what you undo isn't lost when you type something else. **Edit: Show Undo Tree** shows every

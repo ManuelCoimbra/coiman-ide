@@ -137,6 +137,12 @@ folders aren't looked into. It can miss what a program hides in a file of its ow
 - **Keybindings** (`Ctrl+K Ctrl+S`): `<config>\keybindings.toml` with VS Code command IDs, two-key
   chords, `when = "editorTextFocus"`, and `-command` to remove a default.
   - Menus and the palette show the active shortcuts.
+  - **The mouse too**: `key = "ctrl+middleclick"` runs a command with a click. `click`, `middleclick`,
+    `rightclick`, `mouseback`, `mouseforward`, `wheelup` and `wheeldown`, with Ctrl, Shift or Alt; the middle
+    and side buttons work alone as well. **Change** in Keyboard Shortcuts has a box to click in.
+    - In the code, a click puts the cursor where it lands first, unless it's in a selection, so Go to
+      Definition goes to what was clicked. A command keeps its keys, and the click no longer does what it did.
+      Clicks in menus and dialogs are left alone.
   - A project's own `<folder>/.coiman/keybindings.toml`, in the same form, goes over yours: its
     bindings win, and its `-command` entries take yours or the defaults away. Saving it applies it.
 - **Environment variables** (`[env]` in settings): `RUST_LOG = "debug"` and the like, for terminals,
