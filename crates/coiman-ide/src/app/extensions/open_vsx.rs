@@ -117,7 +117,7 @@ impl CodeApp {
                             ask = Some(Ask::Search);
                         }
                         if state.searching.is_some() {
-                            ui.spinner();
+                            crate::ui::theme::busy(ui);
                         }
                     });
                     if let Some((id, result)) = &state.done {
@@ -142,7 +142,7 @@ impl CodeApp {
                                 }
                             }
                             Err(e) => {
-                                ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), format!("{id}: {e}"));
+                                ui.colored_label(crate::ui::signal::signal(Color32::from_rgb(0xE5, 0x48, 0x4D)), format!("{id}: {e}"));
                             }
                         }
                     }
@@ -161,7 +161,7 @@ impl CodeApp {
                             );
                         }
                         Some(Err(e)) => {
-                            ui.colored_label(Color32::from_rgb(0xE5, 0x48, 0x4D), e);
+                            ui.colored_label(crate::ui::signal::signal(Color32::from_rgb(0xE5, 0x48, 0x4D)), e);
                         }
                         Some(Ok(found)) if found.is_empty() => {
                             ui.label(RichText::new(t!("No themes found.")).color(pal.text_dim));
@@ -195,7 +195,7 @@ impl CodeApp {
                                     });
                                     ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
                                         if installing.as_deref() == Some(item.id().as_str()) {
-                                            ui.spinner();
+                                            crate::ui::theme::busy(ui);
                                         } else if ui
                                             .add_enabled(installing.is_none(), egui::Button::new(t!("Install")))
                                             .clicked()

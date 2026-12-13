@@ -216,10 +216,10 @@ fn key(path: &Path) -> PathBuf {
 
 pub(crate) fn outcome_icon(outcome: Option<Outcome>) -> (Icon, Color32) {
     match outcome {
-        None => (Icon::Play, Color32::from_rgb(0x89, 0xD1, 0x85)),
-        Some(Outcome::Running) => (Icon::Dot, Color32::from_rgb(0xE2, 0xC0, 0x8D)),
-        Some(Outcome::Passed) => (Icon::Check, Color32::from_rgb(0x73, 0xC9, 0x91)),
-        Some(Outcome::Failed) => (Icon::Close, Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+        None => (Icon::Play, crate::ui::signal::signal(Color32::from_rgb(0x89, 0xD1, 0x85))),
+        Some(Outcome::Running) => (Icon::Dot, crate::ui::signal::signal(Color32::from_rgb(0xE2, 0xC0, 0x8D))),
+        Some(Outcome::Passed) => (Icon::Check, crate::ui::signal::signal(Color32::from_rgb(0x73, 0xC9, 0x91))),
+        Some(Outcome::Failed) => (Icon::Close, crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C))),
         Some(Outcome::Ignored) => (Icon::Skip, Color32::from_gray(0x99)),
     }
 }
@@ -909,7 +909,7 @@ impl CodeApp {
             && self.docs.get(i).is_some_and(|d| d.uid == *uid)
             && !found.is_empty()
         {
-            let color = Color32::from_rgb(0x89, 0xD1, 0x85);
+            let color = crate::ui::signal::signal(Color32::from_rgb(0x89, 0xD1, 0x85));
             let file = self.docs.get(i).and_then(|d| d.path.clone());
             deco.runnables = found
                 .iter()
@@ -1082,9 +1082,9 @@ impl CodeApp {
         let font = egui::FontId::monospace(self.font_size * 0.9);
         let row_h = ui.fonts_mut(|f| f.row_height(&font));
         let (red, green, yellow) = (
-            Color32::from_rgb(0xF1, 0x4C, 0x4C),
-            Color32::from_rgb(0x73, 0xC9, 0x91),
-            Color32::from_rgb(0xCC, 0xA7, 0x00),
+            crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+            crate::ui::signal::signal(Color32::from_rgb(0x73, 0xC9, 0x91)),
+            crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00)),
         );
         egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(true).show_rows(
             ui,
@@ -1441,7 +1441,7 @@ impl CodeApp {
                 .show(ctx, |ui| {
                     crate::ui::theme::reading_page(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.spinner();
+                            crate::ui::theme::busy(ui);
                             ui.label(t!("Downloading and unpacking {name}…", name = name));
                         });
                     })

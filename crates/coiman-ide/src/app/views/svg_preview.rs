@@ -133,7 +133,9 @@ impl CodeApp {
             .frame(egui::Frame::new().fill(pal.editor_bg).inner_margin(8.0))
             .show(ui, |ui| {
                 if let Some(why) = &preview.problem {
-                    ui.label(RichText::new(why).color(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)));
+                    ui.label(
+                        RichText::new(why).color(crate::ui::signal::signal(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C))),
+                    );
                 }
                 let Some((texture, natural)) = &preview.texture else {
                     ui.label(RichText::new(t!("Drawing…")).color(pal.text_dim));

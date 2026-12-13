@@ -395,6 +395,7 @@ mod tests {
         let mut output = ctx.run_ui(input, |ui| {
             let opts = Options {
                 font_size: 14.0,
+                spacing: Default::default(),
                 word_wrap: false,
                 indent_guides: false,
                 active_indent_guide: false,

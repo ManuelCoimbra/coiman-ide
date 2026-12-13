@@ -234,6 +234,8 @@ pub struct CodeApp {
     /// The Properties window, for a file or folder.
     properties: Option<views::properties::Properties>,
     markup: markup::Markup,
+    /// The window had the keyboard in the last frame.
+    was_in_front: bool,
     every_file: every_file::EveryFile,
     light_colors: light_colors::LightColors,
     svg_preview: svg_preview::SvgPreview,
@@ -457,6 +459,7 @@ impl CodeApp {
             file_manager: Default::default(),
             properties: None,
             markup: Default::default(),
+            was_in_front: false,
             every_file: Default::default(),
             light_colors: Default::default(),
             svg_preview: Default::default(),
@@ -644,6 +647,7 @@ impl CodeApp {
         self.pump_tests(&ctx);
         self.pump_live(&ctx);
         self.pump_constant(&ctx);
+        self.pump_motion(&ctx);
         self.pump_likely(&ctx);
         self.pump_spelling(&ctx);
         self.pump_drawing();
@@ -1037,6 +1041,7 @@ impl CodeApp {
             }
             let opts = editor_view::Options {
                 font_size: self.font_size,
+                spacing: editor_view::Spacing::from_settings(&self.settings.editor),
                 word_wrap: self.word_wrap,
                 indent_guides: self.settings.editor.indent_guides,
                 rainbow_brackets: self.settings.editor.bracket_pair_colorization,
@@ -1048,7 +1053,8 @@ impl CodeApp {
                 smooth_scrolling: self.settings.editor.smooth_scrolling,
                 sticky_scroll: self.settings.editor.sticky_scroll,
                 minimap: self.settings.editor.minimap,
-                ligatures: self.settings.editor.font_ligatures,
+                // A joined sign has no room between its letters.
+                ligatures: self.settings.editor.font_ligatures && self.settings.editor.letter_spacing <= 0.0,
                 pane: 0,
                 active: true,
             };

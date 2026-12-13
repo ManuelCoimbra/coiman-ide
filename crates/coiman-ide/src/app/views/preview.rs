@@ -235,8 +235,8 @@ impl CodeApp {
             }
             for line in &self.preview.console {
                 let color = match line.level.as_str() {
-                    "error" => egui::Color32::from_rgb(0xF1, 0x4C, 0x4C),
-                    "warn" => egui::Color32::from_rgb(0xCC, 0xA7, 0x00),
+                    "error" => crate::ui::signal::signal(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+                    "warn" => crate::ui::signal::signal(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)),
                     "debug" => pal.text_dim,
                     _ => pal.text,
                 };

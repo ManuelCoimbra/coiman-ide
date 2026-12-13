@@ -118,7 +118,7 @@ to {}", to.display()));
                     let button = ui.add_enabled(!busy, egui::Button::new(t!("Later")));
                     later = button.on_hover_text(t!("Asked again on the next start")).clicked();
                     if busy {
-                        ui.spinner();
+                        crate::ui::theme::busy(ui);
                         ui.label(t!("Working…"));
                     }
                 });

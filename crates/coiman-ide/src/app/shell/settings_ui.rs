@@ -296,6 +296,20 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "Of the line, or the height of the underline, from 1 to 6.",
                 Kind::Decimal(1.0, 6.0),
             ),
+            row(
+                "editor",
+                "letter_spacing",
+                "Letter spacing",
+                "Room added after each character of the code, from 0 to 6.",
+                Kind::Decimal(0.0, 6.0),
+            ),
+            row(
+                "editor",
+                "line_spacing",
+                "Line spacing",
+                "Height of the code's lines, from 1 (the font's own) to 3 times.",
+                Kind::Decimal(1.0, 3.0),
+            ),
         ],
     ),
     (
@@ -410,8 +424,19 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "workbench",
                 "reduced_motion",
                 "Reduced motion",
-                "Panels, tabs and popups change at once instead of moving.",
+                "Panels, tabs and popups change at once instead of moving. Also on while your system asks for less motion.",
                 Kind::Toggle,
+            ),
+            row(
+                "workbench",
+                "color_vision",
+                "Color blindness",
+                "Errors, successes, warnings and changed lines in colors you can tell apart.",
+                Kind::Choice(&[
+                    ("standard", "Usual colors"),
+                    ("red_green", "Red and green look alike"),
+                    ("blue_yellow", "Blue and yellow look alike"),
+                ]),
             ),
             row(
                 "workbench",
@@ -881,7 +906,7 @@ fn switch(ui: &mut egui::Ui, on: &mut bool) -> bool {
     if resp.clicked() {
         *on = !*on;
     }
-    let t = ui.ctx().animate_bool_with_time(resp.id.with("switch"), *on, 0.12);
+    let t = ui.ctx().animate_bool_with_time(resp.id.with("switch"), *on, theme::press_time(ui.ctx()));
     let track = pal.widget_bg.lerp_to_gamma(pal.accent, t);
     let p = ui.painter();
     p.rect_filled(rect, 10.0, track);

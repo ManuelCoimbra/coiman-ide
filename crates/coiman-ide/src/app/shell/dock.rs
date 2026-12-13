@@ -78,7 +78,7 @@ impl CodeApp {
     pub(crate) fn run_pill(&mut self, ui: &mut egui::Ui) -> Option<Command> {
         let mut cmd = None;
         let pal = theme::colors();
-        let green = Color32::from_rgb(0x57, 0xC0, 0x6A);
+        let green = crate::ui::signal::signal(Color32::from_rgb(0x57, 0xC0, 0x6A));
         let target = self.run_target_label().unwrap_or_else(|| t!("Current File").to_owned());
         let font = egui::TextStyle::Body.resolve(ui.style());
         let galley = ui.painter().layout_no_wrap(target, font, pal.text);

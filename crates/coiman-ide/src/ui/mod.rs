@@ -15,6 +15,7 @@ pub mod mouse;
 pub mod os_files;
 pub mod palette;
 pub mod search_panel;
+pub mod signal;
 pub mod terminal;
 pub mod theme;
 pub mod touch;

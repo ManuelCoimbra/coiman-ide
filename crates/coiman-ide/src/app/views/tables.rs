@@ -257,7 +257,7 @@ impl CodeApp {
             }
             to_text = ui.button(t!("Show as Text")).clicked();
         });
-        let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
+        let warn = crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00));
         if table.unclosed_quote {
             ui.label(
                 RichText::new(t!("  A quote is never closed, so the last row may have swallowed others.")).color(warn),

@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Colors for color blindness**: Settings > **Color blindness** shows errors, successes, warnings and
+  changed lines in colors that can be told apart when red and green, or blue and yellow, look alike. The
+  terminal's colors follow.
+- **Letter and line spacing** for the code, in Settings > Editor.
+- **Reduced motion follows your system**, and covers scrolling, switches and the turning ring.
 - **Problems in every file**: **Check every file** in the Problems panel looks for problems in closed
   files too, through Coiman's own checks, the language servers and Cargo. A setting does it by itself
   when a folder opens and after a save.

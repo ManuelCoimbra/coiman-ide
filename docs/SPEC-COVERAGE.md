@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 248, partial 215, missing 375,
+**Summary:** 864 items. Done 248, partial 217, missing 373,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -42,7 +42,7 @@ network 13, rules that hold 13.
 | 23. Trust in what is opened and run | 3 | 1 | 10 |  |  |
 | 24. Work that is never lost | 5 | 2 | 3 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
-| 26. Reading and writing code in every way | 2 | 4 | 7 |  |  |
+| 26. Reading and writing code in every way | 2 | 6 | 5 |  |  |
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
@@ -919,11 +919,11 @@ studied much less.
 |---|---|---|
 | Sounds for errors, breakpoints and results | Missing |  |
 | The structure around the cursor, said or listed | Partial | Outline and breadcrumbs; no "where am I" |
-| Letter, word and line spacing | Missing |  |
+| Letter, word and line spacing | Partial | Letters and lines, in the editor; words are not, since code goes by columns |
 | Reading line or ruler | Partial | The current line; not a dimmed rest |
-| Never colour alone | Missing | Diffs, tests and problems checked for a second sign |
+| Never colour alone | Partial | Status colours can be swapped for ones told apart (`workbench.color_vision`); not every place has a second sign |
 | Colour vision simulation | Missing | Of the theme, and of pages previewed |
-| Less motion | Done | Follows its setting |
+| Less motion | Done | Follows its setting and the system's |
 | Larger targets | Done | `workbench.touch` |
 | Voice control | Missing | The system's own works on named controls only |
 | One-handed and sticky shortcuts | Missing |  |

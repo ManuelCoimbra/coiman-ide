@@ -49,7 +49,7 @@ fn scan(rope: &ropey::Rope, version: u64) -> Scan {
                 start: col,
                 end: col + 1,
                 foreground: Some(Color32::WHITE),
-                background: Some(RED),
+                background: Some(crate::ui::signal::signal(RED)),
                 italic: false,
                 strike: false,
                 frame: None,

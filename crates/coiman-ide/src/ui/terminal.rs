@@ -1566,7 +1566,7 @@ fn indexed(i: u8) -> Color32 {
     match i {
         0..16 => {
             let (r, g, b) = ANSI[i as usize];
-            Color32::from_rgb(r, g, b)
+            crate::ui::signal::ansi(i, Color32::from_rgb(r, g, b))
         }
         16..232 => {
             let i = i - 16;

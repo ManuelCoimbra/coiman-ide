@@ -409,7 +409,7 @@ impl CodeApp {
     pub(crate) fn live_panel(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let pal = theme::colors();
-        let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
+        let warn = crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00));
         let mut connect = false;
         let mut disconnect = false;
         let mut interrupt = false;
@@ -471,8 +471,8 @@ impl CodeApp {
                             let color = match kind {
                                 Kind::Input => pal.accent,
                                 Kind::Output => pal.editor_fg,
-                                Kind::Error => Color32::from_rgb(0xF1, 0x4C, 0x4C),
-                                Kind::Value => Color32::from_rgb(0x89, 0xD1, 0x85),
+                                Kind::Error => crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+                                Kind::Value => crate::ui::signal::signal(Color32::from_rgb(0x89, 0xD1, 0x85)),
                                 Kind::Note => pal.text_dim,
                             };
                             ui.add(egui::Label::new(RichText::new(line).font(mono.clone()).color(color)).wrap());

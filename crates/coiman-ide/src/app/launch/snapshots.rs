@@ -30,11 +30,11 @@ enum Action {
 }
 
 fn red() -> Color32 {
-    Color32::from_rgb(0xE5, 0x53, 0x4B)
+    crate::ui::signal::signal(Color32::from_rgb(0xE5, 0x53, 0x4B))
 }
 
 fn green() -> Color32 {
-    Color32::from_rgb(0x57, 0xC0, 0x6A)
+    crate::ui::signal::signal(Color32::from_rgb(0x57, 0xC0, 0x6A))
 }
 
 /// The change for a pending snapshot; a new snapshot (no old one) is all added lines.

@@ -63,7 +63,7 @@ impl CodeApp {
                     let dim = theme::colors().text_dim;
                     let Some(report) = &view.report else {
                         ui.horizontal(|ui| {
-                            ui.spinner();
+                            crate::ui::theme::busy(ui);
                             ui.label(t!("Reading the folder. Nothing in it is run."));
                         });
                         return;

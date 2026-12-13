@@ -403,7 +403,11 @@ pub fn bevelled() -> bool {
 pub fn colors() -> Palette {
     let mut palette = current().palette;
     palette.style = style();
-    if islands() { palette.islands().map(c32) } else { palette.map(c32) }
+    let mut colors = if islands() { palette.islands().map(c32) } else { palette.map(c32) };
+    if let Some([removed, added, modified]) = super::signal::changes(colors.dark) {
+        (colors.removed, colors.added, colors.modified) = (removed, added, modified);
+    }
+    colors
 }
 
 /// Makes `theme` current and restyles egui.
@@ -445,7 +449,36 @@ pub fn settle_window_icon(ctx: &egui::Context) {
 /// How long panels, tabs and popups take to change: not at all with reduced motion.
 pub fn set_motion(ctx: &egui::Context, reduced: bool) {
     let seconds = if reduced { 0.0 } else { MOTION_SECONDS };
-    ctx.all_styles_mut(|style| style.animation_time = seconds);
+    ctx.all_styles_mut(|style| {
+        style.animation_time = seconds;
+        style.scroll_animation =
+            if reduced { egui::style::ScrollAnimation::none() } else { egui::style::ScrollAnimation::default() };
+    });
+}
+
+/// Whether things change at once, without moving there.
+pub fn still(ctx: &egui::Context) -> bool {
+    ctx.global_style().animation_time == 0.0
+}
+
+/// How long a small control takes to answer a press: a switch, a button that dips.
+pub fn press_time(ctx: &egui::Context) -> f32 {
+    if still(ctx) { 0.0 } else { 0.12 }
+}
+
+/// Something is going on: a turning ring, or three dots that stay still with reduced motion.
+pub fn busy(ui: &mut egui::Ui) -> egui::Response {
+    if !still(ui.ctx()) {
+        return ui.spinner();
+    }
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(ui.spacing().interact_size.y), egui::Sense::hover());
+    let color = colors().text_dim;
+    for step in [-1.0, 0.0, 1.0] {
+        let at = rect.center() + egui::vec2(step * rect.width() * 0.28, 0.0);
+        ui.painter().circle_filled(at, rect.width() * 0.08, color);
+    }
+    response
 }
 
 /// A value that glides to `target`, a little slower than a fade so the eye can follow it.
@@ -692,6 +725,30 @@ pub fn apply_style(ctx: &egui::Context, ui_font_size: f32) {
     });
     // Keep egui's own Ctrl+=/- window zoom off: the app handles those keys and saves the result.
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
+}
+
+#[cfg(test)]
+mod motion_tests {
+    /// With reduced motion, waiting doesn't turn: nothing asks for another frame.
+    #[test]
+    fn waiting_stays_still_with_reduced_motion() {
+        let frames_asked = |reduced: bool| {
+            let ctx = egui::Context::default();
+            super::set_motion(&ctx, reduced);
+            assert_eq!((super::still(&ctx), super::press_time(&ctx) == 0.0), (reduced, reduced));
+            let mut soon = false;
+            for _ in 0..6 {
+                let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    super::busy(ui);
+                });
+                out.textures_delta.clear();
+                soon = out.viewport_output.values().any(|v| v.repaint_delay.is_zero());
+            }
+            soon
+        };
+        assert!(frames_asked(false));
+        assert!(!frames_asked(true));
+    }
 }
 
 #[cfg(test)]

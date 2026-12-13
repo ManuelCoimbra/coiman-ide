@@ -151,7 +151,7 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
    Planned step by step in [ENVIRONMENT-AND-CHANGES.md](ENVIRONMENT-AND-CHANGES.md).
 4. **The editor**: tab groups, undo as a tree, settings per project, mouse shortcuts,
    spelling and problems in every file (**done**). The interface in Japanese, Korean and Russian is done.
-5. **Access**: larger targets, spacing, less motion, colour vision. Interface in Indonesian,
+5. **Access**: larger targets, spacing, less motion, colour vision (**done**). Interface in Indonesian,
    Turkish, German.
 6. **Converting code** between languages: research first, then both sides shown and checked to
    behave the same. C and C++ to Assembly, then Python to C or C++.

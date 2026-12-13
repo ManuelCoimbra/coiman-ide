@@ -203,8 +203,8 @@ fn start_filter(view: &LogView, ctx: &egui::Context) -> Option<Filter> {
 
 fn level_color(level: Level, fg: Color32, dim: Color32) -> Color32 {
     match level {
-        Level::Error => Color32::from_rgb(0xF1, 0x4C, 0x4C),
-        Level::Warning => Color32::from_rgb(0xCC, 0xA7, 0x00),
+        Level::Error => crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+        Level::Warning => crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00)),
         Level::Quiet => dim,
         Level::Plain => fg,
     }
@@ -392,7 +392,7 @@ impl CodeApp {
             } else if view.filter.is_some() && !caught_up {
                 ui.label(RichText::new(t!("filtering…")).small().color(pal.text_dim));
             }
-            let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
+            let warn = crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00));
             if let Some(problem) = &view.filter_problem {
                 ui.label(RichText::new(t!("Filter: {problem}", problem = problem)).small().color(warn));
             }

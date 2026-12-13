@@ -647,7 +647,7 @@ Enter sends; Shift+Enter adds a newline.")
                         if self.session_loading {
                             ui.add_space(40.0);
                             ui.vertical_centered(|ui| {
-                                ui.spinner();
+                                crate::ui::theme::busy(ui);
                                 ui.label(RichText::new(t!("Opening session…")).small().color(pal.text_dim));
                             });
                             return;
@@ -719,7 +719,7 @@ Enter sends; Shift+Enter adds a newline.")
         ui.add_space(2.0);
         if running {
             ui.horizontal(|ui| {
-                ui.spinner();
+                crate::ui::theme::busy(ui);
                 ui.label(RichText::new(t!("Working…")).size(10.5).color(pal.text_dim));
             });
             ui.add_space(8.0);
@@ -886,7 +886,7 @@ Enter sends; Shift+Enter adds a newline.")
                 if self.history_loading {
                     ui.horizontal(|ui| {
                         ui.add_space(13.0);
-                        ui.spinner();
+                        crate::ui::theme::busy(ui);
                         ui.label(RichText::new(t!("Loading sessions…")).small().color(pal.text_dim));
                     });
                 } else if sessions.is_empty() {
@@ -2063,7 +2063,11 @@ fn copy_overlay(ui: &mut egui::Ui, rect: Rect, id: egui::Id, text: String, pal: 
     let resp = ui.interact(button, id, Sense::click());
     ui.painter().rect_filled(button, 3.0, pal.editor_bg);
     // A quick press animation: the icon dips and springs back.
-    let anim = ui.ctx().animate_bool_with_time(id.with("pressed"), resp.is_pointer_button_down_on(), 0.12);
+    let anim = ui.ctx().animate_bool_with_time(
+        id.with("pressed"),
+        resp.is_pointer_button_down_on(),
+        theme::press_time(ui.ctx()),
+    );
     let scale = 1.0 - 0.18 * anim;
     let icon = egui::Rect::from_center_size(button.center(), egui::vec2(11.0, 11.0) * scale);
     crate::ui::icons::paint(ui.painter(), icon, crate::ui::icons::Icon::Copy, pal.text_dim);

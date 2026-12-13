@@ -176,7 +176,9 @@ impl CodeApp {
                 });
                 ui.label(RichText::new(picker.color.to_css()).monospace());
                 if let Some(note) = gamut_note(picker.color.gamut()) {
-                    ui.label(RichText::new(note).color(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)));
+                    ui.label(
+                        RichText::new(note).color(crate::ui::signal::signal(egui::Color32::from_rgb(0xCC, 0xA7, 0x00))),
+                    );
                 }
                 ui.separator();
                 ui.horizontal(|ui| {

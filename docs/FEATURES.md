@@ -194,6 +194,18 @@ folders aren't looked into. It can miss what a program hides in a file of its ow
   works).
 - **Density** (`workbench.density`): **Compact**, **Normal** or **Roomy** space around rows,
   buttons and lists, the Explorer's rows included.
+- **Color blindness** (`workbench.color_vision`): **Red and green look alike** (`red_green`) or
+  **Blue and yellow look alike** (`blue_yellow`) shows errors, successes, warnings, test results and
+  added, changed and removed lines in colors that can be told apart, on dark and light themes. The
+  terminal's red, green and yellow follow, and so do the status colors extensions use. A theme's
+  colors for code stay as they are.
+- **Reduced motion** (`workbench.reduced_motion`): panels, tabs, popups and scrolling change at once,
+  and what is waiting shows three still dots instead of a turning ring. It's also on while your system
+  asks for less motion: Windows' **Animation effects** off, the Mac's **Reduce motion**, or GNOME's
+  **Reduced animation**.
+- **Letter and line spacing** (Settings > Editor): `editor.letter_spacing` adds 0 to 6 points after each
+  character of the code, `editor.line_spacing` makes its lines 1 to 3 times as high as the font's.
+  Joined letters (Arabic) stay joined, and ligatures are off while letters are spaced.
 - **Text cursor** (Settings > Editor): **Cursor shape** **Line**, **Block** or **Underline**
   (`editor.cursor_style`); **Cursor blinks** (`editor.cursor_blink`, off by default: it shows
   steady while you type and blinks after a pause); **Cursor width**, 1 to 6
@@ -922,7 +934,7 @@ install a server (Node.js, the .NET SDK, Go), it says what to install. Downloade
 | Tool rails | In the island layout, icons on both edges of the window open tools on that side; click again to close. Drag an icon to the other rail to move its tool there: the panel's tools take the whole panel to the right. It's remembered with the session |
 | Search Everywhere | Shift twice, or the search button, opens one box over files, symbols, commands (the running extensions' too), settings and text. Tab goes through them; Ctrl+P, Ctrl+Shift+P and the rest keep working. `workbench.double_shift` turns Shift twice off |
 | Logs | Two files in `<config>/logs`. `coiman-ide.log` says what the app did: commands, files opened, clicks, status messages and each change to what's on screen, with times. `crash.log` holds each panic's place, message, backtrace and the last lines of the log, and notes a session that ended without closing. **Developer: Open Log** and **Developer: Open Crash Log** open them. They stay on this computer and never hold text you type |
-| Motion | Panels slide, a line slides between tabs, and rail icons and popups ease in, in under a sixth of a second. `workbench.reduced_motion` makes it all immediate |
+| Motion | Panels slide, a line slides between tabs, and rail icons and popups ease in, in under a sixth of a second. `workbench.reduced_motion`, or the system asking for less motion, makes it all immediate |
 | File buttons | Beside the tabs, what the active file can do: Preview for Markdown and SVG, Table for CSV, Live Preview for HTML, Tree and Format for JSON, YAML and TOML, Scripts for `package.json`, Header/Source and Flags for C and C++, Log View, Run Tests and Coverage, REPL, and Hex for anything |
 | Import from VS Code | **Extensions: Import from VS Code**, or the arrow in Extensions, takes themes, snippets and language names and comments from an installed extension, a `.vsix` or a folder. **Extensions: VS Code Compatibility Report**, or the check mark beside the arrow, lists every installed extension: built in here (and by what), data that imports, a pack, or code that can't run (with the VS Code APIs it calls and what's similar here). An extension's code doesn't run: running VS Code extensions (a Node.js host, webviews, the Open VSX marketplace, language servers from extensions) is being finished on the `vscode-extensions` branch and isn't in releases yet. TextMate colors aren't read; the status bar says what stayed behind |
 | Background image | **Background: Choose Image** or **Choose Folder of Images** lays a picture faintly over the window or just the editor, without patching anything. The editor, side bars and panel can have their own pictures over it. Set its strength with `workbench.background_opacity`, a folder's rotation with `workbench.background_interval`, and `workbench.background_random` for no order |

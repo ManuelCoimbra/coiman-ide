@@ -157,7 +157,12 @@ impl CodeApp {
                 ui.painter().rect_filled(run_rect, 0.0, pal.hover_bg);
             }
             let icon = egui::Rect::from_center_size(run_rect.center(), egui::vec2(16.0, 16.0));
-            icons::paint(ui.painter(), icon, Icon::Play, Color32::from_rgb(0x89, 0xD1, 0x85));
+            icons::paint(
+                ui.painter(),
+                icon,
+                Icon::Play,
+                crate::ui::signal::signal(Color32::from_rgb(0x89, 0xD1, 0x85)),
+            );
             if run.on_hover_text(self.run_button_tip()).clicked() {
                 cmd = Some(Command::RunProgram);
             }
@@ -372,7 +377,7 @@ impl CodeApp {
                         cmd = Some(Command::SearchEverywhere);
                     }
                     ui.add_space(8.0);
-                    let green = Color32::from_rgb(0x57, 0xC0, 0x6A);
+                    let green = crate::ui::signal::signal(Color32::from_rgb(0x57, 0xC0, 0x6A));
                     // With no project and no file there is nothing to run: no Run controls.
                     let runnable = name.is_some() || !self.docs.is_empty();
                     if dockbar && runnable {

@@ -496,7 +496,7 @@ impl CodeApp {
     pub(crate) fn tree_search_panel(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let pal = theme::colors();
-        let warn = egui::Color32::from_rgb(0xF1, 0x4C, 0x4C);
+        let warn = crate::ui::signal::signal(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C));
         let mono = egui::TextStyle::Monospace.resolve(ui.style());
         let (mut search, mut from_cursor, mut open, mut replace) = (false, false, None, false);
         let running = self.tree_tools.job.as_ref().is_some_and(|(job, ..)| matches!(job, Job::Search));

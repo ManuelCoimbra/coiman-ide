@@ -53,7 +53,7 @@ enum Action {
 }
 
 fn red() -> Color32 {
-    Color32::from_rgb(0xE5, 0x53, 0x4B)
+    crate::ui::signal::signal(Color32::from_rgb(0xE5, 0x53, 0x4B))
 }
 
 fn key(bytes: &[u8]) -> u64 {

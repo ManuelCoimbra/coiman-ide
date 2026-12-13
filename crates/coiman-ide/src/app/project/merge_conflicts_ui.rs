@@ -160,7 +160,7 @@ impl CodeApp {
                                         0,
                                         t!("Current ({name})", name = c.ours_label),
                                         &c.ours,
-                                        Color32::from_rgb(0x57, 0xC0, 0x6A),
+                                        crate::ui::signal::signal(Color32::from_rgb(0x57, 0xC0, 0x6A)),
                                     ),
                                     (1, t!("Incoming ({name})", name = c.theirs_label), &c.theirs, pal.accent),
                                 ] {

@@ -23,6 +23,7 @@ use egui::{RichText, Sense};
 use crate::app::lsp::path_key;
 use crate::app::{CodeApp, PanelTab, SidebarView, repaint};
 use crate::ui::editor_view::{Decorations, Highlight};
+use crate::ui::signal::signal;
 
 const WARNING: egui::Color32 = egui::Color32::from_rgb(0xCC, 0xA7, 0x00);
 const ERROR: egui::Color32 = egui::Color32::from_rgb(0xF1, 0x4C, 0x4C);
@@ -406,8 +407,9 @@ impl CodeApp {
                 continue;
             }
             for d in items {
-                let color =
-                    |c: Option<u32>| c.map(|v| egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8));
+                let color = |c: Option<u32>| {
+                    c.map(|v| signal(egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)))
+                };
                 lines.entry(d.line.saturating_sub(1) as usize).or_default().push(Highlight {
                     start: d.start as usize,
                     end: d.end as usize,
@@ -1258,14 +1260,14 @@ impl CodeApp {
                         } else if c.key.is_empty() {
                             ui.label(
                                 RichText::new(t!("Unsigned: installed from a folder, its origin isn't verified."))
-                                    .color(WARNING),
+                                    .color(signal(WARNING)),
                             );
                         } else if c.trusted {
                             ui.label(t!("Signed by a trusted publisher ({fingerprint})", fingerprint = registry::fingerprint(&c.key)));
                         } else {
                             ui.label(
                         RichText::new(t!("Signed by a publisher you haven't trusted yet. Key fingerprint: {fingerprint}. Installing trusts it.", fingerprint = registry::fingerprint(&c.key)))
-                        .color(WARNING),
+                        .color(signal(WARNING)),
                     );
                         }
                         if let Some(d) = &c.diff {
@@ -1274,7 +1276,7 @@ impl CodeApp {
                             if d.key_changed {
                                 ui.label(
                                     RichText::new(t!("Warning: signed by a different key than the installed version."))
-                                        .color(ERROR),
+                                        .color(signal(ERROR)),
                                 );
                             }
                             for p in &d.manifest.removed_permissions {
@@ -1319,13 +1321,13 @@ impl CodeApp {
                             );
                         }
                         if !m.programs.is_empty() {
-                            ui.label(RichText::new(t!("It also wants to start programs.")).strong().color(WARNING));
+                            ui.label(RichText::new(t!("It also wants to start programs.")).strong().color(signal(WARNING)));
                             ui.label(
                         RichText::new(
                             t!("A program runs outside the sandbox with all your rights: it can read and change your files and use the network. Approve only what you trust this plugin to run, in folders you've trusted. Each start is written to its log."),
                         )
                         .small()
-                        .color(WARNING),
+                        .color(signal(WARNING)),
                     );
                             for program in &m.programs {
                                 let mut on = c.programs.contains(program);
@@ -1373,7 +1375,7 @@ impl CodeApp {
                         });
                     });
                     if !d.manifest.added_permissions.is_empty() || !d.manifest.added_programs.is_empty() || d.key_changed {
-                        ui.label(RichText::new(t!("Asks for more, review before updating")).small().color(WARNING));
+                        ui.label(RichText::new(t!("Asks for more, review before updating")).small().color(signal(WARNING)));
                     }
                 }
                 if let Some(d) = update {
@@ -1395,7 +1397,7 @@ impl CodeApp {
                 }
             }
             if let Some(e) = &self.plugins.registry_error {
-                ui.label(RichText::new(e).color(ERROR));
+                ui.label(RichText::new(e).color(signal(ERROR)));
             }
             let mut install = None;
             for e in &self.plugins.available {
@@ -1536,7 +1538,7 @@ impl CodeApp {
                 });
             });
             let state = match (&info.problem, info.running, locked.enabled) {
-                (Some(p), _, _) => RichText::new(p).color(ERROR),
+                (Some(p), _, _) => RichText::new(p).color(signal(ERROR)),
                 (None, true, _) => RichText::new(t!("running")).color(pal.text_dim),
                 (None, false, false) => RichText::new(t!("disabled")).color(pal.text_dim),
                 (None, false, true) => RichText::new(t!("starting…")).color(pal.text_dim),
@@ -1551,7 +1553,7 @@ impl CodeApp {
                     average = format!("{:.1}", ms(t.total) / t.calls as f64),
                     slowest = format!("{:.1}", ms(t.slowest))
                 );
-                let color = if t.slowest.as_millis() >= 200 { WARNING } else { pal.text_dim };
+                let color = if t.slowest.as_millis() >= 200 { signal(WARNING) } else { pal.text_dim };
                 ui.label(RichText::new(text).small().color(color))
                     .on_hover_text(t!("Time spent in the plugin's own code since it was loaded"));
             }
@@ -1747,7 +1749,7 @@ impl CodeApp {
         let mut forms = std::mem::take(&mut self.plugins.forms);
         let mut submitted: Option<coiman_core::extensions::plugin::FormValues> = None;
         let mut go_back = false;
-        let rgb = |c: u32| egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
+        let rgb = |c: u32| signal(egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8));
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if !panel.back.is_empty() && ui.button(format!("← {}", t!("Back"))).clicked() {
                 go_back = true;
@@ -1787,11 +1789,11 @@ impl CodeApp {
                             for span in spans {
                                 let mut text = RichText::new(&span.text);
                                 if let Some(rgb) = span.color {
-                                    text = text.color(egui::Color32::from_rgb(
+                                    text = text.color(signal(egui::Color32::from_rgb(
                                         (rgb >> 16) as u8,
                                         (rgb >> 8) as u8,
                                         rgb as u8,
-                                    ));
+                                    )));
                                 }
                                 if span.bold {
                                     text = text.strong();
@@ -1808,9 +1810,9 @@ impl CodeApp {
                         egui::Frame::new().fill(pal.editor_bg).inner_margin(4.0).show(ui, |ui| {
                             for line in text.lines() {
                                 let color = if line.starts_with('+') && !line.starts_with("+++") {
-                                    egui::Color32::from_rgb(0x89, 0xD1, 0x85)
+                                    crate::ui::signal::signal(egui::Color32::from_rgb(0x89, 0xD1, 0x85))
                                 } else if line.starts_with('-') && !line.starts_with("---") {
-                                    egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)
+                                    crate::ui::signal::signal(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C))
                                 } else {
                                     pal.text
                                 };
@@ -2174,7 +2176,7 @@ fn log_ui(
                 for line in &log.lines[range] {
                     let mut text = RichText::new(&line.text).monospace();
                     if let Some(c) = line.color {
-                        text = text.color(egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8));
+                        text = text.color(signal(egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)));
                     }
                     if line.path.is_empty() {
                         ui.add(egui::Label::new(text).extend());

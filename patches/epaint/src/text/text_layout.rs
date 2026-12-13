@@ -147,7 +147,7 @@ pub(crate) fn layout(fonts: &mut FontsImpl, pixels_per_point: f32, job: Arc<Layo
     }
     for (placed_row, &(_, rtl)) in rows.iter_mut().zip(&row_rtl) {
         if rtl || placed_row.row.glyphs.iter().any(|g| is_strong_rtl(g.chr)) {
-            bidi_reorder_row(Arc::make_mut(&mut placed_row.row), rtl);
+            bidi_reorder_row(Arc::make_mut(&mut placed_row.row), &job, rtl);
         }
     }
 
@@ -827,8 +827,9 @@ fn paragraph_is_rtl(glyphs: &[Glyph]) -> bool {
 
 /// Coiman: puts a row's glyphs in display order (Unicode Bidirectional Algorithm, rules W1 to
 /// L2), moving whole clusters. The glyphs keep their order in the row, reading order, so glyph i
-/// still stands for character i; only their positions change.
-fn bidi_reorder_row(row: &mut Row, rtl: bool) {
+/// still stands for character i; only their positions change. A section's extra letter spacing
+/// goes after each of its clusters.
+fn bidi_reorder_row(row: &mut Row, job: &LayoutJob, rtl: bool) {
     use unicode_bidi::{BidiInfo, Level};
     if row.glyphs.is_empty() {
         return;
@@ -842,7 +843,10 @@ fn bidi_reorder_row(row: &mut Row, rtl: bool) {
                 c.1 = i + 1;
                 c.3 += g.advance_width;
             }
-            _ => clusters.push((i, i + 1, logical_x, g.advance_width)),
+            _ => {
+                let spacing = job.sections[g.section_index as usize].format.extra_letter_spacing;
+                clusters.push((i, i + 1, logical_x, g.advance_width + spacing));
+            }
         }
         logical_x += g.advance_width;
     }
@@ -2975,6 +2979,20 @@ mod tests {
         assert!(code[0] < code[3] && code[3] < code[2], "{code:?}");
         let text = first(false);
         assert!(text[0] > text[2] && text[2] > text[3], "{text:?}");
+    }
+
+    #[test]
+    fn bidi_rows_keep_letter_spacing() {
+        let mut fonts = test_fonts();
+        let mut step = |spacing: f32| {
+            let format = TextFormat { extra_letter_spacing: spacing, ..Default::default() };
+            let galley = layout(&mut fonts, 1.0, LayoutJob::single_section("abc אבג".into(), format).into());
+            let g: Vec<f32> = galley.rows[0].row.glyphs.iter().map(|g| g.pos.x).collect();
+            (g[1] - g[0], g[4] - g[5])
+        };
+        let (close, spaced) = (step(0.0), step(5.0));
+        assert!((spaced.0 - close.0 - 5.0).abs() <= 1.0, "{close:?} {spaced:?}");
+        assert!((spaced.1 - close.1 - 5.0).abs() <= 1.0, "{close:?} {spaced:?}");
     }
 
     #[test]

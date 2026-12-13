@@ -700,7 +700,7 @@ impl CodeApp {
                     .on_hover_text(t!("Each test as a bar as long as it took, in the order they ran"));
             });
         }
-        let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
+        let warn = crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00));
         for line in [&self.tests.notice, &self.tests.problem].into_iter().flatten() {
             ui.add(egui::Label::new(RichText::new(line).color(warn)).wrap());
         }
@@ -920,8 +920,8 @@ fn timeline_ui(
                 let label = painter.layout(r.name.clone(), font, pal.text, label_w - 6.0);
                 painter.galley(egui::pos2(rect.left() + 2.0, rect.center().y - label.size().y / 2.0), label, pal.text);
                 let color = match r.outcome {
-                    Outcome::Passed => Color32::from_rgb(0x4C, 0xB8, 0x6A),
-                    Outcome::Failed => Color32::from_rgb(0xE5, 0x53, 0x4B),
+                    Outcome::Passed => crate::ui::signal::signal(Color32::from_rgb(0x4C, 0xB8, 0x6A)),
+                    Outcome::Failed => crate::ui::signal::signal(Color32::from_rgb(0xE5, 0x53, 0x4B)),
                     Outcome::Skipped => pal.text_dim,
                 };
                 let x = rect.left() + label_w + s.start as f32 * scale;

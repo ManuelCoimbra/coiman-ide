@@ -1011,7 +1011,11 @@ fn paint_run_mark(painter: &egui::Painter, rect: Rect) {
     painter.circle_filled(mark.center(), size * 0.56, crate::ui::theme::colors().editor_bg);
     let at = |x: f32, y: f32| mark.min + Vec2::new(x, y) * size;
     let points = vec![at(0.22, 0.08), at(0.92, 0.5), at(0.22, 0.92)];
-    painter.add(egui::Shape::convex_polygon(points, Color32::from_rgb(0x57, 0xC0, 0x6A), Stroke::NONE));
+    painter.add(egui::Shape::convex_polygon(
+        points,
+        crate::ui::signal::signal(Color32::from_rgb(0x57, 0xC0, 0x6A)),
+        Stroke::NONE,
+    ));
 }
 
 /// A flask at an icon's corner: this holds tests.
@@ -1019,7 +1023,7 @@ pub fn paint_test_mark(painter: &egui::Painter, rect: Rect) {
     let size = rect.width() * 0.62;
     let flask = Rect::from_center_size(rect.right_bottom() - Vec2::splat(size * 0.3), Vec2::splat(size));
     painter.circle_filled(flask.center(), size * 0.56, crate::ui::theme::colors().editor_bg);
-    paint(painter, flask, Icon::Beaker, Color32::from_rgb(0x73, 0xC9, 0x91));
+    paint(painter, flask, Icon::Beaker, crate::ui::signal::signal(Color32::from_rgb(0x73, 0xC9, 0x91)));
 }
 
 /// A file icon allocated in a layout, knowing what the file is.

@@ -201,9 +201,15 @@ impl CodeApp {
                     egui::Grid::new("doctor").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
                         for row in &rows {
                             let (mark, color) = match row.health {
-                                Health::Good => ("OK", egui::Color32::from_rgb(0x89, 0xD1, 0x85)),
-                                Health::Note => ("--", egui::Color32::from_rgb(0xCC, 0xA7, 0x00)),
-                                Health::Bad => ("NO", egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+                                Health::Good => {
+                                    ("OK", crate::ui::signal::signal(egui::Color32::from_rgb(0x89, 0xD1, 0x85)))
+                                }
+                                Health::Note => {
+                                    ("--", crate::ui::signal::signal(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)))
+                                }
+                                Health::Bad => {
+                                    ("NO", crate::ui::signal::signal(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C)))
+                                }
                             };
                             ui.label(RichText::new(mark).strong().color(color));
                             ui.label(RichText::new(row.label).strong());

@@ -237,7 +237,7 @@ impl SearchPanel {
     fn summary(&self, ui: &mut egui::Ui) {
         let dim = theme::colors().text_dim;
         if let Some(err) = &self.error {
-            ui.label(RichText::new(err).color(egui::Color32::from_rgb(0xf1, 0x4c, 0x4c)));
+            ui.label(RichText::new(err).color(crate::ui::signal::signal(egui::Color32::from_rgb(0xf1, 0x4c, 0x4c))));
             return;
         }
         if self.searched.as_ref().is_none_or(|q| q.text.is_empty()) {

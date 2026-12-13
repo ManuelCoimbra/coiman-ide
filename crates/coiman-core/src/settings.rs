@@ -283,6 +283,10 @@ pub struct EditorSettings {
     pub cursor_blink: bool,
     /// Width of the line cursor, or height of the underline, in points: 1 to 6.
     pub cursor_width: f32,
+    /// Room added after each character of the code, in points: 0 to 6 (`editor.letterSpacing`).
+    pub letter_spacing: f32,
+    /// Height of the code's lines, in times the font's own: 1 to 3.
+    pub line_spacing: f32,
 }
 
 /// Window scale when none is set. At 100% the interface reads small on a 1080p screen.
@@ -326,6 +330,9 @@ pub struct WorkbenchSettings {
     pub theme_schedule: String,
     /// Panels, tabs and popups change at once instead of moving.
     pub reduced_motion: bool,
+    /// Colors for errors, successes, warnings and changes that can be told apart by someone who
+    /// confuses "red_green" or "blue_yellow". "standard" keeps the usual ones.
+    pub color_vision: String,
     /// Pressing Shift twice opens Search Everywhere.
     pub double_shift: bool,
     /// Search Everywhere's box in the middle of the top bar; off, a magnifier on the right.
@@ -641,6 +648,8 @@ impl Default for EditorSettings {
             cursor_style: "line".to_owned(),
             cursor_blink: false,
             cursor_width: 2.0,
+            letter_spacing: 0.0,
+            line_spacing: 1.0,
         }
     }
 }
@@ -665,6 +674,7 @@ impl Default for WorkbenchSettings {
             background_interval: 0,
             theme_schedule: String::new(),
             reduced_motion: false,
+            color_vision: "standard".to_owned(),
             double_shift: true,
             search_in_top_bar: true,
             settings_in_tab: false,

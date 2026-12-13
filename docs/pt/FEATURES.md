@@ -105,7 +105,7 @@ um `.git` que aponte para outro lado, escreve por extenso os caracteres que não
 dentro dos pacotes instalados nem das pastas de compilação. Pode escapar-lhe o que um programa esconda
 num ficheiro próprio.
 
-<!-- en: Settings, keybindings and themes | 9978f0ced8e4 -->
+<!-- en: Settings, keybindings and themes | 6fe4fe402df9 -->
 ### Definições, atalhos e temas
 
 - **Definições** (`Ctrl+,`): TOML, em camadas: as de origem → as do utilizador
@@ -184,6 +184,18 @@ num ficheiro próprio.
   sob o ponteiro), **Finas** e **Largas** (sempre à vista), ou **Ocultas** (deslizar continua a funcionar).
 - **Densidade** (`workbench.density`): **Compacta**, **Normal** ou **Espaçosa**, o espaço à volta de linhas,
   botões e listas, incluindo as linhas do Explorador.
+- **Daltonismo** (`workbench.color_vision`): **O vermelho e o verde parecem iguais** (`red_green`) ou
+  **O azul e o amarelo parecem iguais** (`blue_yellow`) mostra erros, sucessos, avisos, resultados de testes
+  e linhas acrescentadas, alteradas e removidas em cores que se distinguem, em temas escuros e claros. O
+  vermelho, o verde e o amarelo do terminal seguem a escolha, tal como as cores de estado que as extensões
+  usam. As cores que um tema dá ao código ficam como estão.
+- **Menos movimento** (`workbench.reduced_motion`): painéis, separadores, janelas e o deslocamento mudam de
+  imediato, e o que está à espera mostra três pontos parados em vez de um anel a rodar. Também fica ligado
+  quando o sistema pede menos movimento: **Efeitos de animação** desligados no Windows, **Reduzir movimento**
+  no Mac ou **Animação reduzida** no GNOME.
+- **Espaço entre letras e linhas** (Definições > Editor): `editor.letter_spacing` acrescenta 0 a 6 pontos a
+  seguir a cada carácter do código, `editor.line_spacing` faz as linhas 1 a 3 vezes mais altas do que a
+  letra. As letras ligadas (árabe) continuam ligadas, e as ligaduras ficam desligadas com letras espaçadas.
 - **Cursor de texto** (Definições > Editor): **Forma do cursor** **Linha**, **Bloco** ou **Sublinhado**
   (`editor.cursor_style`); **Cursor a piscar** (`editor.cursor_blink`, desligado de origem: fica fixo enquanto
   escreve e pisca depois de uma pausa); **Largura do cursor**, de 1 a 6 (`editor.cursor_width`). O Vim e o Helix

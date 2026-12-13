@@ -266,10 +266,10 @@ fn hunk_at(hunks: &[Hunk], line: usize) -> Option<&Hunk> {
 /// Color of a change letter in the Source Control view.
 fn kind_color(kind: char) -> Color32 {
     match kind {
-        'A' | 'U' => Color32::from_rgb(0x73, 0xC9, 0x91),
-        'D' | '!' => Color32::from_rgb(0xF1, 0x4C, 0x4C),
-        'R' => Color32::from_rgb(0x4F, 0xC1, 0xFF),
-        _ => Color32::from_rgb(0xE2, 0xC0, 0x8D),
+        'A' | 'U' => crate::ui::signal::signal(Color32::from_rgb(0x73, 0xC9, 0x91)),
+        'D' | '!' => crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+        'R' => crate::ui::signal::signal(Color32::from_rgb(0x4F, 0xC1, 0xFF)),
+        _ => crate::ui::signal::signal(Color32::from_rgb(0xE2, 0xC0, 0x8D)),
     }
 }
 
@@ -852,8 +852,8 @@ impl CodeApp {
         let row_h = ui.fonts_mut(|f| f.row_height(&font));
         let char_w = ui.fonts_mut(|f| f.glyph_width(&font, '0'));
         let (left, right) = (git::lines(&view.left), git::lines(&view.right));
-        let removed = Color32::from_rgba_unmultiplied(0xF8, 0x51, 0x49, 40);
-        let added = Color32::from_rgba_unmultiplied(0x2E, 0xA0, 0x43, 40);
+        let removed = crate::ui::signal::faint(Color32::from_rgb(0xF8, 0x51, 0x49), 40);
+        let added = crate::ui::signal::faint(Color32::from_rgb(0x2E, 0xA0, 0x43), 40);
         let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
         if let Some(row) = view.scroll_to.take() {
             area = area.vertical_scroll_offset((row as f32 * row_h - 3.0 * row_h).max(0.0));
@@ -978,7 +978,7 @@ impl CodeApp {
                                 ui.label(RichText::new(t!("Before:")).small().color(pal.text_dim));
                                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                                     for l in &p.old_lines {
-                                        let bg = Color32::from_rgba_unmultiplied(0xF8, 0x51, 0x49, 40);
+                                        let bg = crate::ui::signal::faint(Color32::from_rgb(0xF8, 0x51, 0x49), 40);
                                         ui.label(
                                             RichText::new(l.replace('\t', "    "))
                                                 .font(font.clone())

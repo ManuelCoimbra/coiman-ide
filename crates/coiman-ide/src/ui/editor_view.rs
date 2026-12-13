@@ -58,6 +58,7 @@ impl ZoomPart {
 #[derive(Clone, Copy)]
 pub struct Options {
     pub font_size: f32,
+    pub spacing: Spacing,
     pub word_wrap: bool,
     pub indent_guides: bool,
     /// Brighten the guide of the block holding the cursor.
@@ -82,6 +83,27 @@ pub struct Options {
     pub pane: u8,
     /// Whether this is the focused pane; the other one leaves focus requests alone.
     pub active: bool,
+}
+
+/// Room around the code's letters (`editor.letter_spacing`, `line_spacing`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Spacing {
+    /// Points added after each character.
+    pub letters: f32,
+    /// A line's height, in times the font's own.
+    pub lines: f32,
+}
+
+impl Default for Spacing {
+    fn default() -> Self {
+        Self { letters: 0.0, lines: 1.0 }
+    }
+}
+
+impl Spacing {
+    pub fn from_settings(s: &coiman_core::settings::EditorSettings) -> Self {
+        Self { letters: s.letter_spacing.clamp(0.0, 6.0), lines: s.line_spacing.clamp(1.0, 3.0) }
+    }
 }
 
 /// The text cursor's shape.
@@ -321,9 +343,9 @@ impl Decorations {
 /// Gutter colors for changes (VS Code's defaults).
 fn change_color(kind: ChangeKind) -> Color32 {
     match kind {
-        ChangeKind::Added => Color32::from_rgb(0x2E, 0xA0, 0x43),
-        ChangeKind::Modified => Color32::from_rgb(0x00, 0x78, 0xD4),
-        ChangeKind::Deleted => Color32::from_rgb(0xF8, 0x51, 0x49),
+        ChangeKind::Added => crate::ui::signal::signal(Color32::from_rgb(0x2E, 0xA0, 0x43)),
+        ChangeKind::Modified => crate::ui::signal::signal(Color32::from_rgb(0x00, 0x78, 0xD4)),
+        ChangeKind::Deleted => crate::ui::signal::signal(Color32::from_rgb(0xF8, 0x51, 0x49)),
     }
 }
 
@@ -356,9 +378,9 @@ pub struct Output {
 /// Color of a diagnostic severity (VS Code's defaults).
 pub fn severity_color(severity: Severity) -> Color32 {
     match severity {
-        1 => Color32::from_rgb(0xF1, 0x4C, 0x4C),
-        2 => Color32::from_rgb(0xCC, 0xA7, 0x00),
-        3 => Color32::from_rgb(0x37, 0x94, 0xFF),
+        1 => crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+        2 => crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00)),
+        3 => crate::ui::signal::signal(Color32::from_rgb(0x37, 0x94, 0xFF)),
         _ => Color32::from_gray(0x99),
     }
 }
@@ -601,7 +623,11 @@ impl Layout {
 struct Metrics {
     font_id: FontId,
     row_h: f32,
+    /// Between the top of a row and the top of its text, with lines spaced out.
+    text_top: f32,
     char_w: f32,
+    /// The part of `char_w` that is room after the character.
+    letter_gap: f32,
     gutter_w: f32,
     inlays: Option<Inlays>,
     hidden: Option<std::sync::Arc<std::collections::HashMap<usize, Vec<usize>>>>,
@@ -624,15 +650,18 @@ pub fn show(
     let response = ui.interact(rect, id, Sense::click_and_drag());
 
     let font_id = FontId::monospace(font_size);
-    let row_h = ui.fonts_mut(|f| f.row_height(&font_id));
-    let char_w = ui.fonts_mut(|f| f.glyph_width(&font_id, '0'));
+    let text_h = ui.fonts_mut(|f| f.row_height(&font_id));
+    let row_h = if opts.spacing.lines > 1.0 { (text_h * opts.spacing.lines).round() } else { text_h };
+    let char_w = ui.fonts_mut(|f| f.glyph_width(&font_id, '0')) + opts.spacing.letters;
     let digits = doc.buffer.len_lines().to_string().len().max(2);
     let m = Metrics {
         // The numbers, 3 px either side, then the Git bar and the fold chevrons.
         gutter_w: digits as f32 * char_w + 3.0 + CHANGE_ZONE + RUN_ZONE + BULB_ZONE + FOLD_ZONE,
         font_id,
         row_h,
+        text_top: ((row_h - text_h) / 2.0).round().max(0.0),
         char_w,
+        letter_gap: opts.spacing.letters,
         inlays: deco.inlays.clone(),
         hidden: deco.hidden.clone(),
     };
@@ -1976,11 +2005,12 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             opts.ligatures,
         );
         let galley = ui.fonts_mut(|f| {
-            let job = fit_to_cells(job, m.char_w, f);
+            let job = fit_to_cells(job, m.char_w, m.letter_gap, f);
             f.layout_job(job)
         });
+        let text_y = y + m.text_top;
         // The code's baseline, so the pictures' text sits on it.
-        let baseline = galley.rows.first().and_then(|r| r.glyphs.first().map(|g| y + r.pos.y + g.pos.y));
+        let baseline = galley.rows.first().and_then(|r| r.glyphs.first().map(|g| text_y + r.pos.y + g.pos.y));
         let buf = &doc.buffer;
         // Names take their own font's width, on the code's baseline, in their syntax color,
         // and the rest of the row closes up behind them (or makes room), as text would.
@@ -1998,7 +2028,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             // The text up to the name, moved left by what the names before it saved.
             let before = Rect::from_x_y_ranges((from - shift).max(clip.left())..=(xa - shift), clip.y_range());
             text_painter.with_clip_rect(before.intersect(clip)).galley(
-                Pos2::new(x0 - shift, y),
+                Pos2::new(x0 - shift, text_y),
                 galley.clone(),
                 text_color,
             );
@@ -2013,7 +2043,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             from = xb;
         }
         let rest = Rect::from_x_y_ranges((from - shift).max(clip.left())..=clip.right(), clip.y_range());
-        text_painter.with_clip_rect(rest.intersect(clip)).galley(Pos2::new(x0 - shift, y), galley, text_color);
+        text_painter.with_clip_rect(rest.intersect(clip)).galley(Pos2::new(x0 - shift, text_y), galley, text_color);
         if shifts.is_empty() {
             view.word_shifts.remove(&row.start);
         } else {
@@ -2078,13 +2108,13 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             && let Some(value) = printed
         {
             let x = row_right(buf) + 3.0 * m.char_w;
-            text_painter.text(Pos2::new(x, y), egui::Align2::LEFT_TOP, value, m.font_id.clone(), pal.accent);
+            text_painter.text(Pos2::new(x, text_y), egui::Align2::LEFT_TOP, value, m.font_id.clone(), pal.accent);
         } else if inline.is_none()
             && row.end == buf.line_end(row.line)
             && let Some((_, blame)) = deco.blame.as_ref().filter(|(line, _)| *line == row.line)
         {
             let x = row_right(buf) + 3.0 * m.char_w;
-            text_painter.text(Pos2::new(x, y), egui::Align2::LEFT_TOP, blame, m.font_id.clone(), pal.text_dim);
+            text_painter.text(Pos2::new(x, text_y), egui::Align2::LEFT_TOP, blame, m.font_id.clone(), pal.text_dim);
         }
         if let Some(mark) = inline
             && row.end == buf.line_end(row.line)
@@ -2092,7 +2122,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             let x = row_right(buf) + 3.0 * m.char_w;
             let message = mark.message.lines().next().unwrap_or_default();
             text_painter.text(
-                Pos2::new(x, y),
+                Pos2::new(x, text_y),
                 egui::Align2::LEFT_TOP,
                 message,
                 m.font_id.clone(),
@@ -2232,7 +2262,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             let color =
                 if row.line == primary_line { theme::colors().line_number_active } else { theme::colors().line_number };
             painter.text(
-                Pos2::new(text_rect.left() - CHANGE_ZONE - FOLD_ZONE - 1.5, y),
+                Pos2::new(text_rect.left() - CHANGE_ZONE - FOLD_ZONE - 1.5, text_y),
                 egui::Align2::RIGHT_TOP,
                 (row.line + 1).to_string(),
                 m.font_id.clone(),
@@ -2340,7 +2370,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
                     0.0,
                     theme::colors().editor_bg,
                 );
-                text_painter.galley(Pos2::new(x, y), galley, pal.editor_fg);
+                text_painter.galley(Pos2::new(x, y + m.text_top), galley, pal.editor_fg);
                 text_painter.hline(x..=x + w, y + m.row_h - 1.0, Stroke::new(1.0, pal.editor_fg));
             }
         }
@@ -2372,7 +2402,7 @@ fn bidi_row_of(
     }
     let job = row_job(doc, view, row, m, None, ligatures);
     let galley = ui.fonts_mut(|f| {
-        let job = fit_to_cells(job, m.char_w, f);
+        let job = fit_to_cells(job, m.char_w, m.letter_gap, f);
         f.layout_job(job)
     });
     BidiRow::new(&chars, &galley)
@@ -2496,7 +2526,15 @@ fn overlay_runs(runs: &[(usize, Color32, Look)], highlights: &[Highlight], len: 
 /// the other scripts of India, Thai...) are kept together so the font can shape them:
 /// a run of them is one piece, and the room it lacks, or takes too much, goes before
 /// the text after it.
-fn fit_to_cells(job: LayoutJob, char_w: f32, fonts: &mut egui::epaint::text::FontsView<'_>) -> LayoutJob {
+///
+/// `gap` is the part of a cell that is room after its letter. egui puts it before each letter
+/// but the row's first.
+fn fit_to_cells(mut job: LayoutJob, char_w: f32, gap: f32, fonts: &mut egui::epaint::text::FontsView<'_>) -> LayoutJob {
+    if gap > 0.0 {
+        for section in &mut job.sections {
+            section.format.extra_letter_spacing = gap;
+        }
+    }
     if job.text.is_ascii() {
         return job;
     }
@@ -2533,27 +2571,39 @@ fn fit_to_cells(job: LayoutJob, char_w: f32, fonts: &mut egui::epaint::text::Fon
                 run = None;
                 let run_end = at + c.len_utf8();
                 push(from..run_start, section.format.clone(), &mut leading);
-                push(run_start..run_end, section.format.clone(), &mut leading);
+                // Joined letters stay joined: the room goes around the run, not into it.
+                if run_start > 0 {
+                    leading += gap;
+                }
+                let format = TextFormat { extra_letter_spacing: 0.0, ..section.format.clone() };
+                push(run_start..run_end, format, &mut leading);
                 let shaped = fonts.layout_no_wrap(
                     job.text[run_start..run_end].to_owned(),
                     section.format.font_id.clone(),
                     Color32::WHITE,
                 );
-                leading = run_cells as f32 * char_w - shaped.size().x;
+                leading = run_cells as f32 * char_w - gap - shaped.size().x;
                 from = run_end;
                 continue;
             }
             if c.is_ascii() || cells == 0 {
                 continue;
             }
-            let advance = fonts.glyph_width(&section.format.font_id, c);
-            let gap = cells as f32 * char_w - advance;
-            if gap.abs() < 0.05 {
+            let advance = if matches!(c as u32, 0x2600..=0x27BF | 0x1F000..) {
+                // Emoji are drawn at another size than the font tells.
+                let font = section.format.font_id.clone();
+                fonts.layout_no_wrap(c.to_string(), font, Color32::WHITE).size().x
+            } else {
+                fonts.glyph_width(&section.format.font_id, c)
+            };
+            let room = cells as f32 * char_w - gap - advance;
+            if room.abs() < 0.05 {
                 continue;
             }
             push(from..at, section.format.clone(), &mut leading);
-            let format = TextFormat { extra_letter_spacing: gap, ..section.format.clone() };
-            push(at..at + c.len_utf8(), format, &mut leading);
+            // As leading space, which the row's first letter gets too.
+            leading += room;
+            push(at..at + c.len_utf8(), section.format.clone(), &mut leading);
             from = at + c.len_utf8();
         }
         push(from..end, section.format.clone(), &mut leading);
@@ -2899,6 +2949,77 @@ fn publish_selection(
             egui::text::CCursor::new(selection.head),
         )));
         state.store(ui.ctx(), id);
+    }
+}
+
+#[cfg(test)]
+mod spacing_tests {
+    use super::*;
+
+    /// Each letter starts its own cell, however wide cells are made and whatever font it's from,
+    /// so the cursor and the selection, which go by cells, stay on the text.
+    #[test]
+    fn letters_keep_to_their_cells_when_spaced() {
+        let ctx = egui::Context::default();
+        let font = FontId::monospace(14.0);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.fonts_mut(|f| {
+                for gap in [0.0, 2.5] {
+                    let char_w = f.glyph_width(&font, '0') + gap;
+                    for text in ["let x = 1;", "😀😀 = abc", "a😀b😀c", "→x→y"] {
+                        let mut job = LayoutJob::default();
+                        // In two colors, as code is: the second starts mid-word.
+                        let half = text.char_indices().nth(1).unwrap().0;
+                        job.append(&text[..half], 0.0, TextFormat::simple(font.clone(), Color32::WHITE));
+                        job.append(&text[half..], 0.0, TextFormat::simple(font.clone(), Color32::RED));
+                        let job = fit_to_cells(job, char_w, gap, f);
+                        let galley = f.layout_job(job);
+                        let latin = |c: char| c.is_ascii_alphanumeric();
+                        let drawn: Vec<_> =
+                            galley.rows[0].glyphs.iter().filter(|g| latin(g.chr)).map(|g| (g.chr, g.pos.x)).collect();
+                        let mut col = 0;
+                        let mut meant = Vec::new();
+                        for c in text.chars() {
+                            if latin(c) {
+                                meant.push((c, col as f32 * char_w));
+                            }
+                            col += char_width(c, col);
+                        }
+                        assert_eq!(drawn.len(), meant.len(), "{text}");
+                        for ((c, at), (_, cell)) in drawn.into_iter().zip(meant) {
+                            assert!((at - cell).abs() < 1.0, "{text:?} gap {gap}: {c} at {at}, its cell at {cell}");
+                        }
+                    }
+                }
+            });
+        });
+        out.textures_delta.clear();
+    }
+
+    /// A row with right-to-left text is put in order by our epaint patch, which must keep the room.
+    #[test]
+    fn rows_with_hebrew_are_spaced_too() {
+        let ctx = egui::Context::default();
+        let font = FontId::monospace(14.0);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.fonts_mut(|f| {
+                let char_w = f.glyph_width(&font, '0') + 3.0;
+                let job = LayoutJob::simple_singleline("abc שלום".to_owned(), font.clone(), Color32::WHITE);
+                let job = fit_to_cells(job, char_w, 3.0, f);
+                let galley = f.layout_job(job);
+                let x = |i: usize| galley.rows[0].glyphs[i].pos.x;
+                assert!((x(2) - x(0) - 2.0 * char_w).abs() < 1.0, "{} {} for {char_w}", x(0), x(2));
+            });
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn spacing_stays_in_bounds() {
+        let settings =
+            coiman_core::settings::EditorSettings { letter_spacing: -4.0, line_spacing: 0.2, ..Default::default() };
+        assert_eq!(Spacing::from_settings(&settings), Spacing::default());
+        assert_eq!(Spacing::from_settings(&Default::default()), Spacing::default());
     }
 }
 

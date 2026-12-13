@@ -395,8 +395,8 @@ impl CodeApp {
         let mono = egui::TextStyle::Monospace.resolve(ui.style());
         for (severity, message) in problems {
             let color = match severity {
-                1 => Color32::from_rgb(0xF1, 0x4C, 0x4C),
-                2 => Color32::from_rgb(0xCC, 0xA7, 0x00),
+                1 => crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)),
+                2 => crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00)),
                 _ => pal.accent,
             };
             ui.add(egui::Label::new(RichText::new(message).color(color)).wrap());
@@ -409,7 +409,11 @@ impl CodeApp {
             }
             for (at, line) in section.text.lines().enumerate() {
                 let changed = section.changed.get(at).copied().unwrap_or(false);
-                let color = if changed { Color32::from_rgb(0x89, 0xD1, 0x85) } else { pal.editor_fg };
+                let color = if changed {
+                    crate::ui::signal::signal(Color32::from_rgb(0x89, 0xD1, 0x85))
+                } else {
+                    pal.editor_fg
+                };
                 ui.add(egui::Label::new(RichText::new(line).font(mono.clone()).color(color)).wrap());
             }
             for line in &section.removed {
@@ -450,7 +454,10 @@ impl CodeApp {
                     ui.label(RichText::new("…").color(pal.text_dim));
                 }
                 if state.paused {
-                    ui.label(RichText::new(t!("Paused")).color(Color32::from_rgb(0xCC, 0xA7, 0x00)));
+                    ui.label(
+                        RichText::new(t!("Paused"))
+                            .color(crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00))),
+                    );
                 }
                 let label = state.current.as_ref().map_or("", |v| v.label.as_str());
                 ui.add(egui::Label::new(RichText::new(label).strong()).truncate());

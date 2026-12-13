@@ -434,7 +434,7 @@ fn canvas(ui: &mut egui::Ui, rect: Rect, shown: &mut Shown) -> Option<Action> {
 
 /// A plugin's 0xRRGGBB.
 fn rgb(c: u32) -> Color32 {
-    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+    crate::ui::signal::signal(Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8))
 }
 
 /// The direction from `from` to `to`, and the side of it, scaled to `size`.

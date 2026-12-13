@@ -647,7 +647,7 @@ impl CodeApp {
         ui.horizontal(|ui| {
             let every = &self.every_file;
             if every.running {
-                ui.spinner();
+                crate::ui::theme::busy(ui);
                 ui.label(if every.total == 0 {
                     t!("Reading the folder…").to_owned()
                 } else {

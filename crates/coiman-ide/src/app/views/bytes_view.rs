@@ -176,7 +176,7 @@ impl GridSource for HexSource<'_> {
         let at = (address - start) as usize;
         let now = self.view.pages.get(&start)?.bytes.get(at)?;
         let was = self.view.before.get(&start)?.bytes.get(at)?;
-        (now != was).then_some(Color32::from_rgb(0xF1, 0x4C, 0x4C))
+        (now != was).then_some(crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C)))
     }
 }
 
@@ -483,7 +483,7 @@ impl CodeApp {
             view.finding = Some(rx);
             view.address_problem = None;
         }
-        let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
+        let warn = crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00));
         if let Some(problem) = &view.address_problem {
             ui.label(RichText::new(t!("  {problem}", problem = problem)).color(warn));
         }

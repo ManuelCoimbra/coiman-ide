@@ -621,7 +621,7 @@ impl CodeApp {
 
     pub(crate) fn maven_header_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.maven.job.is_some() || self.maven.resolving.is_some() {
-            ui.spinner();
+            crate::ui::theme::busy(ui);
         }
         if icons::button(ui, Icon::Refresh, t!("Refresh (reads the poms again)")).clicked() {
             self.read_maven(ctx);

@@ -14,6 +14,7 @@ use crate::app::lsp::path_key;
 use crate::app::{CodeApp, PanelTab, repaint};
 use crate::ui::editor_view::Decorations;
 use crate::ui::grid_view::{self, GridSource, GridState};
+use crate::ui::signal::signal;
 use crate::ui::theme;
 
 /// Seconds between looks for a new report.
@@ -147,11 +148,11 @@ impl GridSource for Source<'_> {
         let r = self.rows.get(row)?;
         let percent = coverage::percent(r.covered, r.total);
         Some(if percent >= 80.0 {
-            COVERED
+            signal(COVERED)
         } else if percent >= 50.0 {
-            PARTIAL
+            signal(PARTIAL)
         } else {
-            MISSED
+            signal(MISSED)
         })
     }
 }
@@ -319,9 +320,9 @@ impl CodeApp {
             .iter()
             .map(|l| {
                 let color = match (l.hits > 0, l.partial) {
-                    (false, _) => MISSED,
-                    (true, true) => PARTIAL,
-                    (true, false) => COVERED,
+                    (false, _) => signal(MISSED),
+                    (true, true) => signal(PARTIAL),
+                    (true, false) => signal(COVERED),
                 };
                 ((l.line as usize).saturating_sub(1), color)
             })
@@ -413,7 +414,7 @@ impl CodeApp {
             ui.checkbox(&mut hide, t!("Show beside the code"));
         });
         self.coverage.showing = hide;
-        let warn = Color32::from_rgb(0xCC, 0xA7, 0x00);
+        let warn = crate::ui::signal::signal(Color32::from_rgb(0xCC, 0xA7, 0x00));
         if let Some(problem) = &self.coverage.problem {
             ui.label(RichText::new(problem).color(warn));
         }

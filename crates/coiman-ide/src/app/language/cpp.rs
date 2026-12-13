@@ -206,7 +206,7 @@ impl CodeApp {
                     return;
                 };
                 let pal = theme::colors();
-                let warn = egui::Color32::from_rgb(0xCC, 0xA7, 0x00);
+                let warn = crate::ui::signal::signal(egui::Color32::from_rgb(0xCC, 0xA7, 0x00));
                 egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
                     ui.label(RichText::new(report.headline()).strong());
                     for note in report.notes() {

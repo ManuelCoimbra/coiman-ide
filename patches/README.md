@@ -23,5 +23,6 @@ following the Unicode Bidirectional Algorithm through the `unicode-bidi` crate:
   `LayoutJob`): code does, so a comment in Hebrew keeps its `//` at the left.
 - A row aligned to the right or centred is measured from its outermost letters, not from its
   first to its last.
+- A section's `extra_letter_spacing` is kept in such a row, after each letter.
 
 See docs/RIGHT-TO-LEFT.md.

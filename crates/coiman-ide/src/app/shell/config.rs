@@ -3,7 +3,8 @@
 use crate::document::Document;
 use crate::settings;
 use crate::ui::keymap::Keymap;
-use crate::ui::theme;
+use crate::ui::{signal, theme};
+use coiman_core::appearance::motion;
 use coiman_core::language::lsp::registry;
 use coiman_core::project::trust;
 use std::path::{Path, PathBuf};
@@ -61,6 +62,20 @@ impl CodeApp {
             self.status = Some(t!("Restricted Mode: trust this folder to run things in it").to_owned());
         }
         allowed
+    }
+
+    /// Follows the system's wish for less motion, read again whenever the window comes back to
+    /// the front: that's when it can have changed.
+    pub(crate) fn pump_motion(&mut self, ctx: &egui::Context) {
+        let front = ctx.input(|i| i.focused);
+        if front && !self.was_in_front {
+            motion::read_again(crate::app::repaint(ctx));
+        }
+        self.was_in_front = front;
+        let still = self.settings.workbench.reduced_motion || motion::system_reduces();
+        if still != theme::still(ctx) {
+            theme::set_motion(ctx, still);
+        }
     }
 
     /// Bar shown while the folder is in Restricted Mode.
@@ -318,7 +333,8 @@ impl CodeApp {
             self.install_fonts(ctx);
         }
         theme::apply_style(ctx, new.workbench.ui_font_size);
-        theme::set_motion(ctx, new.workbench.reduced_motion);
+        theme::set_motion(ctx, new.workbench.reduced_motion || motion::system_reduces());
+        signal::set_vision(signal::Vision::from_setting(&new.workbench.color_vision));
         if first || new.workbench.zoom != old.workbench.zoom {
             self.set_zoom(ctx, new.workbench.zoom);
         }

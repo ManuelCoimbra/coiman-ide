@@ -171,7 +171,7 @@ impl CodeApp {
         let mut open: Option<(String, u32)> = None;
         ui.horizontal(|ui| {
             if self.profiler.running.is_some() {
-                ui.spinner();
+                crate::ui::theme::busy(ui);
                 ui.label(t!("Profiling: the program runs to its end"));
             } else if let Some(p) = &self.profiler.profile {
                 ui.label(RichText::new(format!("{} samples", p.samples())).strong());
@@ -231,9 +231,9 @@ impl CodeApp {
                             );
                             // Slower in red, faster in green.
                             let color = if delta > 0.5 {
-                                Color32::from_rgb(0xE5, 0x6B, 0x5D)
+                                crate::ui::signal::signal(Color32::from_rgb(0xE5, 0x6B, 0x5D))
                             } else if delta < -0.5 {
-                                Color32::from_rgb(0x6B, 0xC2, 0x7A)
+                                crate::ui::signal::signal(Color32::from_rgb(0x6B, 0xC2, 0x7A))
                             } else {
                                 pal.text_dim
                             };

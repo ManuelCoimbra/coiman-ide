@@ -256,7 +256,7 @@ impl CodeApp {
 
     pub(crate) fn constant_panel(&mut self, ui: &mut egui::Ui) {
         let pal = theme::colors();
-        let red = egui::Color32::from_rgb(0xF1, 0x4C, 0x4C);
+        let red = crate::ui::signal::signal(egui::Color32::from_rgb(0xF1, 0x4C, 0x4C));
         let (mut stop, mut again, mut restart) = (false, false, false);
         ui.horizontal(|ui| {
             match &self.constant.target {
@@ -302,7 +302,11 @@ impl CodeApp {
             let warning = t!(
                 "Saves and runs this again after each pause in typing, so anything it does happens again. It can't be typed into. For a server or a window, choose No limit."
             );
-            ui.label(RichText::new(warning).small().color(egui::Color32::from_rgb(0xCC, 0xA7, 0x00)));
+            ui.label(
+                RichText::new(warning)
+                    .small()
+                    .color(crate::ui::signal::signal(egui::Color32::from_rgb(0xCC, 0xA7, 0x00))),
+            );
         }
         let font = egui::FontId::monospace(self.font_size * 0.9);
         let highlight = pal.accent.gamma_multiply(0.25);

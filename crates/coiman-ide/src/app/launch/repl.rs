@@ -285,7 +285,7 @@ impl CodeApp {
         if let Some((uid, _, cells)) = &self.repls.cells
             && *uid == doc.uid
         {
-            let color = egui::Color32::from_rgb(0x89, 0xD1, 0x85);
+            let color = crate::ui::signal::signal(egui::Color32::from_rgb(0x89, 0xD1, 0x85));
             deco.runnables.extend(cells.iter().map(|line| (*line, None, color)));
         }
     }
