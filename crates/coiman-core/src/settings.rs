@@ -3,7 +3,9 @@
 //! Layers, lowest to highest priority:
 //! 1. built-in defaults,
 //! 2. user settings: `<config dir>/settings.toml`,
-//! 3. workspace settings: `<folder>/.coiman/settings.toml` (or `.rust-code`, from before).
+//! 3. workspace settings: `<folder>/.coiman/settings.toml` (or `.rust-code`, from before),
+//! 4. your own for that folder: `<config dir>/projects/<name>/settings.toml`, which nobody
+//!    else gets with the project.
 //!
 //! Each file may contain `extends = "other.toml"` (relative to the file) to
 //! inherit from another file, and `[windows]` / `[macos]` / `[linux]` tables
@@ -767,6 +769,54 @@ pub fn workspace_settings_path(root: &Path) -> PathBuf {
     project_dir(root).join("settings.toml")
 }
 
+/// The user's own settings for a project, kept away from it so they are never shared with it.
+pub fn own_settings_path(root: &Path) -> Option<PathBuf> {
+    let root = crate::project::trust::normalize(root);
+    let full = root.to_string_lossy();
+    let key = if cfg!(windows) { full.to_lowercase() } else { full.clone().into_owned() };
+    // The name is for people; the number tells apart projects of the same name.
+    let name: String = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name: String =
+        name.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '-' }).take(40).collect();
+    let number = crate::project::history::fnv(key.as_bytes());
+    config_dir().map(|d| d.join("projects").join(format!("{name}-{number:016x}")).join("settings.toml"))
+}
+
+/// Whose settings to change.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Scope {
+    /// The user's, everywhere.
+    #[default]
+    User,
+    /// The open folder's, for everyone who has it.
+    Folder,
+    /// The user's, in the open folder only.
+    OwnForFolder,
+}
+
+impl Scope {
+    /// The folder's when one is open, else the user's.
+    pub fn of_folder(root: Option<&Path>) -> Self {
+        if root.is_some() { Self::Folder } else { Self::User }
+    }
+
+    /// The file, and what a new one starts with. Without a folder open, it's the user's.
+    pub fn file(self, root: Option<&Path>) -> Option<(PathBuf, String)> {
+        match (self, root) {
+            (Self::Folder, Some(root)) => Some((workspace_settings_path(root), String::new())),
+            (Self::OwnForFolder, Some(root)) => {
+                let note = format!(
+                    "# Your own settings for {}.\n\
+                     # They go over the folder's and yours, and stay on this computer.\n",
+                    crate::project::trust::normalize(root).display()
+                );
+                Some((own_settings_path(root)?, note))
+            }
+            _ => Some((user_settings_path()?, default_file_contents())),
+        }
+    }
+}
+
 /// The project's own keybindings, over the user's: `<folder>/.coiman/keybindings.toml`.
 pub fn workspace_keybindings_path(root: &Path) -> PathBuf {
     project_dir(root).join("keybindings.toml")
@@ -778,15 +828,17 @@ pub struct Loaded {
     pub problems: Vec<String>,
 }
 
-/// Loads and merges defaults, user and workspace settings. Problems (parse
+/// Loads and merges defaults, user, workspace and own-for-the-folder settings. Problems (parse
 /// errors, unknown keys, bad `extends`) are reported, never fatal: a broken
 /// file is skipped and the other layers still apply.
 pub fn load(workspace_root: Option<&Path>) -> Loaded {
     let mut problems = Vec::new();
     let mut merged = Table::new();
     // An untrusted folder's settings are ignored: they can name programs to run.
+    // The user's own for it are the user's word, and apply all the same.
+    let own = workspace_root.and_then(own_settings_path);
     let workspace_root = workspace_root.filter(|r| crate::project::trust::is_trusted(r));
-    let files = user_settings_path().into_iter().chain(workspace_root.map(workspace_settings_path));
+    let files = user_settings_path().into_iter().chain(workspace_root.map(workspace_settings_path)).chain(own);
     for path in files {
         if path.exists() {
             match load_file(&path, 0) {
@@ -977,7 +1029,8 @@ pub fn default_file_contents() -> String {
         .collect();
     format!(
         "# Coiman IDE user settings. Uncomment a line to change it; save to apply.\n\
-         # Workspace settings in <folder>/.coiman/settings.toml override these.\n\
+         # Workspace settings in <folder>/.coiman/settings.toml override these, and your own\n\
+         # for a folder override both.\n\
          # `extends = \"base.toml\"` inherits from another file; [windows]/[macos]/[linux]\n\
          # tables apply only on that platform, e.g. [windows.editor] font_size = 15\n\
          #\n\
@@ -1120,6 +1173,32 @@ color_theme = \"Nord\"
         assert_eq!(loaded.settings.env.get("RUST_LOG").map(String::as_str), Some("debug"));
         assert_eq!(loaded.settings.env.get("APP_MODE").map(String::as_str), Some("test"));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn your_own_for_a_folder_go_over_the_folders_and_stay_out_of_it() {
+        let base = std::env::temp_dir().join(format!("rc-own-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (root, other) = (base.join("a/my app"), base.join("b/my app"));
+        for dir in [&root, &other] {
+            std::fs::create_dir_all(dir.join(".coiman")).unwrap();
+            std::fs::write(dir.join(".coiman/settings.toml"), "[editor]\ntab_size = 2\nword_wrap = true\n").unwrap();
+        }
+        let (file, note) = Scope::OwnForFolder.file(Some(&root)).unwrap();
+        assert!(!file.starts_with(&root) && file.starts_with(config_dir().unwrap()), "{}", file.display());
+        assert!(file.parent().unwrap().file_name().unwrap().to_string_lossy().starts_with("my-app-"));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, set_value_in_text(&note, "editor", "tab_size", "8")).unwrap();
+        let loaded = load(Some(&root));
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!((loaded.settings.editor.tab_size, loaded.settings.editor.word_wrap), (8, true));
+        // Another folder of the same name has its own.
+        assert_eq!(load(Some(&other)).settings.editor.tab_size, 2);
+        assert_ne!(own_settings_path(&root), own_settings_path(&other));
+        // However the folder is written.
+        assert_eq!(own_settings_path(&root), own_settings_path(&root.join(".coiman/..")));
+        assert_eq!(Scope::OwnForFolder.file(None), Scope::User.file(None));
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

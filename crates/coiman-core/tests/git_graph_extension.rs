@@ -15,8 +15,21 @@ const ID: &str = "coiman.git-graph";
 
 thread_local! {
     static BACKLOG: std::cell::RefCell<std::collections::VecDeque<Update>> = Default::default();
+    /// What came lately, for when a wait ends with nothing.
+    static SEEN: std::cell::RefCell<std::collections::VecDeque<String>> = Default::default();
 }
 
+/// An update in short: what a panel says went wrong is in its first lines.
+fn brief(u: &Update) -> String {
+    match u {
+        Update::Panel { blocks, .. } => format!("panel: {}", text(blocks).chars().take(400).collect::<String>()),
+        Update::Message { text, .. } => format!("message: {text}"),
+        Update::Log { line, .. } => format!("log: {line}"),
+        _ => "another update".to_owned(),
+    }
+}
+
+#[track_caller]
 fn wait(host: &PluginHost, mut want: impl FnMut(&Update) -> bool) -> Update {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(60) {
@@ -26,6 +39,12 @@ fn wait(host: &PluginHost, mut want: impl FnMut(&Update) -> bool) -> Update {
                 if let Update::Stopped { error, .. } = &u {
                     panic!("the extension stopped: {error}");
                 }
+                SEEN.with_borrow_mut(|s| {
+                    s.push_back(brief(&u));
+                    if s.len() > 12 {
+                        s.pop_front();
+                    }
+                });
                 if want(&u) {
                     return Some(u);
                 }
@@ -37,10 +56,12 @@ fn wait(host: &PluginHost, mut want: impl FnMut(&Update) -> bool) -> Update {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    panic!("timed out waiting for an update");
+    let seen = SEEN.with_borrow(|s| s.iter().cloned().collect::<Vec<_>>().join("\n---\n"));
+    panic!("timed out waiting for an update; the last ones:\n{seen}");
 }
 
 /// The panel's text and blocks, when it shows `until`.
+#[track_caller]
 fn panel(host: &PluginHost, until: &str) -> (String, Vec<Block>) {
     let mut last = String::new();
     let start = Instant::now();
@@ -55,6 +76,7 @@ fn panel(host: &PluginHost, until: &str) -> (String, Vec<Block>) {
     panic!("the panel never said {until:?}; last:\n{last}");
 }
 
+#[track_caller]
 fn message(host: &PluginHost, part: &str) -> String {
     match wait(host, |u| matches!(u, Update::Message { text, .. } if text.contains(part))) {
         Update::Message { text, .. } => text,

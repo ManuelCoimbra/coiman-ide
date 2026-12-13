@@ -574,6 +574,7 @@ impl CodeApp {
                 theme::menu_button(ui, t!("Preferences"), |ui| {
                     item(ui, t!("Settings"), Command::OpenUserSettings);
                     item(ui, t!("Workspace Settings"), Command::OpenWorkspaceSettings);
+                    item(ui, t!("My Settings for This Folder"), Command::OpenOwnFolderSettings);
                     item(ui, t!("Keyboard Shortcuts"), Command::OpenKeybindings);
                     item(ui, t!("Snippets"), Command::ManageSnippets);
                     item(ui, t!("Color Theme"), Command::SelectTheme);

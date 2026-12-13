@@ -41,8 +41,9 @@ impl CodeApp {
         let mut vars = self.python_env().map(PythonEnv::variables).unwrap_or_default();
         // `[env]` from settings. In Restricted Mode only the user's: a folder not trusted
         // mustn't set what a shell runs on start (BASH_ENV and the like).
+        let root = self.explorer.root.as_deref();
         let restricted = self.restricted_folder().is_some();
-        let env = if restricted { coiman_core::settings::load(None).settings.env } else { self.settings.env.clone() };
+        let env = if restricted { coiman_core::settings::load(root).settings.env } else { self.settings.env.clone() };
         for (name, value) in env {
             let value = coiman_core::settings::expand_env(&value, |n| {
                 vars.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone()).or_else(|| std::env::var(n).ok())
@@ -134,9 +135,9 @@ impl CodeApp {
     /// Saves the choice with the folder's settings when one is open.
     pub(crate) fn picked_python(&mut self, ctx: &egui::Context, label: &str) {
         let Some((_, path)) = self.environment.offered.iter().find(|(l, _)| l == label).cloned() else { return };
-        let workspace = self.explorer.root.is_some();
+        let scope = coiman_core::settings::Scope::of_folder(self.explorer.root.as_deref());
         let value = (!path.is_empty()).then(|| toml_string(&path));
-        if let Err(e) = self.change_setting(ctx, workspace, "python", "interpreter", value.as_deref()) {
+        if let Err(e) = self.change_setting(ctx, scope, "python", "interpreter", value.as_deref()) {
             self.status = Some(e);
         }
         self.environment.next_check = 0.0;

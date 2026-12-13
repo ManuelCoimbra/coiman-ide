@@ -147,8 +147,8 @@ impl CodeApp {
 
     fn cpp_change(&mut self, ctx: &egui::Context, key: &str, value: &str) {
         let literal = (!value.is_empty()).then(|| toml::Value::String(value.to_owned()).to_string());
-        let workspace = self.explorer.root.is_some();
-        if let Err(e) = self.change_setting(ctx, workspace, "cpp", key, literal.as_deref()) {
+        let scope = coiman_core::settings::Scope::of_folder(self.explorer.root.as_deref());
+        if let Err(e) = self.change_setting(ctx, scope, "cpp", key, literal.as_deref()) {
             self.status = Some(e);
         }
     }

@@ -18,6 +18,11 @@ fn untrusted_folders_are_inert_until_trusted() {
     assert!(!trust::is_trusted(&folder));
     assert!(trust::check(&folder).is_err());
     assert!(settings::load(Some(&folder)).settings.lsp.paths.is_empty());
+    // What the user set for it in their own config folder still applies.
+    let (own, _) = settings::Scope::OwnForFolder.file(Some(&folder)).unwrap();
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "[editor]\ntab_size = 7\n").unwrap();
+    assert_eq!(settings::load(Some(&folder)).settings.editor.tab_size, 7);
     assert!(cargo::build_executables(&folder, &["build".to_owned()]).unwrap_err().contains("Restricted"));
     assert!(cargo::binaries(&folder).is_empty());
 

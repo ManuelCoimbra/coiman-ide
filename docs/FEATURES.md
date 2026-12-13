@@ -126,7 +126,11 @@ folders aren't looked into. It can miss what a program hides in a file of its ow
 ### Settings, keybindings and themes
 
 - **Settings** (`Ctrl+,`): TOML, layered defaults → user (`<config>\settings.toml`) → workspace
-  (`<folder>/.coiman/settings.toml`).
+  (`<folder>/.coiman/settings.toml`) → your own for that folder (`<config>\projects\…\settings.toml`).
+  - **User**, **This folder** and **This folder, only me** in Settings choose which to change. The last
+    stays on your computer, never in the project, so nobody else gets it; it goes over the folder's, and
+    applies in Restricted Mode too. **Preferences: Open My Own Settings for This Folder** opens it. It
+    goes by the folder's place: move the folder and it starts anew.
   - Files can `extends = "other.toml"` and have `[windows]` / `[macos]` / `[linux]` tables. Unknown
     keys and errors show in the status bar; saving a settings file applies it.
   - Separate `editor.font_size` and `workbench.ui_font_size`, on top of `workbench.zoom`.

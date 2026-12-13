@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Your own settings for a folder**: Settings > **This folder, only me** changes settings for the open
+  folder alone and keeps them on your computer, out of the project.
 - **Undo tree**: what you undo isn't lost when you type something else. **Edit: Show Undo Tree** shows every
   text the file has had since it was opened, and a click goes to one.
 - **Tab groups**: tabs kept together under a name and a color, or only a color. They fold with a click

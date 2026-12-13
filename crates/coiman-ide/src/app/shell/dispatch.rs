@@ -526,7 +526,7 @@ impl CodeApp {
             }
             Command::ToggleMinimap => {
                 let on = if self.settings.editor.minimap { "false" } else { "true" };
-                if let Err(e) = self.change_setting(ctx, false, "editor", "minimap", Some(on)) {
+                if let Err(e) = self.change_setting(ctx, settings::Scope::User, "editor", "minimap", Some(on)) {
                     self.status = Some(e);
                 }
             }
@@ -542,13 +542,14 @@ impl CodeApp {
                     self.docs[self.active].request_focus = true;
                 }
             }
-            Command::OpenUserSettings => self.open_settings(false),
+            Command::OpenUserSettings => self.open_settings(settings::Scope::User),
             Command::OpenSettingsFile => {
                 self.open_config_file(settings::user_settings_path(), settings::default_file_contents());
             }
-            Command::OpenWorkspaceSettings => {
+            Command::OpenWorkspaceSettings | Command::OpenOwnFolderSettings => {
                 if self.explorer.root.is_some() {
-                    self.open_settings(true);
+                    let own = cmd == Command::OpenOwnFolderSettings;
+                    self.open_settings(if own { settings::Scope::OwnForFolder } else { settings::Scope::Folder });
                 } else {
                     self.status = Some(t!("Open a folder to use workspace settings").to_owned());
                 }

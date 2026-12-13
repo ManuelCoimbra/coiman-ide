@@ -2656,3 +2656,8 @@
 "Edit: Show Undo Tree" = "編集: 元に戻すツリーを表示"
 "Edit: Go to Earlier Text" = "編集: 前のテキストへ移動"
 "Edit: Go to Later Text" = "編集: 後のテキストへ移動"
+"Kept in the folder, for everyone who has it" = "フォルダー内に保存され、フォルダーを持つ全員に適用されます"
+"This folder, only me" = "このフォルダー（自分のみ）"
+"Kept with your settings on this computer, over the folder's" = "このコンピューターの自分の設定と一緒に保存され、フォルダーの設定より優先されます"
+"My Settings for This Folder" = "このフォルダーの自分用設定"
+"Preferences: Open My Own Settings for This Folder" = "基本設定: このフォルダーの自分用設定を開く"

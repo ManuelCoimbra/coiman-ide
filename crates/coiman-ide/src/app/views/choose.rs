@@ -44,7 +44,7 @@ pub(crate) enum Then {
     Background,
     /// A setting that is a path.
     Setting {
-        workspace: bool,
+        scope: coiman_core::settings::Scope,
         table: &'static str,
         key: &'static str,
     },
@@ -165,9 +165,9 @@ impl CodeApp {
             Then::Hex => self.hex_open(path),
             Then::Log => self.open_log_view(ctx, &path),
             Then::Background => self.set_background(ctx, &path.to_string_lossy()),
-            Then::Setting { workspace, table, key } => {
+            Then::Setting { scope, table, key } => {
                 let value = toml::Value::String(path.to_string_lossy().into_owned()).to_string();
-                if let Err(e) = self.change_setting(ctx, workspace, table, key, Some(&value)) {
+                if let Err(e) = self.change_setting(ctx, scope, table, key, Some(&value)) {
                     self.status = Some(e);
                 }
             }

@@ -545,7 +545,10 @@ impl CodeApp {
         // Always restore the previous session first so unsaved work is never
         // dropped; a path given on the command line then opens on top of it.
         let mut clock = std::time::Instant::now();
-        if let Some(saved) = session::load() {
+        // Tests share a config folder and run at once: one mustn't open the tabs another saved.
+        if !cfg!(test)
+            && let Some(saved) = session::load()
+        {
             app.window = saved.window;
             app.cargo.run_pins = saved.run_pins.clone();
             app.restore_session(saved);

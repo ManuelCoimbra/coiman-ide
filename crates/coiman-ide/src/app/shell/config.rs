@@ -9,6 +9,7 @@ use coiman_core::project::trust;
 use std::path::{Path, PathBuf};
 
 use crate::app::CodeApp;
+use coiman_core::settings::Scope;
 
 impl CodeApp {
     /// Opens a settings/keybindings file, creating it with `initial` contents first.
@@ -37,6 +38,7 @@ impl CodeApp {
                 .collect();
         if let Some(root) = &self.explorer.root {
             files.push(settings::workspace_settings_path(root));
+            files.extend(settings::own_settings_path(root));
             files.push(settings::workspace_keybindings_path(root));
         }
         files.iter().any(|f| f == path)
@@ -350,26 +352,21 @@ impl CodeApp {
         key: &str,
         value: &str,
     ) -> Result<(), String> {
-        self.change_setting(ctx, false, table, key, Some(value))
+        self.change_setting(ctx, Scope::User, table, key, Some(value))
     }
 
     /// Sets a value (a TOML literal), or removes it to fall back on the next
-    /// layer, in the user's settings or the open folder's, and applies it.
+    /// layer, in the settings of `scope`, and applies it.
     pub(crate) fn change_setting(
         &mut self,
         ctx: &egui::Context,
-        workspace: bool,
+        scope: Scope,
         table: &str,
         key: &str,
         value: Option<&str>,
     ) -> Result<(), String> {
-        let (path, empty) = match (&self.explorer.root, workspace) {
-            (Some(root), true) => (settings::workspace_settings_path(root), String::new()),
-            _ => {
-                let path = settings::user_settings_path().ok_or(t!("No config directory available"))?;
-                (path, settings::default_file_contents())
-            }
-        };
+        let file = scope.file(self.explorer.root.as_deref());
+        let (path, empty) = file.ok_or(t!("No config directory available"))?;
         let text = std::fs::read_to_string(&path).unwrap_or(empty);
         let updated = match value {
             Some(value) => settings::set_value_in_text(&text, table, key, value),

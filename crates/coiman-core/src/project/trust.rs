@@ -53,7 +53,7 @@ fn resolve(path: &Path) -> PathBuf {
 }
 
 /// The form paths are compared in: resolved, no `\\?\`, case-insensitive on Windows.
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let path = resolve(path);
     let text = path.to_string_lossy();
     let text = text.strip_prefix(r"\\?\").unwrap_or(&text);

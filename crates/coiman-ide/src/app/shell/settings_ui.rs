@@ -1,6 +1,7 @@
 //! The Settings window: every setting as a control, saved to the settings file
 //! when changed. The file stays the source of truth and can still be edited.
 
+use coiman_core::settings::Scope;
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver};
 
@@ -11,7 +12,7 @@ use coiman_core::i18n::folded;
 
 use crate::app::CodeApp;
 use crate::commands::Command;
-use crate::settings::{self, Settings};
+use crate::settings::Settings;
 use crate::ui::theme;
 
 enum Kind {
@@ -807,14 +808,29 @@ const SECTIONS: &[(&str, &[Row])] = &[
     ),
 ];
 
+/// Whose settings to change: yours, the folder's, or yours for this folder.
+fn scope_choice(ui: &mut egui::Ui, scope: &mut Scope, has_folder: bool, trusted: bool) {
+    ui.selectable_value(scope, Scope::User, t!("User"));
+    ui.add_enabled_ui(has_folder && trusted, |ui| {
+        ui.selectable_value(scope, Scope::Folder, t!("This folder"))
+            .on_hover_text(t!("Kept in the folder, for everyone who has it"))
+            .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
+    });
+    ui.add_enabled_ui(has_folder, |ui| {
+        ui.selectable_value(scope, Scope::OwnForFolder, t!("This folder, only me"))
+            .on_hover_text(t!("Kept with your settings on this computer, over the folder's"))
+            .on_disabled_hover_text(t!("Open a folder first"));
+    });
+}
+
 #[derive(Default)]
 pub(crate) struct SettingsUi {
     pub(crate) open: bool,
     /// Show in the editor area as a tab instead of a floating window.
     pub(crate) tab: bool,
     filter: String,
-    /// Change the open folder's settings instead of your own.
-    pub(crate) workspace: bool,
+    /// Whose settings are changed.
+    pub(crate) scope: Scope,
     /// Text being typed and numbers being dragged, saved when finished.
     texts: HashMap<&'static str, String>,
     numbers: HashMap<&'static str, f64>,
@@ -1066,7 +1082,7 @@ impl CodeApp {
     }
 
     pub(crate) fn open_settings_tab(&mut self) {
-        self.settings_ui.workspace = false;
+        self.settings_ui.scope = Scope::User;
         self.settings_ui.tab = true;
         self.settings_ui.open = true;
         self.active_view = Some(crate::app::views::view_tabs::ActiveView::Settings);
@@ -1080,30 +1096,30 @@ impl CodeApp {
         }
     }
 
-    /// Opens Settings, the user's or this folder's: in its window, or as the tab in front.
-    pub(crate) fn open_settings(&mut self, workspace: bool) {
+    /// Opens Settings, the user's or this folder's, shared or not: in its window, or as the tab in front.
+    pub(crate) fn open_settings(&mut self, scope: Scope) {
         if self.settings.workbench.settings_in_tab {
             self.show_view_tab(crate::app::views::view_tabs::ViewTab::Settings);
         } else {
             self.settings_ui.tab = false;
             self.settings_ui.open = true;
         }
-        self.settings_ui.workspace = workspace;
+        self.settings_ui.scope = scope;
     }
 
     /// Opens Settings on one setting.
     pub(crate) fn show_setting(&mut self, label: &str) {
         self.settings_ui.filter = label.to_owned();
-        self.open_settings(false);
+        self.open_settings(Scope::User);
     }
 
     pub(crate) fn settings_tab_view(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let current = Value::try_from(&self.settings).unwrap_or(Value::Boolean(false));
         let defaults = Value::try_from(Settings::default()).unwrap_or(Value::Boolean(false));
-        let workspace_allowed = self.explorer.root.is_some() && self.restricted_folder().is_none();
-        if !workspace_allowed {
-            self.settings_ui.workspace = false;
+        let (has_folder, trusted) = (self.explorer.root.is_some(), self.restricted_folder().is_none());
+        if !has_folder || (!trusted && self.settings_ui.scope == Scope::Folder) {
+            self.settings_ui.scope = Scope::User;
         }
         let mut action = None;
         let state = &mut self.settings_ui;
@@ -1135,11 +1151,7 @@ impl CodeApp {
                         .desired_width(search_w)
                         .align(theme::reading_start()),
                 );
-                ui.selectable_value(&mut state.workspace, false, t!("User"));
-                ui.add_enabled_ui(workspace_allowed, |ui| {
-                    ui.selectable_value(&mut state.workspace, true, t!("This folder"))
-                        .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
-                });
+                scope_choice(ui, &mut state.scope, has_folder, trusted);
                 if ui.button(t!("Keyboard Shortcuts")).clicked() {
                     action = Some(Action::KeyboardShortcuts);
                 }
@@ -1208,14 +1220,14 @@ impl CodeApp {
             });
         });
 
-        let workspace = self.settings_ui.workspace;
+        let scope = self.settings_ui.scope;
         let result = match action {
-            Some(Action::Set(table, key, value)) => self.change_setting(&ctx, workspace, table, key, Some(&value)),
+            Some(Action::Set(table, key, value)) => self.change_setting(&ctx, scope, table, key, Some(&value)),
             Some(Action::Env(name, value)) => {
                 let value = value.map(|v| literal(Value::String(v)));
-                self.change_setting(&ctx, workspace, "env", &name, value.as_deref())
+                self.change_setting(&ctx, scope, "env", &name, value.as_deref())
             }
-            Some(Action::Reset(table, key)) => self.change_setting(&ctx, workspace, table, key, None),
+            Some(Action::Reset(table, key)) => self.change_setting(&ctx, scope, table, key, None),
             Some(Action::ChoosePath(table, key, folder)) => {
                 let kind = format!("setting_{table}_{key}");
                 let dialog = self.file_dialog(&kind);
@@ -1228,7 +1240,7 @@ impl CodeApp {
                         crate::hooks::PickKind::File,
                     )
                 };
-                self.choose(&kind, dialog, pick, crate::app::views::choose::Then::Setting { workspace, table, key });
+                self.choose(&kind, dialog, pick, crate::app::views::choose::Then::Setting { scope, table, key });
                 Ok(())
             }
             Some(Action::Run(command)) => {
@@ -1244,11 +1256,9 @@ impl CodeApp {
                 Ok(())
             }
             Some(Action::OpenFile) => {
-                let path = match (&self.explorer.root, workspace) {
-                    (Some(root), true) => Some(settings::workspace_settings_path(root)),
-                    _ => settings::user_settings_path(),
-                };
-                self.open_config_file(path, settings::default_file_contents());
+                let file = scope.file(self.explorer.root.as_deref());
+                let (path, contents) = file.map_or((None, String::new()), |(p, c)| (Some(p), c));
+                self.open_config_file(path, contents);
                 self.close_settings_tab();
                 Ok(())
             }
@@ -1265,9 +1275,9 @@ impl CodeApp {
         }
         let current = Value::try_from(&self.settings).unwrap_or(Value::Boolean(false));
         let defaults = Value::try_from(Settings::default()).unwrap_or(Value::Boolean(false));
-        let workspace_allowed = self.explorer.root.is_some() && self.restricted_folder().is_none();
-        if !workspace_allowed {
-            self.settings_ui.workspace = false;
+        let (has_folder, trusted) = (self.explorer.root.is_some(), self.restricted_folder().is_none());
+        if !has_folder || (!trusted && self.settings_ui.scope == Scope::Folder) {
+            self.settings_ui.scope = Scope::User;
         }
         let mut open = !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut action = None;
@@ -1324,11 +1334,7 @@ impl CodeApp {
                             .desired_width(search_w)
                             .align(theme::reading_start()),
                     );
-                    ui.selectable_value(&mut state.workspace, false, t!("User"));
-                    ui.add_enabled_ui(workspace_allowed, |ui| {
-                        ui.selectable_value(&mut state.workspace, true, t!("This folder"))
-                            .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
-                    });
+                    scope_choice(ui, &mut state.scope, has_folder, trusted);
                     if ui.button(t!("Keyboard Shortcuts")).clicked() {
                         action = Some(Action::KeyboardShortcuts);
                     }
@@ -1462,14 +1468,14 @@ impl CodeApp {
                 });
             });
         self.settings_ui.open = open;
-        let workspace = self.settings_ui.workspace;
+        let scope = self.settings_ui.scope;
         let result = match action {
-            Some(Action::Set(table, key, value)) => self.change_setting(ctx, workspace, table, key, Some(&value)),
+            Some(Action::Set(table, key, value)) => self.change_setting(ctx, scope, table, key, Some(&value)),
             Some(Action::Env(name, value)) => {
                 let value = value.map(|v| literal(Value::String(v)));
-                self.change_setting(ctx, workspace, "env", &name, value.as_deref())
+                self.change_setting(ctx, scope, "env", &name, value.as_deref())
             }
-            Some(Action::Reset(table, key)) => self.change_setting(ctx, workspace, table, key, None),
+            Some(Action::Reset(table, key)) => self.change_setting(ctx, scope, table, key, None),
             Some(Action::ChoosePath(table, key, folder)) => {
                 let kind = format!("setting_{table}_{key}");
                 let dialog = self.file_dialog(&kind);
@@ -1482,7 +1488,7 @@ impl CodeApp {
                         crate::hooks::PickKind::File,
                     )
                 };
-                self.choose(&kind, dialog, pick, crate::app::views::choose::Then::Setting { workspace, table, key });
+                self.choose(&kind, dialog, pick, crate::app::views::choose::Then::Setting { scope, table, key });
                 Ok(())
             }
             Some(Action::Run(command)) => {
@@ -1498,11 +1504,9 @@ impl CodeApp {
                 Ok(())
             }
             Some(Action::OpenFile) => {
-                let path = match (&self.explorer.root, workspace) {
-                    (Some(root), true) => Some(settings::workspace_settings_path(root)),
-                    _ => settings::user_settings_path(),
-                };
-                self.open_config_file(path, settings::default_file_contents());
+                let file = scope.file(self.explorer.root.as_deref());
+                let (path, contents) = file.map_or((None, String::new()), |(p, c)| (Some(p), c));
+                self.open_config_file(path, contents);
                 self.settings_ui.open = false;
                 self.settings_ui.tab = false;
                 Ok(())

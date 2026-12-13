@@ -105,11 +105,16 @@ um `.git` que aponte para outro lado, escreve por extenso os caracteres que não
 dentro dos pacotes instalados nem das pastas de compilação. Pode escapar-lhe o que um programa esconda
 num ficheiro próprio.
 
-<!-- en: Settings, keybindings and themes | 3bbdeac94f55 -->
+<!-- en: Settings, keybindings and themes | 113a310e7591 -->
 ### Definições, atalhos e temas
 
 - **Definições** (`Ctrl+,`): TOML, em camadas: as de origem → as do utilizador
-  (`<config>\settings.toml`) → as da área de trabalho (`<folder>/.coiman/settings.toml`).
+  (`<config>\settings.toml`) → as da área de trabalho (`<folder>/.coiman/settings.toml`)
+  → as suas para essa pasta (`<config>\projects\…\settings.toml`).
+  - **Utilizador**, **Esta pasta** e **Esta pasta, só para mim**, nas Definições, escolhem quais mudar. As
+    últimas ficam no seu computador, nunca no projeto, por isso mais ninguém as recebe; passam por cima das
+    da pasta e também valem no Modo restrito. **Preferências: Abrir as minhas definições para esta pasta**
+    abre-as. Dependem do lugar da pasta: se a mudar de sítio, começam de novo.
   - Os ficheiros podem ter `extends = "other.toml"` e tabelas `[windows]` / `[macos]` / `[linux]`.
   - As chaves desconhecidas e os erros aparecem na barra de estado; guardar um ficheiro de
     definições aplica-o.
