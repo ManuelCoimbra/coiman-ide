@@ -63,7 +63,7 @@ impl CodeApp {
             ViewTab::Log(i) => self.close_log_tab(i),
             ViewTab::Bytes => self.close_bytes_tab(),
             ViewTab::Image => self.close_image_tab(),
-            ViewTab::App => self.close_app_window_tab(),
+            ViewTab::App => self.app_window.close_program(),
             ViewTab::Files => self.close_file_manager_tab(),
             ViewTab::Settings => self.close_settings_tab(),
         }

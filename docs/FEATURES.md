@@ -979,7 +979,10 @@ Coiman's own service, which reads only the text and works on every platform:
 
 - **HolyC** (`.HC`, `.HH`, TempleOS's C) and **CURSED** (`.💀`, Go with Gen Z keywords:
   `slay`, `sus`, `fr fr` comments, `no cap` … `on god` blocks) are colored, comment with
-  Ctrl+/, and get both of the above.
+  Ctrl+/, and get both of the above. Run starts `hcc -jit` (the
+  [HolyC compiler](https://github.com/Jamesbarford/holyc-lang), for Linux and macOS) or
+  [`cursed`](https://github.com/ghuntley/cursed) when they are on PATH, and says which one is missing
+  otherwise. Coiman brings neither.
 
 It is a guess from the text, not an understanding of the language: when a server is there, the
 server answers instead.

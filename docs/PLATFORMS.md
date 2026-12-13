@@ -80,7 +80,7 @@ What it can't do, or not as on a computer:
 - **No Trash**: deleting asks for **Delete Permanently** instead.
 - **No page preview**.
 - **A hardware keyboard's `Ctrl` shortcuts** arrive without `Ctrl`; use the menus.
-- A menu stays open after a tap; the File Manager is wider than a phone; some icons show as boxes.
+- A wrapped line starts at the left edge, not under the code it continues.
 - Java files outside a project are checked for their syntax only. In a project (Maven, Gradle) they
   are checked in full.
 - Touch: drag a finger to scroll, hold still for half a second to select, tap to place the

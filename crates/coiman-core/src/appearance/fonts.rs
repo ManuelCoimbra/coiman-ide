@@ -146,8 +146,11 @@ const FALLBACKS: &[(&str, &[&str])] = &[
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/TTF/DejaVuSans.ttf",
             "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+            "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
         ],
     ),
+    // Android keeps its symbols in two files.
+    ("more symbols", &["/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf"]),
     // Chinese and Japanese.
     (
         "cjk",
@@ -160,6 +163,8 @@ const FALLBACKS: &[(&str, &[&str])] = &[
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+            // Android's has Korean and all of Chinese too, so it isn't read again for those.
+            "/system/fonts/NotoSansCJK-Regular.ttc",
         ],
     ),
     // Simplified Chinese: the characters a Japanese font above lacks (项, 读, 语). First when the
@@ -190,6 +195,8 @@ const FALLBACKS: &[(&str, &[&str])] = &[
             "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
             "/usr/share/fonts/google-noto/NotoSansArabic-Regular.ttf",
             "/usr/share/fonts/google-noto-vf/NotoSansArabic[wght].ttf",
+            "/system/fonts/NotoNaskhArabicUI-Regular.ttf",
+            "/system/fonts/NotoNaskhArabic-Regular.ttf",
         ],
     ),
     (
@@ -202,6 +209,7 @@ const FALLBACKS: &[(&str, &[&str])] = &[
             "/usr/share/fonts/noto/NotoSansHebrew-Regular.ttf",
             "/usr/share/fonts/google-noto/NotoSansHebrew-Regular.ttf",
             "/usr/share/fonts/google-noto-vf/NotoSansHebrew[wght].ttf",
+            "/system/fonts/NotoSansHebrew-Regular.ttf",
         ],
     ),
     // Hindi and other languages written in Devanagari.
@@ -216,6 +224,9 @@ const FALLBACKS: &[(&str, &[&str])] = &[
             "/usr/share/fonts/noto/NotoSansDevanagari-Regular.ttf",
             "/usr/share/fonts/google-noto/NotoSansDevanagari-Regular.ttf",
             "/usr/share/fonts/google-noto-vf/NotoSansDevanagari[wght].ttf",
+            "/system/fonts/NotoSansDevanagariUI-VF.ttf",
+            "/system/fonts/NotoSansDevanagari-VF.ttf",
+            "/system/fonts/NotoSansDevanagariUI-Regular.otf",
         ],
     ),
 ];

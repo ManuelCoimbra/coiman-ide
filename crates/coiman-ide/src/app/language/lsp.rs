@@ -373,6 +373,29 @@ fn completion_list_height(rows: usize, row_h: f32, gap: f32) -> f32 {
     (row_h + gap) * rows as f32 - gap
 }
 
+/// Text in one line at most this wide, cut with an ellipsis; nothing when there's no room to say
+/// anything with it.
+fn one_line(
+    p: &egui::Painter,
+    text: &str,
+    font: &egui::FontId,
+    color: egui::Color32,
+    width: f32,
+) -> Option<std::sync::Arc<egui::Galley>> {
+    if text.is_empty() || width < font.size * 2.0 {
+        return None;
+    }
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font.clone(), color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    Some(p.layout_job(job))
+}
+
+/// How many rows of the completion list fit on the roomier side of the cursor's line.
+fn completion_rows_that_fit(cursor: Rect, room: Rect, row_h: f32) -> usize {
+    let space = (room.bottom() - cursor.bottom()).max(cursor.top() - room.top()) - 10.0;
+    ((space / row_h) as usize).max(2)
+}
+
 /// Where to put the completion list: under the current line while it fits,
 /// over it when there is no room below.
 fn completion_anchor(cursor: Rect, screen: Rect, height: f32) -> Pos2 {
@@ -2777,15 +2800,17 @@ impl CodeApp {
             // Only twelve rows fit on screen at once; the rest of the list is
             // still drawn, so it can be reached by scrolling.
             let cap = self.settings.lsp.completion_max_rows.clamp(1, COMPLETION_ROWS * 10);
-            let visible = completion_visible_rows(c.shown.len(), cap);
             let row_h = ctx.fonts_mut(|f| f.row_height(&font)) + 1.0;
+            // A phone's keys stay clear of it.
+            let room = self.phone_keys.above(ctx.content_rect());
+            let visible = completion_visible_rows(c.shown.len(), cap).min(completion_rows_that_fit(rect, room, row_h));
             let gap = 0.0;
             let list_h = completion_list_height(visible, row_h, gap);
-            let at = completion_anchor(rect, ctx.content_rect(), list_h + 4.0);
+            let at = completion_anchor(rect, room, list_h + 6.0);
             let shown = egui::Area::new(egui::Id::unique("lsp_completion"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(at)
-                .constrain(true)
+                .constrain_to(room)
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).fill(theme::colors().sidebar_bg).inner_margin(2.0).show(ui, |ui| {
                         // A phone held upright is narrower.
@@ -2839,51 +2864,36 @@ impl CodeApp {
                                 }
                                 let small = egui::FontId::proportional(self.font_size * 0.74);
                                 let label_w = p.layout_no_wrap(e.label.clone(), font.clone(), label_color).rect.width();
-                                let mut after_label = label_pos.x + label_w + 4.0;
-                                if let Some(detail) = e
-                                    .item
-                                    .label_details
-                                    .as_ref()
-                                    .and_then(|d| d.detail.as_deref())
-                                    .filter(|s| !s.is_empty())
-                                {
-                                    p.text(
-                                        egui::pos2(after_label, y),
-                                        egui::Align2::LEFT_CENTER,
-                                        detail,
-                                        small.clone(),
-                                        theme::colors().text_dim,
-                                    );
-                                    after_label += p
-                                        .layout_no_wrap(detail.to_owned(), small.clone(), theme::colors().text_dim)
-                                        .rect
-                                        .width()
-                                        + 4.0;
-                                }
-                                if let Some(description) = e
-                                    .item
-                                    .label_details
-                                    .as_ref()
-                                    .and_then(|d| d.description.as_deref())
-                                    .filter(|s| !s.is_empty())
-                                {
-                                    p.text(
-                                        egui::pos2(after_label, y),
-                                        egui::Align2::LEFT_CENTER,
-                                        description,
-                                        small,
-                                        theme::colors().text_dim,
+                                let after_label = label_pos.x + label_w + 4.0;
+                                let extra = e.item.label_details.as_ref();
+                                let extra = |f: fn(&lt::CompletionItemLabelDetails) -> Option<&String>| {
+                                    extra.and_then(f).map(String::as_str).unwrap_or_default()
+                                };
+                                let parameters = extra(|d| d.detail.as_ref());
+                                let description = extra(|d| d.description.as_ref());
+                                // What the right edge says isn't said twice.
+                                let middle = match (parameters == e.detail, description == e.detail) {
+                                    (true, true) => String::new(),
+                                    (true, false) => description.to_owned(),
+                                    (false, true) => parameters.to_owned(),
+                                    (false, false) => format!("{parameters} {description}").trim().to_owned(),
+                                };
+                                // The right edge gets what the label leaves, and up to half the row; the
+                                // parameters the rest. What doesn't fit ends in an ellipsis.
+                                let dim = theme::colors().text_dim;
+                                let free = (rect.right() - 6.0 - after_label).max(0.0);
+                                let most = if middle.is_empty() { free } else { free.min(rect.width() * 0.5) };
+                                let right = one_line(p, &e.detail, &small, dim, most);
+                                let right_w = right.as_ref().map_or(0.0, |g| g.rect.width() + 6.0);
+                                if let Some(g) = right {
+                                    p.galley(
+                                        egui::pos2(rect.right() - 6.0 - g.rect.width(), y - g.rect.height() / 2.0),
+                                        g,
+                                        dim,
                                     );
                                 }
-                                if !e.detail.is_empty() {
-                                    let small = egui::FontId::proportional(self.font_size * 0.74);
-                                    p.text(
-                                        egui::pos2(rect.right() - 6.0, y),
-                                        egui::Align2::RIGHT_CENTER,
-                                        &e.detail,
-                                        small,
-                                        theme::colors().text_dim,
-                                    );
+                                if let Some(g) = one_line(p, &middle, &small, dim, free - right_w) {
+                                    p.galley(egui::pos2(after_label, y - g.rect.height() / 2.0), g, dim);
                                 }
                                 if resp.hovered() && c.selected != row {
                                     hovered = Some(row);
@@ -2913,35 +2923,51 @@ impl CodeApp {
                 let label_description =
                     entry.item.label_details.as_ref().and_then(|d| d.description.as_deref()).unwrap_or("");
                 let detail = entry.item.detail.clone().unwrap_or_default();
-                if !docs.trim().is_empty()
+                let says_more = !docs.trim().is_empty()
                     || !detail.trim().is_empty()
                     || !label_detail.is_empty()
-                    || !label_description.is_empty()
-                {
+                    || !label_description.is_empty();
+                'docs: {
+                    if !says_more {
+                        break 'docs;
+                    }
                     // Right of the list if there's room, else left of it, else under it.
                     const DOCS_W: f32 = 396.0;
                     let list = shown.response.rect;
                     let screen = ctx.content_rect();
-                    let at = if list.right() + 4.0 + DOCS_W <= screen.right() {
-                        list.right_top() + egui::vec2(4.0, 0.0)
+                    let top_left = egui::Align2::LEFT_TOP;
+                    let (at, pivot, docs_h) = if list.right() + 4.0 + DOCS_W <= screen.right() {
+                        (list.right_top() + egui::vec2(4.0, 0.0), top_left, 300.0)
                     } else if list.left() - 4.0 - DOCS_W >= screen.left() {
-                        list.left_top() - egui::vec2(4.0 + DOCS_W, 0.0)
+                        (list.left_top() - egui::vec2(4.0 + DOCS_W, 0.0), top_left, 300.0)
                     } else {
-                        list.left_bottom() + egui::vec2(0.0, 4.0)
+                        // Under the list and the line, or over both: the side with more room.
+                        let (over, under) = (list.top().min(rect.top()) - 4.0, list.bottom().max(rect.bottom()) + 4.0);
+                        let (above, below) = (over - room.top(), room.bottom() - under);
+                        if below >= above {
+                            (egui::pos2(list.left(), under), top_left, below - 20.0)
+                        } else {
+                            (egui::pos2(list.left(), over), egui::Align2::LEFT_BOTTOM, above - 20.0)
+                        }
                     };
                     let code_size = self.font_size * 0.95;
+                    // No room for one line: the list alone.
+                    if docs_h < row_h {
+                        break 'docs;
+                    }
                     egui::Area::new(egui::Id::unique("lsp_completion_docs"))
                         .order(egui::Order::Foreground)
+                        .pivot(pivot)
                         .fixed_pos(at)
                         .constrain(true)
                         .show(ctx, |ui| {
                             egui::Frame::popup(ui.style()).fill(theme::colors().sidebar_bg).inner_margin(8.0).show(
                                 ui,
                                 |ui| {
-                                    ui.set_max_width(380.0);
+                                    ui.set_max_width(380.0_f32.min(screen.width() - 28.0));
                                     egui::ScrollArea::vertical()
                                         .id_salt("lsp_completion_docs_scroll")
-                                        .max_height(300.0)
+                                        .max_height(docs_h.clamp(0.0, 300.0))
                                         .show(ui, |ui| {
                                             if !detail.trim().is_empty() {
                                                 ui.label(RichText::new(&detail).monospace().size(code_size));
@@ -3002,7 +3028,7 @@ impl CodeApp {
                 .constrain(true)
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).fill(theme::colors().sidebar_bg).inner_margin(8.0).show(ui, |ui| {
-                        ui.set_max_width(560.0);
+                        ui.set_max_width(560.0_f32.min(ctx.content_rect().width() - 28.0));
                         // Its own scroll state: the last hover's size would clip this one.
                         let salt = ("lsp_hover_scroll", h.uid, h.pos);
                         egui::ScrollArea::vertical().id_salt(salt).max_height(320.0).show(ui, |ui| {
@@ -3340,6 +3366,22 @@ mod tests {
         let at = completion_anchor(near_bottom, screen, 200.0);
         assert_eq!(at.y, near_bottom.top() - 202.0);
         assert_eq!(at.x, near_bottom.left());
+    }
+
+    #[test]
+    fn completion_keeps_clear_of_a_phones_keys() {
+        // A phone's page with its keys up: the list has the rows that fit on the roomier side.
+        let room = Rect::from_min_max(Pos2::new(0.0, 40.0), Pos2::new(411.0, 510.0));
+        for top in [60.0, 200.0, 350.0, 480.0] {
+            let cursor = Rect::from_min_size(Pos2::new(100.0, top), egui::vec2(2.0, 20.0));
+            let rows = completion_visible_rows(100, 100).min(completion_rows_that_fit(cursor, room, 20.0));
+            let height = completion_list_height(rows, 20.0, 0.0) + 6.0;
+            let at = completion_anchor(cursor, room, height);
+            let list = Rect::from_min_size(at, egui::vec2(380.0, height));
+            assert!(list.top() >= room.top() && list.bottom() <= room.bottom(), "{top}: {list:?}");
+            assert!(!list.y_range().contains(cursor.center().y), "{top}: {list:?}");
+            assert!(rows >= 8, "{top}: {rows}");
+        }
     }
 
     #[test]

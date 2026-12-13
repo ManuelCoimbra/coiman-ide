@@ -731,7 +731,7 @@ impl View {
             .corner_radius(8.0)
             .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let open = match pick {
                         PickFor::Folder => {
                             // The one folder picked, else the folder showing.
@@ -772,18 +772,22 @@ impl View {
         let one = picked.len() == 1;
         let any = !picked.is_empty();
         let to_other = self.dual && any;
-        ui.horizontal(|ui| {
+        let roomy = self.dual || ui.available_width() > 560.0;
+        ui.horizontal_wrapped(|ui| {
             if ui.button(t!("New folder")).on_hover_text("F7").clicked() {
                 self.ask = Some(Ask::NewFolder(self.focused().dir.clone(), String::new()));
             }
             if ui.add_enabled(one, egui::Button::new(t!("Rename"))).on_hover_text("F2").clicked() {
                 self.rename_picked();
             }
-            if ui.add_enabled(to_other, egui::Button::new(t!("Copy to other pane"))).on_hover_text("F5").clicked() {
-                self.send_to_other(out, false);
-            }
-            if ui.add_enabled(to_other, egui::Button::new(t!("Move to other pane"))).on_hover_text("F6").clicked() {
-                self.send_to_other(out, true);
+            // With one pane on a phone, they would only take its room.
+            if roomy {
+                if ui.add_enabled(to_other, egui::Button::new(t!("Copy to other pane"))).on_hover_text("F5").clicked() {
+                    self.send_to_other(out, false);
+                }
+                if ui.add_enabled(to_other, egui::Button::new(t!("Move to other pane"))).on_hover_text("F6").clicked() {
+                    self.send_to_other(out, true);
+                }
             }
             if ui
                 .add_enabled(any, egui::Button::new(t!("Delete")))
@@ -828,7 +832,7 @@ impl View {
         egui::Frame::new().fill(pal.hover_bg).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 6)).show(
             ui,
             |ui| {
-                ui.horizontal(|ui| match ask {
+                ui.horizontal_wrapped(|ui| match ask {
                     Ask::Delete(paths, permanent) => {
                         let what = match paths.as_slice() {
                             [one] => format!("\"{}\"", name_of(one)),
@@ -1089,6 +1093,10 @@ impl View {
         let mods = ui.input(|i| i.modifiers);
         let mut clicked = None;
         let mut opened = None;
+        let choosing = self.pick.is_some();
+        // A finger dragged over the list scrolls it.
+        let finger = crate::hooks::has_clear_area();
+        let sense = if finger { Sense::click() } else { Sense::click_and_drag() };
         let mut dropped: Option<(Vec<PathBuf>, PathBuf)> = None;
         let mut os_spots: Vec<(egui::Rect, PathBuf)> = Vec::new();
         let scroll_to = folder.scroll_to_cursor.then(|| folder.cursor.clone()).flatten();
@@ -1105,7 +1113,7 @@ impl View {
                 ui.label(RichText::new(note).color(pal.text_dim));
             }
             for entry in &shown {
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW), Sense::click_and_drag());
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW), sense);
                 if scroll_to.as_ref() == Some(&entry.path) {
                     ui.scroll_to_rect(rect, None);
                 }
@@ -1166,6 +1174,10 @@ impl View {
                 }
                 if resp.clicked() {
                     clicked = Some(entry.path.clone());
+                    // A finger opens with one tap, as a phone's own files do; holding shows the menu.
+                    if finger && (entry.is_dir || !choosing) {
+                        opened = Some(entry.clone());
+                    }
                 }
                 if resp.double_clicked() {
                     opened = Some(entry.clone());

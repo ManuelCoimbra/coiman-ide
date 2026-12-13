@@ -1334,6 +1334,8 @@ impl CodeApp {
         // A tab just brought to the front is scrolled into sight.
         let front = self.docs.get(self.active).map(|d| d.uid);
         let front_seen = egui::Id::unique("tab_in_front");
+        let view_seen_id = egui::Id::unique("view_tab_in_front");
+        let view_seen: Option<String> = ui.ctx().data(|d| d.get_temp(view_seen_id)).flatten();
         let show_front = ui.ctx().data(|d| d.get_temp::<Option<u64>>(front_seen)) != Some(front);
         ui.ctx().data_mut(|d| d.insert_temp(front_seen, front));
         let rows_of_tabs = fit == TabFit::Rows;
@@ -1682,6 +1684,10 @@ impl CodeApp {
                                 })
                                 .response;
                             let r = resp.rect;
+                            // Past the edge when it opens: the strip goes to it, once.
+                            if *shown && view_seen.as_ref() != Some(title) {
+                                ui.scroll_to_rect(r, None);
+                            }
                             if slanted {
                                 ui.painter().set(folder, slanted_tab(r, *shown));
                                 if *shown {
@@ -1734,6 +1740,9 @@ impl CodeApp {
             ui.ctx().request_repaint();
         }
         ui.ctx().data_mut(|d| d.insert_temp(seen, (in_sight, hidden)));
+        let in_front: Option<String> =
+            view_tabs.iter().find(|(.., shown)| *shown).map(|(_, title, _)| title.to_string());
+        ui.ctx().data_mut(|d| d.insert_temp(view_seen_id, in_front));
         if let Some(i) = select {
             self.hide_view_tabs();
             self.active = i;

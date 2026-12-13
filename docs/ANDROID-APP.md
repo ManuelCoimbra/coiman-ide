@@ -185,9 +185,13 @@ Found, for step 2:
   no modifier keys). The menus work.
 - ~~The app draws under the status bar unless full screen.~~ Done on 2026-12-13: it keeps clear of
   the bars and the keyboard, and Back closes what is on top.
-- A menu stays open after an item is tapped.
-- The File Manager is wider than a phone screen; some icons show as
-  boxes (no icon font for them on Android).
+- ~~A menu stays open after an item is tapped. The File Manager is wider than a phone screen; some
+  icons show as boxes.~~ Done on 2026-12-13, seen on the phone: one tap opens a folder, and symbols
+  come from Android's own fonts.
+
+Seen on the phone (2201116SG) on 2026-12-13: a JavaFX project opened, Run pressed once, its window
+shown; typing, a button and a long press (right click) reach it; completion in JavaFX code; **Close**
+ends the program. Not seen yet: a tablet, turning the screen, two fingers in a program's window.
 
 ## Needed from the owner
 

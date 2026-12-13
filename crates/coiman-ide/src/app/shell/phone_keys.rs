@@ -175,6 +175,8 @@ pub(crate) struct PhoneKeys {
     up: bool,
     /// Something took text in the last frame.
     wanted: bool,
+    /// The page was touched since Coiman started: no keyboard comes up before that.
+    touched: bool,
     /// The key to change keyboards was pressed.
     swap: bool,
     time: f64,
@@ -190,6 +192,12 @@ impl PhoneKeys {
         let was = self.own_up();
         self.up = false;
         was
+    }
+
+    /// The part of the page above the keys, for what floats near the cursor.
+    pub(crate) fn above(&self, page: Rect) -> Rect {
+        let top = self.caps.iter().map(|(r, _)| r.top()).fold(page.bottom(), f32::min);
+        Rect::from_min_max(page.min, pos2(page.right(), top))
     }
 
     /// The height of it all, in a page this high.
@@ -292,10 +300,15 @@ impl PhoneKeys {
             }
             Cap::Text(main, small) => {
                 let size = (rect.height() * 0.5).min(18.0);
-                let aside = if small.is_empty() { 0.0 } else { 2.5 };
+                // A mark of two characters needs more of the key: the letter makes room.
+                let aside = match small.len() {
+                    0 => vec2(0.0, 0.0),
+                    1 => vec2(-2.5, 2.5),
+                    _ => vec2(-6.0, 5.0),
+                };
                 let font = egui::FontId::monospace(size);
-                p.text(c + vec2(-aside, aside), Align2::CENTER_CENTER, self.cased(main), font, pal.text);
-                let font = egui::FontId::monospace((size * 0.6).max(8.0));
+                p.text(c + aside, Align2::CENTER_CENTER, self.cased(main), font, pal.text);
+                let font = egui::FontId::monospace((size * if small.len() > 1 { 0.5 } else { 0.6 }).max(8.0));
                 p.text(face.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, small, font, pal.text_dim);
             }
             _ => {
@@ -306,7 +319,7 @@ impl PhoneKeys {
 
     /// No keyboard is on screen.
     pub(crate) fn hide(&mut self) {
-        *self = Self { own: self.own, up: self.up, wanted: self.wanted, ..Self::default() };
+        *self = Self { own: self.own, up: self.up, wanted: self.wanted, touched: self.touched, ..Self::default() };
     }
 
     /// Takes the fingers on the keys out of the input, and puts in what they type.
@@ -553,6 +566,13 @@ impl crate::app::CodeApp {
             ctx.request_repaint();
         }
         let keys = &mut self.phone_keys;
+        if crate::hooks::has_clear_area() && !keys.touched {
+            keys.touched = ctx.input(|i| i.pointer.any_pressed());
+            if !keys.touched {
+                ctx.output_mut(|o| o.ime.take());
+                return;
+            }
+        }
         keys.own = self.settings.workbench.code_keyboard && crate::hooks::has_clear_area();
         if !keys.own {
             return;

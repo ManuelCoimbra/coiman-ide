@@ -141,7 +141,9 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
 1. **Language services**: one interface for what a language gets (completion, errors, go to
    definition), chosen per platform from the language servers found, with Coiman's own where
    none fits; the first languages through it on Windows, Linux, macOS and Android. Then the
-   HolyC and CURSED programming languages on it.
+   HolyC and CURSED programming languages on it, and a way to run them that Coiman brings itself
+   (asked for on 2026-12-13): no compiler for HolyC runs on Windows. Today Run uses `hcc` and
+   `cursed` when they are installed.
 2. **Right-to-left interface**: the window mirrored, then the interface in Hebrew, Arabic
    (Darija, Masri, Levantine), Hindi and Urdu ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)). **Done**;
    native speakers still have to read them.

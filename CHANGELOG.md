@@ -10,12 +10,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Android: programs, language servers and windows**. The app's terminal has bash, git and Python, and
   `linux install java` (or `cpp`, `node`, `python`, or any Ubuntu package) brings the rest, from an Ubuntu
   kept in the app's folder. C++, TypeScript, Python and Java have their language servers on the phone,
-  and programs that open windows (JavaFX, Swing, tkinter) show them in an **App window** tab.
+  and programs that open windows (JavaFX, Swing, tkinter) show them in an **App window** tab, whose
+  **Close** ends the program.
 - **Android: a keyboard for code**, optional: brackets and symbols without changing pages. A row of keys
   (Esc, Tab, Ctrl, Alt, arrows) sits above either keyboard, and its last key changes between them.
 - **Android: a page made for a phone**. The status bar, the navigation bar and the keyboard no longer cover
   anything, panels take the whole page, Back closes what is on top, long lines wrap, a finger scrolls the
   terminal, and text is copied from and pasted into other apps.
+- **Run starts more languages**: HolyC, CURSED, Fortran, COBOL, Clojure, Lean, Nix, D, Nim, Julia, Scala,
+  Groovy, Erlang, F# scripts, Raku, Tcl, Crystal and AWK, with the compiler or interpreter you have.
+- **JavaFX applications without a `main`** are found and run, through JavaFX's Maven plugin in a Maven project.
 - **Scripts and Settings**, a new extension: what a shell script deletes or overwrites, and what it would
   delete if a variable were empty; bash in a plain `sh` script; cron lines in words with their next run;
   `.env` and `appsettings` files side by side, with the value that wins and secrets hidden.

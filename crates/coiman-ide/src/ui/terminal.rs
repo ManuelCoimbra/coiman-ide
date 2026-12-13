@@ -1609,11 +1609,21 @@ fn resolve(color: Color, colors: &Colors) -> Color32 {
     }
 }
 
+/// The theme's terminal has a light background.
+fn on_light() -> bool {
+    theme::colors().editor_bg.intensity() > 0.5
+}
+
 /// The xterm 256-color palette.
 fn indexed(i: u8) -> Color32 {
     match i {
         0..16 => {
-            let (r, g, b) = ANSI[i as usize];
+            let (r, g, b) = match i {
+                // White text would not be seen on a light theme: grey, as other editors have it.
+                7 if on_light() => (0x55, 0x55, 0x55),
+                15 if on_light() => (0x76, 0x76, 0x76),
+                _ => ANSI[i as usize],
+            };
             crate::ui::signal::ansi(i, Color32::from_rgb(r, g, b))
         }
         16..232 => {

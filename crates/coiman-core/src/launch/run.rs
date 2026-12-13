@@ -124,8 +124,9 @@ fn children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
 /// Where a Java file's program starts.
 #[derive(Debug, PartialEq, Eq)]
 enum JavaMain {
-    /// The class holding `main`, with its package.
-    Class { package: String, class: String },
+    /// The class holding `main`, with its package; or a JavaFX application (`fx`), which Java starts
+    /// with or without a `main`.
+    Class { package: String, class: String, fx: bool },
     /// Java 25 compact source file: `void main()` with no class.
     Compact,
 }
@@ -148,6 +149,15 @@ fn has_main_method(body: Node, source: &str) -> bool {
     children(body).into_iter().any(|m| is_main_method(m, source))
 }
 
+/// A class that extends JavaFX's `Application`.
+fn is_fx(class: Node, source: &str) -> bool {
+    let Some(parent) = class.child_by_field_name("superclass") else { return false };
+    let parent = text(parent, source).trim_start_matches("extends").trim();
+    parent == FX_APPLICATION || (parent == "Application" && source.contains("import javafx.application."))
+}
+
+const FX_APPLICATION: &str = "javafx.application.Application";
+
 fn java_main(source: &str) -> Option<JavaMain> {
     let tree = parse(Lang::Java, source)?;
     let root = tree.root_node();
@@ -163,10 +173,11 @@ fn java_main(source: &str) -> Option<JavaMain> {
             }
             "class_declaration" | "enum_declaration" | "record_declaration" | "interface_declaration" => {
                 let body = node.child_by_field_name("body")?;
-                if has_main_method(body, source)
+                let fx = is_fx(node, source);
+                if (fx || has_main_method(body, source))
                     && let Some(name) = node.child_by_field_name("name")
                 {
-                    return Some(JavaMain::Class { package, class: text(name, source).to_owned() });
+                    return Some(JavaMain::Class { package, class: text(name, source).to_owned(), fx });
                 }
             }
             "method_declaration" if is_main_method(node, source) => return Some(JavaMain::Compact),
@@ -190,7 +201,7 @@ fn java_source_root(file: &Path, package: &str) -> PathBuf {
 }
 
 fn java_plan(file: &Path, main: &JavaMain, root: Option<&Path>) -> Result<RunPlan, String> {
-    let (package, class) = match main {
+    let (package, class, fx) = match main {
         JavaMain::Compact => {
             need("java", "Java")?;
             return Ok(RunPlan {
@@ -199,18 +210,22 @@ fn java_plan(file: &Path, main: &JavaMain, root: Option<&Path>) -> Result<RunPla
                 cwd: file.parent().unwrap_or(file).to_path_buf(),
             });
         }
-        JavaMain::Class { package, class } => (package, class),
+        JavaMain::Class { package, class, fx } => (package, class, *fx),
     };
     let full = if package.is_empty() { class.clone() } else { format!("{package}.{class}") };
     // A build tool knows the dependencies.
     if let Some(dir) = find_up(file, root, "pom.xml") {
         let mvn = crate::build::maven::find_mvn(&dir, root).ok_or_else(|| MAVEN_MISSING.to_owned())?;
-        let main_arg = quote(&format!("-Dexec.mainClass={full}"));
-        return Ok(RunPlan {
-            title: class.clone(),
-            command: mvn.command(&format!("-q compile exec:java {main_arg}")),
-            cwd: dir,
-        });
+        // JavaFX's own plugin puts its modules where Java looks for them, and needs no `main`.
+        let command = if fx {
+            let pom = std::fs::read_to_string(dir.join("pom.xml")).unwrap_or_default();
+            let has_plugin = pom.contains("javafx-maven-plugin");
+            let goal = if has_plugin { "javafx:run" } else { "org.openjfx:javafx-maven-plugin:0.0.8:run" };
+            format!("-q {goal} {}", quote(&format!("-Djavafx.mainClass={full}")))
+        } else {
+            format!("-q compile exec:java {}", quote(&format!("-Dexec.mainClass={full}")))
+        };
+        return Ok(RunPlan { title: class.clone(), command: mvn.command(&command), cwd: dir });
     }
     let gradle = ["build.gradle", "build.gradle.kts"].iter().find_map(|f| find_up(file, root, f));
     if let Some(dir) = gradle {
@@ -254,7 +269,7 @@ fn java(file: &Path, source: &str, root: Option<&Path>) -> Result<Outcome, Strin
         let Ok(text) = std::fs::read_to_string(&other) else { continue };
         if let Some(main) = java_main(&text) {
             let mut plan = java_plan(&other, &main, root)?;
-            if let JavaMain::Class { package, class } = &main
+            if let JavaMain::Class { package, class, .. } = &main
                 && !package.is_empty()
             {
                 plan.title = format!("{package}.{class}");
@@ -376,7 +391,16 @@ pub fn program_lines(file: &Path, source: &str) -> Vec<usize> {
     if source.starts_with("#!") {
         lines.push(0);
     }
-    let found: Vec<usize> = source.lines().enumerate().filter(|(_, l)| is_start(l.trim())).map(|(at, _)| at).collect();
+    let mut found: Vec<usize> =
+        source.lines().enumerate().filter(|(_, l)| is_start(l.trim())).map(|(at, _)| at).collect();
+    // A JavaFX application with no `main`.
+    if extension == "java" && found.is_empty() {
+        found.extend(
+            source
+                .lines()
+                .position(|l| l.contains("extends Application") || l.contains(FX_APPLICATION) && l.contains("extends")),
+        );
+    }
     // Where the syntax tells better than the words do.
     let confirmed = match extension.as_str() {
         "java" => java_main(source).is_some(),
@@ -1149,6 +1173,48 @@ const RUNNABLE_TYPES: &[&str] = &[
 const PROJECT_FILES: &[&str] =
     &["Cargo.toml", "package.json", "CMakeLists.txt", "Makefile", "makefile", "GNUmakefile", "Dockerfile"];
 
+/// Languages one program runs or builds: their file types, their name, and the command.
+/// `{file}` is the file; `{exe}` a program the command makes, which then runs.
+const OTHER_TYPES: &[(&[&str], &str, &str)] = &[
+    (&["hc"], "HolyC", "hcc -jit {file}"),
+    (&["💀"], "CURSED", "cursed {file}"),
+    (&["f90", "f95", "f03", "f08", "f", "for", "fpp", "ftn"], "Fortran", "gfortran {file} -o {exe}"),
+    (&["cbl", "cob"], "COBOL", "cobc -x -o {exe} {file}"),
+    (&["clj", "cljc"], "Clojure", "clojure -M {file}"),
+    (&["bb"], "Babashka", "bb {file}"),
+    (&["lean"], "Lean", "lean --run {file}"),
+    (&["nix"], "Nix", "nix-instantiate --eval --strict {file}"),
+    (&["d"], "D", "rdmd {file}"),
+    (&["nim"], "Nim", "nim r {file}"),
+    (&["jl"], "Julia", "julia {file}"),
+    (&["scala", "sc"], "Scala", "scala {file}"),
+    (&["groovy"], "Groovy", "groovy {file}"),
+    (&["erl", "escript"], "Erlang", "escript {file}"),
+    (&["fsx"], "F#", "dotnet fsi {file}"),
+    (&["raku"], "Raku", "raku {file}"),
+    (&["tcl"], "Tcl", "tclsh {file}"),
+    (&["cr"], "Crystal", "crystal run {file}"),
+    (&["awk"], "AWK", "awk -f {file}"),
+];
+
+fn other_type(ext: &str) -> Option<(&'static str, &'static str)> {
+    OTHER_TYPES.iter().find(|(types, ..)| types.contains(&ext)).map(|(_, name, command)| (*name, *command))
+}
+
+fn other_run(language: &str, template: &str, file: &Path) -> Result<Outcome, String> {
+    need(template.split(' ').next().unwrap_or_default(), language)?;
+    let stem = stem_of(file);
+    let mut command = template.replace("{file}", &q(file));
+    if template.contains("{exe}") {
+        let out = build_dir(&format!("native-{stem}"));
+        std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+        let exe = out.join(exe_name(&stem));
+        command = then(&command.replace("{exe}", &q(&exe)), &call(&exe));
+    }
+    let cwd = file.parent().unwrap_or(file).to_path_buf();
+    Ok(Outcome::Run(RunPlan { title: name_of(file), command, cwd }))
+}
+
 /// Whether a file could run, judged from its name alone: cheap enough for every
 /// frame. Whether it really does takes `plan`.
 pub fn may_run(file: &Path) -> bool {
@@ -1156,6 +1222,7 @@ pub fn may_run(file: &Path) -> bool {
     let name = name_of(file);
     let data_run = crate::language::lsp::registry::by_extension(&ext, false).is_some_and(|l| l.run.is_some());
     data_run
+        || other_type(&ext).is_some()
         || PROJECT_FILES.contains(&name.as_str())
         || COMPOSE_FILES.contains(&name.as_str())
         || (RUNNABLE_TYPES.contains(&ext.as_str()) && never_runs(file, &ext).is_none())
@@ -1261,6 +1328,7 @@ pub fn plan(file: &Path, source: &str, root: Option<&Path>) -> Result<Outcome, S
                 crate::language::lsp::registry::by_extension(&ext, false).and_then(|l| l.run).unwrap_or_default();
             data_run(template, file, root)
         }
+        _ if let Some((language, command)) = other_type(&ext) => other_run(language, command, file),
         _ => Err(crate::t!(
             "Coiman IDE doesn't know how to run {file}. A run configuration can: add it in Run: Open Configurations, then press Ctrl+F5",
             file = name_of(file)
@@ -1447,13 +1515,28 @@ default:
     fn finds_the_java_main_class_and_package() {
         let src =
             "package com.app;\nclass Helper {}\npublic class Main {\n  public static void main(String[] a) {}\n}\n";
-        assert_eq!(java_main(src), Some(JavaMain::Class { package: "com.app".into(), class: "Main".into() }));
+        assert_eq!(
+            java_main(src),
+            Some(JavaMain::Class { package: "com.app".into(), class: "Main".into(), fx: false })
+        );
         assert_eq!(java_main("class Helper { void run() {} }"), None);
         assert_eq!(java_main("void main() { }"), Some(JavaMain::Compact));
         let root = java_source_root(Path::new("/p/src/main/java/com/app/Main.java"), "com.app");
         assert_eq!(root, Path::new("/p/src/main/java"));
         // Folders that don't match the package: the file's own folder.
         assert_eq!(java_source_root(Path::new("/p/Main.java"), "demo"), Path::new("/p"));
+    }
+
+    #[test]
+    fn a_javafx_application_needs_no_main() {
+        let src = "import javafx.application.Application;\npublic class Hello extends Application {\n  public void start(Stage s) {}\n}\n";
+        assert_eq!(java_main(src), Some(JavaMain::Class { package: String::new(), class: "Hello".into(), fx: true }));
+        assert_eq!(program_lines(Path::new("Hello.java"), src), [1]);
+        assert!(java_main("class Hello extends javafx.application.Application {}").is_some());
+        // Another library's Application, or one that only has the name.
+        let other = "import com.example.Application;\nclass Hello extends Application {}";
+        assert_eq!(java_main(other), None);
+        assert!(program_lines(Path::new("Hello.java"), other).is_empty());
     }
 
     #[test]
@@ -1616,6 +1699,12 @@ default:
     #[test]
     fn may_run_agrees_with_plan() {
         for ext in RUNNABLE_TYPES {
+            let file = PathBuf::from(format!("/no/such/place/a.{ext}"));
+            assert!(may_run(&file), "{ext}");
+            let known = plan(&file, "", None).map_or_else(|e| !e.contains("doesn't know"), |_| true);
+            assert!(known, "plan has no way to run .{ext}");
+        }
+        for ext in OTHER_TYPES.iter().flat_map(|(types, ..)| *types) {
             let file = PathBuf::from(format!("/no/such/place/a.{ext}"));
             assert!(may_run(&file), "{ext}");
             let known = plan(&file, "", None).map_or_else(|e| !e.contains("doesn't know"), |_| true);

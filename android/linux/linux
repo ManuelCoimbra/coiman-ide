@@ -45,6 +45,7 @@ enter() {
 screen() {
     [ -x "$root/usr/bin/Xtigervnc" ] || return 0
     if [ -f "$box/screen.pid" ] && kill -0 "$(cat "$box/screen.pid")" 2>/dev/null; then return 0; fi
+    screen_files
     rm -f "$root/tmp/.X1-lock" "$root/tmp/.X11-unix/X1" "$socket"
     mkdir -p "$root/tmp/.X11-unix" "$box"
     # On its own: proot waits for every child it has, and Ctrl+C or a closed terminal isn't for it.
@@ -54,6 +55,40 @@ screen() {
         [ -S "$root/tmp/.X11-unix/X1" ] && return 0
         sleep 0.25
     done
+}
+
+# What the screen of the programs' windows runs on. Written at each start: an older Ubuntu gets what changed.
+screen_files() {
+    [ -d "$root/usr/local/bin" ] || return 0
+    cat >"$root/usr/local/bin/coiman-screen" <<'SCREEN'
+#!/bin/sh
+Xtigervnc :1 -rfbport -1 -rfbunixpath /tmp/coiman-screen -rfbunixmode 0600 -SecurityTypes None \
+    -geometry 720x1280 -depth 24 -nolisten tcp -AlwaysShared -desktop Coiman &
+server=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -S /tmp/.X11-unix/X1 ] && break
+    sleep 0.2
+done
+openbox --config-file /usr/local/share/coiman-openbox.xml &
+wait $server
+SCREEN
+    chmod 755 "$root/usr/local/bin/coiman-screen"
+    mkdir -p "$root/usr/local/share"
+    # A phone has room for one window: an ordinary one fills the screen, a dialog floats over it.
+    cat >"$root/usr/local/share/coiman-openbox.xml" <<'OPENBOX'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <focus><focusNew>yes</focusNew></focus>
+  <placement><policy>Smart</policy><center>yes</center></placement>
+  <theme><name>Clearlooks</name><titleLayout>LC</titleLayout><keepBorder>no</keepBorder></theme>
+  <keyboard><keybind key="A-F4"><action name="Close"/></keybind></keyboard>
+  <desktops><number>1</number><popupTime>0</popupTime></desktops>
+  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context>
+    <context name="Titlebar"><mousebind button="Left" action="Drag"><action name="Move"/></mousebind></context>
+    <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context></mouse>
+  <applications><application type="normal"><maximized>yes</maximized></application></applications>
+</openbox_config>
+OPENBOX
 }
 
 # A link for each of Ubuntu's programs that this system doesn't have itself.
@@ -109,34 +144,6 @@ setup() {
     # No services run in here.
     printf '#!/bin/sh\nexit 101\n' >"$root.new/usr/sbin/policy-rc.d"
     chmod 755 "$root.new/usr/sbin/policy-rc.d"
-    cat >"$root.new/usr/local/bin/coiman-screen" <<'SCREEN'
-#!/bin/sh
-Xtigervnc :1 -rfbport -1 -rfbunixpath /tmp/coiman-screen -rfbunixmode 0600 -SecurityTypes None \
-    -geometry 720x1280 -depth 24 -nolisten tcp -AlwaysShared -desktop Coiman &
-server=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    [ -S /tmp/.X11-unix/X1 ] && break
-    sleep 0.2
-done
-openbox --config-file /usr/local/share/coiman-openbox.xml &
-wait $server
-SCREEN
-    chmod 755 "$root.new/usr/local/bin/coiman-screen"
-    mkdir -p "$root.new/usr/local/share"
-    # A phone has room for one window: an ordinary one fills the screen, a dialog floats over it.
-    cat >"$root.new/usr/local/share/coiman-openbox.xml" <<'OPENBOX'
-<?xml version="1.0" encoding="UTF-8"?>
-<openbox_config xmlns="http://openbox.org/3.4/rc">
-  <focus><focusNew>yes</focusNew></focus>
-  <placement><policy>Smart</policy><center>yes</center></placement>
-  <theme><name>Clearlooks</name><titleLayout>LC</titleLayout><keepBorder>no</keepBorder></theme>
-  <desktops><number>1</number><popupTime>0</popupTime></desktops>
-  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context>
-    <context name="Titlebar"><mousebind button="Left" action="Drag"><action name="Move"/></mousebind></context>
-    <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context></mouse>
-  <applications><application type="normal"><maximized>yes</maximized></application></applications>
-</openbox_config>
-OPENBOX
     rm -rf "$root"
     mv "$root.new" "$root" || exit 1
     ( enter /usr/bin/apt-get update ) || fail "Ubuntu's list of packages could not be read"

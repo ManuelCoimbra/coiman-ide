@@ -204,13 +204,25 @@ impl CodeApp {
         let response = ui.allocate_rect(room, Sense::click_and_drag());
         self.app_window.draw(ui, &response);
         if close {
-            self.close_app_window_tab();
+            self.app_window.close_program();
         }
         true
     }
 }
 
 impl AppWindow {
+    /// Asks the window in front to close, as its own close button would: a program with something
+    /// unsaved can still ask. The tab goes with the last window.
+    pub(crate) fn close_program(&self) {
+        const ALT: u32 = 0xffe9;
+        const F4: u32 = 0xffc1;
+        self.with(|s| {
+            for (key, down) in [(ALT, true), (F4, true), (F4, false), (ALT, false)] {
+                s.key(key, down);
+            }
+        });
+    }
+
     fn draw(&mut self, ui: &egui::Ui, response: &egui::Response) {
         let slot = self.screen.clone();
         let slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
