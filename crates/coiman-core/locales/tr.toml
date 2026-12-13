@@ -2718,4 +2718,7 @@
 "Keyboard" = "Klavye"
 "Type in the program's window" = "Programın penceresine yaz"
 "Code keyboard" = "Kod klavyesi"
+"Keyboard suggestions in code" = "Kodda klavye önerileri"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "Telefonda veya tablette, sistem klavyesi yalnızca metinde değil, kodda da sözcük önerir ve düzeltir."
+"Programs running" = "Çalışan programlar"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "Telefonda veya tablette Coiman'ın kendi klavyesiyle yazın: ayraçların ve simgelerin kendi tuşları vardır."

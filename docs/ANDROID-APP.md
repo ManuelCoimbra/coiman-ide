@@ -191,7 +191,21 @@ Found, for step 2:
 
 Seen on the phone (2201116SG) on 2026-12-13: a JavaFX project opened, Run pressed once, its window
 shown; typing, a button and a long press (right click) reach it; completion in JavaFX code; **Close**
-ends the program. Not seen yet: a tablet, turning the screen, two fingers in a program's window.
+ends the program. Not seen yet: turning the screen, two fingers in a program's window.
+
+Seen on the tablet (SM-X510, Android 16) on 2026-12-13: the terminal; typing with the tablet's own
+keyboard in the editor, the terminal and Settings (a suggestion taken, an accent, fast typing); the
+keyboard called once and staying; a field in Settings kept in sight above it; unsaved text and the
+cursor back after Android had closed the app; a job going on with the app out of sight, its
+notification, and **Stop** in it. Not seen yet: typing by swiping or by voice, and Gboard (a crash with
+it was reported; what is thought to be its cause is fixed).
+
+## Agreed next (2026-12-13)
+
+In this order, each checked on the tablet and the phone: files from other apps (**Open with**, Share,
+Downloads); selection handles and a small Cut, Copy and Paste bar; a tablet layout (code and the App
+window side by side, a hardware keyboard, a mouse); less memory; one page to add and remove languages;
+wrapped lines that keep their indent; small comforts (vibration, shortcuts to recent projects).
 
 ## Needed from the owner
 

@@ -1762,6 +1762,7 @@ impl CodeApp {
         let mut go_back = false;
         let rgb = |c: u32| signal(egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8));
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            theme::keep_typed_in_sight(ui);
             if !panel.back.is_empty() && ui.button(format!("← {}", t!("Back"))).clicked() {
                 go_back = true;
             }

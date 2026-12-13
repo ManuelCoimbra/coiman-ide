@@ -17,6 +17,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Android: a page made for a phone**. The status bar, the navigation bar and the keyboard no longer cover
   anything, panels take the whole page, Back closes what is on top, long lines wrap, a finger scrolls the
   terminal, and text is copied from and pasted into other apps.
+- **Android: the phone's keyboard types as in other apps**, with accents, suggestions and corrections (off
+  in code, where they would change names; there is a setting). It comes once and stays, and opening a file
+  no longer brings it up.
+- **Android: long jobs go on behind a notification** when you leave the app, with a **Stop** button.
+- **Android: nothing lost when the system closes the app**: unsaved text and the cursor come back.
+- **Android: a new icon** that takes the launcher's shape, without the white square.
 - **Run starts more languages**: HolyC, CURSED, Fortran, COBOL, Clojure, Lean, Nix, D, Nim, Julia, Scala,
   Groovy, Erlang, F# scripts, Raku, Tcl, Crystal and AWK, with the compiler or interpreter you have.
 - **JavaFX applications without a `main`** are found and run, through JavaFX's Maven plugin in a Maven project.
@@ -110,6 +116,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - **Linux and Android**: with a folder open, Coiman could redraw without end and use most of a processor
   core: reading a file counted as a change in the folder.
+- **Android: Settings** no longer closes the app when a tall keyboard leaves little room, and the field you
+  type in stays in sight above the keyboard (the same in notebooks, plugin panels, debugging and merges).
 - **Java**: two projects open at once shared one index, and the second one's server could not start.
 - An enlarged panel keeps its margins: its text no longer touches the window's edge.
 - **CSS, SCSS and Less warnings** (unknown properties and the like) appear. The language server asked

@@ -521,8 +521,9 @@ impl CodeApp {
             egui::pos2(sheet.right() + 16.0, sheet.top() + 22.0)
         };
         let mut clicked = false;
+        // As high as the sheet itself: a window over the sheet covers it too.
         egui::Area::new(egui::Id::unique(salt))
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Middle)
             .fixed_pos(center - egui::vec2(12.0, 12.0))
             .show(ctx, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), Sense::click());

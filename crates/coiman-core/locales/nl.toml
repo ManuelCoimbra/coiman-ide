@@ -2718,4 +2718,7 @@
 "Keyboard" = "Toetsenbord"
 "Type in the program's window" = "Typen in het venster van het programma"
 "Code keyboard" = "Codetoetsenbord"
+"Keyboard suggestions in code" = "Toetsenbordsuggesties in code"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "Op een telefoon of tablet stelt het toetsenbord van het systeem ook in code woorden voor en verbetert ze, niet alleen in tekst."
+"Programs running" = "Actieve programma's"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "Typ op een telefoon of tablet met Coimans eigen toetsenbord: haakjes en symbolen hebben eigen toetsen."

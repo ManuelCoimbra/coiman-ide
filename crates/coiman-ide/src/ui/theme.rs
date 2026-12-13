@@ -33,6 +33,49 @@ mod here {
     }
 }
 
+/// `value` held between two edges; at the first one when they cross, as in a window with too little
+/// room (a tall keyboard on a tablet), where `clamp` would end Coiman.
+pub fn within(value: f32, from: f32, to: f32) -> f32 {
+    value.min(to).max(from)
+}
+
+/// In a scrolling page: scrolls to the field being typed in when the room changes. A keyboard that
+/// comes up covers the lower half of the page, where the tapped field may be; out of sight, it
+/// would also let go of the keyboard.
+pub fn keep_typed_in_sight(ui: &egui::Ui) {
+    #[derive(Clone, Copy)]
+    struct Room {
+        height: f32,
+        changed: f64,
+        /// How far down the field the tap was, for one taller than the room.
+        tapped: f32,
+    }
+    let id = ui.scope_id().with("room");
+    let (height, now) = (ui.clip_rect().height(), ui.input(|i| i.time));
+    let start = Room { height, changed: f64::NEG_INFINITY, tapped: 0.0 };
+    let mut room = ui.data(|d| d.get_temp::<Room>(id)).unwrap_or(start);
+    let typed = ui.memory(|m| m.focused()).and_then(|f| ui.ctx().read_response(f));
+    let field = typed.filter(|r| r.layer_id == ui.layer_id()).map(|r| r.rect);
+    if (height - room.height).abs() > 1.0 {
+        // Android's keyboard slides in: the room changes over some frames.
+        if now - room.changed > 0.5 {
+            let at = ui.input(|i| i.pointer.latest_pos()).filter(|p| field.is_some_and(|f| f.contains(*p)));
+            room.tapped = at.zip(field).map_or(0.0, |(p, f)| p.y - f.top());
+        }
+        (room.height, room.changed) = (height, now);
+    }
+    ui.data_mut(|d| d.insert_temp(id, room));
+    if let Some(field) = field.filter(|_| now - room.changed <= 0.5) {
+        let line = if field.height() < height * 0.6 {
+            field
+        } else {
+            egui::Rect::from_x_y_ranges(field.x_range(), egui::Rangef::point(field.top() + room.tapped).expand(12.0))
+        };
+        ui.scroll_to_rect(line.expand(12.0), None);
+        ui.ctx().request_repaint();
+    }
+}
+
 /// A row laid out in reading order: from the left, or from the right when the interface reads
 /// from the right.
 pub fn reading_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {

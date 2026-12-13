@@ -571,6 +571,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "workbench",
+                "keyboard_suggestions",
+                "Keyboard suggestions in code",
+                "On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text.",
+                Kind::Toggle,
+            ),
+            row(
+                "workbench",
                 "ui_font_size",
                 "Interface font size",
                 "Menus, side bar, tabs and status bar.",
@@ -1240,6 +1247,7 @@ impl CodeApp {
             });
             ui.add_space(6.0);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                theme::keep_typed_in_sight(ui);
                 for (title, rows) in SECTIONS {
                     let rows: Vec<&Row> = rows.iter().filter(|r| matches(r)).collect();
                     if rows.is_empty() {
@@ -1364,7 +1372,7 @@ impl CodeApp {
         // the window each frame, so shrinking the window never leaves Settings cut off.
         // The content's width: the frame adds its margins (18 each side) and the gap to the edge.
         let width = if room.x < 700.0 { room.x - 52.0 } else { (room.x * 0.8).min(860.0) };
-        let size = egui::vec2(width.max(200.0), (room.y * 0.86).clamp(200.0, room.y - 80.0));
+        let size = egui::vec2(width.max(200.0), window_height(room.y));
         let narrow = size.x < 600.0;
         let pal = theme::colors();
         egui::Window::new(RichText::new(t!("Settings")).size(17.0).strong())
@@ -1415,7 +1423,8 @@ impl CodeApp {
                 theme::reading_row_wrapped(ui, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
                     for (title, rows) in SECTIONS {
-                        if !rows.iter().any(matches) {
+                        // With a tall keyboard up, the rows get the little room there is.
+                        if room.y < LOW_ROOM || !rows.iter().any(matches) {
                             continue;
                         }
                         let picked = state.jump == Some(*title);
@@ -1442,6 +1451,7 @@ impl CodeApp {
                 });
                 ui.add_space(8.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    theme::keep_typed_in_sight(ui);
                     // Larger than the rest of the workbench: this is a page for reading.
                     let style = ui.style_mut();
                     for (text, scale) in [
@@ -1576,5 +1586,61 @@ impl CodeApp {
         if let Err(e) = result {
             self.status = Some(e);
         }
+    }
+}
+
+/// Under this much height, Settings leaves out what isn't a setting.
+const LOW_ROOM: f32 = 360.0;
+
+/// The Settings window's height in a room this high: most of it, all but the title's when low.
+fn window_height(room: f32) -> f32 {
+    (room * 0.86).min(room - 80.0).max(80.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_open_in_any_room() {
+        for room in 0..1200 {
+            let height = window_height(room as f32);
+            assert!(height >= 80.0 && (height <= room as f32 || room < 80), "{room}: {height}");
+        }
+        assert_eq!(theme::within(5.0, 10.0, 0.0), 10.0);
+    }
+
+    #[test]
+    fn a_keyboard_coming_up_leaves_the_typed_field_in_sight() {
+        let ctx = egui::Context::default();
+        let mut text = String::new();
+        let mut frame = |height: f32, time: f64, focus: bool| {
+            let (mut field, mut seen) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, height));
+            let input = egui::RawInput { screen_rect: Some(screen), time: Some(time), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    theme::keep_typed_in_sight(ui);
+                    seen = ui.clip_rect();
+                    ui.add_space(500.0);
+                    let edit = ui.text_edit_singleline(&mut text);
+                    if focus {
+                        edit.request_focus();
+                    }
+                    field = edit.rect;
+                    ui.add_space(40.0);
+                });
+            });
+            out.textures_delta.clear();
+            (field, seen)
+        };
+        for n in 0..5 {
+            frame(700.0, f64::from(n) * 0.016, n == 1);
+        }
+        for n in 5..60 {
+            frame(220.0, f64::from(n) * 0.016, false);
+        }
+        let (field, seen) = frame(220.0, 1.0, false);
+        assert!(seen.contains_rect(field), "{field:?} in {seen:?}");
     }
 }

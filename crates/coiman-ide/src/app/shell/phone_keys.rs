@@ -177,6 +177,17 @@ pub(crate) struct PhoneKeys {
     wanted: bool,
     /// The page was touched since Coiman started: no keyboard comes up before that.
     touched: bool,
+    /// The editor took the focus by itself, when a file opened: no keyboard until its text is tapped.
+    reading: bool,
+    /// The editor takes text.
+    editing: bool,
+    /// Since when it doesn't, if it did before.
+    away: Option<f64>,
+    typing: Option<Typing>,
+    /// What the phone's keyboard was last told.
+    told: crate::hooks::Typing,
+    /// Counts the taps in fields whose text isn't known here: the cursor may have moved.
+    taps: u32,
     /// The key to change keyboards was pressed.
     swap: bool,
     time: f64,
@@ -319,7 +330,19 @@ impl PhoneKeys {
 
     /// No keyboard is on screen.
     pub(crate) fn hide(&mut self) {
-        *self = Self { own: self.own, up: self.up, wanted: self.wanted, touched: self.touched, ..Self::default() };
+        *self = Self {
+            own: self.own,
+            up: self.up,
+            wanted: self.wanted,
+            touched: self.touched,
+            reading: self.reading,
+            editing: self.editing,
+            away: self.away,
+            typing: self.typing.take(),
+            told: std::mem::take(&mut self.told),
+            taps: self.taps,
+            ..Self::default()
+        };
     }
 
     /// Takes the fingers on the keys out of the input, and puts in what they type.
@@ -565,13 +588,29 @@ impl crate::app::CodeApp {
             }
             ctx.request_repaint();
         }
+        let editor = self.editor_focused(ctx);
         let keys = &mut self.phone_keys;
-        if crate::hooks::has_clear_area() && !keys.touched {
-            keys.touched = ctx.input(|i| i.pointer.any_pressed());
-            if !keys.touched {
+        if crate::hooks::has_clear_area() {
+            keys.touched |= ctx.input(|i| i.pointer.any_pressed());
+            let text = ctx.output(|o| o.ime.as_ref().map(|i| i.rect)).filter(|_| editor);
+            let now = ctx.input(|i| i.time);
+            if let Some(text) = text {
+                let tapped = ctx.input(|i| {
+                    let touched = i.pointer.any_click() || i.pointer.any_pressed();
+                    touched && i.pointer.interact_pos().is_some_and(|p| text.contains(p))
+                });
+                let away = if keys.editing { keys.away.map_or(0.0, |since| now - since) } else { f64::INFINITY };
+                keys.reading = held_back(keys.reading, away, tapped);
+                (keys.editing, keys.away) = (true, None);
+            } else if !editor {
+                keys.away.get_or_insert(now);
+            }
+            if !keys.touched || (editor && keys.reading) {
                 ctx.output_mut(|o| o.ime.take());
+                (keys.up, keys.wanted, keys.typing) = (false, false, None);
                 return;
             }
+            keys.hold_steady(ctx, self.keyboard_up);
         }
         keys.own = self.settings.workbench.code_keyboard && crate::hooks::has_clear_area();
         if !keys.own {
@@ -588,6 +627,42 @@ impl crate::app::CodeApp {
         }
         if !keys.fingers.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(REPEAT));
+        }
+    }
+
+    /// Tells the port's keyboard what takes text now, instead of leaving it to the window.
+    pub(crate) fn tell_keyboard(&mut self, ctx: &egui::Context) {
+        let Some(tell) = crate::hooks::keyboard() else { return };
+        let asked = ctx.output_mut(|o| o.ime.take());
+        let again = ctx.data_mut(|d| d.remove_temp::<bool>(call_again())).unwrap_or(false);
+        let mut now = crate::hooks::Typing { seen: crate::hooks::typed_seen(), again, ..Default::default() };
+        if let Some(asked) = asked {
+            use crate::hooks::TypingKind;
+            let focused = ctx.memory(|m| m.focused()).map_or(1, |id| id.value());
+            let mut field = focused;
+            if asked.purpose == egui::IMEPurpose::Terminal {
+                now.kind = TypingKind::Terminal;
+            } else if self.editor_focused(ctx) {
+                let doc = &self.docs[self.active];
+                let prose = matches!(doc.extension().as_str(), "md" | "markdown" | "txt" | "adoc" | "rst" | "tex");
+                if prose || self.settings.workbench.keyboard_suggestions {
+                    now.kind = TypingKind::Prose;
+                }
+                now.line = line_around(&doc.buffer);
+            }
+            if now.line.is_none() {
+                let click = ctx.input(|i| i.pointer.any_click());
+                self.phone_keys.taps = self.phone_keys.taps.wrapping_add(u32::from(click));
+                field ^= u64::from(self.phone_keys.taps) << 32;
+            }
+            now.field = (field as i64).max(i64::MIN + 1);
+            if now.field == 0 {
+                now.field = 1;
+            }
+        }
+        if now != self.phone_keys.told {
+            tell(&now);
+            self.phone_keys.told = crate::hooks::Typing { again: false, ..now };
         }
     }
 
@@ -608,6 +683,96 @@ impl crate::app::CodeApp {
             self.change_font_zoom(ctx, part, size);
         }
     }
+}
+
+/// What last took text.
+#[derive(Clone, Copy)]
+struct Typing {
+    field: Option<egui::Id>,
+    asked: egui::output::IMEOutput,
+    /// When it last asked for the keyboard itself.
+    last: f64,
+    /// When the keyboard was last called up.
+    called: f64,
+}
+
+/// The cursor's line and the cursor's place in it, in UTF-16 units. A very long line is left out:
+/// it would go to the keyboard whole at each letter.
+fn line_around(buffer: &coiman_core::editor::buffer::Buffer) -> Option<(String, usize)> {
+    let head = buffer.primary().head;
+    let (line, _) = buffer.line_col(head);
+    let start = buffer.line_start(line - 1);
+    let text: String = buffer.rope().line(line - 1).chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
+    let cursor = text.chars().take(head - start).map(char::len_utf16).sum();
+    (text.len() <= 2000).then_some((text, cursor))
+}
+
+/// Whether the phone's keyboard is to be put away and called up again, in egui's memory.
+fn call_again() -> egui::Id {
+    egui::Id::unique("call_the_keyboard_again")
+}
+
+/// egui restarts the keyboard whenever the focus moves or a field is tapped, to end a word half
+/// written. On Android that puts it away and calls it up, in plain sight: only Coiman says when.
+pub(crate) struct SteadyKeyboard;
+
+impl egui::Plugin for SteadyKeyboard {
+    fn debug_name(&self) -> &'static str {
+        "steady keyboard"
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let again = ctx.data_mut(|d| d.remove_temp::<bool>(call_again())).unwrap_or(false);
+        if let Some(ime) = &mut output.platform_output.ime {
+            ime.should_interrupt_composition = again;
+        }
+    }
+}
+
+/// How long the keyboard waits for another field to take text before it goes.
+const GAP: f64 = 0.3;
+
+/// How long the phone's keyboard may take to come up.
+const COMING_UP: f64 = 1.0;
+
+impl PhoneKeys {
+    /// Keeps the keyboard up while the same field has the focus, and over a moment without one. A
+    /// field the keyboard covers asks for nothing: the keyboard would go, show the field, and come
+    /// back, again and again. `up`: it is on screen.
+    fn hold_steady(&mut self, ctx: &egui::Context, up: bool) {
+        let (now, tap) = ctx.input(|i| (i.time, i.pointer.interact_pos().filter(|_| i.pointer.any_click())));
+        let focused = ctx.memory(|m| m.focused());
+        let typing = self.typing.take();
+        let mut typing = match (ctx.output(|o| o.ime), typing) {
+            (Some(asked), before) => {
+                Typing { field: focused, asked, last: now, called: before.map_or(now, |b| b.called) }
+            }
+            (None, Some(before)) if stays(before.field, focused, now - before.last) => {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(GAP));
+                before
+            }
+            _ => return,
+        };
+        // One put away by hand comes back when its field is tapped, not a button elsewhere.
+        let tapped = tap.is_some_and(|at| typing.asked.rect.expand(8.0).contains(at));
+        if tapped && !up && now - typing.called > COMING_UP {
+            typing.called = now;
+            ctx.data_mut(|d| d.insert_temp(call_again(), true));
+        }
+        ctx.output_mut(|o| o.ime = Some(typing.asked));
+        self.typing = Some(typing);
+    }
+}
+
+fn stays(field: Option<egui::Id>, focused: Option<egui::Id>, since: f64) -> bool {
+    (field.is_some() && field == focused) || since < GAP
+}
+
+/// Whether the keyboard stays away from the editor: when the focus came to it without a tap in its
+/// text. `away`: for how long it had no focus; a moment (a completion picked from its list) changes
+/// nothing.
+fn held_back(before: bool, away: f64, tapped: bool) -> bool {
+    !tapped && (before || away > 0.6)
 }
 
 #[cfg(test)]
@@ -780,5 +945,34 @@ mod tests {
             vec![touch(1, TouchPhase::Start, space), touch(1, TouchPhase::Move, left), touch(1, TouchPhase::End, left)];
         let events = after(&mut keys, events);
         assert_eq!((presses(&events, Key::ArrowLeft), text(&events).as_str()), (3, ""));
+    }
+
+    #[test]
+    fn the_keyboard_gets_the_line_around_the_cursor() {
+        use coiman_core::editor::buffer::{Buffer, Selection};
+        let mut buffer = Buffer::new("first\r\nol\u{e1} \u{1f600} x\nlast");
+        let at = buffer.line_start(1) + 5;
+        buffer.set_single(Selection::cursor(at));
+        // The face is one character, and two units.
+        assert_eq!(line_around(&buffer), Some(("ol\u{e1} \u{1f600} x".to_owned(), 6)));
+    }
+
+    #[test]
+    fn the_keyboard_stays_for_a_covered_field() {
+        let (a, b) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
+        assert!(stays(a, a, 60.0), "covered, still typed in");
+        assert!(stays(a, None, 0.1) && !stays(a, None, 0.5));
+        assert!(!stays(a, b, 0.5) && !stays(None, None, 0.5));
+    }
+
+    #[test]
+    fn the_keyboard_waits_for_a_tap_in_the_text() {
+        // A file opens: to read. A tap in it: to write, until the focus goes for longer.
+        assert!(held_back(false, f64::INFINITY, false));
+        assert!(held_back(true, 0.0, false));
+        assert!(!held_back(true, 0.0, true));
+        assert!(!held_back(false, 0.0, false), "still there, however long nothing was drawn");
+        assert!(!held_back(false, 0.3, false), "a completion picked from its list");
+        assert!(held_back(false, 10.0, false));
     }
 }

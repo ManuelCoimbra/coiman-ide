@@ -2717,4 +2717,7 @@
 "Keyboard" = "키보드"
 "Type in the program's window" = "프로그램 창에 입력"
 "Code keyboard" = "코드 키보드"
+"Keyboard suggestions in code" = "코드에서 키보드 추천 단어"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "휴대전화나 태블릿에서 시스템 키보드가 글뿐 아니라 코드에서도 단어를 추천하고 고칩니다."
+"Programs running" = "실행 중인 프로그램"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "휴대폰이나 태블릿에서 Coiman 자체 키보드로 입력합니다. 괄호와 기호에 전용 키가 있습니다."

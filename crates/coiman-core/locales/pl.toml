@@ -2718,4 +2718,7 @@
 "Keyboard" = "Klawiatura"
 "Type in the program's window" = "Pisz w oknie programu"
 "Code keyboard" = "Klawiatura do kodu"
+"Keyboard suggestions in code" = "Podpowiedzi klawiatury w kodzie"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "Na telefonie lub tablecie klawiatura systemowa podpowiada i poprawia słowa także w kodzie, nie tylko w tekście."
+"Programs running" = "Działające programy"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "Na telefonie lub tablecie pisz na własnej klawiaturze Coimana: nawiasy i symbole mają swoje klawisze."

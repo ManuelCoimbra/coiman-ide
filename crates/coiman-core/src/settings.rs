@@ -390,6 +390,8 @@ pub struct WorkbenchSettings {
     /// On a phone or tablet: type with Coiman's own keyboard, made for code, instead of the
     /// system's.
     pub code_keyboard: bool,
+    /// Suggestions and corrections of the phone's own keyboard in code, not only in prose.
+    pub keyboard_suggestions: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -700,6 +702,7 @@ impl Default for WorkbenchSettings {
             explorer_sort_order: "default".to_owned(),
             touch: "off".to_owned(),
             code_keyboard: false,
+            keyboard_suggestions: false,
             nest_files: true,
         }
     }

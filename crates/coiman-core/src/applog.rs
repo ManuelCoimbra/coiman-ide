@@ -89,7 +89,10 @@ pub fn start_in(dir: &Path) {
         );
         append(&crash_path(dir), &text);
         warn(&format!("{lost} earlier session(s) ended without closing"));
-        if let Ok(mut last) = LAST_CRASH.lock() {
+        // Android ends apps left in the background as a matter of course.
+        if !cfg!(target_os = "android")
+            && let Ok(mut last) = LAST_CRASH.lock()
+        {
             *last = Some("The last session ended without closing: see Developer: Open Crash Log".to_owned());
         }
     }

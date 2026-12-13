@@ -36,8 +36,8 @@ $so = Join-Path $root "target\aarch64-linux-android\$outDir\libcoiman_android.so
 
 # The APK's pieces in target\android\.
 $work = Join-Path $root 'target\android'
-Remove-Item -Recurse -Force (Join-Path $work 'apk'), (Join-Path $work 'res-compiled') -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force (Join-Path $work 'apk\lib\arm64-v8a'), (Join-Path $work 'res\mipmap-xxxhdpi'), (Join-Path $work 'res-compiled') | Out-Null
+Remove-Item -Recurse -Force (Join-Path $work 'apk'), (Join-Path $work 'res'), (Join-Path $work 'res-compiled') -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force (Join-Path $work 'apk\lib\arm64-v8a'), (Join-Path $work 'res-compiled') | Out-Null
 $packed = Join-Path $work 'apk\lib\arm64-v8a\libcoiman_android.so'
 if ($Release) {
     # Without what only a debugger reads: more than half of it. The whole one stays in target\.
@@ -46,7 +46,7 @@ if ($Release) {
 } else {
     Copy-Item $so $packed
 }
-Copy-Item (Join-Path $root 'assets\icon\coiman-256.png') (Join-Path $work 'res\mipmap-xxxhdpi\ic_launcher.png')
+Copy-Item -Recurse (Join-Path $root 'android\res') (Join-Path $work 'res')
 $version = (Select-String -Path (Join-Path $root 'crates\coiman-android\Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $parts = $version.Split('.') | ForEach-Object { [int]$_ }
 $code = $parts[0] * 10000 + $parts[1] * 100 + $parts[2]
@@ -72,12 +72,24 @@ $licenses = Join-Path $assets 'licenses'
 New-Item -ItemType Directory -Force $licenses | Out-Null
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'coiman-ide.txt')
 Copy-Item (Join-Path $root 'crates\coiman-core\assets\dictionaries\en_US-LICENSE.txt') (Join-Path $licenses 'en_US-dictionary.txt')
-& $aapt2 link -o $base -I (Join-Path $platform.FullName 'android.jar') --manifest (Join-Path $work 'AndroidManifest.xml') -A $assets $flats
+$android = Join-Path $platform.FullName 'android.jar'
+$java = Join-Path $work 'java'
+Remove-Item -Recurse -Force $java -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force (Join-Path $java 'classes') | Out-Null
+& $aapt2 link -o $base -I $android --manifest (Join-Path $work 'AndroidManifest.xml') --java (Join-Path $java 'made') -A $assets $flats
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
+
+# What only Java can be to Android (android\java): a service, the keyboard's other end.
+$sources = Get-ChildItem -Recurse -Filter *.java (Join-Path $root 'android\java'), (Join-Path $java 'made') | ForEach-Object { $_.FullName }
+javac -encoding UTF-8 --release 11 -Xlint:-options -classpath $android -d (Join-Path $java 'classes') $sources
+if ($LASTEXITCODE) { throw 'javac failed' }
+$classes = Get-ChildItem -Recurse -Filter *.class (Join-Path $java 'classes') | ForEach-Object { $_.FullName }
+& (Join-Path $tools.FullName 'd8.bat') --release --min-api 26 --lib $android --output (Join-Path $work 'apk') $classes
+if ($LASTEXITCODE) { throw 'd8 failed' }
 
 # The library goes in as it is, uncompressed, then the whole is aligned and signed.
 Push-Location (Join-Path $work 'apk')
-try { jar uf0 $base 'lib/arm64-v8a/libcoiman_android.so' } finally { Pop-Location }
+try { jar uf0 $base 'classes.dex' 'lib/arm64-v8a/libcoiman_android.so' } finally { Pop-Location }
 if ($LASTEXITCODE) { throw 'adding the library failed' }
 $aligned = Join-Path $work 'aligned.apk'
 & (Join-Path $tools.FullName 'zipalign.exe') -f -P 16 4 $base $aligned

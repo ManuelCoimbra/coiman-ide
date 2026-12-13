@@ -2717,4 +2717,7 @@
 "Keyboard" = "Клавиатура"
 "Type in the program's window" = "Вводить текст в окне программы"
 "Code keyboard" = "Клавиатура для кода"
+"Keyboard suggestions in code" = "Подсказки клавиатуры в коде"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "На телефоне или планшете системная клавиатура подсказывает и исправляет слова и в коде, а не только в тексте."
+"Programs running" = "Запущенные программы"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "На телефоне или планшете печатать на собственной клавиатуре Coiman: у скобок и символов свои клавиши."

@@ -2718,4 +2718,7 @@
 "Keyboard" = "Klávesnice"
 "Type in the program's window" = "Psát v okně programu"
 "Code keyboard" = "Klávesnice pro kód"
+"Keyboard suggestions in code" = "Návrhy klávesnice v kódu"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "Na telefonu nebo tabletu systémová klávesnice navrhuje a opravuje slova i v kódu, nejen v textu."
+"Programs running" = "Spuštěné programy"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "Na telefonu nebo tabletu pište vlastní klávesnicí Coimanu: závorky a symboly mají své klávesy."

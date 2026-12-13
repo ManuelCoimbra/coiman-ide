@@ -114,7 +114,7 @@ impl CodeApp {
         if room.span() > 40.0 {
             let clip = theme::placed(inside, egui::Rect::from_x_y_ranges(room, bar.y_range()));
             let width = galley.size().x.min(clip.width());
-            let x = (bar.center().x - width / 2.0).clamp(clip.min.x, clip.max.x - width);
+            let x = theme::within(bar.center().x - width / 2.0, clip.min.x, clip.max.x - width);
             ui.painter().with_clip_rect(clip).galley(
                 egui::pos2(x, bar.center().y - galley.size().y / 2.0),
                 galley,
@@ -421,7 +421,7 @@ impl CodeApp {
                         let radius = if dockbar { 14.0 } else { 7.0 };
                         if width >= 170.0 {
                             let half = width / 2.0 + 16.0;
-                            let x = bar.center().x.clamp(free.left() + half, free.right() - half);
+                            let x = theme::within(bar.center().x, free.left() + half, free.right() - half);
                             let rect =
                                 egui::Rect::from_center_size(egui::pos2(x, bar.center().y), egui::vec2(width, 28.0));
                             let resp = ui.interact(rect, egui::Id::unique("top_bar_search"), Sense::click());

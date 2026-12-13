@@ -94,6 +94,30 @@ pub fn set_clear_area(area: ClearArea) -> bool {
     CLEAR_AREA.set(area).is_ok()
 }
 
+/// The words of the port's notification while programs run: what it is about, and its button.
+pub fn jobs_words() -> [&'static str; 2] {
+    [t!("Programs running"), t!("Stop")]
+}
+
+/// Says whether the theme is dark, at the start and when it changes: on Android, for the color of
+/// the status bar's text, which stands on Coiman's page.
+pub fn set_theme_told(tell: Box<dyn Fn(bool) + Send + Sync>) -> bool {
+    THEME_TOLD.set(tell).is_ok()
+}
+
+static THEME_TOLD: OnceLock<Box<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
+
+pub(crate) fn tell_theme(dark: bool) {
+    // 0: not told yet.
+    static TOLD: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let now = 1 + u8::from(dark);
+    if let Some(tell) = THEME_TOLD.get()
+        && TOLD.swap(now, Ordering::Relaxed) != now
+    {
+        tell(dark);
+    }
+}
+
 /// Gives Coiman a screen to show in a tab: where programs with windows draw when the system has no
 /// place for them (on Android, a virtual one, spoken to as `coiman_core::screen` does). Asked for
 /// again and again on a thread of its own while there is none.
@@ -157,6 +181,97 @@ pub(crate) fn copied(ctx: &egui::Context) {
     });
 }
 
+/// What takes text now, told to the port's keyboard.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Typing {
+    /// Which field; 0 when none takes text.
+    pub field: i64,
+    pub kind: TypingKind,
+    /// The line around the cursor and the cursor's place in it, in UTF-16 units, where known.
+    pub line: Option<(String, usize)>,
+    /// The last change of the keyboard's taken in, as [`typed`] numbered it.
+    pub seen: i32,
+    /// Call the keyboard up though it was called before: it was put away by hand.
+    pub again: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum TypingKind {
+    /// No suggestions: they would "correct" names.
+    #[default]
+    Code,
+    Prose,
+    Terminal,
+}
+
+type Keyboard = Box<dyn Fn(&Typing) + Send + Sync>;
+static KEYBOARD: OnceLock<Keyboard> = OnceLock::new();
+static TYPED: std::sync::Mutex<Vec<Typed>> = std::sync::Mutex::new(Vec::new());
+static SEEN: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// A change made with the port's keyboard, in characters: from the cursor go `to` on (back, when
+/// negative), delete the `delete` before it, type `text`, and go `then` on.
+#[derive(Clone, Debug, Default)]
+pub struct Typed {
+    /// Counts up by one with each change.
+    pub change: i32,
+    pub to: i32,
+    pub delete: i32,
+    pub text: String,
+    pub then: i32,
+}
+
+/// Gives Coiman a keyboard that finishes words (Android's, through its input connection): told
+/// what takes text each time that changes, it answers through [`typed`].
+pub fn set_keyboard(tell: Keyboard) -> bool {
+    KEYBOARD.set(tell).is_ok()
+}
+
+pub(crate) fn keyboard() -> Option<&'static Keyboard> {
+    KEYBOARD.get()
+}
+
+/// Takes a change from the keyboard, from any thread. The port asks for a frame.
+pub fn typed(change: Typed) {
+    TYPED.lock().unwrap_or_else(|e| e.into_inner()).push(change);
+}
+
+pub(crate) fn typed_seen() -> i32 {
+    SEEN.load(Ordering::Relaxed)
+}
+
+/// Puts the keyboard's changes among the frame's events, as the typing they stand for.
+pub(crate) fn take_typed(events: &mut Vec<egui::Event>) {
+    for change in std::mem::take(&mut *TYPED.lock().unwrap_or_else(|e| e.into_inner())) {
+        SEEN.store(change.change, Ordering::Relaxed);
+        as_events(&change, events);
+    }
+}
+
+fn press(key: egui::Key, times: i32, events: &mut Vec<egui::Event>) {
+    for _ in 0..times.max(0) {
+        for pressed in [true, false] {
+            let modifiers = egui::Modifiers::NONE;
+            events.push(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+        }
+    }
+}
+
+fn as_events(change: &Typed, events: &mut Vec<egui::Event>) {
+    use egui::Key;
+    press(if change.to < 0 { Key::ArrowLeft } else { Key::ArrowRight }, change.to.abs(), events);
+    press(Key::Backspace, change.delete, events);
+    if change.text == "\n" {
+        press(Key::Enter, 1, events);
+    } else if change.text.contains('\n') {
+        // From the keyboard's clipboard, or spoken: as it is, with no indent added.
+        events.push(egui::Event::Ime(egui::ImeEvent::Commit(change.text.clone())));
+    } else if !change.text.is_empty() {
+        events.push(egui::Event::Text(change.text.clone()));
+    }
+    press(if change.then < 0 { Key::ArrowLeft } else { Key::ArrowRight }, change.then.abs(), events);
+}
+
 /// Whether this is a phone or a tablet, with a keyboard on its screen.
 pub(crate) fn has_clear_area() -> bool {
     CLEAR_AREA.get().is_some()
@@ -203,6 +318,26 @@ pub(crate) mod taps {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn the_keyboards_changes_are_typing() {
+        // "teh" finished as "the", with the cursor after it.
+        let change = Typed { change: 1, to: 0, delete: 2, text: "he".into(), then: 0 };
+        let mut events = Vec::new();
+        as_events(&change, &mut events);
+        let keys = |e: &[egui::Event], k: egui::Key| {
+            e.iter().filter(|e| matches!(e, egui::Event::Key { key, pressed: true, .. } if *key == k)).count()
+        };
+        assert_eq!((keys(&events, egui::Key::Backspace), events.len()), (2, 5));
+        assert!(matches!(&events[4], egui::Event::Text(t) if t == "he"));
+        // A word before the cursor changed, the cursor back where it was; then Enter.
+        events.clear();
+        as_events(&Typed { to: -3, delete: 1, text: "\u{e1}".into(), then: 3, ..change.clone() }, &mut events);
+        assert_eq!((keys(&events, egui::Key::ArrowLeft), keys(&events, egui::Key::ArrowRight)), (3, 3));
+        events.clear();
+        as_events(&Typed { delete: 0, text: "\n".into(), ..change }, &mut events);
+        assert_eq!((keys(&events, egui::Key::Enter), events.len()), (1, 2));
+    }
 
     #[test]
     fn what_the_system_covers_is_left_free() {

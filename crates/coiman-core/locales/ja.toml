@@ -2717,4 +2717,7 @@
 "Keyboard" = "キーボード"
 "Type in the program's window" = "プログラムのウィンドウに入力"
 "Code keyboard" = "コード用キーボード"
+"Keyboard suggestions in code" = "コードでのキーボードの候補"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "スマートフォンやタブレットで、システムのキーボードが文章だけでなくコードでも単語の候補表示と修正をします。"
+"Programs running" = "実行中のプログラム"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "スマートフォンやタブレットで Coiman 独自のキーボードを使って入力します。括弧や記号に専用のキーがあります。"

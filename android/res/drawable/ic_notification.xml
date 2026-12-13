@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The C of the logo and its nodes, in one color: Android tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+    <path android:pathData="M188,64 A88,88 0 1 0 188,192"
+        android:strokeColor="#FFFFFF" android:strokeWidth="24" android:strokeLineCap="round" />
+    <path android:pathData="M160,64 a28,28 0 1 0 56,0 a28,28 0 1 0 -56,0 Z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M160,192 a28,28 0 1 0 56,0 a28,28 0 1 0 -56,0 Z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M104,104 h48 v48 h-48 Z" android:fillColor="#FFFFFF" />
+</vector>

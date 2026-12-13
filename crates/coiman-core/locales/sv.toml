@@ -2718,4 +2718,7 @@
 "Keyboard" = "Tangentbord"
 "Type in the program's window" = "Skriv i programmets fönster"
 "Code keyboard" = "Kodtangentbord"
+"Keyboard suggestions in code" = "Tangentbordsförslag i kod"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "På en telefon eller surfplatta föreslår och rättar systemets tangentbord ord även i kod, inte bara i text."
+"Programs running" = "Program som körs"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "Skriv med Coimans eget tangentbord på telefon eller surfplatta: parenteser och symboler har egna tangenter."

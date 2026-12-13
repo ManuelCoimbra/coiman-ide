@@ -1906,6 +1906,7 @@ impl CodeApp {
         // A scroll bar of its own width: a floating one covers the rows' remove buttons.
         ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            theme::keep_typed_in_sight(ui);
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
             let mono = egui::TextStyle::Monospace.resolve(ui.style());
 

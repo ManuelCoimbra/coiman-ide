@@ -581,6 +581,9 @@ impl CodeApp {
             app.cargo.run_pins = saved.run_pins.clone();
             app.restore_session(saved);
         }
+        if crate::hooks::has_clear_area() {
+            ctx.add_plugin(phone_keys::SteadyKeyboard);
+        }
         slow_step("restoring the session", &mut clock);
         if let Some(path) = start_path {
             let path = path.canonicalize().map(strip_verbatim).unwrap_or(path);
@@ -606,11 +609,16 @@ impl eframe::App for CodeApp {
             // No bar of the system's is this tall: the keyboard is up.
             self.keyboard_up = covered.0.bottom > 150.0;
             raw_input.safe_area_insets = Some(covered);
+            crate::hooks::take_typed(&mut raw_input.events);
             self.phone_keys.input(&mut raw_input.events, raw_input.time.unwrap_or_default());
             self.keyboard_up |= self.phone_keys.own_up();
             self.upright = window.x - covered.0.left - covered.0.right < workbench::NARROW;
             self.back_button(ctx, &mut raw_input.events);
             crate::hooks::pasted(&mut raw_input.events);
+        }
+        // Android may end an app that isn't in front at any time, and lets it draw no more.
+        if raw_input.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false))) {
+            self.save_session();
         }
         self.files_paste_key(ctx, raw_input);
         self.take_mouse_shortcuts(ctx, raw_input);
@@ -630,6 +638,8 @@ impl eframe::App for CodeApp {
         self.frame_started(ui.ctx());
         self.draw_frame(ui);
         self.which_keyboard(ui.ctx());
+        self.tell_keyboard(ui.ctx());
+        crate::hooks::tell_theme(theme::colors().dark);
         crate::hooks::copied(ui.ctx());
         self.frame_ended(started);
     }

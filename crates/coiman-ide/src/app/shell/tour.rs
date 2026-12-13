@@ -305,19 +305,19 @@ impl CodeApp {
         const W: f32 = 360.0;
         let (pos, pivot) = match spot {
             Some(r) if r.right() + 16.0 + W <= screen.right() && r.width() < screen.width() * 0.5 => (
-                egui::pos2(r.right() + 16.0, r.center().y.clamp(screen.top() + 80.0, screen.bottom() - 120.0)),
+                egui::pos2(r.right() + 16.0, theme::within(r.center().y, screen.top() + 80.0, screen.bottom() - 120.0)),
                 Align2::LEFT_CENTER,
             ),
             Some(r) if r.bottom() + 220.0 <= screen.bottom() => (
                 egui::pos2(
-                    r.center().x.clamp(screen.left() + W / 2.0 + 8.0, screen.right() - W / 2.0 - 8.0),
+                    theme::within(r.center().x, screen.left() + W / 2.0 + 8.0, screen.right() - W / 2.0 - 8.0),
                     r.bottom() + 16.0,
                 ),
                 Align2::CENTER_TOP,
             ),
             Some(r) => (
                 egui::pos2(
-                    r.center().x.clamp(screen.left() + W / 2.0 + 8.0, screen.right() - W / 2.0 - 8.0),
+                    theme::within(r.center().x, screen.left() + W / 2.0 + 8.0, screen.right() - W / 2.0 - 8.0),
                     r.top() - 16.0,
                 ),
                 Align2::CENTER_BOTTOM,

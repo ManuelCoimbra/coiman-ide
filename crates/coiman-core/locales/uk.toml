@@ -2718,4 +2718,7 @@
 "Keyboard" = "Клавіатура"
 "Type in the program's window" = "Вводити текст у вікні програми"
 "Code keyboard" = "Клавіатура для коду"
+"Keyboard suggestions in code" = "Підказки клавіатури в коді"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "На телефоні або планшеті системна клавіатура підказує й виправляє слова і в коді, а не лише в тексті."
+"Programs running" = "Запущені програми"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "На телефоні чи планшеті друкувати на власній клавіатурі Coiman: дужки й символи мають свої клавіші."

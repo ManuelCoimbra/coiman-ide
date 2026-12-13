@@ -143,6 +143,7 @@ impl CodeApp {
                     });
                     let mono = egui::FontId::monospace(12.5);
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        theme::keep_typed_in_sight(ui);
                         for (i, c) in found.iter().enumerate() {
                             ui.add_space(6.0);
                             ui.label(

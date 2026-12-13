@@ -2717,4 +2717,7 @@
 "Keyboard" = "لوحة المفاتيح"
 "Type in the program's window" = "اكتب في نافذة البرنامج"
 "Code keyboard" = "كيبورد للكود"
+"Keyboard suggestions in code" = "اقتراحات الكيبورد في الكود"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "على الموبايل أو التابلت، كيبورد النظام بيقترح وبيصحح الكلمات في الكود كمان، مش في النص بس."
+"Programs running" = "برامج شغالة"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "على الموبايل أو التابلت، اكتب بكيبورد Coiman نفسه: الأقواس والرموز ليها مفاتيحها."

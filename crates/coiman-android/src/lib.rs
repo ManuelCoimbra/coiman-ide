@@ -30,7 +30,10 @@ fn android_main(app: AndroidApp) {
     if let Some(line) = unpacked {
         coiman_core::applog::info(&line);
     }
-    let start = std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("projects"));
+    // The project open last time comes back by itself.
+    let open = coiman_core::project::session::load().and_then(|s| s.root).is_some_and(|r| r.is_dir());
+    let home_dir = std::env::var_os("HOME").filter(|_| !open);
+    let start = home_dir.map(|home| std::path::PathBuf::from(home).join("projects"));
     if let Some(dir) = home(&app) {
         // Beside the window: it takes some seconds, once.
         std::thread::spawn(move || match coiman_core::terminal::bootstrap::set_up(&dir.join("usr")) {
@@ -53,17 +56,32 @@ fn android_main(app: AndroidApp) {
         get: Box::new(move || clipboard(&from, None).unwrap_or_default()),
         set: Box::new(move |text| drop(clipboard(&to, Some(text)))),
     });
+    let bars = app.clone();
+    coiman_ide::hooks::set_theme_told(Box::new(move |dark| {
+        let app = bars.clone();
+        // Only Android's own thread may touch the window.
+        bars.run_on_java_main_thread(Box::new(move || status_bar(&app, dark)));
+    }));
     let window = app.clone();
     coiman_ide::hooks::set_clear_area(Box::new(move || {
         let r = window.content_rect();
         Some([r.left, r.top, r.right, r.bottom])
     }));
+    let typing = app.clone();
+    coiman_ide::hooks::set_keyboard(Box::new(move |now| {
+        if let Err(e) = tell_typing(&typing, now) {
+            coiman_core::applog::warn(&format!("the keyboard: {e}"));
+        }
+    }));
+    let jobs = app.clone();
+    std::thread::spawn(move || tell_jobs(&jobs));
     let window = app.clone();
     let options = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
     let result = eframe::run_native(
         "Coiman IDE",
         options,
         Box::new(move |cc| {
+            let _ = FRAME.set(cc.egui_ctx.clone());
             // winit doesn't say when the keyboard or a bar comes or goes, so it is looked at here.
             let ctx = cc.egui_ctx.clone();
             std::thread::spawn(move || {
@@ -84,6 +102,153 @@ fn android_main(app: AndroidApp) {
         coiman_core::applog::warn(&format!("the window closed with an error: {e}"));
     }
     coiman_core::applog::close();
+}
+
+/// Dark or light text in the status and navigation bars, to be seen on Coiman's page.
+#[cfg(target_os = "android")]
+fn status_bar(app: &AndroidApp, dark: bool) {
+    use jni::objects::JObject;
+    // `View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR` and `…_NAVIGATION_BAR`.
+    const LIGHT: i32 = 0x2000 | 0x10;
+    // SAFETY: both are the running app's, and stay for as long as it does.
+    let (vm, activity) = unsafe {
+        let Ok(vm) = jni::JavaVM::from_raw(app.vm_as_ptr().cast()) else { return };
+        (vm, JObject::from_raw(app.activity_as_ptr().cast()))
+    };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let result = env.with_local_frame(8, |env| -> jni::errors::Result<()> {
+        let window = env.call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+        let view = env.call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+        let now = env.call_method(&view, "getSystemUiVisibility", "()I", &[])?.i()?;
+        let wanted = if dark { now & !LIGHT } else { now | LIGHT };
+        env.call_method(&view, "setSystemUiVisibility", "(I)V", &[wanted.into()])?;
+        Ok(())
+    });
+    if let Err(e) = result {
+        let _ = env.exception_clear();
+        coiman_core::applog::warn(&format!("the status bar: {e}"));
+    }
+}
+
+/// Keeps Android told about what runs in the terminals, for as long as the app lives: while
+/// something does, a service with a notification keeps the app from being ended.
+#[cfg(target_os = "android")]
+fn tell_jobs(app: &AndroidApp) {
+    let mut told = String::new();
+    let mut waited = 0;
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let mut names: Vec<String> = coiman_core::terminal::jobs::running().into_iter().map(|j| j.name).collect();
+        names.dedup();
+        let names = names.join(", ");
+        // Most commands are over at once: no notification for those.
+        waited = if names.is_empty() { 0 } else { waited + 1 };
+        if names == told || (waited < 4 && told.is_empty()) {
+            continue;
+        }
+        match jobs_service(app, &names) {
+            Ok(()) => told = names,
+            Err(e) => coiman_core::applog::warn(&format!("the notification about what runs: {e}")),
+        }
+    }
+}
+
+/// Starts, changes or (with no names) ends the service.
+#[cfg(target_os = "android")]
+fn jobs_service(app: &AndroidApp, names: &str) -> jni::errors::Result<()> {
+    use jni::objects::{JClass, JObject, JValue};
+    // SAFETY: both are the running app's, and stay for as long as it does.
+    let (vm, activity) =
+        unsafe { (jni::JavaVM::from_raw(app.vm_as_ptr().cast())?, JObject::from_raw(app.activity_as_ptr().cast())) };
+    let mut env = vm.attach_current_thread()?;
+    let result = env.with_local_frame(16, |env| -> jni::errors::Result<()> {
+        // A thread of Rust's finds only Android's own classes: the app's come from its loader.
+        let kind = "()Ljava/lang/ClassLoader;";
+        let loader = env.call_method(&activity, "getClassLoader", kind, &[])?.l()?;
+        let name = env.new_string("io.github.manuelcoimbra.coimanide.JobsService")?;
+        let kind = "(Ljava/lang/String;)Ljava/lang/Class;";
+        let class: JClass = env.call_method(&loader, "loadClass", kind, &[(&name).into()])?.l()?.into();
+        let [title, stop] = coiman_ide::hooks::jobs_words();
+        let (title, stop) = (env.new_string(title)?, env.new_string(stop)?);
+        let names: JObject = if names.is_empty() { JObject::null() } else { env.new_string(names)?.into() };
+        let kind = "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
+        let values = [(&activity).into(), (&title).into(), JValue::Object(&names), (&stop).into()];
+        env.call_static_method(&class, "show", kind, &values)?;
+        Ok(())
+    });
+    if result.is_err() {
+        let _ = env.exception_clear();
+    }
+    result
+}
+
+/// For a frame when the keyboard typed something.
+#[cfg(target_os = "android")]
+static FRAME: std::sync::OnceLock<eframe::egui::Context> = std::sync::OnceLock::new();
+
+/// Tells the view the keyboard types into (TypingView.java) what takes text now.
+#[cfg(target_os = "android")]
+fn tell_typing(app: &AndroidApp, now: &coiman_ide::hooks::Typing) -> jni::errors::Result<()> {
+    use coiman_ide::hooks::TypingKind;
+    use jni::objects::{JObject, JValue};
+    // SAFETY: both are the running app's, and stay for as long as it does.
+    let (vm, activity) =
+        unsafe { (jni::JavaVM::from_raw(app.vm_as_ptr().cast())?, JObject::from_raw(app.activity_as_ptr().cast())) };
+    let mut env = vm.attach_current_thread()?;
+    let kind = match now.kind {
+        TypingKind::Code => 0,
+        TypingKind::Prose => 1,
+        TypingKind::Terminal => 2,
+    };
+    let result = env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+        let (line, cursor): (JObject, usize) = match &now.line {
+            Some((line, cursor)) => (env.new_string(line)?.into(), *cursor),
+            None => (JObject::null(), 0),
+        };
+        let values = [
+            now.field.into(),
+            JValue::Int(kind),
+            JValue::Object(&line),
+            JValue::Int(cursor as i32),
+            now.seen.into(),
+            now.again.into(),
+        ];
+        env.call_method(&activity, "type", "(JILjava/lang/String;IIZ)V", &values)?;
+        Ok(())
+    });
+    if result.is_err() {
+        let _ = env.exception_clear();
+    }
+    result
+}
+
+/// What the keyboard typed.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_manuelcoimbra_coimanide_TypingView_typed(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    change: jni::sys::jint,
+    to: jni::sys::jint,
+    delete: jni::sys::jint,
+    text: jni::objects::JString,
+    then: jni::sys::jint,
+) {
+    let text = env.get_string(&text).map(String::from).unwrap_or_default();
+    coiman_ide::hooks::typed(coiman_ide::hooks::Typed { change, to, delete, text, then });
+    if let Some(ctx) = FRAME.get() {
+        ctx.request_repaint();
+    }
+}
+
+/// Stop, in the notification.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_manuelcoimbra_coimanide_JobsService_stopJobs(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+) {
+    coiman_core::terminal::jobs::stop();
 }
 
 /// Puts text on the phone's clipboard, or says what is on it.

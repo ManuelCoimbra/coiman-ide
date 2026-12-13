@@ -4,6 +4,7 @@ pub mod bootstrap;
 pub mod cooked;
 pub mod highlight;
 pub mod history;
+pub mod jobs;
 pub mod paste;
 pub mod profiles;
 pub mod pty;

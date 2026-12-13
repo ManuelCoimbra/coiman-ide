@@ -2724,4 +2724,7 @@
 "Keyboard" = "键盘"
 "Type in the program's window" = "在程序窗口中输入"
 "Code keyboard" = "代码键盘"
+"Keyboard suggestions in code" = "代码中的键盘建议"
+"On a phone or tablet, the system's keyboard suggests and corrects words in code too, not only in text." = "在手机或平板电脑上，系统键盘不仅在文本中，也在代码中建议和更正单词。"
+"Programs running" = "正在运行的程序"
 "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys." = "在手机或平板上使用 Coiman 自己的键盘输入：括号和符号都有自己的按键。"

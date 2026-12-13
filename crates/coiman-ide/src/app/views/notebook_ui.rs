@@ -343,6 +343,7 @@ impl CodeApp {
         let preview = &mut self.md_preview;
         let mut changed = false;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            theme::keep_typed_in_sight(ui);
             let count = nb.cells.len();
             for (i, cell) in nb.cells.iter_mut().enumerate() {
                 ui.push_id(i, |ui| {

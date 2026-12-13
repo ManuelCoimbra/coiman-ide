@@ -324,6 +324,9 @@ impl Session {
         drop(pair.slave);
         let killer = child.clone_killer();
         let pid = child.process_id();
+        if let Some(pid) = pid {
+            super::jobs::started(pid);
+        }
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer: Writer = Arc::new(Mutex::new(pair.master.take_writer().map_err(|e| e.to_string())?));
         let (term, tx, notices, shared_size, wake) = emulator(&writer, size, scrollback, wake);
@@ -334,6 +337,9 @@ impl Session {
             .name("pty-wait".into())
             .spawn(move || {
                 let code = child.wait().ok().map(|s| s.exit_code());
+                if let Some(pid) = pid {
+                    super::jobs::ended(pid);
+                }
                 let _ = tx.send(Notice::Exited(code));
                 wake();
             })

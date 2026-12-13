@@ -133,6 +133,9 @@ pub struct SessionDoc {
     /// The tab group it is in, by id.
     #[serde(default)]
     pub group: Option<u32>,
+    /// Where its cursor was, in characters from the start.
+    #[serde(default)]
+    pub cursor: usize,
 }
 
 impl Session {
@@ -148,6 +151,7 @@ impl Session {
                 backup: (include_unsaved && d.is_dirty() && d.buffer.rope().len_bytes() <= MAX_BACKUP_BYTES)
                     .then(|| d.text()),
                 group: d.tab_group,
+                cursor: d.buffer.primary().head,
             })
             .collect();
         Self {
@@ -194,6 +198,12 @@ impl Session {
                     }
                 }?;
                 doc.tab_group = d.group;
+                // Changed meanwhile by another program, it may be shorter.
+                let cursor = d.cursor.min(doc.buffer.len_chars());
+                if cursor > 0 {
+                    doc.buffer.set_single(crate::editor::buffer::Selection::cursor(cursor));
+                    doc.reveal = true;
+                }
                 Some(doc)
             })
             .collect()
@@ -293,17 +303,25 @@ mod tests {
             },
             tab_groups: Vec::new(),
             docs: vec![
-                SessionDoc { path: Some("Z:/does/not/exist.txt".into()), untitled_index: 0, backup: None, group: None },
+                SessionDoc {
+                    path: Some("Z:/does/not/exist.txt".into()),
+                    untitled_index: 0,
+                    backup: None,
+                    group: None,
+                    cursor: 0,
+                },
                 SessionDoc {
                     path: Some("Z:/does/not/exist2.txt".into()),
                     untitled_index: 0,
                     backup: Some("keep me".into()),
                     group: None,
+                    cursor: 5,
                 },
             ],
         };
         let docs = session.restore_docs();
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].text(), "keep me");
+        assert_eq!(docs[0].cursor(), (1, 6), "the cursor is where it was");
     }
 }

@@ -41,7 +41,7 @@ tested by CI on every change; their journey is still to be run by hand.
 ## Android
 
 The Android app is a test APK (8.0 or later, 64-bit ARM). [ANDROID-APP.md](ANDROID-APP.md) has
-its plan and what was checked on a phone.
+its plan and what was checked on a phone and a tablet.
 
 **The terminal** has bash, git and Python, unpacked on the first start, with no other app needed.
 
@@ -72,6 +72,17 @@ seconds and starts again when you come back to them.
 changes to Coiman's own keyboard, made for code, and back: brackets and symbols have their own keys,
 each key's small mark is typed by sliding up or holding, and sliding along the space bar moves the
 cursor. Use the phone's for accents and other alphabets.
+
+**The phone's keyboard** types as in other apps: accents, suggestions and corrections. In code its
+corrections are off, as they would change names; Settings > **Keyboard suggestions in code** turns them on.
+Opening a file doesn't bring the keyboard up: tap in the text.
+
+**Long jobs** (a build, a server) go on when you leave Coiman. A notification shows what runs in the
+terminals, and its **Stop** ends it as `Ctrl+C` would. Android 13 and later ask once whether Coiman may
+send notifications; without them the jobs go on all the same. They keep the device awake for an hour at most.
+
+**When Android closes Coiman** to make room for other apps, your files come back the next time as you left
+them, with what you hadn't saved and the cursor where it was.
 
 What it can't do, or not as on a computer:
 

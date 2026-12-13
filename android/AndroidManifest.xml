@@ -15,23 +15,35 @@
          of an app connect without it. Coiman itself opens no connection. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Programs go on while Coiman is out of sight, behind a notification that can stop them. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application
         android:label="Coiman IDE"
         android:icon="@mipmap/ic_launcher"
-        android:hasCode="false"
         android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name=".CoimanActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:windowSoftInputMode="adjustResize">
             <meta-data android:name="android.app.lib_name" android:value="coiman_android" />
+        </activity>
+        <!-- The name the app was first known by: icons put on the home screen stay. -->
+        <activity-alias
+            android:name="android.app.NativeActivity"
+            android:targetActivity=".CoimanActivity"
+            android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="coiman_android" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <service android:name=".JobsService" android:exported="false" />
     </application>
 </manifest>
