@@ -108,6 +108,7 @@ pub const PACKS: [Pack; 10] = [
             "Build insights: build and cache folders by size, why cargo rebuilt, parallel build timings",
             "Project status: git, languages, outdated conventions, structure suggestions",
             "Testing extras: mutation testing, property-based tests, fuzzing, test environments",
+            "Convert code: C, C++ and Rust to Assembly, Java and Python to bytecode, TypeScript to JavaScript",
         ],
         extensions: &[
             "coiman.class-diagram",
@@ -121,6 +122,7 @@ pub const PACKS: [Pack; 10] = [
             "coiman.buildinfo",
             "coiman.status",
             "coiman.testing-extras",
+            "coiman.convert",
         ],
     },
     Pack {

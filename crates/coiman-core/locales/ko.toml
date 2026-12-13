@@ -2711,3 +2711,4 @@
 "Room added after each character of the code, from 0 to 6." = "코드의 각 글자 뒤에 더하는 공간, 0에서 6까지."
 "Line spacing" = "줄 간격"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "코드 줄의 높이, 1배(글꼴 그대로)에서 3배까지."
+"programs it builds from your code" = "내 코드로 빌드한 프로그램"

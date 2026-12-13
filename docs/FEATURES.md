@@ -7,7 +7,7 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
 | [Getting started](#getting-started) | [Installing and updating](#installing-and-updating), [First steps](#first-steps), [The window](#the-window), [Packs](#packs), [Workspace trust](#workspace-trust), [Settings, keybindings and themes](#settings-keybindings-and-themes), [Interface languages](#interface-languages) |
 | [Files and folders](#files-and-folders) | [Explorer](#explorer), [File Manager](#file-manager), [Recently opened](#recently-opened), [Saving and reloading](#saving-and-reloading), [Undo and interrupted work](#undo-and-interrupted-work), [Local history](#local-history), [Project snapshots](#project-snapshots), [Workspaces with more than one folder](#workspaces-with-more-than-one-folder) |
 | [The editor](#the-editor) | [Writing code](#writing-code), [Finding things](#finding-things), [Syntax colors and guides](#syntax-colors-and-guides), [Code structure](#code-structure), [Indentation](#indentation), [Tags and quotes](#tags-and-quotes), [Colors](#colors), [Fonts](#fonts), [Snippets and macros](#snippets-and-macros), [Markdown preview](#markdown-preview), [VS Code editor actions](#vs-code-editor-actions), [Vim and Helix modes](#vim-and-helix-modes) |
-| [Programming languages](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven) |
+| [Programming languages](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven), [Converting code](#converting-code) |
 | [Run, debug and test](#run-debug-and-test) | [Run Program](#run-program), [Terminal](#terminal), [Debugging](#debugging-codelldb), [Run, test and check](#run-test-and-check-cargo), [Testing extras](#testing-extras), [Run history](#run-history), [Profiling](#profiling), [Benchmarks](#benchmarks) |
 | [Git and review](#git-and-review) | [Source control](#source-control-git), [Code review](#code-review) |
 | [Understanding a project](#understanding-a-project) | [Architecture](#architecture), [Code health](#code-health), [Project status](#project-status), [Project metadata](#project-metadata), [Project docs](#project-docs), [API docs](#api-docs), [Build insights](#build-insights) |
@@ -1046,6 +1046,38 @@ extension has it:
 - The project's `mvnw` is used first, then `mvn` from PATH. Without either, Coiman IDE
   offers to download Apache Maven 3.9.16 (9 MB, checked against its SHA-512) into its
   config folder. Maven needs Java.
+
+### Converting code
+
+The **Convert Code** extension (Code analysis pack) turns the file in front into another language with
+the compilers you have, in trusted folders and once approved, and installs none. Run **Convert Code:
+Convert This File**; the **Convert Code** panel has the choices and the result.
+
+| From | To | With |
+|---|---|---|
+| C, C++ | Assembly, LLVM IR, the file without its includes and macros | GCC or Clang (LLVM IR: Clang) |
+| Rust | Assembly, LLVM IR, MIR | rustc, for a file that needs no other crate or module |
+| Java | Bytecode | `javac` and `javap` |
+| Python | Bytecode | Python; the file isn't run |
+| TypeScript | JavaScript | The project's TypeScript, else Node.js 22.13 or later, which takes out the types but doesn't convert `enum` |
+
+- **Each source line stands above what it became**, and a click on it goes there. **This function** and
+  **This line** show only the part at the cursor. What is only for the assembler, the linker and the
+  debugger is left out, and C++ and Rust names read as in the source.
+- **Choices**: how much it's optimized, Intel's or AT&T's way of writing, more flags for the
+  compiler, and the processor: this computer's, ARM64, RISC-V 64 or WebAssembly (with Clang, whose own
+  headers are then the only ones; Rust needs that target installed). Header folders, macros and the
+  language's version are taken from the project's `compile_commands.json`.
+- **Again on each save** converts the file again whenever it's saved.
+- **Open as Text** and **Save Beside the File** give the whole result as the compiler wrote it. A file
+  that was there already isn't replaced.
+- **Do both behave the same?** (C and C++, for this computer): builds the file without optimizing,
+  builds the result, runs both with each line of arguments and the same input, and compares what they
+  print and their exit codes. A difference that isn't the time, an address or a random number means
+  the source relies on something C doesn't promise. The file has to be a whole program. Both run with
+  your rights in the open folder, so what they write there is written twice.
+
+What other conversions can be trusted, and what comes next, is in [CONVERTING.md](CONVERTING.md).
 
 ## Run, debug and test
 
@@ -2362,7 +2394,8 @@ Plugins are WebAssembly components written against `crates/coiman-core/wit/plugi
   and `platforms = ["windows", "linux", "macos", "android"]` the systems it works on (left out:
   any version, every system). One that doesn't fit isn't installed, and one installed earlier
   isn't loaded; the Extensions view says why ([PLATFORMS.md](PLATFORMS.md)).
-- **Programs**: `programs = ["git"]` in `plugin.toml` asks to start programs by name.
+- **Programs**: `programs = ["git"]` in `plugin.toml` asks to start programs by name. `"./"` asks to
+  start what the plugin had a compiler build in its own folder, as `./name`.
   - They run outside the sandbox with your rights, so each starts unapproved until you tick it, only
     in trusted folders, and each start is logged.
   - `start-job` has no time limit and reports back with a `job-finished` event, with stdin, stdout,
@@ -2570,6 +2603,9 @@ to the earlier <version> build**.
 - **Testing Extras** (`workspace-read`, `workspace-write`, `editor-read`, `environment`; programs
   `cargo`, `python`, `node`, `npm`, `go`, `dotnet`): mutation testing, property-based tests,
   fuzzing and test environments; see [Testing extras](#testing-extras).
+- **Convert Code** (`workspace-read`, `workspace-write`, `editor-read`; programs `gcc`, `g++`,
+  `clang`, `clang++`, `rustc`, `javac`, `javap`, `python`, `node`, and those it builds from your
+  code): the file in front in another language; see [Converting code](#converting-code).
 - **Code Health** (`workspace-read`; programs `cargo`, `npm`, `python`, `poetry`, `uv`, `git`):
   secrets, security, complexity, debt, duplicates, docs, dependencies, licences, audits and the
   project overview; see [Code health](#code-health).

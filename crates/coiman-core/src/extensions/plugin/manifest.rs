@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 /// A capability the user grants a plugin. Host calls that need one fail
 /// with `permission denied: <name>` without it.
+/// In `programs`: those the plugin builds in its own folder, started as `./name`.
+pub const OWN_PROGRAMS: &str = "./";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Permission {
@@ -165,7 +168,7 @@ pub struct Manifest {
     #[serde(default)]
     pub permissions: BTreeSet<Permission>,
     /// Programs it wants to start, by name, each approved by the user. They run
-    /// outside the sandbox.
+    /// outside the sandbox. `"./"` is the programs it builds in its own folder.
     #[serde(default)]
     pub programs: BTreeSet<String>,
     #[serde(default)]
@@ -275,7 +278,10 @@ impl Manifest {
         }
         // A bare name, found on PATH: approving `git` can't mean some other file.
         for program in &self.programs {
-            let plain = !program.is_empty() && program.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c));
+            if program == OWN_PROGRAMS {
+                continue;
+            }
+            let plain = !program.is_empty() && program.chars().all(|c| c.is_alphanumeric() || "-_.+".contains(c));
             if !plain || program.starts_with('.') {
                 return Err(format!("program \"{program}\" must be a bare name, not a path or a command line"));
             }
@@ -406,8 +412,11 @@ command = "report"
         let with = |program: &str| {
             parse(&format!("id = \"a.b\"\nname = \"x\"\nversion = \"1.0.0\"\nprograms = [\"{program}\"]\n"))
         };
-        assert!(with("git").is_ok() && with("rust-analyzer").is_ok() && with("python3.12").is_ok());
-        for bad in ["/bin/sh", "C:/x.exe", "..", ".hidden", "git status", "a/b", ""] {
+        assert!(with("./").is_ok(), "what it builds itself");
+        assert!(
+            with("git").is_ok() && with("rust-analyzer").is_ok() && with("python3.12").is_ok() && with("g++").is_ok()
+        );
+        for bad in ["/bin/sh", "C:/x.exe", "..", ".hidden", "git status", "a/b", "./a", ""] {
             assert!(with(bad).is_err(), "{bad}");
         }
     }

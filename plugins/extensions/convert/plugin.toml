@@ -1,0 +1,15 @@
+id = "coiman.convert"
+name = "Convert Code"
+version = "1.0.0"
+description = "The file in front turned into another language by the compilers you have: C, C++ and Rust to Assembly (this computer's, ARM64, RISC-V or WebAssembly) and LLVM IR, Java and Python to bytecode, TypeScript to JavaScript. Each source line is shown above what it became. C and C++ are also built both ways and run, to check that they behave the same. Installs nothing."
+permissions = ["workspace-read", "workspace-write", "editor-read"]
+programs = ["gcc", "g++", "clang", "clang++", "rustc", "javac", "javap", "python", "node", "./"]
+events = ["saved"]
+
+[[commands]]
+id = "convert"
+title = "Convert Code: Convert This File"
+
+[[panels]]
+id = "convert"
+title = "Convert Code"

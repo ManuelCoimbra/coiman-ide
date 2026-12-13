@@ -2711,3 +2711,4 @@
 "Room added after each character of the code, from 0 to 6." = "Место после каждого символа кода, от 0 до 6."
 "Line spacing" = "Расстояние между строками"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "Высота строк кода, от 1 (как у шрифта) до 3 раз."
+"programs it builds from your code" = "программы, собранные из вашего кода"

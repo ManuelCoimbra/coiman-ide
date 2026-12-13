@@ -2711,3 +2711,4 @@
 "Room added after each character of the code, from 0 to 6." = "コードの各文字の後に加える余白。0 から 6。"
 "Line spacing" = "行間隔"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "コードの行の高さ。1 倍（フォントのまま）から 3 倍。"
+"programs it builds from your code" = "あなたのコードからビルドしたプログラム"

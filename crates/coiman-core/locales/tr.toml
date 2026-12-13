@@ -2712,3 +2712,4 @@
 "Room added after each character of the code, from 0 to 6." = "Kodun her karakterinden sonra eklenen boşluk, 0 ile 6 arası."
 "Line spacing" = "Satır aralığı"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "Kod satırlarının yüksekliği, 1 (yazı tipininki) ile 3 kat arası."
+"programs it builds from your code" = "kodunuzdan derlediği programlar"

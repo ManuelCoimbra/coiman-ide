@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Convert Code**, a new extension: C, C++ and Rust to Assembly (also for ARM64, RISC-V and
+  WebAssembly) and LLVM IR, Java and Python to bytecode, TypeScript to JavaScript, with each source line
+  above what it became. C and C++ are also built both ways and run, to check they behave the same.
 - **Colors for color blindness**: Settings > **Color blindness** shows errors, successes, warnings and
   changed lines in colors that can be told apart when red and green, or blue and yellow, look alike. The
   terminal's colors follow.
@@ -89,6 +92,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An enlarged panel keeps its margins: its text no longer touches the window's edge.
 - **CSS, SCSS and Less warnings** (unknown properties and the like) appear. The language server asked
   Coiman for its settings, got nothing usable and gave up checking.
 - **Coiman's own tests** keep their settings and recent files in a temporary folder. They used to add

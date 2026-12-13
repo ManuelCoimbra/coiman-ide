@@ -6,7 +6,7 @@ Os nomes de botões e comandos são os da interface (crates/coiman-core/locales/
 painéis das extensões ainda estão em inglês.
 -->
 
-<!-- en: (top) | 1e3f4832eb63 -->
+<!-- en: (top) | f535d4cfbbed -->
 # Funcionalidades
 
 Tudo o que o Coiman IDE faz, área a área. O [README](../README.md) explica como o compilar.
@@ -16,7 +16,7 @@ Tudo o que o Coiman IDE faz, área a área. O [README](../README.md) explica com
 | [Começar](#getting-started) | [Instalar e atualizar](#installing-and-updating), [Primeiros passos](#first-steps), [A janela](#the-window), [Packs](#packs), [Confiança na área de trabalho](#workspace-trust), [Definições, atalhos e temas](#settings-keybindings-and-themes), [Línguas da interface](#interface-languages) |
 | [Ficheiros e pastas](#files-and-folders) | [Explorador](#explorer), [Gestor de ficheiros](#file-manager), [Abertos recentemente](#recently-opened), [Guardar e recarregar](#saving-and-reloading), [Anular e trabalho interrompido](#undo-and-interrupted-work), [Local history](#local-history), [Project snapshots](#project-snapshots), [Workspaces with more than one folder](#workspaces-with-more-than-one-folder) |
 | [O editor](#the-editor) | [Escrever código](#writing-code), [Encontrar coisas](#finding-things), [Cores de sintaxe e guias](#syntax-colors-and-guides), [Code structure](#code-structure), [Indentation](#indentation), [Tags and quotes](#tags-and-quotes), [Colors](#colors), [Fonts](#fonts), [Snippets e macros](#snippets-and-macros), [Pré-visualização de Markdown](#markdown-preview), [VS Code editor actions](#vs-code-editor-actions), [Vim and Helix modes](#vim-and-helix-modes) |
-| [Linguagens de programação](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven) |
+| [Linguagens de programação](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven), [Converter código](#converting-code) |
 | [Executar, depurar e testar](#run-debug-and-test) | [Executar um programa](#run-program), [Terminal](#terminal), [Depuração](#debugging-codelldb), [Executar, testar e verificar](#run-test-and-check-cargo), [Testing extras](#testing-extras), [Run history](#run-history), [Profiling](#profiling), [Benchmarks](#benchmarks) |
 | [Git e revisão](#git-and-review) | [Controlo de código](#source-control-git), [Code review](#code-review) |
 | [Perceber um projeto](#understanding-a-project) | [Architecture](#architecture), [Code health](#code-health), [Project status](#project-status), [Project metadata](#project-metadata), [Project docs](#project-docs), [API docs](#api-docs), [Build insights](#build-insights) |
@@ -642,6 +642,39 @@ Chinês, japonês, coreano e tailandês não são verificados: não põem espaç
 ## Linguagens de programação
 
 Sugestões, erros e correções, e o que cada linguagem tem.
+
+<!-- en: Converting code | 37abded2b052 -->
+### Converter código
+
+A extensão **Convert Code** (pack Code analysis) passa o ficheiro à frente para outra linguagem com os
+compiladores que já tem, em pastas de confiança e depois de aprovados, e não instala nenhum. Execute
+**Convert Code: Convert This File**; o painel **Convert Code** tem as escolhas e o resultado.
+
+| De | Para | Com |
+|---|---|---|
+| C, C++ | Assembly, LLVM IR, o ficheiro sem os seus includes e macros | GCC ou Clang (LLVM IR: Clang) |
+| Rust | Assembly, LLVM IR, MIR | rustc, para um ficheiro que não precise de outra crate nem de outro módulo |
+| Java | Bytecode | `javac` e `javap` |
+| Python | Bytecode | Python; o ficheiro não é executado |
+| TypeScript | JavaScript | O TypeScript do projeto; sem ele, Node.js 22.13 ou mais recente, que tira os tipos mas não converte `enum` |
+
+- **Cada linha do código fica por cima daquilo em que se tornou**, e um clique nela leva até lá. **This
+  function** e **This line** mostram só a parte onde está o cursor. O que é só para o assembler, o
+  linker e o depurador fica de fora, e os nomes de C++ e de Rust leem-se como no código.
+- **Escolhas**: quanto se otimiza, a escrita da Intel ou da AT&T, mais opções para o compilador, e o
+  processador: o deste computador, ARM64, RISC-V 64 ou WebAssembly (com o Clang, que aí só tem os seus
+  próprios headers; o Rust precisa desse alvo instalado). As pastas de headers, as macros e a versão da
+  linguagem vêm do `compile_commands.json` do projeto.
+- **Again on each save** volta a converter o ficheiro sempre que é guardado.
+- **Open as Text** e **Save Beside the File** dão o resultado inteiro, tal como o compilador o escreveu.
+  Um ficheiro que já lá estivesse não é substituído.
+- **Do both behave the same?** (C e C++, para este computador): compila o ficheiro sem otimizar,
+  compila o resultado, executa os dois com cada linha de argumentos e a mesma entrada, e compara o que
+  escrevem e os códigos de saída. Uma diferença que não seja a hora, um endereço ou um número ao acaso
+  quer dizer que o código conta com algo que o C não garante. O ficheiro tem de ser um programa inteiro.
+  Os dois correm com as suas permissões na pasta aberta, por isso o que lá escrevem é escrito duas vezes.
+
+Em que outras conversões se pode confiar, e o que vem a seguir, está em [CONVERTING.md](CONVERTING.md).
 
 <!-- en: Run, debug and test | dc5c48e55409 -->
 ## Executar, depurar e testar

@@ -909,7 +909,7 @@ impl CodeApp {
             let frame = if self.panel_tab == PanelTab::Terminal {
                 dock::terminal_frame(panel_maximized)
             } else if panel_maximized {
-                egui::Frame::new().fill(theme::colors().editor_bg)
+                egui::Frame::new().fill(theme::colors().editor_bg).inner_margin(egui::Margin::symmetric(12, 6))
             } else if dock {
                 dock::panel_frame()
             } else {
@@ -951,7 +951,7 @@ impl CodeApp {
             let frame = if self.panel_tab == PanelTab::Terminal {
                 dock::terminal_frame(panel_maximized)
             } else if panel_maximized {
-                egui::Frame::new().fill(theme::colors().editor_bg)
+                egui::Frame::new().fill(theme::colors().editor_bg).inner_margin(egui::Margin::symmetric(12, 6))
             } else if dock {
                 dock::panel_frame()
             } else {

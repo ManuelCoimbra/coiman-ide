@@ -2718,3 +2718,4 @@
 "Room added after each character of the code, from 0 to 6." = "代码中每个字符后增加的空隙，0 到 6。"
 "Line spacing" = "行距"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "代码行的高度，从 1 倍（字体本身）到 3 倍。"
+"programs it builds from your code" = "它用您的代码构建的程序"

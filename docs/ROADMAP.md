@@ -114,7 +114,7 @@ program itself gets smaller too:
 
 ## Next, on the way to 1.0
 
-The specification is frozen at 864 items (2026-11-29): new ideas wait for after 1.0.
+The specification is frozen at 872 items (864 on 2026-11-29, and 8 about converting code since): new ideas wait for after 1.0.
 The one exception is converting code between languages, put ahead of section 50's other kinds of
 work because more people would use it.
 
@@ -153,8 +153,9 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
    spelling and problems in every file (**done**). The interface in Japanese, Korean and Russian is done.
 5. **Access**: larger targets, spacing, less motion, colour vision (**done**). Interface in Indonesian,
    Turkish, German.
-6. **Converting code** between languages: research first, then both sides shown and checked to
-   behave the same. C and C++ to Assembly, then Python to C or C++.
+6. **Converting code** between languages, both sides shown and checked to behave the same
+   ([CONVERTING.md](CONVERTING.md)). C, C++, Rust, Java, Python and TypeScript to what their compilers
+   make (**done**), then Python to C or C++, C to Rust and Go, and other pairs by an agent.
 7. **Sections 34 to 50**: scripts, versions and API changes, translation files, decisions,
    assembly, regular expressions.
 
@@ -190,11 +191,6 @@ English. Chinese, Japanese and Korean use the system's fonts. Hebrew, Arabic and
 right-to-left text and a mirrored window; Arabic and Hindi need their letters joined and shaped,
 and Urdu its Nastaliq style: what that takes is in [RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md). Persian
 comes later.
-
-Converting code, to find out first: which converters can be trusted (compilers' own output,
-Cython, Nuitka), what they can't convert, how to compare the two versions' behaviour, and
-whether an agent may help with the rest. It comes as an extension. Its items are added to the
-specification after that research, and the dates looked at again.
 
 ## Ideas from Kodemo
 

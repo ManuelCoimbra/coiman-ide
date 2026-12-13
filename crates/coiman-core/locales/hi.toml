@@ -2711,3 +2711,4 @@
 "Room added after each character of the code, from 0 to 6." = "कोड के हर अक्षर के बाद की जगह, 0 से 6 तक।"
 "Line spacing" = "पंक्तियों के बीच जगह"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "कोड की पंक्तियों की ऊँचाई, 1 (फ़ॉन्ट की अपनी) से 3 गुना तक।"
+"programs it builds from your code" = "आपके कोड से बनाए गए प्रोग्राम"

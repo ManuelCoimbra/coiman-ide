@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 864 items. Done 248, partial 217, missing 373,
+**Summary:** 872 items. Done 251, partial 219, missing 376,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -61,12 +61,13 @@ network 13, rules that hold 13.
 | 42. Programs that use language models |  | 2 | 11 |  |  |
 | 43. Promises between programs |  | 3 | 9 |  |  |
 | 44. Scripts and configuration |  | 3 | 10 |  |  |
-| 45. Close to the machine |  | 1 | 14 |  |  |
+| 45. Close to the machine |  | 2 | 13 |  |  |
 | 46. Getting it to people |  |  | 13 |  |  |
 | 47. Why it is the way it is |  |  | 10 |  |  |
 | 48. The user's side of the program |  | 1 | 12 |  |  |
 | 49. Energy |  |  | 7 |  |  |
 | 50. Other kinds of work |  | 3 | 13 |  |  |
+| 51. Converting code | 3 | 1 | 4 |  |  |
 
 ## 0. Principles
 
@@ -1330,7 +1331,7 @@ program being written; sending anything needs a yes each time, or a local model.
 
 | Item | Status | Note |
 |---|---|---|
-| A function's assembly beside it, as compiled here | Missing | Lines matched; compilers and flags compared |
+| A function's assembly beside it, as compiled here | Partial | Convert Code: lines matched, compiler and flags chosen; two results aren't compared |
 | What the compiler couldn't optimise, and why | Missing | Its remarks, at their lines |
 | Intermediate code (LLVM IR, MIR, GIMPLE, bytecode) | Missing |  |
 | Calls that were inlined, and sizes of generics | Missing |  |
@@ -1445,3 +1446,19 @@ people chose the better version [97.7% of the time, against 56.8%](https://repos
 | Chat bots, home automation and small devices' rules | Missing | ESPHome, Home Assistant, Node-RED read as text |
 | Law, rules and forms written as code (Catala, OpenFisca) | Missing |  |
 | Accounts in plain text (Beancount, hledger) | Missing |  |
+
+## 51. Converting code
+
+**Why:** Seeing what code becomes teaches and finds faults; moving it to another language is slow and
+easy to get wrong ([CONVERTING.md](CONVERTING.md)). Added 2026-12-13.
+
+| Item | Status | Note |
+|---|---|---|
+| C and C++ to Assembly | Done | Convert Code: GCC or Clang, four processors; LLVM IR too |
+| Rust, Java, Python and TypeScript to what their compilers make | Done | Assembly, MIR, bytecode, JavaScript |
+| Each source line matched with what it became | Done | Not for MIR, nor for JavaScript from the project's TypeScript |
+| Both versions run and compared | Partial | C and C++ |
+| Python to C or C++ | Missing | Cython, Shed Skin |
+| C to Rust and to Go | Missing | c2rust, ccgo |
+| Python to Rust, Go and others | Missing | py2many |
+| Any other pair, by an agent | Missing | Never called done before both were run and compared |

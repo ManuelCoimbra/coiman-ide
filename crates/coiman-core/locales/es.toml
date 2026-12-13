@@ -2718,3 +2718,4 @@
 "Room added after each character of the code, from 0 to 6." = "Espacio después de cada carácter del código, de 0 a 6."
 "Line spacing" = "Espacio entre líneas"
 "Height of the code's lines, from 1 (the font's own) to 3 times." = "Altura de las líneas del código, de 1 (la de la fuente) a 3 veces."
+"programs it builds from your code" = "programas que crea a partir de tu código"

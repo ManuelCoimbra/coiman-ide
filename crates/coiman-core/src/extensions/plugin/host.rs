@@ -51,6 +51,8 @@ const SERIAL_GATHER: Duration = Duration::from_millis(100);
 const MAX_READ_BYTES: u64 = 8 << 20;
 const MAX_LIST: u32 = 10_000;
 /// Jobs one plugin may have running, and output kept from each stream.
+use super::manifest::OWN_PROGRAMS;
+
 const MAX_JOBS: usize = 8;
 const MAX_JOB_OUTPUT: u64 = 16 << 20;
 const JOB_POLL: Duration = Duration::from_millis(20);
@@ -616,8 +618,23 @@ impl State {
         if self.granted.contains(&p) { Ok(()) } else { Err(format!("permission denied: {}", p.name())) }
     }
 
-    /// An approved program, found: `python` is the project's interpreter when it has one.
+    /// Whether the user approved it: by name, or for `./…`, what the plugin builds (`"./"`).
+    fn approved(&self, program: &str) -> bool {
+        if program.starts_with(OWN_PROGRAMS) {
+            return program.len() > OWN_PROGRAMS.len() && self.programs.contains(OWN_PROGRAMS);
+        }
+        self.programs.contains(program)
+    }
+
+    /// An approved program, found: `./…` is in the plugin's own folder, and `python` is the project's interpreter when it has one.
     fn program(&self, program: &str) -> Result<PathBuf, String> {
+        if let Some(rel) = program.strip_prefix(OWN_PROGRAMS) {
+            let gone = |_| format!("{program}: not found");
+            let (dir, exe) = (self.data_dir()?, self.data_path(rel)?);
+            // A link in the folder doesn't lead out of it.
+            let inside = exe.canonicalize().map_err(gone)?.starts_with(dir.canonicalize().map_err(gone)?);
+            return if inside && exe.is_file() { Ok(exe) } else { Err(format!("{program}: not found")) };
+        }
         if program == "python"
             && let Some(py) = self.context.lock().ok().and_then(|c| c.python.clone())
         {
@@ -636,7 +653,7 @@ impl State {
         into: Option<PathBuf>,
         in_data: bool,
     ) -> Result<u64, String> {
-        if !self.programs.contains(&program) {
+        if !self.approved(&program) {
             let line = format!("refused: {program} isn't approved");
             self.send(Update::Log { plugin: self.plugin.clone(), line });
             return Err(format!("program not approved: {program}"));
@@ -719,7 +736,7 @@ impl State {
 
     /// Starts an approved program whose lines come as `job-line` events as they're printed.
     fn job_lines(&mut self, program: String, args: Vec<String>, stdin: String) -> Result<u64, String> {
-        if !self.programs.contains(&program) {
+        if !self.approved(&program) {
             let line = format!("refused: {program} isn't approved");
             self.send(Update::Log { plugin: self.plugin.clone(), line });
             return Err(format!("program not approved: {program}"));
@@ -1335,7 +1352,7 @@ impl coiman::plugin::host::Host for State {
     }
 
     fn run_in_terminal(&mut self, title: String, program: String, args: Vec<String>) -> Result<(), String> {
-        if !self.programs.contains(&program) {
+        if !self.approved(&program) {
             let line = format!("refused: {program} isn't approved");
             self.send(Update::Log { plugin: self.plugin.clone(), line });
             return Err(format!("program not approved: {program}"));

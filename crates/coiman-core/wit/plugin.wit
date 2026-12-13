@@ -704,7 +704,8 @@ interface host {
     /// Starts a program listed under `programs` in `plugin.toml`, which the user
     /// approved, in the open folder. It runs outside the sandbox, with the user's
     /// rights; the folder must be trusted. There's no time limit: it ends with a
-    /// `job-finished` event. Every start is written to the plugin's log.
+    /// `job-finished` event. Every start is written to the plugin's log. With `"./"` listed,
+    /// `./name` is a program in this plugin's own folder: one it had a compiler build.
     start-job: func(program: string, args: list<string>, stdin: string) -> result<u64, string>;
     /// Stops a job. It still ends with a `job-finished` event.
     cancel-job: func(id: u64);

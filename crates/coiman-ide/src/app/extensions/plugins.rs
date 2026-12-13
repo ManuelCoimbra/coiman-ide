@@ -25,6 +25,16 @@ use crate::app::{CodeApp, PanelTab, SidebarView, repaint};
 use crate::ui::editor_view::{Decorations, Highlight};
 use crate::ui::signal::signal;
 
+/// A program a plugin asks for, as shown: `./` is what it builds itself.
+fn program_name(program: &str) -> String {
+    if program == "./" { t!("programs it builds from your code").to_string() } else { program.to_owned() }
+}
+
+fn program_label(program: &str) -> RichText {
+    let text = RichText::new(program_name(program));
+    if program == "./" { text } else { text.monospace() }
+}
+
 const WARNING: egui::Color32 = egui::Color32::from_rgb(0xCC, 0xA7, 0x00);
 const ERROR: egui::Color32 = egui::Color32::from_rgb(0xF1, 0x4C, 0x4C);
 use crate::ui::icons::{self, Icon};
@@ -1331,7 +1341,7 @@ impl CodeApp {
                     );
                             for program in &m.programs {
                                 let mut on = c.programs.contains(program);
-                                if ui.checkbox(&mut on, RichText::new(program).monospace()).changed() {
+                                if ui.checkbox(&mut on, program_label(program)).changed() {
                                     if on {
                                         c.programs.insert(program.clone());
                                     } else {
@@ -1591,7 +1601,8 @@ impl CodeApp {
                 for program in &m.programs {
                     let mut on = locked.granted_programs.contains(program);
                     let label =
-                        RichText::new(t!("May start {program} (outside the sandbox)", program = program)).small();
+                        RichText::new(t!("May start {program} (outside the sandbox)", program = program_name(program)))
+                            .small();
                     if ui.checkbox(&mut on, label).changed() {
                         actions.push(Action::GrantProgram(info.id.clone(), program.clone(), on));
                     }
