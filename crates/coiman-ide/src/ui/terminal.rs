@@ -56,6 +56,11 @@ struct Tab {
     title: Option<String>,
     /// Scroll wheel movement not yet turned into whole lines.
     scroll_rest: f32,
+    /// A finger pressed the text; a long press made it select instead of scroll.
+    finger_down: bool,
+    finger_selects: bool,
+    /// How fast the text glides on after a finger let go, in points a second.
+    fling: f32,
     /// A run configuration: the tab stays open after the program ends.
     task: bool,
     /// Set when the program ended (with its exit code, if known).
@@ -376,6 +381,9 @@ impl Terminals {
             session,
             title,
             scroll_rest: 0.0,
+            finger_down: false,
+            finger_selects: false,
+            fling: 0.0,
             task,
             exited: None,
             scan: None,
@@ -512,10 +520,12 @@ impl Terminals {
             {
                 action = Some(Action::Attach);
             }
-        } else if ui
-            .small_button(small(t!("Pop Out")))
-            .on_hover_text(t!("Move the terminal into its own window"))
-            .clicked()
+        // Android gives an app one window.
+        } else if !cfg!(target_os = "android")
+            && ui
+                .small_button(small(t!("Pop Out")))
+                .on_hover_text(t!("Move the terminal into its own window"))
+                .clicked()
         {
             action = Some(Action::Detach);
         }
@@ -652,7 +662,9 @@ impl Terminals {
         let Some(tab) = self.tabs.get_mut(index) else { return };
         let id = tab.focus_id();
         let response = ui.interact(rect, id, Sense::click_and_drag());
-        if focus_requested || response.clicked() || response.drag_started() {
+        // A finger that scrolls doesn't bring the phone's keyboard up.
+        let finger = ui.input(|i| i.any_touches());
+        if focus_requested || response.clicked() || (response.drag_started() && !finger) {
             response.request_focus();
             if !focus_requested || keyboard_for_run {
                 crate::hooks::text_tapped();
@@ -1449,6 +1461,31 @@ fn underline_link(ui: &mut egui::Ui, tab: &Tab, response: &egui::Response, grid:
     }
 }
 
+/// How far a finger moves the terminal's text this frame, gliding on after it lets go.
+fn finger_scroll(ui: &egui::Ui, tab: &mut Tab, response: &egui::Response) -> f32 {
+    let (finger, pressed, speed, dt) =
+        ui.input(|i| (i.any_touches(), i.pointer.primary_pressed(), i.pointer.velocity().y, i.stable_dt));
+    if pressed {
+        tab.fling = 0.0;
+        tab.finger_selects = false;
+        tab.finger_down = finger && response.contains_pointer();
+    }
+    if tab.finger_down && !tab.finger_selects {
+        if response.drag_stopped() {
+            tab.fling = speed;
+        } else if response.dragged() {
+            return response.drag_delta().y;
+        }
+    }
+    if tab.fling == 0.0 {
+        return 0.0;
+    }
+    let moved = tab.fling * dt;
+    tab.fling = super::touch::slow_down(Vec2::new(0.0, tab.fling), dt).y;
+    ui.ctx().request_repaint();
+    moved
+}
+
 /// Returns a file and place to open when one was Ctrl+clicked.
 fn handle_mouse(
     ui: &mut egui::Ui,
@@ -1472,9 +1509,10 @@ fn handle_mouse(
     }
     // Wheel: scroll back through history, or send arrow keys to full-screen
     // programs (less, vim) that use the alternate screen.
-    if response.hovered() {
+    let by_finger = finger_scroll(ui, tab, response);
+    if response.hovered() || by_finger != 0.0 {
         crate::ui::editor_view::ZoomPart::Terminal.mark_hovered(ui.ctx());
-        let dy = ui.input(|i| i.smooth_scroll_delta.y);
+        let dy = ui.input(|i| i.smooth_scroll_delta.y) + by_finger;
         if dy != 0.0 {
             ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
             tab.scroll_rest += dy / grid.row_h;
@@ -1509,6 +1547,12 @@ fn handle_mouse(
             return Some((path, line, column));
         }
     }
+    if response.long_touched() {
+        // A long press selects the word; the finger moving on takes in more.
+        tab.finger_selects = true;
+        tab.session.term().selection = Some(Selection::new(SelectionType::Semantic, point, side));
+        return None;
+    }
     if response.secondary_clicked() {
         // Right-click copies the selection, like Windows Terminal.
         let text = tab.session.term().selection_to_string().filter(|s| !s.is_empty());
@@ -1518,12 +1562,16 @@ fn handle_mouse(
         }
         return None;
     }
+    let finger = ui.input(|i| i.any_touches());
+    if finger && !tab.finger_selects && (response.drag_started() || response.dragged()) {
+        return None;
+    }
     let mut term = tab.session.term();
     if response.triple_clicked() {
         term.selection = Some(Selection::new(SelectionType::Lines, point, side));
     } else if response.double_clicked() {
         term.selection = Some(Selection::new(SelectionType::Semantic, point, side));
-    } else if response.drag_started() {
+    } else if response.drag_started() && !finger {
         term.selection = Some(Selection::new(SelectionType::Simple, point, side));
     } else if response.dragged() {
         if let Some(sel) = &mut term.selection {

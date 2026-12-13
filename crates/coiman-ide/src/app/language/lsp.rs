@@ -13,6 +13,7 @@ use coiman_core::language::lsp::servers::{self, Found, Installer, Launch, Server
 use coiman_core::language::lsp::status::{Health, ServerStatus};
 use coiman_core::language::lsp::types as lt;
 use coiman_core::language::lsp::{Client, Event, convert, language_id};
+use coiman_core::platform::SMALL;
 use coiman_core::project::trust;
 use egui::{Align, Key, Modifiers, Pos2, Rect, RichText, Sense};
 use nucleo::pattern::{CaseMatching, Normalization, Pattern};
@@ -220,6 +221,10 @@ pub(crate) struct LspState {
     /// Servers whose install offer was dismissed for this session.
     offer_dismissed: HashSet<ServerKind>,
     pub(crate) clients: Vec<Client>,
+    /// On a phone: when each server last had the file in front, as (kind, root).
+    in_front: HashMap<(ServerKind, PathBuf), f64>,
+    /// Servers that were missing, looked for again: since when, and the answer.
+    look_again: HashMap<ServerKind, (f64, mpsc::Receiver<Found>)>,
     /// Requests in flight, by (server, server root, request id).
     pub(crate) pending: HashMap<(ServerKind, PathBuf, i64), Pending>,
     /// Source of ids for completion requests; the latest answer wins.
@@ -273,6 +278,12 @@ pub(crate) struct LspState {
 /// A server stopping this many times, each within the window of the last, stays off.
 const SERVER_CRASH_LIMIT: u32 = 3;
 const SERVER_CRASH_WINDOW: f64 = 60.0;
+/// Seconds a phone keeps a server whose files aren't in front: each takes hundreds of megabytes.
+const SERVER_UNUSED: f64 = 45.0;
+
+/// Seconds between looks for a server that was missing: it may have been installed since, in the
+/// terminal.
+const LOOK_AGAIN: f64 = 10.0;
 
 /// Text written to be read, not run: words aren't suggested while typing it (Ctrl+Space still
 /// offers them).
@@ -420,6 +431,9 @@ impl CodeApp {
         }
         self.advance_setup(ctx);
         self.sync_documents(ctx);
+        if SMALL {
+            self.stop_unused_servers(ctx);
+        }
         let mut batch = Vec::new();
         for client in &mut self.lsp.clients {
             for ev in client.poll() {
@@ -487,7 +501,8 @@ impl CodeApp {
 
     fn advance_setup(&mut self, ctx: &egui::Context) {
         // Look for the servers open documents need.
-        let mut needed: HashSet<ServerKind> = self.docs.iter().filter_map(lsp_target).map(|(_, _, k)| k).collect();
+        let open = self.docs.iter().enumerate().filter(|(i, _)| !SMALL || *i == self.active);
+        let mut needed: HashSet<ServerKind> = open.filter_map(|(_, d)| lsp_target(d)).map(|(_, _, k)| k).collect();
         needed.extend(self.every_file_needs());
         for kind in needed {
             if matches!(self.lsp.setups.get(&kind), None | Some(Setup::Idle)) {
@@ -501,6 +516,7 @@ impl CodeApp {
                 self.lsp.setups.insert(kind, Setup::Probing(rx));
             }
         }
+        self.look_again(ctx);
         let kinds: Vec<ServerKind> = self.lsp.setups.keys().copied().collect();
         for kind in kinds {
             let next = match &self.lsp.setups[&kind] {
@@ -527,18 +543,85 @@ impl CodeApp {
         }
     }
 
+    /// Looks again for the server the file in front lacks.
+    fn look_again(&mut self, ctx: &egui::Context) {
+        let Some((_, _, kind)) = self.docs.get(self.active).and_then(lsp_target) else { return };
+        if !matches!(self.lsp.setups.get(&kind), Some(Setup::Missing { .. })) {
+            self.lsp.look_again.remove(&kind);
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        if let Some((since, answer)) = self.lsp.look_again.get(&kind) {
+            if let Ok(Found::Server(launch)) = answer.try_recv() {
+                self.lsp.setups.insert(kind, Setup::Ready(launch));
+                self.lsp.look_again.remove(&kind);
+                return;
+            }
+            if now - since < LOOK_AGAIN {
+                return;
+            }
+        }
+        let configured = self.configured_server(kind);
+        let (tx, rx) = mpsc::channel();
+        let wake = repaint(ctx);
+        std::thread::spawn(move || {
+            let found = servers::find(kind, &configured);
+            let came = matches!(found, Found::Server(_));
+            if tx.send(found).is_ok() && came {
+                wake();
+            }
+        });
+        self.lsp.look_again.insert(kind, (now, rx));
+    }
+
     /// Starts servers for documents that need one and sends new text.
     fn sync_documents(&mut self, ctx: &egui::Context) {
         for i in 0..self.docs.len() {
             let Some((path, _, kind)) = lsp_target(&self.docs[i]) else { continue };
             let Some(Setup::Ready(launch)) = self.lsp.setups.get(&kind) else { continue };
             if !self.lsp.clients.iter().any(|c| serves(c, kind, &path)) {
+                // A phone has no memory for a server for each file that's open.
+                if SMALL && i != self.active {
+                    continue;
+                }
                 let launch = launch.clone();
                 if self.start_server(ctx, kind, &path, &launch).is_none() {
                     continue;
                 }
             }
             self.sync_doc(i);
+        }
+    }
+
+    /// Stops the servers whose files haven't been in front for a while. What they said stays;
+    /// coming back to such a file starts its server again.
+    fn stop_unused_servers(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        let front = self.docs.get(self.active).and_then(lsp_target);
+        let in_front = &mut self.lsp.in_front;
+        let mut next: Option<f64> = None;
+        let unused = self.lsp.clients.iter().position(|c| {
+            let last = in_front.entry((c.kind, c.root.clone())).or_insert(now);
+            if front.as_ref().is_some_and(|(path, _, kind)| serves(c, *kind, path)) {
+                *last = now;
+                return false;
+            }
+            let left = SERVER_UNUSED - (now - *last);
+            next = Some(next.map_or(left, |n| n.min(left)));
+            left <= 0.0
+        });
+        if let Some(i) = unused {
+            let client = self.lsp.clients.remove(i);
+            let (kind, root) = (client.kind, client.root.clone());
+            coiman_core::applog::info(&format!("lsp: stopped {}, unused for a while", kind.name()));
+            drop(client);
+            self.lsp.in_front.remove(&(kind, root.clone()));
+            self.lsp.pending.retain(|(k, r, _), _| !(*k == kind && *r == root));
+            self.lsp.synced.clear();
+            self.lsp.progress.clear();
+        }
+        if let Some(left) = next {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.clamp(0.5, SERVER_UNUSED)));
         }
     }
 
@@ -570,7 +653,7 @@ impl CodeApp {
         if !trust::is_trusted(&root) {
             return None;
         }
-        let mut launch = launch.clone();
+        let mut launch = servers::for_root(kind, launch.clone(), &root);
         if kind == ServerKind::Python {
             launch.env = self.environment_variables();
         }
@@ -2705,7 +2788,8 @@ impl CodeApp {
                 .constrain(true)
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).fill(theme::colors().sidebar_bg).inner_margin(2.0).show(ui, |ui| {
-                        ui.set_width(COMPLETION_WIDTH);
+                        // A phone held upright is narrower.
+                        ui.set_width(COMPLETION_WIDTH.min(ctx.content_rect().width() - 16.0));
                         // The height must follow the rows shown now: a scroll
                         // area otherwise keeps the height of an earlier, shorter list.
                         let scroll = egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h);
@@ -2968,10 +3052,12 @@ impl CodeApp {
             for (is_file, (path, d)) in &rows[seen] {
                 if *is_file {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let dir = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
+                    let root = self.explorer.root.as_deref();
+                    let dir = path.parent().map(|p| root.and_then(|r| p.strip_prefix(r).ok()).unwrap_or(p));
+                    let dir = dir.map(|p| p.display().to_string()).unwrap_or_default();
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(name).strong());
-                        ui.label(RichText::new(dir).small().color(theme::colors().text_dim));
+                        ui.add(egui::Label::new(RichText::new(dir).small().color(theme::colors().text_dim)).truncate());
                     });
                     continue;
                 }
@@ -2987,6 +3073,11 @@ impl CodeApp {
                         let sev = severity_of(d);
                         lsp_ui::severity_icon(ui, sev, severity_color(sev));
                         let msg = d.message.lines().next().unwrap_or_default();
+                        if self.upright {
+                            let at = format!("{}:{}", d.range.start.line + 1, d.range.start.character + 1);
+                            ui.label(RichText::new(at).small().color(theme::colors().text_dim));
+                            return ui.add(egui::Label::new(msg).sense(Sense::click()).truncate());
+                        }
                         let r = ui.add(egui::Label::new(msg).sense(Sense::click()).truncate());
                         ui.label(
                             RichText::new(t!(

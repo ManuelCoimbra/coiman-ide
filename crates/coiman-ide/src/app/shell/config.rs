@@ -87,8 +87,13 @@ impl CodeApp {
         let (mut choice, mut look) = (None, false);
         egui::Frame::new().fill(theme::colors().hover_bg).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            let short = self.upright;
             let words = |ui: &mut egui::Ui| {
                 let name = folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned());
+                if short {
+                    ui.label(t!("Do you trust the authors of \"{name}\"? Until then nothing in it runs.", name = name));
+                    return;
+                }
                 ui.label(t!(
                     "Restricted Mode: do you trust the authors of \"{name}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files.",
                     name = name

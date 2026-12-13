@@ -162,8 +162,11 @@ impl CodeApp {
                     ui.label(RichText::new(t!("START")).small().strong().color(pal.text_dim));
                     ui.add_space(8.0);
                     let gap = 12.0;
-                    let tile_w = (width - 3.0 * gap) / 4.0;
-                    let keys = |c| self.keymap.shortcut_text(c);
+                    // A phone, or a narrow window: two in a row.
+                    let in_row = if width < 600.0 { 2 } else { 4 };
+                    let tile_w = (width - (in_row - 1) as f32 * gap) / in_row as f32;
+                    // With no room beside the icon, the shortcut is left out.
+                    let keys = |c| if tile_w < 190.0 { String::new() } else { self.keymap.shortcut_text(c) };
                     let tiles = [
                         (
                             Icon::FolderOpen,
@@ -194,14 +197,19 @@ impl CodeApp {
                             Command::NewFile,
                         ),
                     ];
-                    theme::reading_row(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        for (icon, title, line, k, c) in tiles {
-                            if tile(ui, tile_w, icon, title, line, &k) {
-                                cmd = Some(c);
-                            }
+                    for (i, row) in tiles.chunks(in_row).enumerate() {
+                        if i > 0 {
+                            ui.add_space(gap);
                         }
-                    });
+                        theme::reading_row(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            for (icon, title, line, k, c) in row {
+                                if tile(ui, tile_w, *icon, title, line, k) {
+                                    cmd = Some(*c);
+                                }
+                            }
+                        });
+                    }
                     // Recent projects, as cards.
                     if !self.recent.projects.is_empty() {
                         ui.add_space(26.0);
@@ -217,9 +225,16 @@ impl CodeApp {
                             });
                         });
                         ui.add_space(8.0);
-                        let card_w = (width - 2.0 * gap) / 3.0;
+                        let in_row = if width < 420.0 {
+                            1
+                        } else if width < 600.0 {
+                            2
+                        } else {
+                            3
+                        };
+                        let card_w = (width - (in_row - 1) as f32 * gap) / in_row as f32;
                         let projects: Vec<_> = self.recent.projects.iter().take(6).cloned().collect();
-                        for row in projects.chunks(3) {
+                        for row in projects.chunks(in_row) {
                             theme::reading_row(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = gap;
                                 for entry in row {

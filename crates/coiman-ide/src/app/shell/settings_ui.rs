@@ -564,6 +564,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "workbench",
+                "code_keyboard",
+                "Code keyboard",
+                "On a phone or tablet, type with Coiman's own keyboard: brackets and symbols have their own keys.",
+                Kind::Toggle,
+            ),
+            row(
+                "workbench",
                 "ui_font_size",
                 "Interface font size",
                 "Menus, side bar, tabs and status bar.",

@@ -18,6 +18,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+/// A phone or tablet: little memory, and other apps (music, calls) that need their share of it.
+/// Language servers get smaller limits there, and stop when their files aren't in front.
+pub const SMALL: bool = cfg!(target_os = "android");
+
 /// Gives the command to run for a program, or `None` to run it as it is.
 pub type CommandRouter = Box<dyn Fn(&Path) -> Option<Command> + Send + Sync>;
 

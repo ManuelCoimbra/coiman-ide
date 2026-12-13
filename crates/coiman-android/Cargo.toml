@@ -14,4 +14,5 @@ crate-type = ["cdylib"]
 coiman-ide = { path = "../coiman-ide" }
 coiman-core = { path = "../coiman-core" }
 eframe = { version = "0.37.0", default-features = false, features = ["android-native-activity", "glow"] }
+jni = "0.21.1"
 winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }

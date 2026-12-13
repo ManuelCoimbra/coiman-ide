@@ -175,6 +175,9 @@ pub enum Installer {
     Go(PathBuf, &'static str),
     /// `dotnet tool install --global <tool>` (from NuGet).
     Dotnet(PathBuf, &'static str),
+    /// `linux install <set>`: the Ubuntu inside Coiman for Android (`android/linux/linux`). The
+    /// server it then finds may still have a download of its own, which follows.
+    Ubuntu(PathBuf, &'static str),
     /// Download an archive with the system `curl` and unpack it with `tar`
     /// into Coiman IDE's `lsp` folder. `api` is a GitHub releases API URL to
     /// read the archive's address from, when it isn't fixed.
@@ -193,6 +196,10 @@ impl Installer {
             Installer::Pip(_, p) => format!("run `python -m pip install --user {p}` (downloads from pypi.org)"),
             Installer::Go(_, m) => format!("run `go install {m}` (downloads from proxy.golang.org)"),
             Installer::Dotnet(_, t) => format!("run `dotnet tool install --global {t}` (downloads from nuget.org)"),
+            Installer::Ubuntu(_, set) => {
+                let (size, from) = ubuntu_set(set);
+                format!("run `linux install {set}` (downloads about {size} MB from ports.ubuntu.com{from})")
+            }
             Installer::Download { url, api, runtime } => {
                 let what = match api {
                     None => format!("download {url}"),
@@ -396,14 +403,21 @@ pub fn init_options(
         // global TypeScript is; a project's own TypeScript still wins unless
         // the user set one.
         ServerKind::TypeScript => {
-            if let Some(lib) = typescript_path.and_then(configured_typescript_lib) {
+            let mut options = if let Some(lib) = typescript_path.and_then(configured_typescript_lib) {
                 serde_json::json!({ "tsserver": { "path": lib.join("tsserver.js") } })
             } else {
                 match find_typescript_lib(root, launch) {
                     Some(lib) => serde_json::json!({ "tsserver": { "fallbackPath": lib } }),
                     None => serde_json::Value::Null,
                 }
+            };
+            if crate::platform::SMALL {
+                // One process instead of three.
+                options["tsserver"]["useSyntaxServer"] = "never".into();
+                options["disableAutomaticTypingAcquisition"] = true.into();
+                options["maxTsServerMemory"] = 512.into();
             }
+            options
         }
         // Says what it's doing with each file, for the C/C++ window.
         ServerKind::Clangd => serde_json::json!({ "clangdFileStatus": true }),
@@ -535,6 +549,51 @@ fn find_configured(configured: &str) -> Found {
 /// Looks for a server: the configured command (`[lsp.paths]`, a program
 /// optionally followed by arguments), then the usual places.
 pub fn find(kind: ServerKind, configured: &str) -> Found {
+    let found = find_here(kind, configured);
+    match (&found, ubuntu()) {
+        // Its sets name versions that work together; Java's own server comes after its set.
+        (Found::Missing { installer, note }, Some(linux)) if !matches!(installer, Some(Installer::Download { .. })) => {
+            let installer = ubuntu_set_for(kind).map(|set| Installer::Ubuntu(linux, set));
+            Found::Missing { installer, note: note.clone() }
+        }
+        _ => found,
+    }
+}
+
+/// Coiman for Android's `linux` command, which keeps an Ubuntu for what Android lacks.
+fn ubuntu() -> Option<PathBuf> {
+    if cfg!(target_os = "android") { which("linux") } else { None }
+}
+
+/// The set of `linux install` with this server and its language's tools.
+fn ubuntu_set_for(kind: ServerKind) -> Option<&'static str> {
+    Some(match kind {
+        ServerKind::Python => "python",
+        ServerKind::TypeScript => "node",
+        ServerKind::Clangd => "cpp",
+        ServerKind::Jdtls => "java",
+        ServerKind::Gopls => "go",
+        ServerKind::RustAnalyzer => "rust",
+        ServerKind::CSharp => "csharp",
+        ServerKind::Godot | ServerKind::Custom(_) => return None,
+    })
+}
+
+/// About how many megabytes a set is, and where what isn't Ubuntu's comes from. The first one
+/// installed brings Ubuntu itself too (29 MB from cdimage.ubuntu.com).
+fn ubuntu_set(set: &str) -> (u32, &'static str) {
+    match set {
+        "python" => (170, " and registry.npmjs.org"),
+        "node" => (130, " and registry.npmjs.org"),
+        "cpp" => (200, ""),
+        "java" => (190, " and download.eclipse.org"),
+        "go" => (120, ""),
+        "rust" => (250, " and static.rust-lang.org"),
+        _ => (200, " and nuget.org"),
+    }
+}
+
+fn find_here(kind: ServerKind, configured: &str) -> Found {
     let configured = configured.trim();
     if !configured.is_empty() {
         return find_configured(configured);
@@ -596,6 +655,9 @@ pub fn find(kind: ServerKind, configured: &str) -> Found {
                 .map(|p| Path::new(&p).join("LLVM").join("bin").join("clangd.exe"))
                 .filter(|p| p.is_file());
             match which("clangd").or(llvm).or(own) {
+                Some(p) if crate::platform::SMALL => {
+                    Found::Server(Launch::new(p, &["-j=2", "--pch-storage=disk", "--background-index=false"]))
+                }
                 Some(p) => Found::Server(Launch::new(p, &["--background-index"])),
                 None => Found::Missing {
                     installer: clangd_asset().map(|asset| Installer::Download {
@@ -694,7 +756,7 @@ fn jdtls_launch(java: &Path, dir: &Path) -> Option<Launch> {
         "-Declipse.application=org.eclipse.jdt.ls.core.id1".to_owned(),
         "-Dosgi.bundles.defaultStartLevel=4".to_owned(),
         "-Declipse.product=org.eclipse.jdt.ls.core.product".to_owned(),
-        "-Xmx1G".to_owned(),
+        if crate::platform::SMALL { "-Xmx512m" } else { "-Xmx1G" }.to_owned(),
         "--add-modules=ALL-SYSTEM".to_owned(),
         "--add-opens".to_owned(),
         "java.base/java.util=ALL-UNNAMED".to_owned(),
@@ -707,7 +769,27 @@ fn jdtls_launch(java: &Path, dir: &Path) -> Option<Launch> {
         "-data".to_owned(),
         data.to_string_lossy().into_owned(),
     ];
+    let light = ["-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Xss512k"];
+    let light = light.iter().filter(|_| crate::platform::SMALL).map(|a| (*a).to_owned());
+    let args = light.chain(args).collect();
     Some(Launch { program: java.to_path_buf(), args, tcp: None, env: Vec::new() })
+}
+
+/// What a server is started with for the project in `root`: Java's keeps an index for each, as
+/// two of them can't share one.
+pub fn for_root(kind: ServerKind, mut launch: Launch, root: &Path) -> Launch {
+    if kind == ServerKind::Jdtls
+        && let Some(at) = launch.args.iter().position(|a| a == "-data")
+        && let Some(data) = launch.args.get_mut(at + 1)
+    {
+        let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let sum = root
+            .to_string_lossy()
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+        *data = Path::new(&*data).join(format!("{name}-{sum:016x}")).to_string_lossy().into_owned();
+    }
+    launch
 }
 
 fn run(program: &Path, args: &[&str]) -> Result<String, String> {
@@ -749,6 +831,14 @@ pub fn install(kind: ServerKind, installer: &Installer) -> Result<(), String> {
         Installer::Pip(py, package) => run(py, &["-m", "pip", "install", "--user", package]).map(drop),
         Installer::Go(go, module) => run(go, &["install", module]).map(drop),
         Installer::Dotnet(dotnet, tool) => run(dotnet, &["tool", "install", "--global", tool]).map(drop),
+        Installer::Ubuntu(linux, set) => {
+            run(linux, &["install", set])?;
+            // Java's server isn't Ubuntu's: with Java there, it can be downloaded.
+            match find_here(kind, "") {
+                Found::Missing { installer: Some(next @ Installer::Download { .. }), .. } => install(kind, &next),
+                _ => Ok(()),
+            }
+        }
         Installer::Download { url, api, runtime } => {
             let dir = install_dir(kind).ok_or(crate::t!("no config folder"))?;
             let _ = std::fs::remove_dir_all(&dir);
@@ -823,6 +913,17 @@ pub fn root_for(kind: ServerKind, path: &Path, open_folder: Option<&Path>) -> Pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_java_project_keeps_its_own_index() {
+        let launch = Launch::new(PathBuf::from("java"), &["-jar", "x.jar", "-data", "index"]);
+        let one = for_root(ServerKind::Jdtls, launch.clone(), Path::new("/code/shop"));
+        let other = for_root(ServerKind::Jdtls, launch.clone(), Path::new("/old/shop"));
+        assert!(Path::new(&one.args[3]).starts_with("index") && one.args[3].contains("shop-"), "{:?}", one.args);
+        assert_ne!(one.args[3], other.args[3], "same name, another folder");
+        assert_eq!(one.args[3], for_root(ServerKind::Jdtls, launch.clone(), Path::new("/code/shop")).args[3]);
+        assert_eq!(for_root(ServerKind::Clangd, launch.clone(), Path::new("/code/shop")), launch, "only Java's");
+    }
 
     #[test]
     fn the_store_shortcut_comes_last() {

@@ -387,6 +387,9 @@ pub struct WorkbenchSettings {
     /// Larger targets for fingers: "off", "on", or "auto" (on a phone). Off unless asked: an
     /// Android build may size its own workbench.
     pub touch: String,
+    /// On a phone or tablet: type with Coiman's own keyboard, made for code, instead of the
+    /// system's.
+    pub code_keyboard: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -605,7 +608,8 @@ impl Default for EditorSettings {
         Self {
             font_family: String::new(),
             font_size: 14.0,
-            word_wrap: false,
+            // A phone is too narrow for most lines.
+            word_wrap: cfg!(target_os = "android"),
             indent_guides: true,
             highlight_active_indentation: true,
             bracket_pair_colorization: true,
@@ -695,6 +699,7 @@ impl Default for WorkbenchSettings {
             compact_folders: true,
             explorer_sort_order: "default".to_owned(),
             touch: "off".to_owned(),
+            code_keyboard: false,
             nest_files: true,
         }
     }

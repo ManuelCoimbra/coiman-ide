@@ -587,6 +587,8 @@ impl Palette {
         } else {
             (ctx.content_rect().width() * 0.5).clamp(400.0, 700.0)
         };
+        // A phone's window is narrower than the least of these.
+        let width = width.min(ctx.content_rect().width() - 32.0);
         let area = egui::Area::new(egui::Id::unique("command_palette"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0 - 10.0 * (1.0 - arrived)))
@@ -623,12 +625,18 @@ impl Palette {
                         }
                         ui.add_space(6.0);
                         if let Some(tab) = shown_tab {
-                            ui.horizontal(|ui| {
+                            // Too narrow for them in one row (a phone): they wrap.
+                            let narrow = width < 460.0;
+                            let row = |ui: &mut egui::Ui| {
                                 for (one, name) in EVERYWHERE_TABS {
                                     if ui.selectable_label(one == tab, t!(name)).clicked() {
                                         self.everywhere = Some(one);
                                         self.selected = 0;
                                     }
+                                }
+                                if narrow {
+                                    replace_clicked = ui.button(t!("Replace…")).clicked();
+                                    return;
                                 }
                                 // Replacing goes on in the search sheet, which takes what's typed along.
                                 ui.with_layout(crate::ui::theme::from_the_end(), |ui| {
@@ -643,7 +651,12 @@ impl Palette {
                                         replace_clicked = true;
                                     }
                                 });
-                            });
+                            };
+                            if narrow {
+                                ui.horizontal_wrapped(row);
+                            } else {
+                                ui.horizontal(row);
+                            }
                             ui.separator();
                         }
 

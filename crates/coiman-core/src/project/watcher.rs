@@ -16,6 +16,9 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::project::workspace::IGNORED_DIRS;
 
+/// Each folder needs a watch of its own (`inotify`), so only those listed get one.
+const BY_FOLDER: bool = cfg!(any(target_os = "linux", target_os = "android"));
+
 /// What changed since the last [`FileWatcher::drain`].
 #[derive(Default, Debug)]
 pub struct Changes {
@@ -56,7 +59,12 @@ impl FileWatcher {
     /// Starts the OS watcher; `notify` is called on every event.
     pub fn new(notify: impl Fn() + Send + 'static) -> Self {
         let (tx, rx) = channel();
-        let watcher = notify::recommended_watcher(move |res| {
+        let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+            // Linux also tells of files only read. Passing that on would redraw the window, which
+            // reads the folder again, and so on for ever.
+            if res.as_ref().is_ok_and(|event| matches!(event.kind, EventKind::Access(_))) {
+                return;
+            }
             let _ = tx.send(res);
             notify();
         })
@@ -85,7 +93,7 @@ impl FileWatcher {
             // Linux: one inotify watch per folder, so the tree is watched as it's listed.
             // Windows and macOS watch a whole tree in one call, and then miss nothing deep
             // inside it (a checkout, a build writing sources).
-            let whole = !cfg!(target_os = "linux");
+            let whole = !BY_FOLDER;
             let _ = commands.send(if whole {
                 WatchCmd::Tree(root.to_path_buf())
             } else {
@@ -117,7 +125,7 @@ impl FileWatcher {
     /// folders on screen are reported without watching the whole tree.
     pub fn watch_dir(&mut self, dir: &Path) {
         // Inside a root watched whole, it's watched already.
-        if !cfg!(target_os = "linux") && self.root.as_deref().is_some_and(|r| dir.starts_with(r)) {
+        if !BY_FOLDER && self.root.as_deref().is_some_and(|r| dir.starts_with(r)) {
             return;
         }
         if !self.extra_dirs.insert(dir.to_path_buf()) {
@@ -243,6 +251,30 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         false
+    }
+
+    #[test]
+    fn reading_the_folder_wakes_nobody() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let dir = std::env::temp_dir().join(format!("coiman-watch-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one").unwrap();
+        let woken = std::sync::Arc::new(AtomicU32::new(0));
+        let count = woken.clone();
+        let mut w = FileWatcher::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        w.set_root(Some(&dir));
+        std::thread::sleep(Duration::from_millis(500));
+        let before = woken.load(Ordering::Relaxed);
+        for _ in 0..5 {
+            let _ = std::fs::read_dir(&dir).unwrap().count();
+            let _ = std::fs::read(dir.join("a.txt")).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(woken.load(Ordering::Relaxed), before);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -171,7 +171,7 @@ impl CodeApp {
             // The editor handles these as it does the keys, next frame.
             Item::Cut => ctx.send_viewport_cmd(egui::ViewportCommand::RequestCut),
             Item::Copy => ctx.send_viewport_cmd(egui::ViewportCommand::RequestCopy),
-            Item::Paste => ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+            Item::Paste => crate::hooks::paste(ctx),
             Item::Undo => {
                 if let Some(doc) = self.docs.get_mut(self.active) {
                     doc.buffer.undo();

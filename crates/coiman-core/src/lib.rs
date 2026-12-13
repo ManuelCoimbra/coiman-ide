@@ -17,6 +17,7 @@ pub mod mobile;
 pub mod packs;
 pub mod platform;
 pub mod project;
+pub mod screen;
 pub mod selection;
 pub mod settings;
 pub mod terminal;

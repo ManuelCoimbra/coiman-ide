@@ -38,7 +38,14 @@ $so = Join-Path $root "target\aarch64-linux-android\$outDir\libcoiman_android.so
 $work = Join-Path $root 'target\android'
 Remove-Item -Recurse -Force (Join-Path $work 'apk'), (Join-Path $work 'res-compiled') -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force (Join-Path $work 'apk\lib\arm64-v8a'), (Join-Path $work 'res\mipmap-xxxhdpi'), (Join-Path $work 'res-compiled') | Out-Null
-Copy-Item $so (Join-Path $work 'apk\lib\arm64-v8a\libcoiman_android.so')
+$packed = Join-Path $work 'apk\lib\arm64-v8a\libcoiman_android.so'
+if ($Release) {
+    # Without what only a debugger reads: more than half of it. The whole one stays in target\.
+    & (Join-Path $llvm 'llvm-strip.exe') --strip-unneeded -o $packed $so
+    if ($LASTEXITCODE) { throw 'llvm-strip failed' }
+} else {
+    Copy-Item $so $packed
+}
 Copy-Item (Join-Path $root 'assets\icon\coiman-256.png') (Join-Path $work 'res\mipmap-xxxhdpi\ic_launcher.png')
 $version = (Select-String -Path (Join-Path $root 'crates\coiman-android\Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $parts = $version.Split('.') | ForEach-Object { [int]$_ }
@@ -55,13 +62,17 @@ $base = Join-Path $work 'base.apk'
 # target\android\assets\bootstrap-aarch64.zip: the app unpacks it on its first start.
 $assets = Join-Path $work 'assets'
 $bootstrap = Join-Path $assets 'bootstrap-aarch64.zip'
-$withAssets = if (Test-Path $bootstrap) { @('-A', $assets) } else { @() }
-if ($withAssets) {
+if (Test-Path $bootstrap) {
     # Coiman's packages, not Termux's: those name Termux's folder and don't run here.
     & py (Join-Path $PSScriptRoot 'android_repo.py') zip $bootstrap
     if ($LASTEXITCODE) { throw 'the bootstrap could not be pointed at Coiman''s packages' }
 }
-& $aapt2 link -o $base -I (Join-Path $platform.FullName 'android.jar') --manifest (Join-Path $work 'AndroidManifest.xml') @withAssets $flats
+# Coiman's licence, and the one of the English dictionary built in: it asks to go with every copy.
+$licenses = Join-Path $assets 'licenses'
+New-Item -ItemType Directory -Force $licenses | Out-Null
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'coiman-ide.txt')
+Copy-Item (Join-Path $root 'crates\coiman-core\assets\dictionaries\en_US-LICENSE.txt') (Join-Path $licenses 'en_US-dictionary.txt')
+& $aapt2 link -o $base -I (Join-Path $platform.FullName 'android.jar') --manifest (Join-Path $work 'AndroidManifest.xml') -A $assets $flats
 if ($LASTEXITCODE) { throw 'aapt2 link failed' }
 
 # The library goes in as it is, uncompressed, then the whole is aligned and signed.

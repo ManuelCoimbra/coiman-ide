@@ -11,6 +11,7 @@ pub(crate) mod frames;
 pub(crate) mod keys_ui;
 pub(crate) mod layout;
 pub(crate) mod look;
+pub(crate) mod phone_keys;
 pub(crate) mod recent_ui;
 pub(crate) mod settings_ui;
 pub(crate) mod tab_fit;

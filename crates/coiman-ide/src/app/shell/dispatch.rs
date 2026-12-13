@@ -795,7 +795,13 @@ impl CodeApp {
         let mut started = 0;
         for shell in &saved.shells {
             let cwd = if shell.cwd.is_dir() { shell.cwd.clone() } else { std::env::current_dir().unwrap_or_default() };
-            match self.terminal.new_tab_in(ctx, &shell.command, &env, scrollback, shell.title.clone(), &cwd) {
+            // Android's own shell is only for an app with no Linux system: one that has got it since
+            // starts that one's.
+            let old = cfg!(target_os = "android")
+                && ["/system/bin/sh", "/bin/sh"].contains(&shell.command.as_str())
+                && shell.title.is_none();
+            let command = if old { "" } else { shell.command.as_str() };
+            match self.terminal.new_tab_in(ctx, command, &env, scrollback, shell.title.clone(), &cwd) {
                 Ok(()) => started += 1,
                 Err(e) => coiman_core::applog::warn(&format!("couldn't start terminal `{}` again: {e}", shell.command)),
             }

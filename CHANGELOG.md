@@ -7,6 +7,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Android: programs, language servers and windows**. The app's terminal has bash, git and Python, and
+  `linux install java` (or `cpp`, `node`, `python`, or any Ubuntu package) brings the rest, from an Ubuntu
+  kept in the app's folder. C++, TypeScript, Python and Java have their language servers on the phone,
+  and programs that open windows (JavaFX, Swing, tkinter) show them in an **App window** tab.
+- **Android: a keyboard for code**, optional: brackets and symbols without changing pages. A row of keys
+  (Esc, Tab, Ctrl, Alt, arrows) sits above either keyboard, and its last key changes between them.
+- **Android: a page made for a phone**. The status bar, the navigation bar and the keyboard no longer cover
+  anything, panels take the whole page, Back closes what is on top, long lines wrap, a finger scrolls the
+  terminal, and text is copied from and pasted into other apps.
 - **Scripts and Settings**, a new extension: what a shell script deletes or overwrites, and what it would
   delete if a variable were empty; bash in a plain `sh` script; cron lines in words with their next run;
   `.env` and `appsettings` files side by side, with the value that wins and secrets hidden.
@@ -95,6 +104,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Linux and Android**: with a folder open, Coiman could redraw without end and use most of a processor
+  core: reading a file counted as a change in the folder.
+- **Java**: two projects open at once shared one index, and the second one's server could not start.
 - An enlarged panel keeps its margins: its text no longer touches the window's edge.
 - **CSS, SCSS and Less warnings** (unknown properties and the like) appear. The language server asked
   Coiman for its settings, got nothing usable and gave up checking.

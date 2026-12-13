@@ -1,5 +1,6 @@
 //! What isn't plain text: previews, tables, logs, bytes and images.
 
+pub(crate) mod app_window;
 pub(crate) mod bytes_view;
 pub(crate) mod choose;
 pub(crate) mod constant;

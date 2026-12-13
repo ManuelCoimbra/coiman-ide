@@ -1,0 +1,201 @@
+#!/data/data/io.github.manuelcoimbra.coimanide/files/usr/bin/bash
+# The Ubuntu inside Coiman for Android: the compilers, language servers and window toolkits that
+# exist only for ordinary Linux run in it, through proot, without root. It lives in ~/linux.
+#
+#   linux setup                 gets Ubuntu (asks nothing more: say what is downloaded first)
+#   linux install <tools>       java, javafx, cpp, node, python, go, rust, csharp, screen, or any
+#                               Ubuntu package
+#   linux run <program> …       runs a program of Ubuntu's here, in this folder
+#   linux shell                 a shell in Ubuntu
+#   linux remove                takes all of it away
+#
+# Under another name (a link in ~/linux/bin, such as `java`) it runs that program of Ubuntu's, so
+# Coiman finds and starts them as it does on a computer.
+
+: "${PREFIX:=/data/data/io.github.manuelcoimbra.coimanide/files/usr}"
+files=${PREFIX%/usr}
+box=$files/linux
+root=$box/ubuntu
+version=24.04.5
+address=https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release
+archive=ubuntu-base-$version-base-arm64.tar.gz
+ubuntu_path=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+socket=$root/tmp/coiman-screen
+
+fail() { echo "linux: $*" >&2; exit 1; }
+
+# Runs a program inside, with this folder, this home and these variables.
+enter() {
+    [ -x "$root/usr/bin/env" ] || fail "Ubuntu isn't set up yet: linux setup"
+    unset LD_PRELOAD LD_LIBRARY_PATH
+    local here=$PWD
+    case $here/ in "$files"/*) ;; *) here=$HOME ;; esac
+    # What nobody waits for at a terminal (a language server) gives way to the rest of the phone.
+    local gentle=""
+    [ -t 0 ] || gentle="nice -n 19"
+    # shellcheck disable=SC2086 # a command and its arguments
+    PROOT_TMP_DIR=$PREFIX/tmp PROOT_L2S_DIR=$root/.l2s exec $gentle "$PREFIX/bin/proot" --kill-on-exit --link2symlink --sysvipc -0 \
+        -r "$root" -b /dev -b /proc -b /sys -b /dev/urandom:/dev/random -b "$files" -w "$here" \
+        /usr/bin/env -u PREFIX -u SHELL -u LD_PRELOAD PATH="$ubuntu_path" TMPDIR=/tmp LANG=C.UTF-8 \
+        HOME="$HOME" DISPLAY=:1 GDK_SCALE=2 QT_SCALE_FACTOR=2 COIMAN_LINUX=1 npm_config_cache=/var/cache/npm \
+        CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup DOTNET_CLI_TELEMETRY_OPTOUT=1 DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-readline}" "$@"
+}
+
+# The screen that programs open their windows on. Coiman shows it in a tab (its socket tells).
+screen() {
+    [ -x "$root/usr/bin/Xtigervnc" ] || return 0
+    if [ -f "$box/screen.pid" ] && kill -0 "$(cat "$box/screen.pid")" 2>/dev/null; then return 0; fi
+    rm -f "$root/tmp/.X1-lock" "$root/tmp/.X11-unix/X1" "$socket"
+    mkdir -p "$root/tmp/.X11-unix" "$box"
+    # On its own: proot waits for every child it has, and Ctrl+C or a closed terminal isn't for it.
+    ( setsid "$PREFIX/bin/linux" run /usr/local/bin/coiman-screen </dev/null >"$box/screen.log" 2>&1 &
+        echo $! >"$box/screen.pid" )
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        [ -S "$root/tmp/.X11-unix/X1" ] && return 0
+        sleep 0.25
+    done
+}
+
+# A link for each of Ubuntu's programs that this system doesn't have itself.
+links() {
+    mkdir -p "$box/bin" "$box/first"
+    local at name link
+    # Only what is gone from Ubuntu, not all of them: Coiman may be looking for one right now.
+    for link in "$box/bin"/*; do
+        name=${link##*/}
+        for at in "$root/usr/bin" "$root/usr/local/bin" "$root/usr/local/cargo/bin"; do
+            [ -e "$at/$name" ] || [ -L "$at/$name" ] && continue 2
+        done
+        rm -f "$link"
+    done
+    # These go before the app's own Python: Ubuntu's has pip, and tkinter for windows.
+    if [ -e "$root/usr/bin/pip3" ]; then
+        for name in python3 python pip3 pip; do ln -sf "$PREFIX/bin/linux" "$box/first/$name"; done
+        ln -sf python3 "$root/usr/bin/python"
+    fi
+    for at in "$root/usr/bin" "$root/usr/local/bin" "$root/usr/local/cargo/bin"; do
+        [ -d "$at" ] || continue
+        for name in "$at"/*; do
+            name=${name##*/}
+            [ -e "$PREFIX/bin/$name" ] || [ -e "/system/bin/$name" ] || ln -sf "$PREFIX/bin/linux" "$box/bin/$name"
+        done
+    done
+}
+
+setup() {
+    [ -x "$PREFIX/bin/proot" ] || fail "this build of Coiman has no proot"
+    [ -x "$root/usr/bin/env" ] && return 0
+    mkdir -p "$box" || exit 1
+    echo "Getting Ubuntu $version (29 MB) from cdimage.ubuntu.com"
+    curl -fL --proto '=https' --retry 3 -o "$box/$archive" "$address/$archive" || fail "the download failed"
+    curl -fsSL --proto '=https' --retry 3 -o "$box/SHA256SUMS" "$address/SHA256SUMS" || fail "the download failed"
+    ( cd "$box" && grep -F "$archive" SHA256SUMS | sha256sum -c - ) || fail "the download isn't what Ubuntu published"
+    echo "Unpacking"
+    rm -rf "$root.new"
+    mkdir -p "$root.new"
+    ( unset LD_PRELOAD; PROOT_TMP_DIR=$PREFIX/tmp "$PREFIX/bin/proot" --link2symlink -0 "$PREFIX/bin/tar" -xzf "$box/$archive" \
+        -C "$root.new" --exclude=dev --no-same-owner --delay-directory-restore ) || fail "it could not be unpacked"
+    mkdir -p "$root.new/dev" "$root.new/usr/local/bin"
+    mkdir -p "$root.new/.l2s"
+    chmod 700 "$root.new"
+    rm -f "$root.new/etc/resolv.conf" "$box/$archive" "$box/SHA256SUMS"
+    printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' >"$root.new/etc/resolv.conf"
+    printf '127.0.0.1 localhost\n::1 localhost\n' >"$root.new/etc/hosts"
+    # proot can't change users; apt would otherwise drop to one that can't reach the network.
+    printf 'APT::Sandbox::User "root";\nAPT::Install-Recommends "false";\nDpkg::Use-Pty "0";\n' \
+        >"$root.new/etc/apt/apt.conf.d/99coiman"
+    # Java and others ask the user list, not HOME, where home is.
+    sed -i "s|^root:\\(.*\\):/root:|root:\\1:$files:|" "$root.new/etc/passwd"
+    # No services run in here.
+    printf '#!/bin/sh\nexit 101\n' >"$root.new/usr/sbin/policy-rc.d"
+    chmod 755 "$root.new/usr/sbin/policy-rc.d"
+    cat >"$root.new/usr/local/bin/coiman-screen" <<'SCREEN'
+#!/bin/sh
+Xtigervnc :1 -rfbport -1 -rfbunixpath /tmp/coiman-screen -rfbunixmode 0600 -SecurityTypes None \
+    -geometry 720x1280 -depth 24 -nolisten tcp -AlwaysShared -desktop Coiman &
+server=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -S /tmp/.X11-unix/X1 ] && break
+    sleep 0.2
+done
+openbox --config-file /usr/local/share/coiman-openbox.xml &
+wait $server
+SCREEN
+    chmod 755 "$root.new/usr/local/bin/coiman-screen"
+    mkdir -p "$root.new/usr/local/share"
+    # A phone has room for one window: an ordinary one fills the screen, a dialog floats over it.
+    cat >"$root.new/usr/local/share/coiman-openbox.xml" <<'OPENBOX'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <focus><focusNew>yes</focusNew></focus>
+  <placement><policy>Smart</policy><center>yes</center></placement>
+  <theme><name>Clearlooks</name><titleLayout>LC</titleLayout><keepBorder>no</keepBorder></theme>
+  <desktops><number>1</number><popupTime>0</popupTime></desktops>
+  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context>
+    <context name="Titlebar"><mousebind button="Left" action="Drag"><action name="Move"/></mousebind></context>
+    <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context></mouse>
+  <applications><application type="normal"><maximized>yes</maximized></application></applications>
+</openbox_config>
+OPENBOX
+    rm -rf "$root"
+    mv "$root.new" "$root" || exit 1
+    ( enter /usr/bin/apt-get update ) || fail "Ubuntu's list of packages could not be read"
+    links
+    echo "Ubuntu is ready."
+}
+
+install() {
+    [ $# -gt 0 ] || fail "what to install? java, javafx, cpp, node, python, go, rust, csharp, screen, or an Ubuntu package"
+    setup
+    local wanted="" screen="tigervnc-standalone-server openbox x11-xkb-utils xkb-data fonts-dejavu-core" npm="" rust="" csharp="" name
+    for name in "$@"; do
+        case $name in
+            java) wanted="$wanted openjdk-25-jdk-headless maven" ;;
+            javafx) wanted="$wanted openjdk-25-jdk maven libgtk-3-0t64 libgl1 libxtst6 libxxf86vm1 $screen" ;;
+            cpp) wanted="$wanted clang clangd make cmake gdb" ;;
+            node) wanted="$wanted nodejs npm"; npm="$npm typescript@5 typescript-language-server@4" ;;
+            python) wanted="$wanted python3 python3-pip python3-venv python3-tk nodejs npm"; npm="$npm pyright" ;;
+            go) wanted="$wanted golang-go gopls" ;;
+            rust) wanted="$wanted rustup gcc libc6-dev pkg-config"; rust=1 ;;
+            csharp) wanted="$wanted dotnet-sdk-10.0"; csharp=1 ;;
+            screen) wanted="$wanted $screen" ;;
+            *) wanted="$wanted $name" ;;
+        esac
+    done
+    # shellcheck disable=SC2086 # words, each a package
+    ( DEBIAN_FRONTEND=noninteractive enter /usr/bin/apt-get install -y $wanted ) || fail "not everything was installed"
+    if [ -n "$npm" ]; then
+        # shellcheck disable=SC2086
+        ( enter /usr/bin/npm install -g $npm ) || fail "the language servers were not installed"
+    fi
+    if [ -n "$rust" ]; then
+        ( enter /usr/bin/rustup toolchain install stable --profile minimal -c rust-analyzer,rust-src,clippy,rustfmt ) &&
+            ( enter /usr/bin/rustup default stable ) || fail "Rust was not installed"
+    fi
+    if [ -n "$csharp" ] && [ ! -e "$root/usr/local/bin/csharp-ls" ]; then
+        ( enter /usr/bin/dotnet tool install --tool-path /usr/local/bin csharp-ls ) || fail "the language server was not installed"
+    fi
+    links
+}
+
+name=${0##*/}
+if [ "$name" != linux ]; then
+    # A program started in a terminal may open a window; a language server doesn't.
+    [ -t 0 ] && screen
+    enter "$name" "$@"
+fi
+command=${1:-help}
+[ $# -gt 0 ] && shift
+case $command in
+    setup) setup ;;
+    install) install "$@" ;;
+    run) [ $# -gt 0 ] || fail "run what?"; [ -t 0 ] && screen; enter "$@" ;;
+    shell) screen; enter /bin/bash -l ;;
+    screen) screen ;;
+    links) links ;;
+    remove)
+        [ -f "$box/screen.pid" ] && kill "$(cat "$box/screen.pid")" 2>/dev/null
+        chmod -R u+rwX "$box" 2>/dev/null
+        rm -rf "$box" ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0" ;;
+esac

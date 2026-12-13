@@ -869,6 +869,7 @@ dependencies = [
  "coiman-core",
  "coiman-ide",
  "eframe",
+ "jni 0.21.1",
  "winit",
 ]
 

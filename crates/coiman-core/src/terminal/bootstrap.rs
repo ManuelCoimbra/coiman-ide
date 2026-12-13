@@ -33,8 +33,67 @@ pub fn install(
     link: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> Result<Installed, String> {
     let staging = prefix.with_file_name("usr-staging");
+    let done = unpack(zip, &staging, link)?;
+    let _ = std::fs::remove_dir_all(prefix);
+    std::fs::rename(&staging, prefix).map_err(|e| format!("{}: {e}", prefix.display()))?;
+    Ok(done)
+}
+
+/// Adds to the system in `prefix` what `zip`, a newer one, has and it lacks. What is there stays:
+/// it may have been updated or changed since. Says how many files and folders came.
+pub fn add_missing(
+    zip: impl Read + Seek,
+    prefix: &Path,
+    link: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<usize, String> {
+    let staging = prefix.with_file_name("usr-staging");
+    unpack(zip, &staging, link)?;
+    let added = merge(&staging, prefix);
     let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+    added.map_err(|e| format!("{}: {e}", prefix.display()))
+}
+
+/// Moves what `to` lacks there from `from`.
+fn merge(from: &Path, to: &Path) -> std::io::Result<usize> {
+    let mut added = 0;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let there = to.join(entry.file_name());
+        if there.symlink_metadata().is_err() {
+            std::fs::rename(entry.path(), there)?;
+            added += 1;
+        } else if entry.file_type()?.is_dir() && there.is_dir() {
+            added += merge(&entry.path(), &there)?;
+        }
+    }
+    Ok(added)
+}
+
+/// Where the mark of the zip a system came from is kept.
+fn mark(prefix: &Path) -> PathBuf {
+    prefix.join("etc/coiman-bootstrap")
+}
+
+/// Whether the system in `prefix` came from, or was brought up to, the zip with this mark.
+pub fn is_from(prefix: &Path, zip: &str) -> bool {
+    std::fs::read_to_string(mark(prefix)).is_ok_and(|now| now == zip)
+}
+
+/// Remembers the zip a system came from.
+pub fn set_from(prefix: &Path, zip: &str) {
+    if let Err(e) = std::fs::create_dir_all(prefix.join("etc")).and_then(|()| std::fs::write(mark(prefix), zip)) {
+        crate::applog::warn(&format!("{}: {e}", mark(prefix).display()));
+    }
+}
+
+/// Unpacks `zip` into `staging`, made anew.
+fn unpack(
+    zip: impl Read + Seek,
+    staging: &Path,
+    link: &mut dyn FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<Installed, String> {
+    let _ = std::fs::remove_dir_all(staging);
+    std::fs::create_dir_all(staging).map_err(|e| format!("{}: {e}", staging.display()))?;
     let mut archive = zip::ZipArchive::new(zip).map_err(|e| format!("the bootstrap isn't a zip: {e}"))?;
     let mut done = Installed::default();
     let mut links = String::new();
@@ -67,9 +126,46 @@ pub fn install(
         link(Path::new(target), &at).map_err(|e| format!("{} → {target}: {e}", at.display()))?;
         done.links += 1;
     }
-    let _ = std::fs::remove_dir_all(prefix);
-    std::fs::rename(&staging, prefix).map_err(|e| format!("{}: {e}", prefix.display()))?;
     Ok(done)
+}
+
+/// The packages' own set-up scripts, run once after unpacking: they make the links that choose
+/// between programs (`pager`, `editor`) and the lists some programs read. True when they ran now.
+pub fn set_up(prefix: &Path) -> Result<bool, String> {
+    let folder = prefix.join("etc/termux/termux-bootstrap/second-stage");
+    let script = folder.join("termux-bootstrap-second-stage.sh");
+    // The script leaves this link, so that it is never run twice.
+    let lock = folder.join("termux-bootstrap-second-stage.sh.lock");
+    let Ok(text) = std::fs::read_to_string(&script) else { return Ok(false) };
+    if let Some(named) = with_package_manager(&text) {
+        // As built, it doesn't know its package manager: it would do nothing, and leave the link.
+        std::fs::write(&script, named).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&lock);
+    }
+    if lock.symlink_metadata().is_ok() {
+        return Ok(false);
+    }
+    let out = crate::language::lsp::discovery::quiet_command(&prefix.join("bin/bash"))
+        .arg(&script)
+        .current_dir(prefix)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(true);
+    }
+    let said = String::from_utf8_lossy(&out.stderr);
+    let last = said.lines().rev().take(5).collect::<Vec<_>>();
+    Err(format!("{}: {}", out.status, last.into_iter().rev().collect::<Vec<_>>().join(" / ")))
+}
+
+/// The set-up script with the package manager named, when it isn't.
+fn with_package_manager(script: &str) -> Option<String> {
+    let (manager, arch) = ("export TERMUX_PACKAGE_MANAGER=\"", "export TERMUX_PACKAGE_ARCH=\"");
+    script.contains(&format!("{manager}\"")).then(|| {
+        let script = script.replace(&format!("{manager}\""), &format!("{manager}apt\""));
+        script.replace(&format!("{arch}\""), &format!("{arch}aarch64\""))
+    })
 }
 
 /// A path from the zip, made relative and kept inside the folder: `./bin/sh` is `bin/sh`; `..`
@@ -101,17 +197,34 @@ fn executable(path: &Path) {
     let _ = path;
 }
 
+/// Puts a script of Coiman's own among the system's programs, as this version has it.
+pub fn program(prefix: &Path, name: &str, script: &str) {
+    let at = prefix.join("bin").join(name);
+    if std::fs::read_to_string(&at).is_ok_and(|now| now == script) {
+        return;
+    }
+    // Beside it, then in its place: one that is running reads its file as it goes.
+    let new = at.with_extension("new");
+    let written = std::fs::write(&new, script);
+    executable(&new);
+    if let Err(e) = written.and_then(|()| std::fs::rename(&new, &at)) {
+        crate::applog::warn(&format!("{}: {e}", at.display()));
+    }
+}
+
 /// The variables a shell of the system needs: where it is, its programs first, its own place
 /// for temporary files.
 pub fn environment(prefix: &Path, home: &Path) -> Vec<(String, String)> {
     let p = |s: &Path| s.to_string_lossy().into_owned();
     let system_path = std::env::var("PATH").unwrap_or_else(|_| "/system/bin".to_owned());
     let shell = if prefix.join("bin/bash").exists() { prefix.join("bin/bash") } else { prefix.join("bin/sh") };
+    let path = [p(&home.join("linux/first")), p(&prefix.join("bin")), p(&home.join("linux/bin")), system_path];
     vec![
         ("PREFIX".to_owned(), p(prefix)),
         ("HOME".to_owned(), p(home)),
         ("SHELL".to_owned(), p(&shell)),
-        ("PATH".to_owned(), format!("{}:{system_path}", p(&prefix.join("bin")))),
+        // What this system lacks may be in the Ubuntu beside it (`linux install`, android/linux/linux).
+        ("PATH".to_owned(), path.join(":")),
         ("TMPDIR".to_owned(), p(&prefix.join("tmp"))),
         ("LANG".to_owned(), "en_US.UTF-8".to_owned()),
         ("TERM".to_owned(), "xterm-256color".to_owned()),
@@ -122,6 +235,14 @@ pub fn environment(prefix: &Path, home: &Path) -> Vec<(String, String)> {
 mod tests {
     use super::*;
     use std::io::{Cursor, Write};
+
+    #[test]
+    fn the_set_up_script_learns_its_package_manager() {
+        let built = "export TERMUX_PACKAGE_MANAGER=\"\"\nexport TERMUX_PACKAGE_ARCH=\"\"\nrun\n";
+        let named = with_package_manager(built).unwrap();
+        assert_eq!(named, "export TERMUX_PACKAGE_MANAGER=\"apt\"\nexport TERMUX_PACKAGE_ARCH=\"aarch64\"\nrun\n");
+        assert_eq!(with_package_manager(&named), None, "once");
+    }
 
     fn zip_of(entries: &[(&str, &str)]) -> Cursor<Vec<u8>> {
         let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -169,8 +290,26 @@ mod tests {
 
         let env = environment(&prefix, Path::new("/home"));
         let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap();
-        assert!(get("PATH").starts_with(&prefix.join("bin").to_string_lossy().into_owned()), "its programs first");
+        let own = prefix.join("bin").to_string_lossy().into_owned();
+        assert!(get("PATH").contains(&format!(":{own}:")), "its programs, after the few that go first");
         assert_eq!(get("SHELL"), prefix.join("bin/sh").to_string_lossy(), "no bash: sh");
+        let _ = std::fs::remove_dir_all(prefix.parent().unwrap());
+    }
+
+    #[test]
+    fn a_newer_system_adds_what_was_missing_and_changes_nothing() {
+        let prefix = folder("newer");
+        let mut link = |_: &Path, at: &Path| std::fs::write(at, "link");
+        install(zip_of(&[("bin/sh", "1"), ("etc/profile", "mine")]), &prefix, &mut link).unwrap();
+        assert!(!is_from(&prefix, "2"));
+        let newer =
+            [("bin/sh", "2"), ("bin/proot", "p"), ("etc/profile", "new"), ("lib/a/b", "x"), (SYMLINKS, "sh←bin/ash")];
+        assert_eq!(add_missing(zip_of(&newer), &prefix, &mut link).unwrap(), 3, "proot, ash and lib");
+        set_from(&prefix, "2");
+        assert!(is_from(&prefix, "2"));
+        let read = |p: &str| std::fs::read_to_string(prefix.join(p)).unwrap();
+        assert_eq!([read("bin/sh"), read("etc/profile"), read("lib/a/b"), read("bin/ash")], ["1", "mine", "x", "link"]);
+        assert!(!prefix.with_file_name("usr-staging").exists());
         let _ = std::fs::remove_dir_all(prefix.parent().unwrap());
     }
 

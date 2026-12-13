@@ -13,3 +13,6 @@ site/** text=auto eol=lf
 *.png binary
 # A key, not text: converting its line endings would break it.
 *.gpg binary
+
+# Put into the Android app, where it is a bash script.
+android/linux/linux text eol=lf

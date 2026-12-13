@@ -16,6 +16,9 @@ use crate::app::shell::tab_fit::{self, Cut, Measure, TabFit};
 use crate::app::views::view_tabs::ViewTab;
 use crate::app::{CodeApp, FindCache, PanelTab, PendingClose, SidebarView};
 
+/// Points: a window narrower than this (a phone held upright) has no room for every name.
+pub(crate) const NARROW: f32 = 480.0;
+
 fn font_for_target(ui: &egui::Ui) -> egui::FontId {
     egui::FontId::proportional(small_size(ui))
 }
@@ -227,7 +230,10 @@ impl CodeApp {
                 egui::Popup::menu(&menu).layout(crate::ui::theme::menu_order()).show(|ui| cmd = self.menus(ui).0);
 
                 let lead = if dockbar { 16.0 } else { 30.0 };
-                let project = text_chip(ui, name.as_deref().unwrap_or(t!("No Folder")), lead, |painter, rect| {
+                // On a phone the names give way to the buttons at the other end.
+                let narrow = inside.width() < NARROW;
+                let room = if narrow { (inside.width() - 250.0).max(40.0) } else { 220.0 };
+                let project = text_chip(ui, name.as_deref().unwrap_or(t!("No Folder")), lead, room, |painter, rect| {
                     let (letters, [r, g, b]) = badge.clone().unwrap_or(("?".to_owned(), [0x80, 0x80, 0x80]));
                     if dockbar {
                         painter.circle_filled(rect.center(), 4.0, Color32::from_rgb(r, g, b));
@@ -353,9 +359,9 @@ impl CodeApp {
                         }
                     });
 
-                if let Some(branch) = self.git_branch_label() {
+                if let Some(branch) = self.git_branch_label().filter(|_| !narrow) {
                     // The branch mark as tall as the text beside it.
-                    let chip = text_chip(ui, &branch, 26.0, |painter, rect| {
+                    let chip = text_chip(ui, &branch, 26.0, 220.0, |painter, rect| {
                         icons::paint(painter, rect.shrink(1.0), Icon::SourceControl, pal.text_dim);
                     });
                     if chip.on_hover_text(t!("Switch branch")).clicked() {
@@ -381,7 +387,7 @@ impl CodeApp {
                     // With no project and no file there is nothing to run: no Run controls.
                     let runnable = name.is_some() || !self.docs.is_empty();
                     if dockbar && runnable {
-                        cmd = cmd.or(self.run_pill(ui));
+                        cmd = cmd.or(self.run_pill(ui, narrow));
                     }
                     let runnable = runnable && !dockbar;
                     // Run stays put whether or not this file can be debugged.
@@ -400,7 +406,7 @@ impl CodeApp {
                     }
                     if runnable {
                         let target = self.run_target_label().unwrap_or_else(|| t!("Current File").to_owned());
-                        let chip = text_chip(ui, &target, 0.0, |_, _| {});
+                        let chip = text_chip(ui, &target, 0.0, 220.0, |_, _| {});
                         // What runs, and the arrow when a file can run.
                         self.tour_spot("run", run_spot.map_or(chip.rect, |r| r.union(chip.rect)));
                         if chip.on_hover_text(t!("Choose what Run starts")).clicked() {
@@ -560,6 +566,8 @@ impl CodeApp {
                 };
                 if ui.add(button).clicked() {
                     cmd = Some(c);
+                    // A finger is gone from the screen by now, so the menu itself doesn't see the click.
+                    ui.close();
                 }
             };
             theme::menu_button(ui, t!("File"), |ui| {
@@ -824,8 +832,13 @@ impl CodeApp {
             full.min + egui::vec2(header_pad, 0.0),
             egui::vec2((full.width() - 2.0 * header_pad).max(80.0), (text + 10.0).max(26.0)),
         );
+        // With little width the terminal's own buttons get a row under the tabs.
+        let two_rows = self.panel_tab == PanelTab::Terminal && row.width() < NARROW;
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(theme::from_the_end()));
-        let (mut action, used) = self.panel_buttons(&mut right);
+        let (mut action, used) = self.panel_buttons(&mut right, !two_rows);
+        // A tab chosen elsewhere (the dock, a command) is brought into sight, once.
+        let shown_tab = egui::Id::unique("panel_tab_shown");
+        let newly = ui.data_mut(|d| d.get_temp::<PanelTab>(shown_tab) != Some(self.panel_tab));
         let header = |ui: &mut egui::Ui| {
             let mut tabs = vec![
                 (PanelTab::Problems, self.problems_tab_label()),
@@ -892,6 +905,10 @@ impl CodeApp {
                     let label = coiman_core::i18n::capitals(&label);
                     ui.add(egui::Label::new(RichText::new(label).small().color(color)).sense(Sense::click()))
                 };
+                if active && newly {
+                    resp.scroll_to_me(None);
+                    ui.data_mut(|d| d.insert_temp(shown_tab, tab));
+                }
                 if active && !pills {
                     let r = resp.rect;
                     ui.painter().hline(r.x_range(), r.bottom() + 2.0, Stroke::new(1.0, theme::colors().accent));
@@ -913,6 +930,16 @@ impl CodeApp {
             .show(&mut left, |ui| theme::reading_row(ui, header));
         ui.allocate_rect(row, Sense::hover());
         ui.add_space(4.0);
+        if two_rows {
+            let under = row.translate(egui::vec2(0.0, row.height() + 4.0));
+            let mut under_ui = ui.new_child(egui::UiBuilder::new().max_rect(under).layout(theme::from_the_end()));
+            egui::ScrollArea::horizontal()
+                .id_salt("terminal_buttons")
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(&mut under_ui, |ui| action = action.take().or(self.terminal.header(ui)));
+            ui.allocate_rect(under, Sense::hover());
+            ui.add_space(4.0);
+        }
         // The terminal is a grid of its own, the same in any language.
         if self.panel_tab == PanelTab::Terminal && !self.terminal.detached {
             let font_size = self.terminal_font();
@@ -951,7 +978,7 @@ impl CodeApp {
 
     /// Closing the panel, and the terminal's own buttons, at the right.
     /// The panel's buttons, at the right; also how wide they came out.
-    fn panel_buttons(&mut self, ui: &mut egui::Ui) -> (Option<TerminalAction>, f32) {
+    fn panel_buttons(&mut self, ui: &mut egui::Ui, with_terminal: bool) -> (Option<TerminalAction>, f32) {
         let mut action = None;
         let width = ui
             .with_layout(theme::from_the_end(), |ui| {
@@ -961,7 +988,8 @@ impl CodeApp {
                 if let Some(cmd) = self.panel_layout_button(ui) {
                     self.layout_command(cmd);
                 }
-                if !self.layout.saved.panel_floating {
+                // On a phone the panel always has the whole page.
+                if !self.layout.saved.panel_floating && !self.upright {
                     let (icon, tip) = if self.panel_maximized {
                         (Icon::Restore, t!("Restore Panel Size"))
                     } else {
@@ -971,7 +999,7 @@ impl CodeApp {
                         self.toggle_panel_maximized();
                     }
                 }
-                if self.panel_tab == PanelTab::Terminal {
+                if self.panel_tab == PanelTab::Terminal && with_terminal {
                     ui.add_space(8.0);
                     action = self.terminal.header(ui);
                 }
@@ -1758,26 +1786,32 @@ impl CodeApp {
         };
         let mut jump = None;
         let mut pick = false;
-        let bar = ui
-            .horizontal(|ui| {
-                ui.add_space(14.0);
-                let dim = theme::colors().text_dim;
-                let size = small_size(ui);
-                let file = ui.add(egui::Label::new(RichText::new(text).size(size).color(dim)).sense(Sense::click()));
-                if file.on_hover_text(t!("Go to Symbol in Editor (Ctrl+Shift+O)")).clicked() {
-                    pick = true;
-                }
-                for (label, line) in symbols {
-                    ui.label(RichText::new("›").size(size).color(dim));
-                    let crumb =
-                        ui.add(egui::Label::new(RichText::new(label).size(size).color(dim)).sense(Sense::click()));
-                    if crumb.clicked() {
-                        jump = Some(line);
+        // A long path shows its end, and never makes the editor wider than the window.
+        let bar = egui::ScrollArea::horizontal()
+            .id_salt("breadcrumbs")
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .stick_to_right(true)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(14.0);
+                    let dim = theme::colors().text_dim;
+                    let size = small_size(ui);
+                    let file =
+                        ui.add(egui::Label::new(RichText::new(text).size(size).color(dim)).sense(Sense::click()));
+                    if file.on_hover_text(t!("Go to Symbol in Editor (Ctrl+Shift+O)")).clicked() {
+                        pick = true;
                     }
-                }
+                    for (label, line) in symbols {
+                        ui.label(RichText::new("›").size(size).color(dim));
+                        let crumb =
+                            ui.add(egui::Label::new(RichText::new(label).size(size).color(dim)).sense(Sense::click()));
+                        if crumb.clicked() {
+                            jump = Some(line);
+                        }
+                    }
+                })
             })
-            .response
-            .rect;
+            .inner_rect;
         if let Some(line) = jump {
             self.jump_to_symbol_line(line);
         }
@@ -2629,12 +2663,13 @@ fn text_chip(
     ui: &mut egui::Ui,
     text: &str,
     lead: f32,
+    room: f32,
     paint: impl FnOnce(&egui::Painter, egui::Rect),
 ) -> egui::Response {
     let pal = theme::colors();
     let font = egui::TextStyle::Body.resolve(ui.style());
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, pal.text);
-    let text_width = galley.size().x.min(220.0);
+    let text_width = galley.size().x.min(room);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(8.0 + lead + text_width + 24.0, 30.0), Sense::click());
     if response.hovered() {
         ui.painter().rect_filled(rect, 6.0, pal.hover_bg);

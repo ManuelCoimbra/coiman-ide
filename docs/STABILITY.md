@@ -109,8 +109,9 @@ say so, and each one worth testing has release notes.
 - **macOS**: Apple silicon and Intel, signing and notarisation looked into, first start on a
   clean machine.
 - **Android**: the APK on each release, tried on real phones: permissions, storage, language
-  servers, Termux, programs that open windows (JavaFX), the keyboard and the Back button, and
-  the terminal still taking input after running a program ([ANDROID-APP.md](ANDROID-APP.md)).
+  servers, programs that open windows (JavaFX), the keyboard and the Back button, and the
+  terminal still taking input after running a program. What was tried, on one phone so far:
+  [ANDROID-APP.md](ANDROID-APP.md).
 - Every release: SHA-256 checksums, each file named by its version, clear notes, the platforms
   and processors it was tested on, and what to do when an update fails.
 

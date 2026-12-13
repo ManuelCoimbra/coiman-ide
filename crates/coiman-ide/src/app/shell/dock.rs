@@ -75,14 +75,15 @@ pub(crate) fn logo_button(ui: &mut egui::Ui) -> egui::Response {
 
 impl CodeApp {
     /// Run, what it starts, and Debug, as one green pill in the top bar.
-    pub(crate) fn run_pill(&mut self, ui: &mut egui::Ui) -> Option<Command> {
+    /// With `narrow`, what it starts is behind the arrow only.
+    pub(crate) fn run_pill(&mut self, ui: &mut egui::Ui, narrow: bool) -> Option<Command> {
         let mut cmd = None;
         let pal = theme::colors();
         let green = crate::ui::signal::signal(Color32::from_rgb(0x57, 0xC0, 0x6A));
         let target = self.run_target_label().unwrap_or_else(|| t!("Current File").to_owned());
         let font = egui::TextStyle::Body.resolve(ui.style());
         let galley = ui.painter().layout_no_wrap(target, font, pal.text);
-        let text_w = galley.size().x.min(200.0);
+        let text_w = if narrow { 0.0 } else { galley.size().x.min(200.0) };
         let can_run = self.run_button_visible();
         let can_debug = self.can_debug();
         let seg = 30.0;
@@ -423,7 +424,8 @@ impl CodeApp {
             return;
         }
         let pal = theme::colors();
-        let width = 320.0_f32.min(code.width() * 0.6);
+        // A phone held upright has no room for code beside it.
+        let width = if self.upright { code.width() - 2.0 * SHEET_GAP } else { 320.0_f32.min(code.width() * 0.6) };
         // Slides in from its edge, slowing as it arrives.
         let eased = 1.0 - (1.0 - t).powi(3);
         let away = (1.0 - eased) * (width + SHEET_GAP + 24.0);
@@ -464,7 +466,7 @@ impl CodeApp {
         if !shown {
             return;
         }
-        if self.pin_chip(ctx, sheet, false) {
+        if !self.upright && self.pin_chip(ctx, sheet, false) {
             self.sheet_pinned = true;
         }
         // A click in the code, outside the sheet and anything floating, puts it away.
@@ -477,6 +479,24 @@ impl CodeApp {
             self.sidebar_visible = false;
             self.welcome_sidebar = false;
         }
+    }
+
+    /// Held upright, a phone shows one page: the side bar, the panel or the file, whichever
+    /// was opened last.
+    pub(crate) fn one_page(&mut self) {
+        let file = self.docs.get(self.active).map(|d| d.uid);
+        let (side_was, file_was) = self.upright_page;
+        if self.sidebar_shown() && file != file_was {
+            self.sidebar_visible = false;
+        }
+        if self.sidebar_shown() && self.panel_visible {
+            if side_was {
+                self.sidebar_visible = false;
+            } else {
+                self.panel_visible = false;
+            }
+        }
+        self.upright_page = (self.sidebar_shown(), file);
     }
 
     /// The round button on a sheet's edge toward the code that pins it beside the code, or

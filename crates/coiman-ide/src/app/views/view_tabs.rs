@@ -14,6 +14,7 @@ pub(crate) enum ViewTab {
     Log(usize),
     Bytes,
     Image,
+    App,
     Files,
     Settings,
 }
@@ -25,6 +26,7 @@ impl CodeApp {
         let mut tabs: Vec<_> = logs.map(|(i, (title, shown))| (ViewTab::Log(i), title, shown)).collect();
         tabs.extend(self.bytes_tab().map(|(title, shown)| (ViewTab::Bytes, title, shown)));
         tabs.extend(self.image_tab().map(|(title, shown)| (ViewTab::Image, title, shown)));
+        tabs.extend(self.app_window_tab().map(|(title, shown)| (ViewTab::App, title, shown)));
         tabs.extend(self.file_manager_tab().map(|(title, shown)| (ViewTab::Files, title, shown)));
         if self.settings_tab_open() {
             tabs.push((ViewTab::Settings, t!("Settings").to_owned(), self.showing_settings_tab()));
@@ -36,6 +38,7 @@ impl CodeApp {
         self.hide_logs();
         self.hide_bytes();
         self.hide_image();
+        self.hide_app_window();
         self.hide_file_manager();
         // The Settings tab stays open. Only what is in front changes,
         // so switching back to a file gives the editor its space back without
@@ -49,6 +52,7 @@ impl CodeApp {
             ViewTab::Log(i) => self.show_log_tab(i),
             ViewTab::Bytes => self.show_bytes_tab(),
             ViewTab::Image => self.show_image_tab(),
+            ViewTab::App => self.show_app_window_tab(),
             ViewTab::Files => self.show_file_manager_tab(),
             ViewTab::Settings => self.open_settings_tab(),
         }
@@ -59,6 +63,7 @@ impl CodeApp {
             ViewTab::Log(i) => self.close_log_tab(i),
             ViewTab::Bytes => self.close_bytes_tab(),
             ViewTab::Image => self.close_image_tab(),
+            ViewTab::App => self.close_app_window_tab(),
             ViewTab::Files => self.close_file_manager_tab(),
             ViewTab::Settings => self.close_settings_tab(),
         }

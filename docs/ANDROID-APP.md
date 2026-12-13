@@ -96,7 +96,32 @@ APK has no terminal yet.
   `PATH`, `TMPDIR` set before anything else starts). An APK without it uses `/system/bin/sh`.
 - Target SDK 28, so Android 10 and later start programs from the app's folder.
 
-Still to do for step 4: the check on the phone, and the package repository below.
+Checked on the owner's phone on 2026-12-13 (2201116SG, Android 13): bash, git, Python, Ctrl+C, and
+input after a program ended.
+
+### What the system lacks: an Ubuntu beside it
+
+Java, clangd, Node.js and most language servers aren't in the system, and packages for it have to be
+built one by one (below). So `linux` (`android/linux/linux`, put among the system's programs) keeps an
+Ubuntu 24.04 in `files/linux/ubuntu` and runs its programs through `proot`, with no root:
+
+- `linux install <names>` downloads Ubuntu's base (29 MB, checked against its SHA-256) the first time,
+  then the packages. The sets `java`, `cpp`, `node`, `python`, `go`, `rust` and `csharp` name what a
+  language needs, its server included.
+- Each of Ubuntu's programs gets a link in `files/linux/bin`, after the system's own on `PATH`; so
+  `clangd` or `java` just work, in the terminal, in Run and for Coiman. Python's are in
+  `files/linux/first`, before it: Ubuntu's has pip and tkinter.
+- Programs that open windows draw on a VNC screen of their own (TigerVNC, on a Unix socket in the
+  app's folder, so no other app or network reaches it). Coiman shows it in the **App window** tab
+  (`coiman_core::screen`).
+- An app update adds to the system the programs that came since (`bootstrap::add_missing`); what is
+  there stays.
+
+Checked on the same phone, the same day: clangd, TypeScript's server, pyright and Java's server
+(errors, completion or hints in each; Java's in a Maven project with JavaFX), Coiman's own offer
+installing Java's server, and windows of JavaFX, Swing and tkinter. With one server running, about
+150 MB for it and 190 MB for Coiman; Java's takes more. Not checked yet: Go, Rust and C#, a phone
+turned on its side, and a tablet.
 
 ### Packages on request (a draft, 2026-12-12)
 
@@ -158,9 +183,10 @@ Found, for step 2:
 
 - `Ctrl` shortcuts from a hardware keyboard arrive without `Ctrl` (winit's NativeActivity sends
   no modifier keys). The menus work.
-- The app draws under the status bar unless full screen: insets are not handled yet.
+- ~~The app draws under the status bar unless full screen.~~ Done on 2026-12-13: it keeps clear of
+  the bars and the keyboard, and Back closes what is on top.
 - A menu stays open after an item is tapped.
-- The File Manager and the Welcome page are wider than a phone screen; some icons show as
+- The File Manager is wider than a phone screen; some icons show as
   boxes (no icon font for them on Android).
 
 ## Needed from the owner

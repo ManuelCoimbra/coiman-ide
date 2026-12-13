@@ -41,16 +41,48 @@ tested by CI on every change; their journey is still to be run by hand.
 ## Android
 
 The Android app is a test APK (8.0 or later, 64-bit ARM). [ANDROID-APP.md](ANDROID-APP.md) has
-its plan. What it can't do yet:
+its plan and what was checked on a phone.
 
-- **No terminal, so nothing runs**: Run, Debug, tests, Git, builds and language servers are off,
-  and the app says why. They come with the app's own terminal (step 4 of the plan).
+**The terminal** has bash, git and Python, unpacked on the first start, with no other app needed.
+
+**More programs** come from an Ubuntu (24.04) of the app's own, kept in its folder. Nothing of it is
+there until you ask: type `linux install` and a name in the terminal, or press **Install** when
+Coiman offers a language server.
+
+| `linux install` | What it brings | About |
+|---|---|---|
+| `java` | Java 21 and JavaFX's libraries | 190 MB |
+| `cpp` | clang, clangd, CMake | 200 MB |
+| `node` | Node.js, TypeScript and its language server | 130 MB |
+| `python` | Python with pip and tkinter, and its language server | 170 MB |
+| `go`, `rust`, `csharp` | The language's tools and server (not tried on a phone yet) | 120 to 250 MB |
+| any Ubuntu package | That package | |
+
+The first one brings Ubuntu itself too (29 MB). `linux` alone lists what it can do, and
+`linux remove` deletes all of it.
+
+**Programs that open windows** (JavaFX, Swing, tkinter) show them in a tab of Coiman's, **App
+window**, which opens and closes with them. Tap and drag work as a mouse; **Keyboard** types in them.
+
+**Language servers** are kept small, so that music and other apps go on: one at a time, for the file
+in front, with less memory than on a computer. One whose files aren't in front stops after 45
+seconds and starts again when you come back to them.
+
+**Keyboards**: a row above the phone's keyboard has Esc, Tab, Ctrl, Alt and the arrows. Its last key
+changes to Coiman's own keyboard, made for code, and back: brackets and symbols have their own keys,
+each key's small mark is typed by sliding up or holding, and sliding along the space bar moves the
+cursor. Use the phone's for accents and other alphabets.
+
+What it can't do, or not as on a computer:
+
+- **Programs from Ubuntu** run through a translation of file names (`proot`), so they start slower.
 - **Files** are opened and saved in the app's own folder, through Coiman's File Manager.
 - **No Trash**: deleting asks for **Delete Permanently** instead.
-- **No page preview**, and no extension panels that need a program.
+- **No page preview**.
 - **A hardware keyboard's `Ctrl` shortcuts** arrive without `Ctrl`; use the menus.
-- The app draws under the status bar unless it is full screen; a menu stays open after a tap;
-  the File Manager and the Welcome page are wider than a phone; some icons show as boxes.
+- A menu stays open after a tap; the File Manager is wider than a phone; some icons show as boxes.
+- Java files outside a project are checked for their syntax only. In a project (Maven, Gradle) they
+  are checked in full.
 - Touch: drag a finger to scroll, hold still for half a second to select, tap to place the
   cursor. The same works on a Windows touch screen.
 - The APK is signed with a test key: the first APK signed with the project's key will need this
@@ -59,6 +91,5 @@ its plan. What it can't do yet:
 ## Extensions
 
 Extensions run the same on every platform, in a sandbox. An extension that starts a program
-(`git`, `adb`, `curl`) needs that program on the computer, and on Android none can be started
-yet. Each extension's `plugin.toml` says which Coiman versions and platforms it works with; one
+(`git`, `adb`, `curl`) needs that program on the computer or the phone. Each extension's `plugin.toml` says which Coiman versions and platforms it works with; one
 that doesn't fit is listed with the reason and isn't loaded.

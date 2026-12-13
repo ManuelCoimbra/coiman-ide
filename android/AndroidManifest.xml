@@ -11,12 +11,16 @@
          which refuses them (docs/ANDROID-APP.md). -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
 
+    <!-- For the programs started in the terminal and by Run (git, pip, pkg): Android lets no program
+         of an app connect without it. Coiman itself opens no connection. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:label="Coiman IDE"
         android:icon="@mipmap/ic_launcher"
         android:hasCode="false"
         android:extractNativeLibs="true"
-        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name="android.app.NativeActivity"
             android:exported="true"

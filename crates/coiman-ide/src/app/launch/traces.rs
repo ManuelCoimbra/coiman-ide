@@ -139,7 +139,7 @@ impl CodeApp {
             }
             // The box has the keyboard by now, so the paste lands in it.
             if response.has_focus() && std::mem::take(&mut self.traces.paste) {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                crate::hooks::paste(ui.ctx());
             } else if self.traces.paste {
                 ui.ctx().request_repaint();
             }

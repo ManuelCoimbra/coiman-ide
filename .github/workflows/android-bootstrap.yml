@@ -9,7 +9,7 @@ on:
     inputs:
       add:
         description: Packages to add to the base system (comma-separated)
-        default: python,git
+        default: python,git,proot
 
 permissions:
   contents: read

@@ -22,7 +22,8 @@ use language::{cpp, doctor, environment, every_file, lsp, lsp_extra, lsp_room};
 use launch::{cargo, coverage, debug, live, maven, prints, profiler, repl, test_panel, traces};
 use project::{git, git_setup};
 use shell::{
-    dock, file_buttons, frames, keys_ui, layout, look, recent_ui, settings_ui, tool_rails, tour, window, workbench,
+    dock, file_buttons, frames, keys_ui, layout, look, phone_keys, recent_ui, settings_ui, tool_rails, tour, window,
+    workbench,
 };
 use views::{bytes_view, constant, image_view, logs, md_preview, preview, svg_preview, tables};
 
@@ -230,6 +231,7 @@ pub struct CodeApp {
     font_preview: font_preview::FontPreview,
     color_preview: color_preview::ColorPreview,
     images: image_view::Viewer,
+    app_window: views::app_window::AppWindow,
     file_manager: views::file_manager::FileManager,
     /// The Properties window, for a file or folder.
     properties: Option<views::properties::Properties>,
@@ -252,6 +254,17 @@ pub struct CodeApp {
     editor_menu: Option<editor::context_menu::EditorMenu>,
     /// The panel fills the room the editor had (the terminal full size), until restored.
     panel_maximized: bool,
+    /// The phone's keyboard covers the bottom of the window.
+    keyboard_up: bool,
+    /// A phone held upright: panels take the whole page.
+    upright: bool,
+    /// Held upright, whether the side bar was open in the frame before, and the file shown: one
+    /// page at a time, and the newest wins.
+    upright_page: (bool, Option<u64>),
+    /// The font size a pinch has reached, between whole steps.
+    pinched: Option<f32>,
+    /// The keys it lacks, above it.
+    phone_keys: phone_keys::PhoneKeys,
     open_vsx: extensions::open_vsx::OpenVsxUi,
     /// A color theme shown for a moment from the theme picker, by label.
     theme_preview: Option<String>,
@@ -456,6 +469,7 @@ impl CodeApp {
             font_preview: Default::default(),
             color_preview: Default::default(),
             images: Default::default(),
+            app_window: Default::default(),
             file_manager: Default::default(),
             properties: None,
             markup: Default::default(),
@@ -473,6 +487,11 @@ impl CodeApp {
             log_to_open: None,
             editor_menu: None,
             panel_maximized: false,
+            keyboard_up: false,
+            upright: false,
+            upright_page: (false, None),
+            pinched: None,
+            phone_keys: Default::default(),
             open_vsx: Default::default(),
             theme_preview: None,
             merge_conflicts: Default::default(),
@@ -582,6 +601,17 @@ impl CodeApp {
 
 impl eframe::App for CodeApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let window = raw_input.screen_rect.map_or_else(|| ctx.viewport_rect().size(), |r| r.size());
+        if let Some(covered) = crate::hooks::covered(window, ctx.pixels_per_point()) {
+            // No bar of the system's is this tall: the keyboard is up.
+            self.keyboard_up = covered.0.bottom > 150.0;
+            raw_input.safe_area_insets = Some(covered);
+            self.phone_keys.input(&mut raw_input.events, raw_input.time.unwrap_or_default());
+            self.keyboard_up |= self.phone_keys.own_up();
+            self.upright = window.x - covered.0.left - covered.0.right < workbench::NARROW;
+            self.back_button(ctx, &mut raw_input.events);
+            crate::hooks::pasted(&mut raw_input.events);
+        }
         self.files_paste_key(ctx, raw_input);
         self.take_mouse_shortcuts(ctx, raw_input);
     }
@@ -599,6 +629,8 @@ impl eframe::App for CodeApp {
         }
         self.frame_started(ui.ctx());
         self.draw_frame(ui);
+        self.which_keyboard(ui.ctx());
+        crate::hooks::copied(ui.ctx());
         self.frame_ended(started);
     }
 }
@@ -611,11 +643,13 @@ impl CodeApp {
         let ctx = ui.ctx().clone();
         // Its clock starts here.
         self.first_step("");
+        self.app_window_frame(&ctx);
         let mono = crate::ui::theme::style() == crate::ui::theme::Style::Terminal;
         if mono != self.mono_ui {
             self.mono_ui = mono;
             self.install_fonts(&ctx);
         }
+        self.pinch(&ctx);
         self.handle_close_request(&ctx);
         self.share_files(&ctx);
         if let Some((tab, files)) = self.terminal.dropped.take() {
@@ -705,6 +739,11 @@ impl CodeApp {
         self.first_step("the theme");
         // What islands stand on.
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::colors().activity_bg);
+        // Everything else keeps clear of a phone's bars and keyboard: egui itself does that only for
+        // what floats.
+        let clear = ctx.content_rect().intersect(ui.max_rect());
+        let mut page = ui.new_child(egui::UiBuilder::new().max_rect(clear));
+        let ui = &mut page;
         // The title bar stays in Zen mode: it holds the window buttons.
         egui::Panel::top("title_bar").frame(egui::Frame::new().fill(theme::colors().activity_bg)).show(ui, |ui| {
             cmd = cmd.or(self.title_bar(ui));
@@ -719,11 +758,23 @@ impl CodeApp {
         }
         self.first_step("the title bar");
         let dock = theme::dock();
+        // The phone's keyboard leaves half the screen: the dock makes way for the code.
+        let strip = dock && !self.keyboard_up;
         // The dock strip spaces itself from what's above: no gap of their own below them, or
         // the dock sits off the middle of the space it seems to have.
-        let gap_below = !(dock && !zen);
+        let gap_below = !(strip && !zen);
+        if self.keyboard_up {
+            egui::Panel::bottom("phone_keys")
+                .exact_size(self.phone_keys.height(ui.max_rect().height()))
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(egui::Frame::new().fill(theme::colors().activity_bg))
+                .show(ui, |ui| self.phone_keys.show(ui));
+        } else {
+            self.phone_keys.hide();
+        }
         // Zen mode hides all workbench chrome around the editor.
-        if !zen && dock {
+        if !zen && strip {
             egui::Panel::bottom("dock_strip")
                 .exact_size(dock::STRIP_HEIGHT)
                 .resizable(false)
@@ -732,7 +783,7 @@ impl CodeApp {
                 .show(ui, |ui| {
                     cmd = cmd.or(self.dock_strip(ui));
                 });
-        } else if !zen {
+        } else if !zen && !dock {
             let status = egui::Panel::bottom("status_bar")
                 .frame(egui::Frame::new().fill(theme::colors().status_bg).inner_margin(egui::Margin::symmetric(8, 2)))
                 .show_separator_line(false)
@@ -777,9 +828,12 @@ impl CodeApp {
         if !self.docs.is_empty() {
             self.welcome_sidebar = false;
         }
+        if self.upright {
+            self.one_page();
+        }
         let left_open = self.sidebar_shown() && !zen;
         // In the Dock layout an unpinned tool floats over the code instead (after the editor).
-        let floating = dock && !self.sheet_pinned;
+        let floating = dock && (!self.sheet_pinned || self.upright);
         if !left_open && !floating {
             // Slides away, with what it was showing.
             let gaps = dock_edges(theme::island_gaps(false, true, false, gap_below), dock, true);
@@ -899,7 +953,7 @@ impl CodeApp {
         let panel_slides = self.panel_tab != PanelTab::Terminal;
         let panel_open = self.panel_visible && !zen;
         // A maximized panel fills the editor's room: no strip of tabs or editor is left.
-        let panel_maximized = self.panel_maximized && panel_open;
+        let panel_maximized = (self.panel_maximized || self.upright) && panel_open;
         let panel_docked = !panel_floating;
         // Set by the panel's button, drawn inside the panel: it applies from the next frame.
         let restoring = std::mem::take(&mut self.panel_restoring);
@@ -930,7 +984,7 @@ impl CodeApp {
                 panel
             };
             // Its button may restore it during this frame: the big size isn't the one to keep.
-            let was_maximized = self.panel_maximized;
+            let was_maximized = panel_maximized;
             let panel = panel.show_collapsible(ui, &mut { panel_open }, |ui| self.panel(ui));
             if let Some(panel) = panel.as_ref().filter(|_| panel_open && !was_maximized && !self.panel_maximized) {
                 self.layout.saw_panel(&ctx, panel.response.rect.size(), true);
@@ -972,7 +1026,7 @@ impl CodeApp {
                 panel
             };
             // Its button may restore it during this frame: the big size isn't the one to keep.
-            let was_maximized = self.panel_maximized;
+            let was_maximized = panel_maximized;
             let panel = panel.show_collapsible(ui, &mut { panel_open }, |ui| self.panel(ui));
             if let Some(panel) = panel.as_ref().filter(|_| panel_open && !was_maximized && !self.panel_maximized) {
                 self.layout.saw_panel(&ctx, panel.response.rect.size(), false);
@@ -992,6 +1046,8 @@ impl CodeApp {
         let gaps = theme::island_gaps(zen, true, false, gap_below && !(self.panel_visible && !zen && !panel_right));
         let gaps = if zen { gaps } else { dock_edges(gaps, dock, !side_in_layout) };
         let frame = theme::island_frame(theme::colors().editor_bg, egui::Margin::ZERO, gaps);
+        // Under a panel that fills the page there's no room for it: only its corners would show.
+        let frame = if panel_maximized { egui::Frame::NONE } else { frame };
         if let Some(r) = self.tour.step.map(|_| ui.available_rect_before_wrap()) {
             self.tour_spot("editor", r.shrink(8.0));
         }
@@ -1018,7 +1074,12 @@ impl CodeApp {
                         self.tab_bar(ui);
                     });
                 }
-                if self.log_view(ui) || self.bytes_view(ui) || self.image_view(ui) || self.file_manager_view(ui) {
+                if self.log_view(ui)
+                    || self.bytes_view(ui)
+                    || self.image_view(ui)
+                    || self.app_window_view(ui)
+                    || self.file_manager_view(ui)
+                {
                     return;
                 }
                 cmd = cmd.or(self.welcome(ui));
@@ -1035,8 +1096,8 @@ impl CodeApp {
             self.disk_conflict_bar(ui);
             self.hidden_bar(ui);
             self.lock_bar(ui);
-            self.lsp_offer_bar(ui);
             if !view_showing {
+                self.lsp_offer_bar(ui);
                 self.glyph_bar(ui);
             }
             let opts = editor_view::Options {
@@ -1068,6 +1129,7 @@ impl CodeApp {
             if self.log_view(ui)
                 || self.bytes_view(ui)
                 || self.image_view(ui)
+                || self.app_window_view(ui)
                 || self.file_manager_view(ui)
                 || self.table_view(ui)
             {
@@ -1155,7 +1217,10 @@ impl CodeApp {
         let places = look::Places { editor: central.response.rect - gaps, sides, panels };
         self.paint_background(&ctx, &places);
         if !classic {
-            islands.push(central.response.rect - gaps);
+            // Under a panel that fills the page there's nothing of it to round.
+            if !panel_maximized {
+                islands.push(central.response.rect - gaps);
+            }
             theme::round_island_corners(&ctx, &islands);
         }
         self.first_step("the background");
