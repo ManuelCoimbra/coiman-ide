@@ -566,6 +566,29 @@ Escrever, ler e encontrar texto.
     - Para dar uma tecla a uma, no ficheiro de atalhos: `key = "ctrl+alt+1"`,
       `command = "macros.runSaved"`, `name = "Quote line"`
 
+<!-- en: Spelling | 0c27ee34ff26 -->
+### Ortografia
+
+Desligada até a ligar: Definições > **Ortografia**, ou **Ortografia: Ligar ou desligar** na
+paleta de comandos. As palavras mal escritas ficam então com uma linha de pontos por baixo.
+
+- **O que é lido**: comentários, cadeias de texto com três palavras ou mais, o texto das páginas
+  HTML, e Markdown e texto simples do princípio ao fim. Código, nomes, caminhos, endereços e o que
+  está entre `acentos graves` ficam de fora, tal como os nomes usados no código do próprio ficheiro.
+- **Corrigir**: clique com o botão direito na palavra, ou prima `Ctrl+.` sobre ela, e escolha uma
+  sugestão.
+- **As suas palavras**: o mesmo menu adiciona uma palavra ao seu dicionário (`dictionary.txt`, junto
+  das suas definições) ou ao da pasta (`.coiman/dictionary.txt`, que pode ir para o Git da equipa).
+- **Línguas**: o inglês vem com o Coiman. As outras vêm do seu computador: no Windows, as línguas
+  que adicionou para escrever; no Linux, os dicionários Hunspell instalados; no macOS, os que estão
+  em `Library/Spelling`. Um par Hunspell `.aff` e `.dic` na pasta `dictionaries`, junto das suas
+  definições, funciona em todos. Nada é descarregado.
+- **Línguas da ortografia**, nas Definições, diz quais usar, como em `en, pt-PT`; uma palavra está
+  certa se alguma delas a conhecer. Vazio é inglês e a língua da interface. `en` aceita a grafia
+  britânica e a americana, `en-US` só a americana.
+
+Chinês, japonês, coreano e tailandês não são verificados: não põem espaços entre as palavras.
+
 <!-- en: Markdown preview | 3f8bf42c7768 -->
 ### Pré-visualização de Markdown
 

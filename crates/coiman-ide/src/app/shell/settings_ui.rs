@@ -246,6 +246,20 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "editor",
+                "spelling",
+                "Spelling",
+                "Dots under misspelled words in comments, sentences in strings, and text.",
+                Kind::Toggle,
+            ),
+            row(
+                "editor",
+                "spelling_languages",
+                "Spelling languages",
+                "English comes with Coiman, others from your system. Empty is English and the interface's language.",
+                Kind::Text("en, pt-PT"),
+            ),
+            row(
+                "editor",
                 "format_on_save",
                 "Format on save",
                 "Format with the language server when saving.",

@@ -218,6 +218,7 @@ pub struct CodeApp {
     live: live::Live,
     constant: constant::Constant,
     likely: likely::Likely,
+    spelling: editor::spelling_ui::Spelling,
     /// Files shared with other programs.
     pub(crate) shared: crate::app::views::os_drops::Shared,
     /// Saves stopped half way, to ask about.
@@ -444,6 +445,7 @@ impl CodeApp {
             live: Default::default(),
             constant: Default::default(),
             likely: Default::default(),
+            spelling: Default::default(),
             drawing: None,
             interrupted_saves: Vec::new(),
             stopped_work: Default::default(),
@@ -641,6 +643,7 @@ impl CodeApp {
         self.pump_live(&ctx);
         self.pump_constant(&ctx);
         self.pump_likely(&ctx);
+        self.pump_spelling(&ctx);
         self.pump_drawing();
         self.pump_markup(&ctx);
         self.pump_shaders(&ctx);

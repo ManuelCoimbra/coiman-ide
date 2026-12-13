@@ -1,5 +1,6 @@
 //! The editor's right-click menu: undo and redo, clipboard, the language server's go-to and refactoring
-//! commands, and the edits most often wanted on a selection.
+//! commands, and the edits most often wanted on a selection. On a misspelled word, its
+//! suggestions come first.
 
 use coiman_core::editor::commands::Command;
 use egui::{Pos2, RichText};
@@ -13,7 +14,14 @@ pub(crate) struct EditorMenu {
     at: Pos2,
     uid: u64,
     fresh: bool,
+    /// The misspelled word under it: its range and itself.
+    misspelled: Option<(usize, usize, String)>,
+    /// When it was asked for: it waits a moment for suggestions, so rows don't move later.
+    since: std::time::Instant,
 }
+
+/// How long the menu waits for suggestions before it shows without them.
+const PATIENCE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// One row of the menu.
 enum Item {
@@ -23,6 +31,10 @@ enum Item {
     Cut,
     Paste,
     Run(Command, &'static str),
+    /// Write this over the misspelled word.
+    Fix(String),
+    /// Said, not chosen.
+    Note(&'static str),
     Line,
 }
 
@@ -30,11 +42,18 @@ impl CodeApp {
     pub(crate) fn open_editor_menu(&mut self, at: Pos2) {
         let Some(uid) = self.docs.get(self.active).map(|d| d.uid) else { return };
         self.close_completion();
-        self.editor_menu = Some(EditorMenu { at, uid, fresh: true });
+        let misspelled = self.misspelling_at_cursor();
+        self.editor_menu = Some(EditorMenu { at, uid, fresh: true, misspelled, since: std::time::Instant::now() });
     }
 
     pub(crate) fn editor_menu_ui(&mut self, ctx: &egui::Context) {
+        let misspelled = self.editor_menu.as_ref().and_then(|m| m.misspelled.clone());
+        let suggestions = misspelled.as_ref().map(|(_, _, word)| self.spelling_suggestions(word));
         let Some(menu) = self.editor_menu.as_mut() else { return };
+        if suggestions == Some(None) && menu.since.elapsed() < PATIENCE {
+            ctx.request_repaint_after(PATIENCE);
+            return;
+        }
         let fresh = std::mem::take(&mut menu.fresh);
         let at = menu.at;
         if self.docs.get(self.active).map(|d| d.uid) != Some(menu.uid) {
@@ -45,16 +64,35 @@ impl CodeApp {
         let selected = doc.is_some_and(|d| d.buffer.selections().iter().any(|s| !s.is_empty()));
         let (can_undo, can_redo) =
             doc.map_or((false, false), |d| (d.buffer.undo_depth() > 0, d.buffer.redo_depth() > 0));
-        let items = [
-            Item::Run(Command::GoToDefinition, t!("Go to Definition")),
-            Item::Run(Command::GoToTypeDefinition, t!("Go to Type Definition")),
-            Item::Run(Command::GoToImplementation, t!("Go to Implementations")),
-            Item::Run(Command::FindReferences, t!("Go to References")),
-            Item::Line,
-            Item::Run(Command::RenameSymbol, t!("Rename Symbol")),
-            Item::Run(Command::QuickFix, t!("Quick Fix...")),
-            Item::Run(Command::FormatDocument, t!("Format Document")),
-            Item::Line,
+        let mut items = Vec::new();
+        if let Some(suggestions) = suggestions {
+            match suggestions {
+                None => items.push(Item::Note(t!("Looking for suggestions..."))),
+                Some(none) if none.is_empty() => items.push(Item::Note(t!("No suggestions"))),
+                Some(some) => items.extend(some.into_iter().map(Item::Fix)),
+            }
+            items.push(Item::Line);
+            items.push(Item::Run(Command::AddWordToDictionary, t!("Add to dictionary")));
+            if self.explorer.root.is_some() {
+                let label = t!("Add to this folder's dictionary");
+                items.push(Item::Run(Command::AddWordToFolderDictionary, label));
+            }
+            items.push(Item::Line);
+        } else {
+            // A misspelled word is text: there's nowhere to go from it.
+            items.extend([
+                Item::Run(Command::GoToDefinition, t!("Go to Definition")),
+                Item::Run(Command::GoToTypeDefinition, t!("Go to Type Definition")),
+                Item::Run(Command::GoToImplementation, t!("Go to Implementations")),
+                Item::Run(Command::FindReferences, t!("Go to References")),
+                Item::Line,
+                Item::Run(Command::RenameSymbol, t!("Rename Symbol")),
+                Item::Run(Command::QuickFix, t!("Quick Fix...")),
+                Item::Run(Command::FormatDocument, t!("Format Document")),
+                Item::Line,
+            ]);
+        }
+        items.extend([
             Item::Undo,
             Item::Redo,
             Item::Line,
@@ -66,7 +104,7 @@ impl CodeApp {
             Item::Run(Command::SelectAllOccurrences, t!("Select All Occurrences")),
             Item::Line,
             Item::Run(Command::CommandPalette, t!("Command Palette...")),
-        ];
+        ]);
         let pal = theme::colors();
         let mut chosen = None;
         let mut close = false;
@@ -91,6 +129,8 @@ impl CodeApp {
                             Item::Copy => (t!("Copy"), None, selected),
                             Item::Paste => (t!("Paste"), None, true),
                             Item::Run(c, label) => (*label, Some(*c), true),
+                            Item::Fix(word) => (word.as_str(), None, true),
+                            Item::Note(text) => (*text, None, false),
                         };
                         let keys = match (item, command) {
                             (Item::Undo, _) => "Ctrl+Z".to_owned(),
@@ -143,7 +183,12 @@ impl CodeApp {
                 }
             }
             Item::Run(c, _) => self.run_command(ctx, *c),
-            Item::Line => {}
+            Item::Fix(word) => {
+                if let Some((start, end, _)) = misspelled {
+                    self.fix_spelling(start, end, word);
+                }
+            }
+            Item::Line | Item::Note(_) => {}
         }
     }
 }

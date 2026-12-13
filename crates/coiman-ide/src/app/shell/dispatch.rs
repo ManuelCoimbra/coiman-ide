@@ -532,6 +532,14 @@ impl CodeApp {
                 self.toggle_panel_maximized();
                 self.panel_visible = true;
             }
+            Command::ToggleSpelling => {
+                let on = if self.settings.editor.spelling { "false" } else { "true" };
+                if let Err(e) = self.change_setting(ctx, settings::Scope::User, "editor", "spelling", Some(on)) {
+                    self.status = Some(e);
+                }
+            }
+            Command::AddWordToDictionary => self.add_word_at_cursor(false),
+            Command::AddWordToFolderDictionary => self.add_word_at_cursor(true),
             Command::ToggleMinimap => {
                 let on = if self.settings.editor.minimap { "false" } else { "true" };
                 if let Err(e) = self.change_setting(ctx, settings::Scope::User, "editor", "minimap", Some(on)) {

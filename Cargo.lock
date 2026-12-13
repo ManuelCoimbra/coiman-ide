@@ -912,6 +912,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "similar",
+ "spellbook",
  "streaming-iterator",
  "syntect",
  "toml 1.1.8+spec-1.1.0",
@@ -935,6 +936,7 @@ dependencies = [
  "ttf-parser",
  "unicode-width",
  "wasmtime",
+ "windows",
  "windows-sys 0.61.2",
  "wit-component",
  "zip",
@@ -6081,6 +6083,16 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
+]
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]

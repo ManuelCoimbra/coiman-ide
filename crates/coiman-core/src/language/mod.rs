@@ -21,6 +21,7 @@ pub mod own_service;
 pub mod path_complete;
 pub mod plantuml;
 pub mod shader;
+pub mod spelling;
 pub mod syntax;
 pub mod tree_rules;
 pub mod web_pictures;

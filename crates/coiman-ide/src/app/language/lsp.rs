@@ -2268,7 +2268,9 @@ impl CodeApp {
     pub(crate) fn request_code_actions(&mut self) {
         let i = self.active;
         let Some((range, diagnostics)) = self.code_action_target(i) else { return };
-        self.lsp.local_actions = self.local_code_actions(i);
+        self.lsp.local_actions = self.spelling_actions();
+        let local = self.local_code_actions(i);
+        self.lsp.local_actions.extend(local);
         self.lsp.actions_shown = false;
         let sent = self.request_for(i, "textDocument/codeAction", Pending::CodeActions, |_, td| {
             json!({ "textDocument": td, "range": range, "context": { "diagnostics": diagnostics, "triggerKind": 1 } })
@@ -2479,7 +2481,7 @@ impl CodeApp {
                 a.command
             }
         };
-        if let Some(cmd) = command {
+        if let Some(cmd) = command.filter(|c| !self.run_spelling_action(c)) {
             let args = cmd.arguments.unwrap_or_default();
             self.request_for(
                 self.active,

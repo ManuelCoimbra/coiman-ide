@@ -232,6 +232,70 @@ impl Trees {
     }
 }
 
+/// What a piece of text in code is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Literal {
+    /// Made to be read: a comment, documentation, or the text of a page.
+    Written,
+    /// A string: a message, or a key or name.
+    String,
+}
+
+/// The byte ranges of comments, strings and a page's own text, in order. Code
+/// interpolated into a string isn't part of it.
+pub fn literals(lang: Lang, text: &str) -> Vec<(std::ops::Range<usize>, Literal)> {
+    let mut parser = Parser::new();
+    if parser.set_language(&lang.language()).is_err() {
+        return Vec::new();
+    }
+    let Some(trees) = Trees::parse(&mut parser, lang, &Rope::from_str(text), None) else { return Vec::new() };
+    let mut out = Vec::new();
+    collect_literals(lang, &trees.main, &mut out);
+    for block in &trees.blocks {
+        collect_literals(block.lang, &block.tree, &mut out);
+    }
+    out.sort_by_key(|(r, _)| r.start);
+    out
+}
+
+fn collect_literals(lang: Lang, tree: &Tree, out: &mut Vec<(std::ops::Range<usize>, Literal)>) {
+    let mut cursor = tree.walk();
+    loop {
+        let node = cursor.node();
+        let kind = node.kind();
+        let mut inside = true;
+        if kind.contains("comment") && node.is_named() {
+            out.push((node.byte_range(), Literal::Written));
+            inside = false;
+        } else if kind == "jsx_text" || (kind == "text" && lang == Lang::Html) {
+            out.push((node.byte_range(), Literal::Written));
+        } else if kind.contains("string") && kind != "concatenated_string" && node.is_named() {
+            // Python keeps its documentation in strings that stand alone.
+            let alone = lang == Lang::Python && node.parent().is_some_and(|p| p.kind() == "expression_statement");
+            let what = if alone { Literal::Written } else { Literal::String };
+            let mut from = node.start_byte();
+            let mut walk = node.walk();
+            for child in node.children(&mut walk) {
+                let k = child.kind();
+                if k.contains("interpolation") || k.contains("substitution") || k.contains("expansion") {
+                    out.push((from..child.start_byte(), what));
+                    from = child.end_byte();
+                }
+            }
+            out.push((from..node.end_byte(), what));
+            inside = false;
+        }
+        if inside && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return;
+            }
+        }
+    }
+}
+
 fn parse_rope(parser: &mut Parser, rope: &Rope, old: Option<&Tree>) -> Option<Tree> {
     parser.parse_with_options(&mut |byte, _| chunk_at(rope, byte), old, None)
 }

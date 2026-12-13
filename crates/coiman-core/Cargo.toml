@@ -37,6 +37,8 @@ merman-export = { version = "0.9.3", default-features = false, features = ["png"
 fontdb = { version = "0.23", default-features = false, features = ["fs"] }
 sha2 = "0.11"
 similar = "2"
+# Spelling with Hunspell's dictionaries. English comes with Coiman (assets/dictionaries).
+spellbook = "0.4.2"
 streaming-iterator = "0.1"
 # The Android terminal's bootstrap, a zip unpacked on the first start.
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -79,6 +81,8 @@ ttf-parser = "0.25"
 # Serial ports: the system's own calls (versions already in the build).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Devices_Communication", "Win32_System_Pipes", "Win32_System_IO", "Win32_Security", "Win32_System_Registry", "Win32_Globalization"] }
+# Windows' own spell checker, a COM object (the version already in Cargo.lock).
+windows = { version = "0.62.2", features = ["Win32_Globalization", "Win32_System_Com"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

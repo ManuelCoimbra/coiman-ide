@@ -27,6 +27,8 @@ for size in 16 32 128 256 512; do
   double=$((size * 2))
   cp "$root/assets/icon/coiman-$double.png" "$set_dir/icon_${size}x${size}@2x.png"
 done
+# The English dictionary built in: its licence asks to go with every copy.
+cp "$root/crates/coiman-core/assets/dictionaries/en_US-LICENSE.txt" "$app/Contents/Resources/en_US-dictionary-LICENSE.txt"
 iconutil -c icns "$set_dir" -o "$app/Contents/Resources/coiman.icns"
 
 codesign --force --deep --sign - "$app"

@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Spelling**: dots under misspelled words in comments, sentences in strings, Markdown and plain
+  text, with suggestions on a right-click or `Ctrl+.`. English comes with Coiman; other languages
+  come from your computer. Off until you turn it on in Settings.
 - **Mouse shortcuts**: any command can have a click of any button, or a turn of the wheel, with or without
   Ctrl, Shift or Alt. In Keyboard Shortcuts, **Change** has a box to click in.
 - **Your own settings for a folder**: Settings > **This folder, only me** changes settings for the open

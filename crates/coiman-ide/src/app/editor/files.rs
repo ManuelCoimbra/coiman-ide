@@ -879,6 +879,7 @@ impl CodeApp {
         self.font_preview.forget(doc.uid);
         self.light_colors.forget(doc.uid);
         self.likely.forget(doc.uid);
+        self.spelling.forget(doc.uid);
         self.markup.forget(doc.uid);
         self.tree_tools.forget(doc.uid);
         self.tables.forget(doc.uid);

@@ -24,6 +24,8 @@ for doc in README.md CHANGELOG.md PRIVACY.md; do
     install -Dm644 "$root/$doc" "$out/share/doc/coiman-ide/$doc"
 done
 install -Dm644 "$root/LICENSE" "$out/share/licenses/coiman-ide/LICENSE"
+# The English dictionary built in: its licence asks to go with every copy.
+install -Dm644 "$root/crates/coiman-core/assets/dictionaries/en_US-LICENSE.txt" "$out/share/licenses/coiman-ide/en_US-dictionary.txt"
 # Extensions that come with Coiman, installed only when the user asks (Extensions view).
 for ext in "$root"/plugins/extensions/*/; do
     name=$(basename "$ext")

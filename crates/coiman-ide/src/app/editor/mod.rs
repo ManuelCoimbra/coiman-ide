@@ -17,6 +17,7 @@ pub(crate) mod markup;
 pub(crate) mod outline;
 pub(crate) mod profile;
 pub(crate) mod snippets_ui;
+pub(crate) mod spelling_ui;
 pub(crate) mod split;
 pub(crate) mod tab_groups_ui;
 pub(crate) mod tag_rename;

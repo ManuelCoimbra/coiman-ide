@@ -216,6 +216,10 @@ pub struct EditorSettings {
     pub likely_problems: bool,
     /// Check HTML and XML for tags left open, misnested or broken.
     pub markup_problems: bool,
+    /// Underline misspelled words in comments, sentences in strings, and written text.
+    pub spelling: bool,
+    /// The languages words may be in, as in `en, pt-PT`. Empty is English and the interface's.
+    pub spelling_languages: String,
     /// Show colors written in a file on themselves (`editor.colorDecorators`).
     pub color_decorators: bool,
     /// Show font names in style sheets in their own font, with a card of samples on hover.
@@ -598,6 +602,8 @@ impl Default for EditorSettings {
             format_on_save: false,
             likely_problems: true,
             markup_problems: true,
+            spelling: false,
+            spelling_languages: String::new(),
             color_decorators: true,
             font_previews: true,
             doc_comment_templates: true,

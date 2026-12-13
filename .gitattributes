@@ -5,6 +5,9 @@ packaging/** text eol=lf
 plugins/extensions/web-extras/src/*.js text eol=lf
 plugins/extensions/web-extras/src/*.py text eol=lf
 
+# Built into Coiman: the same bytes on every system.
+crates/coiman-core/assets/dictionaries/* text eol=lf
+
 # The website: the same bytes on every system.
 site/** text=auto eol=lf
 *.png binary

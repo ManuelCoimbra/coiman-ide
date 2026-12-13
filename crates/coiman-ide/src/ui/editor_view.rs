@@ -191,6 +191,9 @@ pub struct ChangeMark {
     pub lines: std::ops::Range<usize>,
 }
 
+/// Underlined columns by line.
+pub type Underlines = std::sync::Arc<std::collections::HashMap<usize, Vec<(usize, usize)>>>;
+
 /// Extra things drawn over the text (language server and Git).
 #[derive(Default)]
 pub struct Decorations {
@@ -198,6 +201,10 @@ pub struct Decorations {
     pub marks: Vec<Mark>,
     /// Coloring by line, in layers: later ones paint over earlier ones.
     pub highlights: Vec<std::sync::Arc<std::collections::HashMap<usize, Vec<Highlight>>>>,
+    /// Misspelled words: columns by line.
+    pub spelling: Option<Underlines>,
+    /// Line and column where a word is still being typed: not underlined yet.
+    pub spelling_typed: Option<(usize, usize)>,
     /// Text shown between characters, like inferred types.
     pub inlays: Option<Inlays>,
     /// Columns by line of characters to draw as `?`, since they may not show.
@@ -2024,6 +2031,20 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             }
         }
 
+        // Misspelled words: dots, so they aren't taken for the squiggle of a problem.
+        for &(from, to) in deco.spelling.iter().flat_map(|s| s.get(&row.line)).flatten() {
+            if deco.spelling_typed.is_some_and(|(line, at)| line == row.line && (from..=to).contains(&at)) {
+                continue;
+            }
+            let line_start = buf.line_start(row.line);
+            let (a, b) = ((line_start + from).max(row.start), (line_start + to).min(row.end));
+            if a < b {
+                for (xa, xb) in spans(buf, a, b) {
+                    dots(&text_painter, xa, xb, y + m.row_h - 2.0, severity_color(3));
+                }
+            }
+        }
+
         // Diagnostics: squiggles under their text, and the most severe
         // error/warning message after the end of its line.
         let mut inline: Option<&Mark> = None;
@@ -2358,6 +2379,14 @@ fn bidi_row_of(
 }
 
 /// A wavy underline from `x0` to `x1` around height `y`.
+fn dots(painter: &egui::Painter, x0: f32, x1: f32, y: f32, color: Color32) {
+    let mut x = x0 + 1.0;
+    while x < x1 {
+        painter.circle_filled(Pos2::new(x, y), 1.0, color);
+        x += 4.0;
+    }
+}
+
 fn squiggle(painter: &egui::Painter, x0: f32, x1: f32, y: f32, color: Color32) {
     let mut points = Vec::new();
     let mut x = x0;

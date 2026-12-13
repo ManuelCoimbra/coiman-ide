@@ -604,6 +604,27 @@ indentation.
 - **Text objects** (Selection menu and palette): Select Function (with its attributes and doc
   comments), Function Body, Type, Argument, Comment; Go to Next/Previous Function.
 
+### Spelling
+
+Off until you turn it on: Settings > **Spelling**, or **Spelling: Turn On or Off** in the
+Command Palette. Misspelled words then get a line of dots under them.
+
+- **What is read**: comments, strings of three words or more, the text of HTML pages, and
+  Markdown and plain text from start to end. Code, names, paths, addresses and what is in
+  `backticks` are left alone, and so are the names the file's own code uses.
+- **Putting it right**: right-click the word, or press `Ctrl+.` on it, and pick a suggestion.
+- **Your own words**: the same menu adds a word to your dictionary (`dictionary.txt` beside your
+  settings) or to the folder's (`.coiman/dictionary.txt`, which can go into Git for the team).
+- **Languages**: English comes with Coiman. Others come from your computer: on Windows, the
+  languages you added for typing; on Linux, the Hunspell dictionaries installed; on macOS, the
+  ones in `Library/Spelling`. A Hunspell `.aff` and `.dic` pair put in the `dictionaries` folder
+  beside your settings works everywhere. Nothing is downloaded.
+- **Spelling languages** in Settings names the ones to use, as in `en, pt-PT`; a word is right if
+  any of them knows it. Empty is English and the interface's language. `en` takes British and
+  American spelling, `en-US` American only.
+
+Chinese, Japanese, Korean and Thai aren't checked: they put no spaces between words.
+
 ### Indentation
 
 Enter keeps the line's indentation and goes a level in after what opens a block in the file's

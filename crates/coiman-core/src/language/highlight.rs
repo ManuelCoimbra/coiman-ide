@@ -183,6 +183,12 @@ impl Highlighter {
         self.cache.get(&line).map(Vec::as_slice)
     }
 
+    /// The char ranges of `line` in strings and comments.
+    pub fn literals(&mut self, buf: &Buffer, line: usize) -> Vec<(usize, usize)> {
+        self.spans(buf, line);
+        self.literals.get(&line).cloned().unwrap_or_default()
+    }
+
     /// Whether char `col` of `line` is in a string or comment, highlighting the line if
     /// it hasn't been yet. `None` without a grammar.
     pub fn is_literal_at(&mut self, buf: &Buffer, line: usize, col: usize) -> Option<bool> {
