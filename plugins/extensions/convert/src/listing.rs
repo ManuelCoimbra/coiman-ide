@@ -140,7 +140,9 @@ pub fn readable(text: &str) -> String {
         if let Ok(rust) = rustc_demangle::try_demangle(word) {
             return Some(format!("{rust:#}"));
         }
-        cpp_demangle::Symbol::new(word.starts_with("_Z").then_some(word)?).ok()?.demangle().ok()
+        // On a Mac every name starts with one more `_`.
+        let cpp = if word.starts_with("__Z") { &word[1..] } else { word };
+        cpp_demangle::Symbol::new(cpp.starts_with("_Z").then_some(cpp)?).ok()?.demangle().ok()
     };
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -393,6 +395,7 @@ mod tests {
     #[test]
     fn names_are_made_readable() {
         assert_eq!(readable("    call _Z3addii"), "    call add(int, int)");
+        assert_eq!(readable("__ZN4math3addEii:"), "math::add(int, int):", "as a Mac writes it");
         assert_eq!(readable("_ZN4main3sum17h0123456789abcdefE:"), "main::sum:");
         assert_eq!(readable("    mov eax, _Zero"), "    mov eax, _Zero");
     }
