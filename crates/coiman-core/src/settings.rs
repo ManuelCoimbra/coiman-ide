@@ -216,6 +216,8 @@ pub struct EditorSettings {
     pub likely_problems: bool,
     /// Check HTML and XML for tags left open, misnested or broken.
     pub markup_problems: bool,
+    /// Look for problems in files that aren't open too, when a folder opens and after a save.
+    pub problems_in_every_file: bool,
     /// Underline misspelled words in comments, sentences in strings, and written text.
     pub spelling: bool,
     /// The languages words may be in, as in `en, pt-PT`. Empty is English and the interface's.
@@ -605,6 +607,7 @@ impl Default for EditorSettings {
             format_on_save: false,
             likely_problems: true,
             markup_problems: true,
+            problems_in_every_file: false,
             spelling: false,
             spelling_languages: String::new(),
             color_decorators: true,

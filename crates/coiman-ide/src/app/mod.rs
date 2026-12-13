@@ -18,7 +18,7 @@ use editor::{
     outline, snippets_ui, split, tag_rename, tree_tools, web,
 };
 use extensions::plugins;
-use language::{cpp, doctor, environment, lsp, lsp_extra, lsp_room};
+use language::{cpp, doctor, environment, every_file, lsp, lsp_extra, lsp_room};
 use launch::{cargo, coverage, debug, live, maven, prints, profiler, repl, test_panel, traces};
 use project::{git, git_setup};
 use shell::{
@@ -234,6 +234,7 @@ pub struct CodeApp {
     /// The Properties window, for a file or folder.
     properties: Option<views::properties::Properties>,
     markup: markup::Markup,
+    every_file: every_file::EveryFile,
     light_colors: light_colors::LightColors,
     svg_preview: svg_preview::SvgPreview,
     macros: crate::app::editor::macros::Macros,
@@ -456,6 +457,7 @@ impl CodeApp {
             file_manager: Default::default(),
             properties: None,
             markup: Default::default(),
+            every_file: Default::default(),
             light_colors: Default::default(),
             svg_preview: Default::default(),
             macros: Default::default(),
@@ -656,6 +658,7 @@ impl CodeApp {
         self.first_step("checking files");
         self.pump_watcher(&ctx);
         self.pump_lsp(&ctx);
+        self.pump_every_file(&ctx);
         self.pump_tag_rename();
         self.pump_git(&ctx);
         self.first_step("language servers and Git");

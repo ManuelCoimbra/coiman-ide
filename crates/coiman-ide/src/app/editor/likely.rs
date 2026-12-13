@@ -52,7 +52,7 @@ impl Likely {
     }
 }
 
-fn diagnostic(finding: &Finding, source: &str) -> lt::Diagnostic {
+pub(crate) fn diagnostic(finding: &Finding, source: &str) -> lt::Diagnostic {
     lt::Diagnostic {
         range: lt::Range::new(
             lt::Position::new(finding.line, finding.col),

@@ -470,6 +470,9 @@ mod tests {
             });
             assert!(app.run_spelling_action(&action.expect(wanted)));
         };
+        // The menu waits half a second for suggestions, which a busy computer can go past.
+        app.suggest_for("shrot");
+        until(&mut app, &ctx, |a| a.spelling.suggested.as_ref().is_some_and(|(_, s)| s.is_some()));
         pick(&mut app, "Change to short");
         assert!(app.docs[i].text().contains("// A short word."));
         app.spelling_follow();

@@ -692,6 +692,11 @@ impl CodeApp {
 
     // ----- check / clippy ----------------------------------------------------------------
 
+    /// Whether a check or a test run started from here is still going.
+    pub(crate) fn cargo_busy(&self) -> bool {
+        self.cargo.job.is_some()
+    }
+
     pub(crate) fn run_cargo_check(&mut self, ctx: &egui::Context, tool: &'static str) {
         let Some(root) = self.cargo_root() else {
             self.status = Some(t!("Open a Cargo project first").to_owned());

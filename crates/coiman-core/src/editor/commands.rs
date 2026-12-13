@@ -202,6 +202,7 @@ pub enum Command {
     TreeWrapBrackets,
     TreeWrapBraces,
     ShowTreeSearch,
+    CheckEveryFile,
     RulesCheckProject,
     RulesFixFile,
     RulesFixHere,
@@ -367,6 +368,7 @@ impl Command {
             | Command::ShowCoverage
             | Command::LoadCoverage
             | Command::ProfileFile
+            | Command::CheckEveryFile
             | Command::RulesCheckProject
             | Command::RulesFixFile
             | Command::RulesFixHere
@@ -539,6 +541,7 @@ pub const COMMANDS: &[(Command, &str)] = &[
     (Command::TreeWrapBrackets, "Structure: Wrap in [ ]"),
     (Command::TreeWrapBraces, "Structure: Wrap in { }"),
     (Command::ShowTreeSearch, "Search: Find by Syntax Tree"),
+    (Command::CheckEveryFile, "Problems: Check Every File"),
     (Command::RulesCheckProject, "Rules: Check Project"),
     (Command::RulesFixFile, "Rules: Apply Fixes in File"),
     (Command::RulesFixHere, "Rules: Apply Fix at Cursor"),
@@ -863,6 +866,7 @@ pub const COMMAND_IDS: &[(Command, &str)] = &[
     (Command::TreeWrapBrackets, "coiman.wrapBrackets"),
     (Command::TreeWrapBraces, "coiman.wrapBraces"),
     (Command::ShowTreeSearch, "coiman.treeSearch"),
+    (Command::CheckEveryFile, "coiman.problems.checkEveryFile"),
     (Command::RulesCheckProject, "coiman.rulesCheckProject"),
     (Command::RulesFixFile, "coiman.rulesFixFile"),
     (Command::RulesFixHere, "coiman.rulesFixHere"),

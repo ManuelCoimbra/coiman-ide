@@ -227,7 +227,7 @@ pub(crate) struct LspState {
     pub(crate) extra: crate::app::lsp_extra::LspExtra,
     pub(crate) room: crate::app::lsp_room::Room,
     /// Diagnostics by file (key: [`path_key`]), with the path as reported.
-    diagnostics: HashMap<PathBuf, (PathBuf, Vec<lt::Diagnostic>)>,
+    pub(crate) diagnostics: HashMap<PathBuf, (PathBuf, Vec<lt::Diagnostic>)>,
     /// The same, from `textDocument/diagnostic`. Kept apart because a server can
     /// use both for different checks, and each answer replaces only its own kind.
     pub(crate) pulled_diagnostics: HashMap<PathBuf, (PathBuf, Vec<lt::Diagnostic>)>,
@@ -297,7 +297,7 @@ type BulbKey = (u64, u64, usize, usize);
 /// Seconds the cursor must stay before asking about its line.
 const BULB_REST: f64 = 0.4;
 
-fn serves(client: &Client, kind: ServerKind, path: &Path) -> bool {
+pub(crate) fn serves(client: &Client, kind: ServerKind, path: &Path) -> bool {
     client.kind == kind && path.starts_with(&client.root)
 }
 
@@ -330,7 +330,7 @@ fn workspace_root(path: &Path, open_folder: Option<&Path>) -> PathBuf {
     workspace.or(nearest).unwrap_or_else(|| path.parent().unwrap_or(path).to_path_buf())
 }
 
-fn severity_of(d: &lt::Diagnostic) -> Severity {
+pub(crate) fn severity_of(d: &lt::Diagnostic) -> Severity {
     match d.severity {
         Some(s) if s == lt::DiagnosticSeverity::WARNING => 2,
         Some(s) if s == lt::DiagnosticSeverity::INFORMATION => 3,
@@ -487,7 +487,8 @@ impl CodeApp {
 
     fn advance_setup(&mut self, ctx: &egui::Context) {
         // Look for the servers open documents need.
-        let needed: HashSet<ServerKind> = self.docs.iter().filter_map(lsp_target).map(|(_, _, k)| k).collect();
+        let mut needed: HashSet<ServerKind> = self.docs.iter().filter_map(lsp_target).map(|(_, _, k)| k).collect();
+        needed.extend(self.every_file_needs());
         for kind in needed {
             if matches!(self.lsp.setups.get(&kind), None | Some(Setup::Idle)) {
                 let configured = self.configured_server(kind);
@@ -533,57 +534,72 @@ impl CodeApp {
             let Some(Setup::Ready(launch)) = self.lsp.setups.get(&kind) else { continue };
             if !self.lsp.clients.iter().any(|c| serves(c, kind, &path)) {
                 let launch = launch.clone();
-                let (root, options) = if kind == ServerKind::RustAnalyzer {
-                    let root = workspace_root(&path, self.explorer.root.as_deref());
-                    (root, self.rust_analyzer_settings())
-                } else {
-                    let root = servers::root_for(kind, &path, self.explorer.root.as_deref());
-                    let typescript = self.settings.lsp.typescript_path.trim();
-                    let typescript = (!typescript.is_empty()).then(|| PathBuf::from(typescript));
-                    let options = servers::init_options(kind, &launch, &root, typescript.as_deref());
-                    if kind == ServerKind::TypeScript && options.is_null() {
-                        coiman_core::applog::info(
-                            "lsp: no TypeScript found for typescript-language-server; install it (`npm install -g typescript`) or set lsp.typescript_path",
-                        );
-                    }
-                    (root, options)
-                };
-                // Servers run a project's code (build scripts, its own TypeScript).
-                if !trust::is_trusted(&root) {
+                if self.start_server(ctx, kind, &path, &launch).is_none() {
                     continue;
-                }
-                let mut launch = launch;
-                if kind == ServerKind::Python {
-                    launch.env = self.environment_variables();
-                }
-                if kind == ServerKind::Clangd {
-                    let extra = self.clangd_arguments(&root);
-                    launch.args.extend(extra);
-                }
-                match Client::start(kind, &launch, &root, options.clone(), repaint(ctx)) {
-                    Ok(client) => {
-                        let tsserver = options
-                            .pointer("/tsserver/fallbackPath")
-                            .or_else(|| options.pointer("/tsserver/path"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or(t!("(none)"));
-                        coiman_core::applog::info(&format!(
-                            "lsp: started {} for {} (root {}, tsserver={tsserver})",
-                            kind.name(),
-                            path.display(),
-                            root.display()
-                        ));
-                        self.lsp.clients.push(client);
-                    }
-                    Err(e) => {
-                        coiman_core::applog::info(&format!("lsp: could not start {}: {e}", kind.name()));
-                        self.status = Some(t!("Could not start {kind}: {e}", kind = kind.name(), e = e));
-                        self.lsp.setups.insert(kind, Setup::Off);
-                        continue;
-                    }
                 }
             }
             self.sync_doc(i);
+        }
+    }
+
+    /// Starts the server `kind` for the file at `path`, and says in which folder. `None` when
+    /// the folder isn't trusted or the server doesn't start.
+    pub(crate) fn start_server(
+        &mut self,
+        ctx: &egui::Context,
+        kind: ServerKind,
+        path: &Path,
+        launch: &Launch,
+    ) -> Option<PathBuf> {
+        let (root, options) = if kind == ServerKind::RustAnalyzer {
+            let root = workspace_root(path, self.explorer.root.as_deref());
+            (root, self.rust_analyzer_settings())
+        } else {
+            let root = servers::root_for(kind, path, self.explorer.root.as_deref());
+            let typescript = self.settings.lsp.typescript_path.trim();
+            let typescript = (!typescript.is_empty()).then(|| PathBuf::from(typescript));
+            let options = servers::init_options(kind, launch, &root, typescript.as_deref());
+            if kind == ServerKind::TypeScript && options.is_null() {
+                coiman_core::applog::info(
+                    "lsp: no TypeScript found for typescript-language-server; install it (`npm install -g typescript`) or set lsp.typescript_path",
+                );
+            }
+            (root, options)
+        };
+        // Servers run a project's code (build scripts, its own TypeScript).
+        if !trust::is_trusted(&root) {
+            return None;
+        }
+        let mut launch = launch.clone();
+        if kind == ServerKind::Python {
+            launch.env = self.environment_variables();
+        }
+        if kind == ServerKind::Clangd {
+            let extra = self.clangd_arguments(&root);
+            launch.args.extend(extra);
+        }
+        match Client::start(kind, &launch, &root, options.clone(), repaint(ctx)) {
+            Ok(client) => {
+                let tsserver = options
+                    .pointer("/tsserver/fallbackPath")
+                    .or_else(|| options.pointer("/tsserver/path"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(t!("(none)"));
+                coiman_core::applog::info(&format!(
+                    "lsp: started {} for {} (root {}, tsserver={tsserver})",
+                    kind.name(),
+                    path.display(),
+                    root.display()
+                ));
+                self.lsp.clients.push(client);
+                Some(root)
+            }
+            Err(e) => {
+                coiman_core::applog::info(&format!("lsp: could not start {}: {e}", kind.name()));
+                self.status = Some(t!("Could not start {kind}: {e}", kind = kind.name(), e = e));
+                self.lsp.setups.insert(kind, Setup::Off);
+                None
+            }
         }
     }
 
@@ -619,6 +635,9 @@ impl CodeApp {
     pub(crate) fn lsp_did_save(&mut self, i: usize) {
         if let Some((ci, uri)) = self.sync_doc(i) {
             self.lsp.clients[ci].did_save(&uri);
+        }
+        if let Some(path) = self.docs.get(i).and_then(|d| d.path.clone()) {
+            self.every_file_saved(&path);
         }
     }
 
@@ -701,6 +720,7 @@ impl CodeApp {
                 "textDocument/publishDiagnostics" => {
                     let Ok(p) = serde_json::from_value::<lt::PublishDiagnosticsParams>(params) else { return };
                     let Some(path) = convert::path_from_uri(&p.uri) else { return };
+                    self.every_file_answered(&path, false, p.diagnostics.is_empty());
                     if p.diagnostics.is_empty() {
                         self.lsp.diagnostics.remove(&path_key(&path));
                     } else {
@@ -734,6 +754,8 @@ impl CodeApp {
                                 Some("rust-analyzer") => check.clone(),
                                 // Pyright asks here which Python to read imports from.
                                 Some("python") if python.is_some() => json!({ "pythonPath": python }),
+                                // The CSS server fails to check anything when told `null`.
+                                Some("css" | "scss" | "less") => json!({}),
                                 _ => Value::Null,
                             })
                             .collect();
@@ -761,6 +783,10 @@ impl CodeApp {
             }
             Event::Response { id, result } => {
                 if let Some(pending) = self.lsp.pending.remove(&(kind, root.to_path_buf(), id)) {
+                    if let Pending::PullDiagnostics { path } = &pending {
+                        let empty = result.as_ref().is_ok_and(|v| v["items"].as_array().is_none_or(Vec::is_empty));
+                        self.every_file_answered(&path.clone(), true, empty);
+                    }
                     self.on_response(kind, pending, result);
                 }
             }
@@ -972,8 +998,8 @@ impl CodeApp {
         all
     }
 
-    /// Every file with diagnostics, from both sources.
-    fn all_diagnostics(&self) -> Vec<(PathBuf, Vec<lt::Diagnostic>)> {
+    /// Every file with diagnostics, from every source, closed files' included when `closed`.
+    fn all_diagnostics(&self, closed: bool) -> Vec<(PathBuf, Vec<lt::Diagnostic>)> {
         let mut plugin_paths = self.plugin_problem_paths();
         plugin_paths.extend(self.run_problem_paths());
         plugin_paths.extend(self.constant_problem_paths());
@@ -983,13 +1009,17 @@ impl CodeApp {
         plugin_paths.extend(self.baseline_problem_paths());
         plugin_paths.extend(self.tree_rule_paths());
         plugin_paths.extend(self.test_problem_paths());
+        if closed {
+            plugin_paths.extend(self.closed_file_paths());
+        }
+        let plugin_paths: HashMap<PathBuf, PathBuf> = plugin_paths.into_iter().collect();
         let mut keys: Vec<&PathBuf> = self
             .lsp
             .diagnostics
             .keys()
             .chain(self.lsp.pulled_diagnostics.keys())
             .chain(self.cargo.diagnostics.keys())
-            .chain(plugin_paths.iter().map(|(k, _)| k))
+            .chain(plugin_paths.keys())
             .collect();
         keys.sort();
         keys.dedup();
@@ -1002,9 +1032,12 @@ impl CodeApp {
                     .or_else(|| self.lsp.pulled_diagnostics.get(k))
                     .or_else(|| self.cargo.diagnostics.get(k))
                     .map(|(p, _)| p)
-                    .or_else(|| plugin_paths.iter().find(|(key, _)| key == k).map(|(_, p)| p))?
+                    .or_else(|| plugin_paths.get(k))?
                     .clone();
-                let diags = self.diagnostics_for(&path);
+                let mut diags = self.diagnostics_for(&path);
+                if closed {
+                    diags.extend(self.closed_file_problems(k));
+                }
                 Some((path, diags))
             })
             .collect()
@@ -1035,9 +1068,9 @@ impl CodeApp {
 
     /// (errors, warnings) across all files.
     pub(crate) fn problem_counts(&self) -> (usize, usize) {
-        let all = self.all_diagnostics();
+        let all = self.all_diagnostics(false);
         let severities = all.iter().flat_map(|(_, d)| d.iter().map(severity_of));
-        severities.fold((0, 0), |(e, w), s| (e + usize::from(s == 1), w + usize::from(s == 2)))
+        severities.fold(self.closed_file_counts(), |(e, w), s| (e + usize::from(s == 1), w + usize::from(s == 2)))
     }
 
     /// Problems at char `pos` of document `uid`.
@@ -1059,8 +1092,8 @@ impl CodeApp {
     }
 
     /// All problems (no hints), sorted by file then position.
-    fn sorted_problems(&self) -> Vec<(PathBuf, lt::Diagnostic)> {
-        let all = self.all_diagnostics();
+    pub(crate) fn sorted_problems(&self) -> Vec<(PathBuf, lt::Diagnostic)> {
+        let all = self.all_diagnostics(true);
         let mut files: Vec<&(PathBuf, Vec<lt::Diagnostic>)> = all.iter().collect();
         files.sort_by(|a, b| a.0.cmp(&b.0));
         let mut out = Vec::new();
@@ -2912,25 +2945,35 @@ impl CodeApp {
 
     /// The Problems panel: every diagnostic, grouped by file.
     pub(crate) fn problems_panel(&mut self, ui: &mut egui::Ui) {
+        self.every_file_bar(ui);
         let problems = self.sorted_problems();
-        let mut jump = None;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            if problems.is_empty() {
-                ui.label(
-                    RichText::new(t!("No problems have been detected in the workspace."))
-                        .color(theme::colors().text_dim),
-                );
+        if problems.is_empty() {
+            ui.label(
+                RichText::new(t!("No problems have been detected in the workspace.")).color(theme::colors().text_dim),
+            );
+            return;
+        }
+        // A row naming each file, above its problems.
+        let mut rows: Vec<(bool, &(PathBuf, lt::Diagnostic))> = Vec::with_capacity(problems.len());
+        for (i, problem) in problems.iter().enumerate() {
+            if i == 0 || problems[i - 1].0 != problem.0 {
+                rows.push((true, problem));
             }
-            let mut last_file: Option<&Path> = None;
-            for (path, d) in &problems {
-                if last_file != Some(path.as_path()) {
-                    last_file = Some(path);
+            rows.push((false, problem));
+        }
+        let mut jump = None;
+        let height = ui.spacing().interact_size.y.max(ui.text_style_height(&egui::TextStyle::Body));
+        // Only the rows in view are drawn: a whole project can have thousands.
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, height, rows.len(), |ui, seen| {
+            for (is_file, (path, d)) in &rows[seen] {
+                if *is_file {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let dir = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(name).strong());
                         ui.label(RichText::new(dir).small().color(theme::colors().text_dim));
                     });
+                    continue;
                 }
                 let source = match (&d.source, &d.code) {
                     (Some(s), Some(lt::NumberOrString::String(c))) => format!("{s}({c})"),

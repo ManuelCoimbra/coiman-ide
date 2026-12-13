@@ -33,7 +33,7 @@ impl Markup {
     }
 }
 
-fn diagnostic(problem: &Problem) -> lt::Diagnostic {
+pub(crate) fn diagnostic(problem: &Problem) -> lt::Diagnostic {
     lt::Diagnostic {
         range: lt::Range::new(
             lt::Position::new(problem.line, problem.col),

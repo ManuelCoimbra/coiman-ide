@@ -53,6 +53,7 @@ impl CodeApp {
             self.explorer.refresh();
             self.finder.mark_stale();
         }
+        self.every_file_changed(ctx, &changes.paths);
         for path in &changes.paths {
             if self.is_config_file(path) {
                 self.settings_reload = true;

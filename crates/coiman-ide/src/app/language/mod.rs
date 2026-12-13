@@ -3,6 +3,7 @@
 pub(crate) mod cpp;
 pub(crate) mod doctor;
 pub(crate) mod environment;
+pub(crate) mod every_file;
 pub(crate) mod lsp;
 pub(crate) mod lsp_extra;
 pub(crate) mod lsp_room;

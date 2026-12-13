@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Problems in every file**: **Check every file** in the Problems panel looks for problems in closed
+  files too, through Coiman's own checks, the language servers and Cargo. A setting does it by itself
+  when a folder opens and after a save.
 - **More tabs in view**: Settings > **When tabs don't fit** scrolls the bar, makes the tabs narrower or
   puts them in more rows. The mouse wheel scrolls the bar, the file in front is always brought into sight,
   and a button lists every open tab while some are hidden.
@@ -81,6 +84,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **CSS, SCSS and Less warnings** (unknown properties and the like) appear. The language server asked
+  Coiman for its settings, got nothing usable and gave up checking.
 - **Coiman's own tests** keep their settings and recent files in a temporary folder. They used to add
   their files to the recent list of whoever ran them, pushing the real ones off it.
 - **Opening**: the Welcome page asked Git for your name and held the window until it answered, over

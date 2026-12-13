@@ -653,6 +653,11 @@ impl CodeApp {
             Command::TreeWrapBrackets => self.tree_wrap("[", "]"),
             Command::TreeWrapBraces => self.tree_wrap("{", "}"),
             Command::ShowTreeSearch => self.show_tree_search(),
+            Command::CheckEveryFile => {
+                self.check_every_file(ctx);
+                self.panel_visible = true;
+                self.panel_tab = PanelTab::Problems;
+            }
             Command::RulesCheckProject => self.rules_check_project(ctx),
             Command::RulesFixFile => self.rules_fix_file(),
             Command::RulesFixHere => self.rules_fix_here(),

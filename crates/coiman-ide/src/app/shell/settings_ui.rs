@@ -246,6 +246,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "editor",
+                "problems_in_every_file",
+                "Problems in every file",
+                "Checks closed files too, when a folder opens and after a save. Starts the language servers they need.",
+                Kind::Toggle,
+            ),
+            row(
+                "editor",
                 "spelling",
                 "Spelling",
                 "Dots under misspelled words in comments, sentences in strings, and text.",
