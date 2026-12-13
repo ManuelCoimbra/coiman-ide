@@ -12,7 +12,8 @@ fn the_runner_passes_and_fails_as_it_should() {
     assert_eq!(outcomes.len(), 2);
     assert!(outcomes.iter().all(|o| o.failure.is_none()), "{outcomes:?}");
 
-    // A copy whose test expects what isn't there.
+    // A copy whose test expects what isn't there. It waits for the panel first, so a slow
+    // computer doesn't end the short wait with the panel still empty.
     let tmp = std::env::temp_dir().join(format!("coiman-plugin-testing-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
@@ -22,12 +23,13 @@ fn the_runner_passes_and_fails_as_it_should() {
     std::fs::write(
         tmp.join("tests.toml"),
         "[[test]]\nname = \"wrong\"\ndocument = { path = \"a.txt\", text = \"one two\" }\n\
-         [[test.step]]\ncommand = \"report\"\n[[test.step]]\npanel = \"9 words\"\ntimeout = 0.5\n",
+         [[test.step]]\ncommand = \"report\"\n[[test.step]]\npanel = \"2 words\"\ntimeout = 30.0\n\
+         [[test.step]]\npanel = \"9 words\"\ntimeout = 0.5\n",
     )
     .unwrap();
     let outcomes = testing::run(&tmp).unwrap();
     let why = outcomes[0].failure.as_deref().expect("it fails");
-    assert!(why.starts_with("step 2: the panel never had \"9 words\"") && why.contains("2 words, 1 lines"), "{why}");
+    assert!(why.starts_with("step 3: the panel never had \"9 words\"") && why.contains("2 words, 1 lines"), "{why}");
     std::fs::write(tmp.join("tests.toml"), "").unwrap();
     assert_eq!(testing::run(&tmp).unwrap_err(), "tests.toml has no [[test]]");
     let _ = std::fs::remove_dir_all(&tmp);
