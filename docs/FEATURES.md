@@ -185,6 +185,10 @@ folders aren't looked into. It can miss what a program hides in a file of its ow
 - **Tabs** (`workbench.tab_style`): the editor's tabs **From the layout**, or always **Chips**,
   **Underline** (a line under the open one), **Square** (boxed, with a line on top) or
   **Slanted** (folder tabs).
+- **When tabs don't fit** (`workbench.tabs_fit`): **Scroll** (the mouse wheel moves the bar),
+  **Narrower tabs** (long names are cut, and shown whole under the pointer; very narrow tabs close
+  with a middle click) or **More rows** (four in sight, the rest by scrolling). The tab in front is
+  always brought into sight, and while some are hidden a button at the end of the bar lists all.
 - **Scroll bars** (`workbench.scrollbars`): **Default** (over the content, shown while scrolling
   or under the pointer), **Thin** and **Wide** (always shown), or **Hidden** (scrolling still
   works).

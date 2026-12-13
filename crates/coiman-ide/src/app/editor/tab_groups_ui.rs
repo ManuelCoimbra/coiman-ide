@@ -287,7 +287,12 @@ impl CodeApp {
             }
         };
         let (Some(own), Some(at)) = (span(&self.docs, id), room(id)) else { return };
-        let passes = |r: Rect| if r.center().x > at.center().x { p.x > r.center().x } else { p.x < r.center().x };
+        let passes = |r: Rect| match at.y_range().contains(p.y) && r.y_range().contains(p.y) {
+            true if r.center().x > at.center().x => p.x > r.center().x,
+            true => p.x < r.center().x,
+            // In another row of tabs.
+            false => r.contains(p),
+        };
         if beside(own.end).is_some_and(passes) {
             self.with_tabs(|groups, docs| groups.step_group(docs, id, true));
         } else if own.start > 0 && beside(own.start - 1).is_some_and(passes) {
@@ -350,7 +355,7 @@ mod tests {
 
         /// A text in the tab bar.
         fn find(&self, text: &str) -> Option<Rect> {
-            self.texts.iter().find(|t| t.0 == text && (25.0..110.0).contains(&t.1.center().y)).map(|t| t.1)
+            self.texts.iter().find(|t| t.0 == text && (25.0..180.0).contains(&t.1.center().y)).map(|t| t.1)
         }
 
         fn at(&self, text: &str) -> egui::Pos2 {
@@ -399,6 +404,51 @@ mod tests {
         let dir = coiman_core::settings::config_dir().unwrap();
         assert!(dir.starts_with(std::env::temp_dir()), "{}", dir.display());
         assert_eq!(screen.order(), "a b c d");
+    }
+
+    #[test]
+    fn more_tabs_than_fit_scroll_shrink_or_take_more_rows() {
+        drop(Screen::new("fit-warm"));
+        let mut screen = Screen::new("fit");
+        let names: Vec<String> = (10..22).map(|n| format!("quite_long_name_{n}.rs")).collect();
+        for name in &names {
+            std::fs::write(screen.root.join(name), "").unwrap();
+            let path = screen.root.join(name);
+            screen.app.open_file(&path);
+        }
+        let in_sight = |s: &Screen, name: &str| s.find(name).is_some_and(|r| r.left() > 0.0 && r.right() < 1200.0);
+
+        // Scrolling: the file in front is brought into sight, last or first.
+        screen.frames(40, Vec::new());
+        assert!(in_sight(&screen, "quite_long_name_21.rs") && !in_sight(&screen, "a.rs"), "{:?}", screen.texts);
+        screen.app.active = 0;
+        screen.frames(40, Vec::new());
+        assert!(in_sight(&screen, "a.rs") && !in_sight(&screen, "quite_long_name_21.rs"), "{:?}", screen.texts);
+
+        // Narrower: every one, in one row.
+        screen.app.settings.workbench.tabs_fit = "shrink".to_owned();
+        screen.frames(20, Vec::new());
+        let row = screen.at("a.rs").y;
+        for name in &names {
+            assert!(in_sight(&screen, name), "{name} in {:?}", screen.texts);
+            assert!((screen.at(name).y - row).abs() < 3.0);
+        }
+
+        // More rows: every name whole, and dragging reaches another row.
+        screen.app.settings.workbench.tabs_fit = "rows".to_owned();
+        screen.frames(20, Vec::new());
+        let wide = screen.find("quite_long_name_10.rs").unwrap().width();
+        assert!(wide > 100.0, "whole: {wide}");
+        assert!(names.iter().take(12).all(|n| in_sight(&screen, n)), "{:?}", screen.texts);
+        let (from, to) = (screen.at("a.rs"), screen.at("quite_long_name_19.rs"));
+        assert!(to.y > from.y + 20.0);
+        screen.press(from, true);
+        screen.frames(1, vec![egui::Event::PointerMoved(from + egui::vec2(12.0, 0.0))]);
+        screen.frames(60, vec![egui::Event::PointerMoved(to)]);
+        screen.press(to, false);
+        screen.frames(3, Vec::new());
+        let at = screen.app.docs.iter().position(|d| d.title() == "a.rs").unwrap();
+        assert!(at > 8, "{}", screen.order());
     }
 
     #[test]

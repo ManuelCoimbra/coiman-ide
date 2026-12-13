@@ -12,6 +12,7 @@ use coiman_core::project::project_tree::{self, FileRole};
 use egui::{Align, Color32, Key, RichText, Sense, Stroke};
 
 use crate::app::editor::tab_groups_ui::{self, TabAction};
+use crate::app::shell::tab_fit::{self, Cut, Measure, TabFit};
 use crate::app::views::view_tabs::ViewTab;
 use crate::app::{CodeApp, FindCache, PanelTab, PendingClose, SidebarView};
 
@@ -1276,7 +1277,17 @@ impl CodeApp {
         let drawn = egui::Id::unique("tab_bar_height");
         let guess = ui.spacing().interact_size.y.max(ui.text_style_height(&egui::TextStyle::Body)) + 14.0;
         let bar_height = ui.ctx().data(|d| d.get_temp::<f32>(drawn)).unwrap_or(guess);
-        let buttons_width = if view_showing { 0.0 } else { self.file_buttons_ui(ui, bar_height) };
+        let fit = TabFit::from_setting(&self.settings.workbench.tabs_fit);
+        // As last drawn: how many rows there were, and whether some tabs were out of sight.
+        let seen = egui::Id::unique("tab_bar_seen");
+        let (row_count, hidden) = ui.ctx().data(|d| d.get_temp::<(usize, bool)>(seen)).unwrap_or((1, false));
+        let row_height = bar_height / row_count.max(1) as f32;
+        let mut buttons_width = if view_showing { 0.0 } else { self.file_buttons_ui(ui, row_height) };
+        if hidden {
+            let titles = self.docs.iter().map(|d| d.title());
+            select = tab_fit::all_tabs_button(ui, titles, self.active, buttons_width, row_height);
+            buttons_width += tab_fit::ALL_TABS_WIDTH;
+        }
         // The bar's rows (a horizontal scroll area doesn't clip up and down).
         let top = ui.max_rect().top();
         let rows = egui::Rangef::new(top, top + bar_height);
@@ -1287,15 +1298,25 @@ impl CodeApp {
         } else {
             room.max.x -= buttons_width;
         }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt("tabs")
+        // A tab just brought to the front is scrolled into sight.
+        let front = self.docs.get(self.active).map(|d| d.uid);
+        let front_seen = egui::Id::unique("tab_in_front");
+        let show_front = ui.ctx().data(|d| d.get_temp::<Option<u64>>(front_seen)) != Some(front);
+        ui.ctx().data_mut(|d| d.insert_temp(front_seen, front));
+        let rows_of_tabs = fit == TabFit::Rows;
+        let mut rows_drawn = 1;
+        let scrolled = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            // The wheel moves along the bar without Shift.
+            ui.style_mut().always_scroll_the_only_direction = true;
+            egui::ScrollArea::new([!rows_of_tabs, rows_of_tabs])
+                .id_salt(("tabs", rows_of_tabs))
                 .max_width(room.width().max(80.0))
+                .max_height(if rows_of_tabs { row_height * tab_fit::MOST_ROWS } else { f32::INFINITY })
                 .auto_shrink([false, true])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
                     // Read from the right, the first tab is at the right.
-                    theme::reading_row(ui, |ui| {
+                    tab_fit::row(ui, rows_of_tabs, |ui| {
                         // The Tabs setting picks the shape; "layout" keeps each layout's own.
                         let shape = theme::chrome().tabs;
                         let cards = match shape {
@@ -1313,6 +1334,38 @@ impl CodeApp {
                         if cards {
                             ui.add_space(8.0);
                         }
+                        let margins = match (cards, slanted) {
+                            (true, _) => 24.0,
+                            (_, true) => 32.0,
+                            _ => 20.0,
+                        };
+                        let measure = Measure::new(ui, margins, room.width());
+                        let cut = if fit == TabFit::Shrink {
+                            let shown = self
+                                .docs
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, d)| !self.tab_groups.hides(d, *i == self.active));
+                            let names: Vec<f32> = shown.map(|(_, d)| measure.text(ui, &d.title())).collect();
+                            let groups = self.tab_groups.list.iter().map(|g| measure.text(ui, &g.name) + 28.0);
+                            let views = view_tabs.iter().map(|t| measure.tab(measure.text(ui, &t.1), false));
+                            measure.cut(&names, groups.chain(views).sum())
+                        } else {
+                            Cut::default()
+                        };
+                        // Where the row being filled is up to, when there may be more of them.
+                        let mut filled = 0.0;
+                        let mut go_on = |ui: &mut egui::Ui, width: f32| {
+                            if rows_of_tabs && filled > 0.0 && filled + width > room.width() {
+                                ui.end_row();
+                                if cards {
+                                    ui.add_space(8.0);
+                                }
+                                filled = 0.0;
+                                rows_drawn += 1;
+                            }
+                            filled += width;
+                        };
                         // Painted under the cards once their places are known.
                         let glow = ui.painter().add(egui::Shape::Noop);
                         let mut lit = None;
@@ -1328,6 +1381,7 @@ impl CodeApp {
                             egui::Order::Foreground,
                             egui::Id::unique("tab_markers"),
                         ));
+                        let marks = marks.with_clip_rect(ui.clip_rect());
                         let span = ui.clip_rect().x_range();
                         for (i, doc) in self.docs.iter().enumerate() {
                             let group = doc.tab_group.and_then(|id| self.tab_groups.get(id));
@@ -1336,6 +1390,7 @@ impl CodeApp {
                                 && before != Some(group.id)
                             {
                                 let count = self.docs.iter().filter(|d| d.tab_group == Some(group.id)).count();
+                                go_on(ui, measure.text(ui, &group.name) + 28.0);
                                 let name = tab_groups_ui::group_name(ui, group, count);
                                 if name.clicked() {
                                     action = Some(TabAction::Fold(group.id));
@@ -1351,6 +1406,8 @@ impl CodeApp {
                                 tabs.push(group_names.last().map_or(egui::Rect::NOTHING, |n| n.1));
                                 continue;
                             }
+                            let title = doc.title();
+                            go_on(ui, measure.tab(measure.text(ui, &title), false));
                             let dragged = self.tab_drag == Some(doc.uid);
                             let order = if dragged { egui::Order::Foreground } else { parent.order };
                             // By place, not by file: egui keeps every layer it was given, so one per
@@ -1411,11 +1468,16 @@ impl CodeApp {
                                                 };
                                                 icons::show_source(ui, &place, role, icon_size);
                                                 ui.add_space(4.0);
-                                                let label = ui.add(
-                                                    egui::Label::new(RichText::new(doc.title()).color(color))
+                                                let name = measure.name(ui, title.clone(), color, cut.name);
+                                                let elided = name.elided;
+                                                let mut label = ui.add(
+                                                    egui::Label::new(name)
                                                         .sense(Sense::click_and_drag())
                                                         .selectable(false),
                                                 );
+                                                if elided {
+                                                    label = label.on_hover_text(&title);
+                                                }
                                                 if label.clicked() {
                                                     select = Some(i);
                                                 }
@@ -1428,6 +1490,11 @@ impl CodeApp {
                                                 let (uid, groups) = (doc.uid, &self.tab_groups.list);
                                                 let menu = tab_groups_ui::tab_menu(&label, uid, doc.tab_group, groups);
                                                 action = menu.or(action.take());
+                                                // Very narrow, only the tab in front keeps its ×; a middle
+                                                // click or the menu closes the others.
+                                                if cut.no_close && !active && !doc.is_dirty() {
+                                                    return;
+                                                }
                                                 // Unsaved: a dot that turns into × on hover, like VS Code.
                                                 let size = ui.text_style_height(&egui::TextStyle::Body);
                                                 let (rect, resp) =
@@ -1452,6 +1519,9 @@ impl CodeApp {
                                 .inner;
                             tabs.push(resp.rect);
                             let natural = resp.rect;
+                            if i == self.active && show_front {
+                                ui.scroll_to_rect(natural, None);
+                            }
                             if drag_started == Some(doc.uid) {
                                 let from = ui.input(|i| i.pointer.press_origin()).map_or(natural.left(), |p| p.x);
                                 grab = Some(from - natural.left());
@@ -1515,6 +1585,7 @@ impl CodeApp {
                             }
                         }
                         for (tab, title, shown) in &view_tabs {
+                            go_on(ui, measure.tab(measure.text(ui, title), false));
                             let pal = theme::colors();
                             // Views use the same tab chrome as files, in every style:
                             // a card in Dock, a filled tab in Islands and Classic.
@@ -1618,8 +1689,18 @@ impl CodeApp {
                             ui.painter().set(glow, shape);
                         }
                     });
-                });
+                })
         });
+        // Against the room there is without the button, or it would come and go.
+        let scrolled = scrolled.inner;
+        let spare = if hidden { tab_fit::ALL_TABS_WIDTH } else { 0.0 };
+        let over = scrolled.content_size - scrolled.inner_rect.size();
+        let hidden = if rows_of_tabs { over.y > 1.0 } else { over.x > spare + 1.0 };
+        let in_sight = (rows_drawn as f32).min(tab_fit::MOST_ROWS) as usize;
+        if (in_sight, hidden) != (row_count, spare > 0.0) {
+            ui.ctx().request_repaint();
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(seen, (in_sight, hidden)));
         if let Some(i) = select {
             self.hide_view_tabs();
             self.active = i;

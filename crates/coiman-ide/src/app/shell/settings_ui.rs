@@ -489,6 +489,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "workbench",
+                "tabs_fit",
+                "When tabs don't fit",
+                "Scroll the bar, make the tabs narrower, or go on in more rows.",
+                Kind::Choice(&[("scroll", "Scroll"), ("shrink", "Narrower tabs"), ("rows", "More rows")]),
+            ),
+            row(
+                "workbench",
                 "scrollbars",
                 "Scroll bars",
                 "Default shows them while scrolling or under the pointer. Hidden still scrolls.",

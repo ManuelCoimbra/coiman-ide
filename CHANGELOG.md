@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **More tabs in view**: Settings > **When tabs don't fit** scrolls the bar, makes the tabs narrower or
+  puts them in more rows. The mouse wheel scrolls the bar, the file in front is always brought into sight,
+  and a button lists every open tab while some are hidden.
 - **Spelling**: dots under misspelled words in comments, sentences in strings, Markdown and plain
   text, with suggestions on a right-click or `Ctrl+.`. English comes with Coiman; other languages
   come from your computer. Off until you turn it on in Settings.

@@ -353,6 +353,9 @@ pub struct WorkbenchSettings {
     /// Editor tabs: "layout" (as the layout draws them), "chips" (rounded), "underline" (a line
     /// under the open tab), "square" (boxed, edge to edge) or "slanted" (folder tabs).
     pub tab_style: String,
+    /// When there are more tabs than the bar has room for: "scroll" the bar, "shrink" the tabs,
+    /// cutting long names, or go on in more "rows".
+    pub tabs_fit: String,
     /// Scroll bars: "default" (over the content, shown while scrolling or under the pointer),
     /// "thin" (always shown, thin), "wide" (always shown, wide, beside the content) or
     /// "hidden" (scrolling still works).
@@ -671,6 +674,7 @@ impl Default for WorkbenchSettings {
             window_buttons_side: if cfg!(target_os = "macos") { "left" } else { "right" }.to_owned(),
             close_button_red: true,
             tab_style: "layout".to_owned(),
+            tabs_fit: "scroll".to_owned(),
             scrollbars: "default".to_owned(),
             density: "normal".to_owned(),
             language: "system".to_owned(),

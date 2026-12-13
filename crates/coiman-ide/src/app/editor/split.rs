@@ -207,10 +207,19 @@ impl CodeApp {
         // so the neighbour is pushed aside before the pointer gets there.
         // Neighbours by place, not by number: read from the right, the next tab is to the left.
         let Some(own) = tabs.get(from).copied() else { return };
+        // In another row of tabs: towards the one under the pointer.
+        if !own.y_range().contains(p.y) {
+            if let Some(to) = tabs.iter().position(|r| r.contains(p)) {
+                self.with_tabs(|groups, docs| groups.step(docs, uid, to > from));
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
         let left = p.x - self.tab_grab;
         let right = left + own.width();
         let passes = |n: usize| {
             tabs.get(n)
+                .filter(|r| r.y_range().contains(own.center().y))
                 .is_some_and(|r| if r.center().x > own.center().x { right > r.center().x } else { left < r.center().x })
         };
         let forward = if passes(from + 1) {

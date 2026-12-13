@@ -105,7 +105,7 @@ um `.git` que aponte para outro lado, escreve por extenso os caracteres que não
 dentro dos pacotes instalados nem das pastas de compilação. Pode escapar-lhe o que um programa esconda
 num ficheiro próprio.
 
-<!-- en: Settings, keybindings and themes | 2e6b31a53255 -->
+<!-- en: Settings, keybindings and themes | 9978f0ced8e4 -->
 ### Definições, atalhos e temas
 
 - **Definições** (`Ctrl+,`): TOML, em camadas: as de origem → as do utilizador
@@ -175,6 +175,11 @@ num ficheiro próprio.
 - **Separadores** (`workbench.tab_style`): os do editor **Da disposição**, ou sempre **Etiquetas**,
   **Sublinhado** (uma linha por baixo do que está aberto), **Quadrados** (em caixa, com uma linha em cima) ou
   **Inclinados** (como os de uma pasta de arquivo).
+- **Quando os separadores não cabem** (`workbench.tabs_fit`): **Deslocar** (a roda do rato move a barra),
+  **Separadores mais estreitos** (os nomes longos são cortados, e aparecem inteiros sob o ponteiro; os muito
+  estreitos fecham com um clique do botão do meio) ou **Mais linhas** (quatro à vista, o resto ao deslocar). O
+  separador que está à frente fica sempre à vista e, enquanto houver escondidos, um botão no fim da barra
+  mostra a lista de todos.
 - **Barras de deslocamento** (`workbench.scrollbars`): **Predefinido** (sobre o conteúdo, à vista ao deslizar ou
   sob o ponteiro), **Finas** e **Largas** (sempre à vista), ou **Ocultas** (deslizar continua a funcionar).
 - **Densidade** (`workbench.density`): **Compacta**, **Normal** ou **Espaçosa**, o espaço à volta de linhas,
