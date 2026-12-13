@@ -100,3 +100,5 @@ debug = "line-tables-only"
 # egui's text layout with right-to-left text put in order (patches/README.md).
 [patch.crates-io]
 epaint = { path = "patches/epaint" }
+# A mouse, a pen and a hardware keyboard's Ctrl on Android.
+winit = { path = "patches/winit" }

@@ -83,6 +83,10 @@ impl CodeApp {
 
     /// Saves the recent list, saying so if it can't be.
     pub(crate) fn remember_recent(&mut self) {
+        if let Some(outside) = crate::hooks::outside() {
+            let projects: Vec<_> = self.recent.projects.iter().map(|e| e.path.clone()).take(4).collect();
+            (outside.recent)(&projects);
+        }
         if let Err(e) = recent::save(&self.recent) {
             self.status = Some(t!("Could not save the recent list: {e}", e = e));
         }

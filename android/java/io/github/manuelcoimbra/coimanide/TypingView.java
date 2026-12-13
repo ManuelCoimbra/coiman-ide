@@ -54,6 +54,12 @@ final class TypingView extends View {
             if (field != 0) {
                 field = 0;
                 keyboard.hideSoftInputFromWindow(getWindowToken(), 0);
+                // One still on its way up doesn't hear that: once more, when it is there.
+                postDelayed(() -> {
+                    if (field == 0) {
+                        keyboard.hideSoftInputFromWindow(getWindowToken(), 0);
+                    }
+                }, 700);
             }
             return;
         }

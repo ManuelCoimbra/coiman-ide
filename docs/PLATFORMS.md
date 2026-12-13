@@ -46,12 +46,14 @@ its plan and what was checked on a phone and a tablet.
 **The terminal** has bash, git and Python, unpacked on the first start, with no other app needed.
 
 **More programs** come from an Ubuntu (24.04) of the app's own, kept in its folder. Nothing of it is
-there until you ask: type `linux install` and a name in the terminal, or press **Install** when
-Coiman offers a language server.
+there until you ask: **Language: Set Up Languages** (in the Command Palette, and in Settings > Language
+servers) lists them with what each downloads, the room it takes and what removing it gives back. Or type
+`linux install` and a name in the terminal, or press **Install** when Coiman offers a language server.
 
 | `linux install` | What it brings | About |
 |---|---|---|
-| `java` | Java 21 and JavaFX's libraries | 190 MB |
+| `java` | Java 25 and Maven | 140 MB |
+| `javafx` | Java 25, Maven and what JavaFX windows need | 260 MB |
 | `cpp` | clang, clangd, CMake | 200 MB |
 | `node` | Node.js, TypeScript and its language server | 130 MB |
 | `python` | Python with pip and tkinter, and its language server | 170 MB |
@@ -59,23 +61,43 @@ Coiman offers a language server.
 | any Ubuntu package | That package | |
 
 The first one brings Ubuntu itself too (29 MB). `linux` alone lists what it can do, and
-`linux remove` deletes all of it.
+`linux remove` deletes all of it. With a name after it, `linux remove` takes only that away, and leaves
+what another language still needs.
 
 **Programs that open windows** (JavaFX, Swing, tkinter) show them in a tab of Coiman's, **App
 window**, which opens and closes with them. Tap and drag work as a mouse; **Keyboard** types in them.
+Where there is room (a tablet on its side) the window opens beside the code instead: drag the edge between
+them, or press **Whole page** for its own tab and **Show beside the code** to come back.
 
 **Language servers** are kept small, so that music and other apps go on: one at a time, for the file
 in front, with less memory than on a computer. One whose files aren't in front stops after 45
-seconds and starts again when you come back to them.
+seconds, or 10 when the device runs short of memory or another app is in front, and starts again when you
+come back to them.
 
 **Keyboards**: a row above the phone's keyboard has Esc, Tab, Ctrl, Alt and the arrows. Its last key
 changes to Coiman's own keyboard, made for code, and back: brackets and symbols have their own keys,
 each key's small mark is typed by sliding up or holding, and sliding along the space bar moves the
-cursor. Use the phone's for accents and other alphabets.
+cursor. Use the phone's for accents and other alphabets. Each key gives a short vibration, if the device's
+settings allow it; Settings > **Keyboard vibration** turns that off.
 
 **The phone's keyboard** types as in other apps: accents, suggestions and corrections. In code its
 corrections are off, as they would change names; Settings > **Keyboard suggestions in code** turns them on.
 Opening a file doesn't bring the keyboard up: tap in the text.
+
+**Editing with a finger**: hold on a word to select it. Drag the handles at its ends to take in more; a
+magnifier shows the text under your finger. A small bar has Cut, Copy, Paste and Select all. Tap with two
+fingers to undo.
+
+**A keyboard with real keys, a mouse or a trackpad** work as on a computer, shortcuts included. Coiman's own
+row of keys goes away while a keyboard is attached.
+
+**Files of other apps**: choose Coiman in **Open with** or **Share**, or press **From other apps...** in
+the File Manager for Android's file chooser, which has the clouds too. Saving gives the file back to the app
+it came from. **This device...** in the File Manager asks for access to the device's own folders
+(Downloads, a memory card).
+
+**Recent projects** are on the app's icon: hold it, and choose one. Each can be dragged out as an icon of
+its own.
 
 **Long jobs** (a build, a server) go on when you leave Coiman. A notification shows what runs in the
 terminals, and its **Stop** ends it as `Ctrl+C` would. Android 13 and later ask once whether Coiman may
@@ -84,14 +106,14 @@ send notifications; without them the jobs go on all the same. They keep the devi
 **When Android closes Coiman** to make room for other apps, your files come back the next time as you left
 them, with what you hadn't saved and the cursor where it was.
 
+**Swiping Coiman away** from the recent apps closes it, as closing the window does on a computer: what runs in
+its terminals ends too. To leave it running, go to the home screen or another app.
+
 What it can't do, or not as on a computer:
 
 - **Programs from Ubuntu** run through a translation of file names (`proot`), so they start slower.
-- **Files** are opened and saved in the app's own folder, through Coiman's File Manager.
 - **No Trash**: deleting asks for **Delete Permanently** instead.
 - **No page preview**.
-- **A hardware keyboard's `Ctrl` shortcuts** arrive without `Ctrl`; use the menus.
-- A wrapped line starts at the left edge, not under the code it continues.
 - Java files outside a project are checked for their syntax only. In a project (Maven, Gradle) they
   are checked in full.
 - Touch: drag a finger to scroll, hold still for half a second to select, tap to place the

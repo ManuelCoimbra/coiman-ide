@@ -832,7 +832,7 @@ shipped `workbench.desktop.main.js` and `nls.messages.json`.
 | Indent / Outdent Line | `Ctrl+]` / `Ctrl+[` (also `Tab` / `Shift+Tab` on a line or a selection) |
 | Add Selection to Next Find Match (single selection) | `Ctrl+D` |
 | Go to Bracket | `Ctrl+Shift+\` |
-| Toggle Word Wrap | `Alt+Z` |
+| Toggle Word Wrap (a wrapped line goes on under its own indentation) | `Alt+Z` |
 | Toggle Zen Mode | `Ctrl+K Z` (`Esc` exits) |
 | Reopen Closed Editor | `Ctrl+Shift+T` |
 

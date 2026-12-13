@@ -11,6 +11,10 @@ use eframe::egui::{self, Event, Key, Sense};
 use crate::app::CodeApp;
 use crate::ui::theme;
 
+/// Points: a page this wide has room for the code and the program's window side by side (a tablet,
+/// or a phone held on its side).
+const BESIDE: f32 = 800.0;
+
 /// The screen's pixels to a point: the toolkits are told to draw twice their size.
 const SCALE: f32 = 2.0;
 
@@ -26,6 +30,10 @@ pub(crate) struct AppWindow {
     /// Closed by the user, until the next window.
     dismissed: bool,
     showing: bool,
+    /// Drawn beside the code instead of in a tab.
+    beside: bool,
+    /// The user wants it in a tab, even with room beside the code.
+    alone: bool,
     over: Option<u64>,
     /// The panel gave way to the window, and comes back after it.
     panel: bool,
@@ -138,13 +146,29 @@ impl CodeApp {
         if let Some(text) = copied {
             ctx.copy_text(text);
         }
+        let w = &mut self.app_window;
+        let room = !self.docs.is_empty() && ctx.content_rect().width() >= BESIDE;
+        let beside = room && in_use && !w.alone && !(w.open && w.dismissed);
+        if std::mem::replace(&mut w.beside, beside) && !beside && w.open && in_use && !w.dismissed {
+            // No room any more (the tablet was turned), or wanted alone: it goes to its tab.
+            self.show_view_tab(super::view_tabs::ViewTab::App);
+        }
         if in_use == self.app_window.open {
             return;
         }
         self.app_window.open = in_use;
         self.app_window.dismissed = false;
         if in_use {
-            self.show_view_tab(super::view_tabs::ViewTab::App);
+            // The keyboard was the terminal's, for the command that opened the window: it would
+            // cover half of it.
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+            if !self.app_window.beside {
+                self.show_view_tab(super::view_tabs::ViewTab::App);
+            }
         } else {
             self.close_app_window_tab();
             self.app_window.dismissed = false;
@@ -153,7 +177,7 @@ impl CodeApp {
 
     pub(crate) fn app_window_tab(&self) -> Option<(String, bool)> {
         let w = &self.app_window;
-        (w.open && !w.dismissed).then(|| (t!("App window").to_owned(), w.showing))
+        (w.open && !w.dismissed && !w.beside).then(|| (t!("App window").to_owned(), w.showing))
     }
 
     pub(crate) fn hide_app_window(&mut self) {
@@ -185,10 +209,30 @@ impl CodeApp {
         if self.app_window.over != active {
             self.app_window.showing = false;
         }
-        if !self.app_window.showing || !self.app_window.open {
+        if !self.app_window.showing || !self.app_window.open || self.app_window.beside {
             return false;
         }
+        self.app_window_ui(ui);
+        true
+    }
+
+    /// Shows the programs' windows at the right of the code, where there's room for both.
+    pub(crate) fn app_window_beside(&mut self, ui: &mut egui::Ui) {
+        if !self.app_window.beside || !self.app_window.open {
+            return;
+        }
+        let half = ui.available_width() / 2.0;
+        egui::Panel::right("app_window")
+            .resizable(true)
+            .default_size(half)
+            .size_range(240.0..=(half * 2.0 - 320.0).max(240.0))
+            .frame(egui::Frame::new().fill(theme::colors().editor_bg))
+            .show(ui, |ui| self.app_window_ui(ui));
+    }
+
+    fn app_window_ui(&mut self, ui: &mut egui::Ui) {
         let mut close = false;
+        let room_beside = !self.docs.is_empty() && ui.ctx().content_rect().width() >= BESIDE;
         ui.horizontal(|ui| {
             ui.add_space(8.0);
             let keyboard = ui.selectable_label(self.app_window.typing, t!("Keyboard"));
@@ -198,6 +242,13 @@ impl CodeApp {
             ui.with_layout(theme::from_the_end(), |ui| {
                 ui.add_space(8.0);
                 close = ui.button(t!("Close")).clicked();
+                if room_beside {
+                    let words = if self.app_window.alone { t!("Show beside the code") } else { t!("Whole page") };
+                    if ui.button(words).clicked() {
+                        self.app_window.alone = !self.app_window.alone;
+                        ui.ctx().request_repaint();
+                    }
+                }
             });
         });
         let room = ui.available_rect_before_wrap();
@@ -206,7 +257,6 @@ impl CodeApp {
         if close {
             self.app_window.close_program();
         }
-        true
     }
 }
 
@@ -237,7 +287,9 @@ impl AppWindow {
         };
         // As large as its place. While the keyboard is up it keeps its size and moves up instead.
         let wanted = ((room.width() * SCALE) as usize & !1, (room.height() * SCALE) as usize & !1);
-        if resizable && !self.typing && wanted != self.asked && wanted.0 > 100 && wanted.1 > 100 {
+        // Not while the edge between it and the code is being moved: once, after.
+        let settled = !ui.input(|i| i.pointer.any_down());
+        if resizable && settled && !self.typing && wanted != self.asked && wanted.0 > 100 && wanted.1 > 100 {
             self.asked = wanted;
             screen.resize(wanted.0, wanted.1);
         }

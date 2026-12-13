@@ -6,7 +6,7 @@
 //! and `selection` (where the selected text is, for a platform text bar).
 
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -37,6 +37,19 @@ pub fn set_status_bar_item(draw: UiHook) -> bool {
 /// the soft keyboard back).
 pub fn set_text_tapped(notify: Notify) -> bool {
     TEXT_TAPPED.set(notify).is_ok()
+}
+
+/// Called for each key pressed on Coiman's own keyboard: on Android, a short vibration.
+pub fn set_key_tick(tick: Notify) -> bool {
+    KEY_TICK.set(tick).is_ok()
+}
+
+static KEY_TICK: OnceLock<Notify> = OnceLock::new();
+
+pub(crate) fn key_tick() {
+    if let Some(tick) = KEY_TICK.get() {
+        tick();
+    }
 }
 
 /// What a file dialog asks for.
@@ -92,6 +105,18 @@ pub(crate) fn status_bar_item(ui: &mut egui::Ui) {
 /// and navigation bars and the keyboard leave free. The port asks for a frame when it changes.
 pub fn set_clear_area(area: ClearArea) -> bool {
     CLEAR_AREA.set(area).is_ok()
+}
+
+static HARD_KEYBOARD: AtomicBool = AtomicBool::new(false);
+
+/// Whether a keyboard with real keys is attached (a tablet's cover): Coiman then shows none of
+/// its own. The port says it whenever it changes.
+pub fn set_hard_keyboard(attached: bool) {
+    HARD_KEYBOARD.store(attached, Ordering::Relaxed);
+}
+
+pub(crate) fn hard_keyboard() -> bool {
+    HARD_KEYBOARD.load(Ordering::Relaxed)
 }
 
 /// The words of the port's notification while programs run: what it is about, and its button.
@@ -179,6 +204,72 @@ pub(crate) fn copied(ctx: &egui::Context) {
             }
         }
     });
+    // egui-winit drops a hardware keyboard's Ctrl+V while its own clipboard, kept for want of
+    // the system's, is empty. What it says then is never used (see `pasted`).
+    static FILLED: AtomicBool = AtomicBool::new(false);
+    if !FILLED.swap(true, Ordering::Relaxed) {
+        ctx.copy_text(" ".to_owned());
+    }
+}
+
+/// Told the recent projects' folders.
+pub type RecentTold = Box<dyn Fn(&[PathBuf]) + Send + Sync>;
+
+/// Files that aren't Coiman's own, on a system that keeps each app to its own folder (Android).
+pub struct Outside {
+    /// The storage there is. Asked at each frame of the File Manager.
+    pub storage: Box<dyn Fn() -> Storage + Send + Sync>,
+    /// Asks the user for access to it.
+    pub allow: Notify,
+    /// Shows the system's own file chooser. What is chosen comes through [`outside_news`].
+    pub choose: Notify,
+    /// Told of each file saved: one that came from another app is given back to it.
+    pub saved: Box<dyn Fn(&Path) + Send + Sync>,
+    /// Told the recent projects, the last first: they go on the app's icon (a long press on it).
+    pub recent: RecentTold,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Storage {
+    #[default]
+    NotAllowed,
+    /// Each with its name (the device's, a memory card).
+    Allowed(Vec<(String, PathBuf)>),
+}
+
+/// What comes from outside, at any time.
+#[derive(Clone, Debug, PartialEq)]
+pub enum News {
+    /// A file to open: another app gave it, or it was chosen.
+    Opened(PathBuf),
+    /// A recent project was chosen on the app's icon.
+    Project(PathBuf),
+    /// One couldn't be had.
+    Failed(String),
+    /// A saved file couldn't be given back to its app. Coiman's copy is saved.
+    NotGivenBack(String),
+}
+
+static OUTSIDE: OnceLock<Outside> = OnceLock::new();
+static NEWS: std::sync::Mutex<Vec<News>> = std::sync::Mutex::new(Vec::new());
+
+/// Gives Coiman a way to files outside the app's own folder.
+pub fn set_outside(outside: Outside) -> bool {
+    OUTSIDE.set(outside).is_ok()
+}
+
+pub(crate) fn outside() -> Option<&'static Outside> {
+    OUTSIDE.get()
+}
+
+/// Takes news from outside, from any thread, also before the window is there. The port asks for
+/// a frame.
+pub fn outside_news(news: News) {
+    NEWS.lock().unwrap_or_else(|e| e.into_inner()).push(news);
+}
+
+pub(crate) fn take_news() -> Vec<News> {
+    std::mem::take(&mut *NEWS.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// What takes text now, told to the port's keyboard.

@@ -10,7 +10,7 @@ body:
     attributes:
       label: Coiman version
       description: Help > About, or the file name you installed.
-      placeholder: "0.10.0"
+      placeholder: "0.11.0"
     validations:
       required: true
   - type: dropdown

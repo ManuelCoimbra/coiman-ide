@@ -18,7 +18,7 @@ use editor::{
     outline, snippets_ui, split, tag_rename, tree_tools, web,
 };
 use extensions::plugins;
-use language::{cpp, doctor, environment, every_file, lsp, lsp_extra, lsp_room};
+use language::{cpp, doctor, environment, every_file, lsp, lsp_extra, lsp_room, setup_page};
 use launch::{cargo, coverage, debug, live, maven, prints, profiler, repl, test_panel, traces};
 use project::{git, git_setup};
 use shell::{
@@ -209,6 +209,7 @@ pub struct CodeApp {
     prints: prints::Prints,
     preview: preview::Preview,
     doctor: doctor::Doctor,
+    setup_page: setup_page::SetupPage,
     repls: repl::Repls,
     environment: environment::Environment,
     snippets_ui: snippets_ui::SnippetsUi,
@@ -451,6 +452,7 @@ impl CodeApp {
             prints: Default::default(),
             preview: Default::default(),
             doctor: Default::default(),
+            setup_page: Default::default(),
             repls: Default::default(),
             environment: Default::default(),
             snippets_ui: Default::default(),
@@ -636,6 +638,7 @@ impl eframe::App for CodeApp {
             }
         }
         self.frame_started(ui.ctx());
+        self.hear_from_outside();
         self.draw_frame(ui);
         self.which_keyboard(ui.ctx());
         self.tell_keyboard(ui.ctx());
@@ -1062,6 +1065,7 @@ impl CodeApp {
             self.tour_spot("editor", r.shrink(8.0));
         }
         let central = egui::CentralPanel::no_frame().frame(frame).show(ui, |ui| {
+            self.app_window_beside(ui);
             if self.showing_settings_tab() {
                 egui::Frame::new().fill(theme::tab_bar_bg()).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -1208,7 +1212,9 @@ impl CodeApp {
                 if !typing {
                     self.close_completion();
                 }
+                let bar = out.touch_bar;
                 self.after_editor(&ctx, out, if typing { &typed } else { "" });
+                self.touch_bar_ui(&ctx, bar, active_ui.max_rect());
             }
             if let Some(rect) = other_rect {
                 self.other_pane(ui, rect, opts);
@@ -1250,6 +1256,7 @@ impl CodeApp {
         self.open_vsx_window(&ctx);
         self.merge_conflicts_window(&ctx);
         self.doctor_window(&ctx);
+        self.setup_page_window(&ctx);
         self.settings_window(&ctx);
         self.keys_window(&ctx);
         self.snippets_window(&ctx);
@@ -1269,6 +1276,9 @@ impl CodeApp {
                 coiman_core::packs::PACKS.iter().map(|p| p.id).filter(|id| !self.settings.pack_on(id)).collect();
             self.palette.unavailable =
                 if self.agents_available() { Vec::new() } else { vec![crate::commands::Command::ShowAgents] };
+            if !coiman_core::platform::SMALL {
+                self.palette.unavailable.push(crate::commands::Command::SetUpLanguages);
+            }
             self.palette.hidden_commands = if self.cargo_project {
                 &[]
             } else if self.can_debug() {

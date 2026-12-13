@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-android"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "coiman-core",
  "coiman-ide",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -945,7 +945,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-ide"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-plugin"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "coiman-core",
  "getrandom 0.4.3",
@@ -975,7 +975,7 @@ dependencies = [
 
 [[package]]
 name = "coiman-preview"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "winit",
  "wry",
@@ -8195,8 +8195,6 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
 dependencies = [
  "ahash",
  "android-activity",

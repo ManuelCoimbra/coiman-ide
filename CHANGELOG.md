@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
 ### Added
 
 - **Android: programs, language servers and windows**. The app's terminal has bash, git and Python, and
@@ -22,7 +24,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
   no longer brings it up.
 - **Android: long jobs go on behind a notification** when you leave the app, with a **Stop** button.
 - **Android: nothing lost when the system closes the app**: unsaved text and the cursor come back.
+- **Android: one window to set up languages**: what each downloads, the room it takes, the room left on the
+  device, and a button to remove it (**Language: Set Up Languages**).
+- **Android: files of other apps**: **Open with**, Share, and Android's own file chooser with its clouds.
+  Saving gives the file back to the app it came from. The File Manager can also open the device's own folders.
+- **Android: editing with a finger**: handles at the ends of a selection, a magnifier, a bar with Cut, Copy,
+  Paste and Select all, and a tap with two fingers to undo.
+- **Android: tablets**: a program's window opens beside the code, and a keyboard with real keys, a mouse or a
+  trackpad work as on a computer.
+- **Android: recent projects on the app's icon**, and a short vibration for each key of the code keyboard.
+- **Android: less memory used**: language servers that aren't in front stop sooner when the device runs short
+  or another app is in front, and Maven and Node.js have smaller limits.
 - **Android: a new icon** that takes the launcher's shape, without the white square.
+- **Wrapped lines keep their indentation**: they go on under the code they belong to, not at the left edge.
 - **Run starts more languages**: HolyC, CURSED, Fortran, COBOL, Clojure, Lean, Nix, D, Nim, Julia, Scala,
   Groovy, Erlang, F# scripts, Raku, Tcl, Crystal and AWK, with the compiler or interpreter you have.
 - **JavaFX applications without a `main`** are found and run, through JavaFX's Maven plugin in a Maven project.
@@ -93,8 +107,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   files are opened, edited, searched, saved and closed, and records memory, handles and threads.
 - **The Android terminal's system** is built by a workflow of its own (Android bootstrap), from
   termux-packages for Coiman's folder.
-- **Android, a test APK**: 0.10.0's release has `coiman-ide-0.10.0-android-arm64-test.apk`, the
-  first Android app (step 1 of docs/ANDROID-APP.md), signed with a test key.
 - **The interface in French**, chosen in **Settings > Look > Language**, or taken from the computer
   when it is set to French.
 - **Back** in extension panels: when a button or form in a panel (Architecture's Changes since,
@@ -108,7 +120,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Stability first**: 0.11 is about making what exists work every time, before new features.
+- **Stability first**: 0.11 is about making what exists work every time, with new features beside it.
   The plan is in docs/STABILITY.md; the roadmap now has the next release in detail, the ones
   after it in order, and 1.0 by what it must meet rather than a date.
 

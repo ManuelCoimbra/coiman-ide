@@ -273,6 +273,8 @@ pub enum Command {
     /// The live preview's page in a panel beside the code.
     OpenPagePreview,
     ShowLanguageDoctor,
+    /// Android: what is installed of each language, its size, and its removal.
+    SetUpLanguages,
     SendToRepl,
     ChoosePython,
     OpenLanguagesFile,
@@ -609,6 +611,7 @@ pub const COMMANDS: &[(Command, &str)] = &[
     (Command::OpenLivePreview, "Preview: Open Live Preview"),
     (Command::OpenPagePreview, "Preview: Open Page in the Editor"),
     (Command::ShowLanguageDoctor, "Language: Doctor"),
+    (Command::SetUpLanguages, "Language: Set Up Languages..."),
     (Command::SendToRepl, "REPL: Send Line, Selection or Cell"),
     (Command::ChoosePython, "Python: Select Interpreter"),
     (Command::OpenLanguagesFile, "Language: Open languages.toml"),
@@ -934,6 +937,7 @@ pub const COMMAND_IDS: &[(Command, &str)] = &[
     (Command::OpenLivePreview, "coiman.openLivePreview"),
     (Command::OpenPagePreview, "coiman.openPagePreview"),
     (Command::ShowLanguageDoctor, "coiman.languageDoctor"),
+    (Command::SetUpLanguages, "coiman.setUpLanguages"),
     (Command::SendToRepl, "coiman.sendToRepl"),
     (Command::ChoosePython, "python.setInterpreter"),
     (Command::OpenLanguagesFile, "coiman.openLanguagesFile"),

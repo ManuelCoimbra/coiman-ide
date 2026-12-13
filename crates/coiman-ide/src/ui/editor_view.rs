@@ -10,6 +10,7 @@ use crate::document::Document;
 use crate::ui::bidi_row::{self, BidiRow};
 use crate::ui::theme;
 use crate::ui::touch::{self, Gesture};
+use crate::ui::touch_handles::{self, End, Handles, Spot};
 use coiman_core::editor::macros::{self, Press, Recorder, Step};
 
 pub(crate) const SCROLLBAR: f32 = 12.0;
@@ -373,6 +374,8 @@ pub struct Output {
     pub vim_effects: Vec<coiman_core::editor::vim::Effect>,
     /// Screen rectangle of the primary cursor.
     pub cursor_rect: Rect,
+    /// Where the bar for what a finger selected goes: by these rows.
+    pub touch_bar: Option<Rect>,
 }
 
 /// Color of a diagnostic severity (VS Code's defaults).
@@ -446,6 +449,12 @@ pub struct ViewState {
     touch_speed: Vec2,
     /// The speed the text glides on at after a finger let go of it.
     fling: Vec2,
+    /// The word a long press selected.
+    pressed_word: (usize, usize),
+    /// More than one finger on the text.
+    fingers: touch::Fingers,
+    /// The handles on what a finger selected.
+    pub handles: Handles,
     /// First lines of the folded regions.
     folded: std::collections::BTreeSet<usize>,
     /// The macro being recorded, lent for the frame: keys go through it.
@@ -511,6 +520,7 @@ struct Row {
 /// Breaks after the last space that fits, or mid-word if there is none.
 fn wrap_segments(line: &str, cols: usize) -> Vec<usize> {
     let mut starts = vec![0];
+    let hang = hang(line.chars(), cols);
     let mut col = 0;
     let mut seg_start = 0;
     let mut last_space: Option<usize> = None;
@@ -526,7 +536,7 @@ fn wrap_segments(line: &str, cols: usize) -> Vec<usize> {
             starts.push(brk);
             seg_start = brk;
             last_space = None;
-            col = visual_width(chars[seg_start..i].iter().copied());
+            col = hang + visual_width(chars[seg_start..i].iter().copied());
             continue;
         }
         if chars[i] == ' ' {
@@ -536,6 +546,19 @@ fn wrap_segments(line: &str, cols: usize) -> Vec<usize> {
         i += 1;
     }
     starts
+}
+
+/// The columns left empty before a wrapped line's further rows, which start under its own
+/// indentation. At most two fifths of the width: a deep line still needs room for its text.
+fn hang(line: impl Iterator<Item = char>, cols: usize) -> usize {
+    visual_width(line.take_while(|c| matches!(c, ' ' | '\t')).take(cols)).min(cols * 2 / 5)
+}
+
+/// [`hang`] for the row starting at `row_start`: none for the first row of a line.
+fn row_hang(buf: &Buffer, row_start: usize, wrap_cols: Option<usize>) -> usize {
+    let Some(cols) = wrap_cols else { return 0 };
+    let line_start = buf.line_start(buf.char_to_line(row_start));
+    if row_start == line_start { 0 } else { hang(buf.rope().slice(line_start..row_start).chars(), cols) }
 }
 
 struct Layout {
@@ -629,6 +652,8 @@ struct Metrics {
     /// The part of `char_w` that is room after the character.
     letter_gap: f32,
     gutter_w: f32,
+    /// The width lines wrap at.
+    wrap_cols: Option<usize>,
     inlays: Option<Inlays>,
     hidden: Option<std::sync::Arc<std::collections::HashMap<usize, Vec<usize>>>>,
 }
@@ -654,7 +679,7 @@ pub fn show(
     let row_h = if opts.spacing.lines > 1.0 { (text_h * opts.spacing.lines).round() } else { text_h };
     let char_w = ui.fonts_mut(|f| f.glyph_width(&font_id, '0')) + opts.spacing.letters;
     let digits = doc.buffer.len_lines().to_string().len().max(2);
-    let m = Metrics {
+    let mut m = Metrics {
         // The numbers, 3 px either side, then the Git bar and the fold chevrons.
         gutter_w: digits as f32 * char_w + 3.0 + CHANGE_ZONE + RUN_ZONE + BULB_ZONE + FOLD_ZONE,
         font_id,
@@ -662,6 +687,7 @@ pub fn show(
         text_top: ((row_h - text_h) / 2.0).round().max(0.0),
         char_w,
         letter_gap: opts.spacing.letters,
+        wrap_cols: None,
         inlays: deco.inlays.clone(),
         hidden: deco.hidden.clone(),
     };
@@ -670,6 +696,7 @@ pub fn show(
         Pos2::new(rect.right() - if opts.minimap { MINIMAP } else { SCROLLBAR }, rect.bottom()),
     );
     let wrap_cols = word_wrap.then(|| ((text_rect.width() - char_w) / char_w).floor().max(20.0) as usize);
+    m.wrap_cols = wrap_cols;
 
     if let Some(line) = doc.buffer.take_edited_from_line() {
         doc.highlighter.invalidate_from(line);
@@ -711,6 +738,16 @@ pub fn show(
     let line_before = doc.buffer.char_to_line(doc.buffer.primary().head);
     let lines_before = doc.buffer.len_lines();
 
+    // Two fingers tapped undo, three redo.
+    let now = ui.input(|i| i.time);
+    let taps = ui.input(|i| i.events.iter().filter_map(|e| view.fingers.take(e, text_rect, now)).last());
+    if let Some(fingers) = taps.filter(|_| response.contains_pointer() || has_focus) {
+        reveal |= match fingers {
+            2 => doc.buffer.undo(),
+            3 => doc.buffer.redo(),
+            _ => false,
+        };
+    }
     handle_scrolling(ui, view, &layout, &m, rect, text_rect, &response, opts.minimap, opts.smooth_scrolling);
     let scroll_before = view.scroll.y;
     let before_mouse = view.recorder.is_some().then(|| macros::Mark::new(&doc.buffer));
@@ -826,6 +863,7 @@ pub fn show(
             });
         });
     }
+    let touch_bar = finger_tools(ui, id, doc, view, &layout, &m, text_rect);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t!("Editor")));
 
     // The char under the pointer, only over actual text (not the space after a line).
@@ -843,7 +881,8 @@ pub fn show(
     });
     // Right click: the cursor moves there, unless it's inside a selection (so the menu acts
     // on that), and the app shows the menu.
-    let context_click = if response.secondary_clicked() {
+    // (A finger's long press counts as one to egui; here it selects, and brings a bar of its own.)
+    let context_click = if response.secondary_clicked() && !response.long_touched() {
         ui.input(|i| i.pointer.interact_pos()).filter(|p| text_rect.contains(*p)).inspect(|&p| {
             let pos = pos_at(doc, view, &layout, &m, text_rect, p);
             let inside = doc.buffer.selections().iter().any(|s| !s.is_empty() && s.start() <= pos && pos <= s.end());
@@ -890,7 +929,96 @@ pub fn show(
         bulb_click: std::mem::take(&mut view.bulb_click),
         vim_effects,
         cursor_rect,
+        touch_bar,
     }
+}
+
+/// The handles on what a finger selected, and the bar's place. Moves the end a finger drags.
+fn finger_tools(
+    ui: &egui::Ui,
+    id: egui::Id,
+    doc: &mut Document,
+    view: &mut ViewState,
+    layout: &Layout,
+    m: &Metrics,
+    text_rect: Rect,
+) -> Option<Rect> {
+    let (now, other) = ui.input(|i| {
+        let typed = i.events.iter().any(|e| {
+            matches!(
+                e,
+                Event::Key { pressed: true, .. } | Event::Text(_) | Event::Paste(_) | Event::Cut | Event::Ime(_)
+            )
+        });
+        (i.time, typed || (i.pointer.any_pressed() && !i.any_touches()))
+    });
+    match view.touch_action {
+        Some(touch::Action::PlaceCursor) => {
+            let selected = !doc.buffer.primary().is_empty();
+            view.handles.placed(now, selected);
+        }
+        Some(touch::Action::StartSelecting) => view.handles.placed(now, true),
+        _ if other => view.handles.away(),
+        _ => {}
+    }
+    if doc.buffer.selections().len() > 1 {
+        view.handles.away();
+    }
+    let selection = doc.buffer.primary();
+    let selected = !selection.is_empty();
+    let spot = |doc: &Document, view: &ViewState, end: End, pos: usize| {
+        let row = layout.row_of(doc, view, pos);
+        let start = layout.row(doc, view, row).start;
+        let x = match view.bidi_rows.get(&start) {
+            Some(drawn) => drawn.cursor(pos.saturating_sub(start)),
+            None => col_x(&doc.buffer, start, pos, m),
+        };
+        let top = text_rect.min + Vec2::new(x - view.scroll.x, row as f32 * m.row_h - view.scroll.y);
+        Spot { end, top, row_h: m.row_h, last: pos == selection.end() }
+    };
+    let head = spot(doc, view, End::Head, selection.head);
+    let anchor = spot(doc, view, End::Anchor, selection.anchor);
+    let mut spots = if selected { vec![anchor, head] } else { vec![head] };
+    let seen = text_rect.expand2(Vec2::new(2.0, 1.0));
+    // One that is dragged stays, also while its line scrolls.
+    spots.retain(|s| view.handles.held() || seen.contains(s.top) && seen.contains(s.top + Vec2::new(0.0, m.row_h)));
+    let dragged = view.handles.show(ui, id, &spots, selected);
+    let mut moving = (view.touch == Gesture::Selecting).then_some(selection.head);
+    if let Some((end, to)) = dragged {
+        let p = to.clamp(text_rect.min, text_rect.max);
+        let pos = pos_at(doc, view, layout, m, text_rect, p);
+        moving = Some(pos);
+        match end {
+            _ if !selected => doc.buffer.set_single(Selection::cursor(pos)),
+            // Both ends in one place would be no selection, and its handles gone.
+            End::Head if pos != selection.anchor => doc.buffer.set_single(Selection::new(selection.anchor, pos)),
+            End::Anchor if pos != selection.head => doc.buffer.set_single(Selection::new(pos, selection.head)),
+            _ => {}
+        }
+        // At an edge the text comes along.
+        let past = (to.y - text_rect.bottom() + m.row_h).max(0.0) - (text_rect.top() + m.row_h - to.y).max(0.0);
+        if past != 0.0 {
+            view.scroll.y = (view.scroll.y + past * 12.0 * ui.input(|i| i.stable_dt)).max(0.0);
+        }
+        ui.ctx().request_repaint();
+    }
+    if let (Some(pos), Some(finger)) = (moving, ui.input(|i| i.pointer.interact_pos())) {
+        let row = layout.row(doc, view, layout.row_of(doc, view, pos));
+        let line = doc.buffer.rope().slice(row.start..row.end).to_string();
+        let selection = doc.buffer.primary();
+        let within = |p: usize| p.clamp(row.start, row.end) - row.start;
+        let place = spot(doc, view, End::Head, pos).top + Vec2::new(0.0, m.row_h / 2.0);
+        let place = Pos2::new(finger.x, place.y.clamp(text_rect.top(), text_rect.bottom()));
+        let selected = within(selection.start())..within(selection.end());
+        touch_handles::magnify(ui, (&line, pos - row.start), selected, place, m.font_id.size, ui.ctx().content_rect());
+    }
+    let still =
+        view.touch == Gesture::Idle && view.fling == Vec2::ZERO && !view.handles.held() && !view.fingers.several();
+    (view.handles.bar && still).then(|| {
+        let rows = Rect::from_two_pos(head.top, anchor.top + Vec2::new(0.0, m.row_h))
+            .union(Rect::from_min_size(head.top, Vec2::new(0.0, m.row_h)));
+        rows.intersect(text_rect)
+    })
 }
 
 /// X offset (in points, relative to the text area) of `pos` on the row starting at `row_start`.
@@ -900,7 +1028,8 @@ fn col_x(buf: &Buffer, row_start: usize, pos: usize, m: &Metrics) -> f32 {
     let row_col = visual_width(buf.rope().slice(line_start..row_start).chars());
     let pos = pos.max(row_start);
     let pos_col = visual_width(buf.rope().slice(line_start..pos).chars());
-    (pos_col - row_col + inlay_cols(m, line, row_start - line_start, pos - line_start)) as f32 * m.char_w
+    let hints = inlay_cols(m, line, row_start - line_start, pos - line_start);
+    (row_hang(buf, row_start, m.wrap_cols) + pos_col - row_col + hints) as f32 * m.char_w
 }
 
 /// Columns taken by inlay hints in a row, up to and including char column `to`.
@@ -952,7 +1081,8 @@ fn lens_at(
         .filter(|(c, _)| in_row.contains(c) || c == col)
         .map(|(_, t)| t.chars().count())
         .sum();
-    let start = visual_width(buf.rope().slice(row.start..row.end).chars()) + others;
+    let hang = row_hang(buf, row.start, m.wrap_cols);
+    let start = hang + visual_width(buf.rope().slice(row.start..row.end).chars()) + others;
     let screen = ((p.x - text_rect.left() + view.scroll.x) / m.char_w).floor().max(0.0) as usize;
     let into = screen.checked_sub(start)?;
     (2..text.chars().count()).contains(&into).then_some((row.line, into))
@@ -974,7 +1104,8 @@ fn cell_at(
     let buf = &doc.buffer;
     let line_start = buf.line_start(row.line);
     let row_col = visual_width(buf.rope().slice(line_start..row.start).chars());
-    let x = p.x - text_rect.left() + view.scroll.x;
+    let hang = row_hang(buf, row.start, m.wrap_cols) as f32 * m.char_w;
+    let x = p.x - text_rect.left() + view.scroll.x - hang;
     let mut col = (x / m.char_w).round().max(0.0) as usize;
     // Screen column to text column: hints take room but aren't text.
     if let Some(hints) = m.inlays.as_ref().and_then(|i| i.get(&row.line)) {
@@ -1112,6 +1243,11 @@ fn handle_scrolling(
 /// the scrollbars don't take it. What it means for the selection is left in `touch_action`.
 fn handle_touch(ui: &egui::Ui, view: &mut ViewState, text_rect: Rect, response: &egui::Response) -> bool {
     view.touch_action = None;
+    if view.fingers.several() {
+        (view.touch, view.touch_speed) = (Gesture::Idle, Vec2::ZERO);
+        view.fingers.rest();
+        return true;
+    }
     let (finger, pressed, released, down, origin, pos, since, dt) = ui.input(|i| {
         (
             // A tap may start and end within one frame: its touch events are still there.
@@ -1134,7 +1270,7 @@ fn handle_touch(ui: &egui::Ui, view: &mut ViewState, text_rect: Rect, response: 
         ui.ctx().request_repaint();
     }
     if view.touch == Gesture::Idle {
-        let on_text = origin.is_some_and(|o| text_rect.contains(o));
+        let on_text = origin.is_some_and(|o| text_rect.contains(o) && !view.handles.takes(o));
         if !(finger && pressed && on_text && response.contains_pointer()) {
             return false;
         }
@@ -1215,11 +1351,14 @@ fn handle_mouse(
             touch::Action::StartSelecting => {
                 response.request_focus();
                 let (s, e) = doc.buffer.word_at(pos).unwrap_or((pos, pos));
+                view.pressed_word = (s, e);
                 doc.buffer.set_single(Selection::new(s, e));
             }
             touch::Action::ExtendSelection => {
-                let anchor = doc.buffer.primary().anchor;
-                doc.buffer.set_single(Selection::new(anchor, pos));
+                // The pressed word stays selected whole, whichever way the finger goes from it.
+                let (s, e) = view.pressed_word;
+                let (anchor, head) = if pos < s { (e, pos) } else { (s, pos.max(e)) };
+                doc.buffer.set_single(Selection::new(anchor, head));
                 // Past the top or bottom edge, the text scrolls to follow.
                 if p.y < text_rect.top() || p.y > text_rect.bottom() {
                     ui.ctx().request_repaint();
@@ -1562,7 +1701,9 @@ fn move_by_rows(b: &mut Buffer, rows: Option<&RowMap>, by: isize, extend: bool) 
         .map(|s| {
             let row = row_of(b, s.head);
             let (start, _, _) = row_range(b, row);
-            let goal = s.goal.unwrap_or_else(|| visual_width(b.rope().slice(start..s.head.max(start)).chars()));
+            let goal = s.goal.unwrap_or_else(|| {
+                row_hang(b, start, wrap) + visual_width(b.rope().slice(start..s.head.max(start)).chars())
+            });
             let target = row as isize + by;
             let head = if target < 0 {
                 0
@@ -1572,6 +1713,7 @@ fn move_by_rows(b: &mut Buffer, rows: Option<&RowMap>, by: isize, extend: bool) 
                 let (start, end, last) = row_range(b, target as usize);
                 // A wrapped row's end is the next row's start: stop just before it.
                 let end = if last { end } else { end.saturating_sub(1).max(start) };
+                let goal = goal.saturating_sub(row_hang(b, start, wrap));
                 let mut col = 0;
                 let mut at = end;
                 for (i, c) in b.rope().slice(start..end).chars().enumerate() {
@@ -1848,7 +1990,13 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
 
         // Indent guides: one line per indentation level, also across blank lines.
         let guide = if buf.indent.use_tabs { tab_width() } else { buf.indent.size.max(1) };
-        let levels = if opts.indent_guides { indent_cols(buf, row.line) / guide } else { 0 };
+        let mut levels = if opts.indent_guides { indent_cols(buf, row.line) / guide } else { 0 };
+        // Where the row's text starts: under the line's indentation when it goes on from above.
+        let hang = if bidi.is_some() { 0 } else { row_hang(buf, row.start, m.wrap_cols) };
+        if !row.first {
+            levels = levels.min(hang.div_ceil(guide));
+        }
+        let text_x = x0 + hang as f32 * m.char_w;
         for level in 0..levels {
             let x = (x0 + (level * guide) as f32 * m.char_w).round() + 0.5;
             let active = active_guide.is_some_and(|(l, first, last)| l == level && (first..=last).contains(&row.line));
@@ -2028,7 +2176,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             // The text up to the name, moved left by what the names before it saved.
             let before = Rect::from_x_y_ranges((from - shift).max(clip.left())..=(xa - shift), clip.y_range());
             text_painter.with_clip_rect(before.intersect(clip)).galley(
-                Pos2::new(x0 - shift, text_y),
+                Pos2::new(text_x - shift, text_y),
                 galley.clone(),
                 text_color,
             );
@@ -2043,7 +2191,7 @@ fn paint(ui: &mut egui::Ui, doc: &mut Document, view: &mut ViewState, ctx: Paint
             from = xb;
         }
         let rest = Rect::from_x_y_ranges((from - shift).max(clip.left())..=clip.right(), clip.y_range());
-        text_painter.with_clip_rect(rest.intersect(clip)).galley(Pos2::new(x0 - shift, text_y), galley, text_color);
+        text_painter.with_clip_rect(rest.intersect(clip)).galley(Pos2::new(text_x - shift, text_y), galley, text_color);
         if shifts.is_empty() {
             view.word_shifts.remove(&row.start);
         } else {
@@ -3126,5 +3274,25 @@ last line
         assert_eq!(wrap_segments("abcdefghijkl", 5), vec![0, 5, 10]);
         assert_eq!(wrap_segments("short", 10), vec![0]);
         assert_eq!(wrap_segments("", 10), vec![0]);
+        // Further rows start under the line's indentation, so less fits in them.
+        assert_eq!(wrap_segments("    aaaa bbbb cccc", 10), vec![0, 9, 14]);
+        assert_eq!(wrap_segments("        abcdefgh", 10), vec![0, 8, 14], "never more than two fifths");
+    }
+
+    /// A wrapped line's rows start under its indentation, and the cursor keeps its place on screen.
+    #[test]
+    fn wrapped_rows_keep_the_indentation() {
+        let mut doc = Document::untitled_with(1, "    aaaa bbbb cccc\n");
+        let mut view = ViewState::default();
+        Layout::new(&doc, &mut view, Some(10), &[]);
+        doc.buffer.set_single(Selection::cursor(6));
+        for (by, at) in [(1, 11), (1, 16), (-1, 11), (-1, 6)] {
+            assert!(move_by_rows(&mut doc.buffer, view.rows.as_ref(), by, false));
+            assert_eq!(doc.buffer.primary().head, at);
+        }
+        // From the first row's indentation down: the start of the text.
+        doc.buffer.set_single(Selection::cursor(1));
+        assert!(move_by_rows(&mut doc.buffer, view.rows.as_ref(), 1, false));
+        assert_eq!(doc.buffer.primary().head, 9);
     }
 }

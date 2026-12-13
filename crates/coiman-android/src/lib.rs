@@ -6,7 +6,10 @@
 //! `files/usr` on the first start), else Android's `/system/bin/sh`.
 
 #[cfg(target_os = "android")]
-use winit::platform::android::activity::AndroidApp;
+use winit::platform::android::activity::{AndroidApp, ndk};
+
+#[cfg(target_os = "android")]
+mod outside;
 
 /// Where the system starts the app.
 #[cfg(target_os = "android")]
@@ -73,6 +76,7 @@ fn android_main(app: AndroidApp) {
             coiman_core::applog::warn(&format!("the keyboard: {e}"));
         }
     }));
+    outside::set_up(&app);
     let jobs = app.clone();
     std::thread::spawn(move || tell_jobs(&jobs));
     let window = app.clone();
@@ -86,8 +90,15 @@ fn android_main(app: AndroidApp) {
             let ctx = cc.egui_ctx.clone();
             std::thread::spawn(move || {
                 let mut before = window.content_rect();
+                let keys = || {
+                    let now = window.config();
+                    now.keyboard() == ndk::configuration::Keyboard::Qwerty
+                        && now.keys_hidden() != ndk::configuration::KeysHidden::Yes
+                };
+                coiman_ide::hooks::set_hard_keyboard(keys());
                 loop {
                     std::thread::sleep(std::time::Duration::from_millis(150));
+                    coiman_ide::hooks::set_hard_keyboard(keys());
                     let now = window.content_rect();
                     if now != before {
                         before = now;

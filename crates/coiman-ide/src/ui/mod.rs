@@ -19,3 +19,4 @@ pub mod signal;
 pub mod terminal;
 pub mod theme;
 pub mod touch;
+pub mod touch_handles;

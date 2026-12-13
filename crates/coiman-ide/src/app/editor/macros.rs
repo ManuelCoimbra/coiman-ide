@@ -373,7 +373,7 @@ impl CodeApp {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::buffer::Selection;
     use crate::document::Document;
@@ -390,8 +390,22 @@ mod tests {
 
     /// Draws the editor with `events` as a frame's input.
     fn frame(ctx: &egui::Context, doc: &mut Document, view: &mut ViewState, events: Vec<Event>) {
+        let time = ctx.input(|i| i.time) + 1.0 / 60.0;
+        frame_at(ctx, doc, view, events, time);
+    }
+
+    /// The editor alone, for one frame.
+    pub(in crate::app::editor) fn frame_at(
+        ctx: &egui::Context,
+        doc: &mut Document,
+        view: &mut ViewState,
+        events: Vec<Event>,
+        time: f64,
+    ) -> editor_view::Output {
         let screen = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 400.0)));
-        let input = egui::RawInput { events, screen_rect: screen, focused: true, ..Default::default() };
+        let input =
+            egui::RawInput { events, screen_rect: screen, time: Some(time), focused: true, ..Default::default() };
+        let mut out = None;
         let mut output = ctx.run_ui(input, |ui| {
             let opts = Options {
                 font_size: 14.0,
@@ -411,9 +425,10 @@ mod tests {
                 pane: 0,
                 active: true,
             };
-            editor_view::show(ui, doc, view, opts, &Decorations::default(), None);
+            out = Some(editor_view::show(ui, doc, view, opts, &Decorations::default(), None));
         });
         output.textures_delta.clear();
+        out.expect("drawn")
     }
 
     fn run(doc: &mut Document, steps: &[Step], times: Times) -> Why {

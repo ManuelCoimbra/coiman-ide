@@ -117,41 +117,45 @@ impl CodeApp {
                     ui.set_min_width(260.0);
                     ui.set_max_width(260.0);
                     ui.style_mut().interaction.selectable_labels = false;
-                    for (i, item) in items.iter().enumerate() {
-                        let (label, command, enabled) = match item {
-                            Item::Line => {
-                                ui.separator();
-                                continue;
+                    // Above a phone's keyboard there isn't room for all of it.
+                    let room = ctx.content_rect().height() - 24.0;
+                    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                        for (i, item) in items.iter().enumerate() {
+                            let (label, command, enabled) = match item {
+                                Item::Line => {
+                                    ui.separator();
+                                    continue;
+                                }
+                                Item::Undo => (t!("Undo"), None, can_undo),
+                                Item::Redo => (t!("Redo"), None, can_redo),
+                                Item::Cut => (t!("Cut"), None, selected),
+                                Item::Copy => (t!("Copy"), None, selected),
+                                Item::Paste => (t!("Paste"), None, true),
+                                Item::Run(c, label) => (*label, Some(*c), true),
+                                Item::Fix(word) => (word.as_str(), None, true),
+                                Item::Note(text) => (*text, None, false),
+                            };
+                            let keys = match (item, command) {
+                                (Item::Undo, _) => "Ctrl+Z".to_owned(),
+                                (Item::Redo, _) => "Ctrl+Y".to_owned(),
+                                (Item::Cut, _) => "Ctrl+X".to_owned(),
+                                (Item::Copy, _) => "Ctrl+C".to_owned(),
+                                (Item::Paste, _) => "Ctrl+V".to_owned(),
+                                (_, Some(c)) => self.keymap.shortcut_text(c),
+                                _ => String::new(),
+                            };
+                            let keys = RichText::new(keys).color(pal.text_dim);
+                            let button = if coiman_core::i18n::right_to_left() {
+                                egui::Button::new((keys, egui::Atom::grow(), label))
+                            } else {
+                                egui::Button::new(label).right_text(keys)
+                            };
+                            let button = button.frame(false).min_size(egui::vec2(ui.available_width(), 0.0));
+                            if ui.add_enabled(enabled, button).clicked() {
+                                chosen = Some(i);
                             }
-                            Item::Undo => (t!("Undo"), None, can_undo),
-                            Item::Redo => (t!("Redo"), None, can_redo),
-                            Item::Cut => (t!("Cut"), None, selected),
-                            Item::Copy => (t!("Copy"), None, selected),
-                            Item::Paste => (t!("Paste"), None, true),
-                            Item::Run(c, label) => (*label, Some(*c), true),
-                            Item::Fix(word) => (word.as_str(), None, true),
-                            Item::Note(text) => (*text, None, false),
-                        };
-                        let keys = match (item, command) {
-                            (Item::Undo, _) => "Ctrl+Z".to_owned(),
-                            (Item::Redo, _) => "Ctrl+Y".to_owned(),
-                            (Item::Cut, _) => "Ctrl+X".to_owned(),
-                            (Item::Copy, _) => "Ctrl+C".to_owned(),
-                            (Item::Paste, _) => "Ctrl+V".to_owned(),
-                            (_, Some(c)) => self.keymap.shortcut_text(c),
-                            _ => String::new(),
-                        };
-                        let keys = RichText::new(keys).color(pal.text_dim);
-                        let button = if coiman_core::i18n::right_to_left() {
-                            egui::Button::new((keys, egui::Atom::grow(), label))
-                        } else {
-                            egui::Button::new(label).right_text(keys)
-                        };
-                        let button = button.frame(false).min_size(egui::vec2(ui.available_width(), 0.0));
-                        if ui.add_enabled(enabled, button).clicked() {
-                            chosen = Some(i);
                         }
-                    }
+                    });
                 });
             });
         let outside = ui_clicked_outside(ctx, area.response.rect);

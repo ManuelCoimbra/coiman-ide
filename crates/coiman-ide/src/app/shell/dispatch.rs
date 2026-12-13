@@ -295,6 +295,7 @@ impl CodeApp {
             Command::OpenLivePreview => self.open_live_preview(ctx),
             Command::OpenPagePreview => self.open_page_preview(ctx),
             Command::ShowLanguageDoctor => self.show_doctor(ctx),
+            Command::SetUpLanguages => self.show_setup_page(ctx),
             Command::SendToRepl => self.send_to_repl(ctx),
             Command::ChoosePython => self.choose_python(),
             Command::OpenLanguagesFile => self.open_languages_file(),

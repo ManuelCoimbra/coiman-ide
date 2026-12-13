@@ -171,6 +171,8 @@ pub(crate) struct PhoneKeys {
     shift: Shift,
     /// Coiman's keyboard is wanted, rather than the phone's (`workbench.code_keyboard`).
     own: bool,
+    /// Each key pressed gives a tick (`workbench.keyboard_vibration`).
+    ticks: bool,
     /// Coiman's keyboard is up for what takes text.
     up: bool,
     /// Something took text in the last frame.
@@ -332,6 +334,7 @@ impl PhoneKeys {
     pub(crate) fn hide(&mut self) {
         *self = Self {
             own: self.own,
+            ticks: self.ticks,
             up: self.up,
             wanted: self.wanted,
             touched: self.touched,
@@ -444,6 +447,9 @@ impl PhoneKeys {
         // One whose end never came.
         self.fingers.retain(|f| f.id != id);
         let since = self.time;
+        if self.ticks {
+            crate::hooks::key_tick();
+        }
         self.fingers.push(Finger { id, cap, key, start: pos, now: pos, since, repeats: 0, done: false });
         match cap {
             Cap::Ctrl => self.ctrl = !self.ctrl,
@@ -612,7 +618,9 @@ impl crate::app::CodeApp {
             }
             keys.hold_steady(ctx, self.keyboard_up);
         }
-        keys.own = self.settings.workbench.code_keyboard && crate::hooks::has_clear_area();
+        let real = crate::hooks::hard_keyboard();
+        keys.ticks = self.settings.workbench.keyboard_vibration;
+        keys.own = self.settings.workbench.code_keyboard && crate::hooks::has_clear_area() && !real;
         if !keys.own {
             return;
         }

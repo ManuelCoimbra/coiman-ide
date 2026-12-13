@@ -396,7 +396,7 @@ impl CodeApp {
                 egui::Frame::popup(ui.style()).fill(pal.sidebar_bg).inner_margin(10.0).show(ui, |ui| {
                     ui.set_max_width(SAMPLE_WIDTH + 20.0);
                     if card.waiting.is_some() {
-                        ui.label(RichText::new(t!("Reading this computer's fonts…")).color(pal.text_dim));
+                        ui.label(RichText::new(t!("Reading the installed fonts…")).color(pal.text_dim));
                         return;
                     }
                     for (i, (row, texture)) in card.rows.iter().enumerate() {

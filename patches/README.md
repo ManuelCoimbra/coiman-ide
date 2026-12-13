@@ -4,6 +4,21 @@ Crates from crates.io with a change Coiman needs that isn't upstream yet. Each i
 crate as it was, plus the change, and is used through `[patch.crates-io]` in the workspace's
 `Cargo.toml`. When the change is released upstream, the folder goes.
 
+## winit 0.30.13
+
+The window and its input. License: Apache-2.0, as the original
+(<https://github.com/rust-windowing/winit>). Its docs, examples and tests are left out.
+
+The change, in `src/platform_impl/android/mod.rs` (`modifiers_changed` and `mouse`), is for Android
+only:
+
+- Shift, Ctrl, Alt and Meta of a hardware keyboard are told, so its shortcuts work.
+- A mouse is a mouse: it hovers, has its buttons and its wheel. It was a finger before.
+- A touchpad's press is the mouse's; its two-finger scroll stays a touch, as Android sends it.
+- No window event is told before there is a window. Focus or a turned device could come first, and
+  eframe then ended the app as it started.
+- A pen hovers; it touches as a finger does, and with its button held it drags as a mouse.
+
 ## epaint 0.37.0
 
 egui's text layout. License: MIT or Apache-2.0, as the original

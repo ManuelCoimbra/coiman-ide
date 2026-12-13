@@ -24,4 +24,5 @@ pub mod shader;
 pub mod spelling;
 pub mod syntax;
 pub mod tree_rules;
+pub mod ubuntu;
 pub mod web_pictures;

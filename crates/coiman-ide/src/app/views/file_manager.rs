@@ -912,12 +912,40 @@ impl View {
                 place(ui, &name_of(root), root, Icon::FolderOpen);
             }
             heading(ui, t!("PLACES"));
-            for (name, dir) in dir_listing::places() {
+            let outside = crate::hooks::outside();
+            let storage = outside.map(|o| (o.storage)());
+            let cards = match &storage {
+                Some(crate::hooks::Storage::Allowed(cards)) => cards.as_slice(),
+                _ => &[],
+            };
+            for (name, dir) in cards {
+                place(ui, name, dir, Icon::Folder);
+            }
+            // The device's storage may be among the places known from the start, too.
+            for (name, dir) in dir_listing::places().into_iter().filter(|(_, d)| !cards.iter().any(|c| c.1 == *d)) {
                 place(ui, &name, &dir, Icon::Folder);
+            }
+            if let Some(outside) = outside {
+                let ask = |ui: &mut egui::Ui, text: &str, help: &str, what: &crate::hooks::Notify| {
+                    ui.horizontal(|ui| {
+                        icons::show(ui, Icon::FolderOpen, 14.0, pal.text_dim);
+                        if ui.selectable_label(false, text).on_hover_text(help).clicked() {
+                            what();
+                        }
+                    });
+                };
+                if cards.is_empty() {
+                    let help = t!("Android asks whether Coiman may open the files on this device.");
+                    ask(ui, t!("This device..."), help, &outside.allow);
+                }
+                let help = t!("Files of other apps and of clouds, in Android's own file chooser.");
+                ask(ui, t!("From other apps..."), help, &outside.choose);
             }
             heading(ui, t!("BOOKMARKS"));
             if self.bookmarks.is_empty() {
-                ui.label(RichText::new(t!("None yet: Bookmark keeps the folder showing.")).small().color(pal.text_dim));
+                let none =
+                    RichText::new(t!("None yet: Bookmark keeps the folder showing.")).small().color(pal.text_dim);
+                ui.add(egui::Label::new(none).wrap());
             }
             for dir in self.bookmarks.clone() {
                 let resp = place(ui, &name_of(&dir), &dir, Icon::Pin);

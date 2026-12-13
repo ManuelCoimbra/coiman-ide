@@ -603,7 +603,7 @@ Enter sends; Shift+Enter adds a newline.")
                     ui.label(RichText::new(headline).strong());
                     ui.label(RichText::new(how).small().color(pal.text_dim));
                     ui.label(
-                        RichText::new(t!("Coiman runs the program on this computer; it has no AI of its own."))
+                        RichText::new(t!("Coiman runs the program on this device; it has no AI of its own."))
                             .small()
                             .color(pal.text_dim),
                     );

@@ -9,7 +9,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Now
 
-- 0.11, stability: see "Next, on the way to 1.0" below.
+- What comes after 0.11: see "Next, on the way to 1.0" below.
 
 ## Done lately
 
@@ -162,7 +162,8 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
    assembly, regular expressions.
 
 Each gets a version number when its scope is clear, and the same fields as 0.11 above. Version
-0.10.0 was released on 2026-12-06 (safety, and the first interface languages).
+0.10.0 was released on 2026-12-06 (safety, and the first interface languages), and 0.11.0 on
+2026-12-13 (stability, the editor, access, and the Android app).
 
 ### 1.0.0, by what it must meet
 

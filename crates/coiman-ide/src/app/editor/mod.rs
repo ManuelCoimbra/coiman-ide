@@ -21,6 +21,7 @@ pub(crate) mod spelling_ui;
 pub(crate) mod split;
 pub(crate) mod tab_groups_ui;
 pub(crate) mod tag_rename;
+mod touch_bar;
 pub(crate) mod tree_tools;
 pub(crate) mod undo_files;
 pub(crate) mod undo_tree_ui;

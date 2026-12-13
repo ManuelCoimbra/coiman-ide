@@ -45,6 +45,15 @@ public final class JobsService extends Service {
         context.startForegroundService(intent);
     }
 
+    /** Coiman closes: what runs is ended, and the notification goes. */
+    static synchronized void end(Context context) {
+        stopJobs();
+        wanted = false;
+        if (started) {
+            context.stopService(new Intent(context, JobsService.class));
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {

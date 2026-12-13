@@ -50,7 +50,7 @@ const ENCODINGS: &[(&str, &str)] =
 
 /// "system", English, and each translation by its own name.
 const LANGUAGE_CHOICES: &[(&str, &str)] = &[
-    ("system", "Same as the computer"),
+    ("system", "Same as the system"),
     ("en", "English"),
     ("pt-PT", "Português (Portugal)"),
     ("pt-BR", "Português (Brasil)"),
@@ -81,7 +81,7 @@ const SECTIONS: &[(&str, &[Row])] = &[
     (
         "Editor",
         &[
-            row("editor", "font_family", "Font", "Fixed-width fonts installed on this computer.", Kind::Font),
+            row("editor", "font_family", "Font", "Fixed-width fonts installed on this device.", Kind::Font),
             row("editor", "font_size", "Font size", "Size of the code.", Kind::Decimal(6.0, 72.0)),
             row(
                 "editor",
@@ -360,7 +360,7 @@ const SECTIONS: &[(&str, &[Row])] = &[
                 "workbench",
                 "theme_location",
                 "Location for sunrise and sunset",
-                "Latitude, longitude, as you type it here. It's only used on this computer.",
+                "Latitude, longitude, as you type it here. It's only used on this device.",
                 Kind::Text("38.7, -9.1"),
             ),
             row(
@@ -578,6 +578,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
             ),
             row(
                 "workbench",
+                "keyboard_vibration",
+                "Keyboard vibration",
+                "A short vibration for each key of the code keyboard, where the device's own settings allow it.",
+                Kind::Toggle,
+            ),
+            row(
+                "workbench",
                 "ui_font_size",
                 "Interface font size",
                 "Menus, side bar, tabs and status bar.",
@@ -693,6 +700,13 @@ const SECTIONS: &[(&str, &[Row])] = &[
     (
         "Language servers",
         &[
+            row(
+                "lsp",
+                "set_up_languages",
+                "Set up languages",
+                "Java, Python, C++ and others: what each downloads, the room it takes, and how to remove it.",
+                Kind::Button("Choose...", Command::SetUpLanguages),
+            ),
             row("lsp", "enabled", "Language servers", "Errors, completion, hover and go to definition.", Kind::Toggle),
             row(
                 "lsp",
@@ -1229,6 +1243,9 @@ impl CodeApp {
             ui.add_space(6.0);
             let filter = folded(&state.filter);
             let matches = |r: &Row| {
+                if r.key == "set_up_languages" && !coiman_core::platform::SMALL {
+                    return false;
+                }
                 filter.is_empty()
                     || folded(r.label).contains(&filter)
                     || folded(r.help).contains(&filter)

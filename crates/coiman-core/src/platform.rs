@@ -22,6 +22,35 @@ use std::sync::OnceLock;
 /// Language servers get smaller limits there, and stop when their files aren't in front.
 pub const SMALL: bool = cfg!(target_os = "android");
 
+/// Whether the device has less than 15% of its memory left for a program that asks. Android then
+/// ends other apps, the music player among them. It is read every ten seconds at most.
+pub fn memory_short() -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    if !SMALL {
+        return false;
+    }
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((when, short)) = *last
+        && when.elapsed() < Duration::from_secs(10)
+    {
+        return short;
+    }
+    let short = std::fs::read_to_string("/proc/meminfo").is_ok_and(|text| short_of_memory(&text));
+    *last = Some((Instant::now(), short));
+    short
+}
+
+fn short_of_memory(meminfo: &str) -> bool {
+    let kilobytes = |name: &str| {
+        let line = meminfo.lines().find_map(|l| l.strip_prefix(name))?;
+        line.trim_start_matches(':').split_whitespace().next()?.parse::<u64>().ok()
+    };
+    let (Some(all), Some(left)) = (kilobytes("MemTotal"), kilobytes("MemAvailable")) else { return false };
+    left * 100 < all * 15
+}
+
 /// Gives the command to run for a program, or `None` to run it as it is.
 pub type CommandRouter = Box<dyn Fn(&Path) -> Option<Command> + Send + Sync>;
 
@@ -163,5 +192,13 @@ mod tests {
         assert!(set_tool_probe(Box::new(|name| (name == "coiman-no-such-tool").then(|| PathBuf::from("/routed")))));
         assert_eq!(which("coiman-no-such-tool"), Some(PathBuf::from("/routed")));
         assert_eq!(which("coiman-really-no-such-tool"), None);
+    }
+
+    #[test]
+    fn memory_is_short_below_fifteen_percent() {
+        let info = |left: u32| format!("MemTotal:       8000000 kB\nMemFree:  100 kB\nMemAvailable:   {left} kB\n");
+        assert!(short_of_memory(&info(1_000_000)));
+        assert!(!short_of_memory(&info(1_300_000)));
+        assert!(!short_of_memory("nothing"));
     }
 }

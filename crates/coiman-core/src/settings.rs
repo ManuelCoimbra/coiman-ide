@@ -392,6 +392,8 @@ pub struct WorkbenchSettings {
     pub code_keyboard: bool,
     /// Suggestions and corrections of the phone's own keyboard in code, not only in prose.
     pub keyboard_suggestions: bool,
+    /// A short vibration for each key of Coiman's own keyboard.
+    pub keyboard_vibration: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -703,6 +705,7 @@ impl Default for WorkbenchSettings {
             touch: "off".to_owned(),
             code_keyboard: false,
             keyboard_suggestions: false,
+            keyboard_vibration: true,
             nest_files: true,
         }
     }

@@ -171,7 +171,7 @@ impl CodeApp {
                         (
                             Icon::FolderOpen,
                             t!("Open Folder"),
-                            t!("A project on this computer"),
+                            t!("A project on this device"),
                             keys(Command::OpenFolder),
                             Command::OpenFolder,
                         ),

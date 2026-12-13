@@ -797,6 +797,45 @@ impl CodeApp {
         self.sidebar_view = SidebarView::Explorer;
     }
 
+    /// Files that other apps gave, once last time's tabs are back (they'd come in front).
+    pub(crate) fn hear_from_outside(&mut self) {
+        use crate::hooks::News;
+        if !self.pending_docs.is_empty() || self.pending_active > 0 {
+            return;
+        }
+        for news in crate::hooks::take_news() {
+            match news {
+                News::Opened(path) => self.open_file(&path),
+                News::Project(path) if path.is_dir() => {
+                    if self.explorer.root.as_ref() != Some(&path) {
+                        self.open_folder(path);
+                    }
+                }
+                News::Project(path) => {
+                    self.status = Some(t!("{path} isn't there any more", path = path.display()));
+                    self.recent.remove(&path);
+                    self.remember_recent();
+                }
+                News::Failed(e) => {
+                    self.status = Some(t!("The other app's file couldn't be opened: {e}", e = e));
+                }
+                News::NotGivenBack(e) => {
+                    self.status =
+                        Some(t!("Saved in Coiman only: the app the file came from didn't take it ({e})", e = e));
+                }
+            }
+        }
+    }
+
+    /// A document was saved: a file from another app goes back to it.
+    fn give_back(&self, index: usize) {
+        if let Some(outside) = crate::hooks::outside()
+            && let Some(path) = self.docs.get(index).and_then(|d| d.path.as_deref())
+        {
+            (outside.saved)(path);
+        }
+    }
+
     pub(crate) fn save_doc(&mut self, index: usize) -> bool {
         let Some(doc) = self.docs.get_mut(index) else { return false };
         match doc.save() {
@@ -806,6 +845,7 @@ impl CodeApp {
                 if path.is_some_and(|p| self.is_config_file(&p)) {
                     self.settings_reload = true;
                 }
+                self.give_back(index);
                 self.lsp_did_save(index);
                 if !self.auto_save.skip_history {
                     self.history_record(index, coiman_core::project::history::Source::Save);
@@ -846,6 +886,7 @@ impl CodeApp {
                 self.status = Some(t!("Saved {doc}", doc = doc.title()));
                 self.explorer.refresh();
                 self.finder.mark_stale();
+                self.give_back(index);
                 self.lsp_did_save(index);
                 self.history_record(index, coiman_core::project::history::Source::Save);
                 self.plugins_saved(index);

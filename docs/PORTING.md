@@ -34,6 +34,9 @@ did. The desktop sets none.
 | `coiman_ide::hooks::set_keyboard(Box<dyn Fn(&Typing)>)` | The port runs the system's keyboard itself, in place of the window. It is told what takes text now (which field, prose, code or a terminal, and the line around the cursor), and gives each change of the keyboard's back with `hooks::typed`. Android's shell does this in `TypingView.java`. |
 | `coiman_core::terminal::jobs::running()` and `stop()` | What runs in the terminals now, and an interrupt for all of it (for a notification). |
 | `coiman_ide::hooks::set_text_tapped(Box<dyn Fn()>)` | Called when the editor or a terminal is clicked or tapped to type in (to bring the soft keyboard back). |
+| `coiman_ide::hooks::set_outside(Outside { storage, allow, choose, saved, recent })` | Files that aren't Coiman's own, on a system that keeps each app to its own folder: the storage there is, asking for access to it, the system's file chooser, each file saved (to give it back to its app), and the recent projects (for the app's icon). What is chosen comes back through `hooks::outside_news`, from any thread. Android's shell does this in `Outside.java`. |
+| `coiman_ide::hooks::set_hard_keyboard(bool)` | Whether a keyboard with real keys is attached: Coiman then shows none of its own. Call it whenever that changes. |
+| `coiman_ide::hooks::set_key_tick(Box<dyn Fn()>)` | Called for each key pressed on Coiman's own keyboard (a short vibration). |
 | `coiman_ide::hooks::set_file_picker(Box<dyn Fn(&PickRequest) -> Option<PathBuf>>)` | Every file dialog (open, save, choose a folder) asks the picker: on Android, the system's document picker. A `PickRequest` has the kind (file, folder, save), title, starting folder, file name and filters. On Android, Open File and Open Folder use it too, else Coiman's File Manager. |
 
 ## Published state

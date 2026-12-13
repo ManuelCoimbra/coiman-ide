@@ -1,6 +1,6 @@
 //! Touch screens in the editor: a finger dragged over the text scrolls it, as in any phone app;
 //! holding it still for a moment starts a selection, which the finger then drags; a tap puts
-//! the cursor there. A mouse keeps selecting by dragging.
+//! the cursor there. Two fingers tapped undo, three redo. A mouse keeps selecting by dragging.
 
 /// How long a finger stays still before the press selects, in seconds (Android's own default).
 pub const LONG_PRESS: f64 = 0.5;
@@ -75,6 +75,64 @@ impl Gesture {
     }
 }
 
+/// How long a tap of several fingers may take, in seconds, and how far one may slide.
+const TAP: f64 = 0.35;
+const TAP_SLOP: f32 = 16.0;
+
+/// Several fingers on the text at once, which may be a tap of them all.
+#[derive(Default)]
+pub struct Fingers {
+    down: std::collections::HashMap<u64, egui::Pos2>,
+    most: usize,
+    moved: bool,
+    since: f64,
+}
+
+impl Fingers {
+    /// Whether more than one finger is in it: then none of them scrolls or places the cursor.
+    pub fn several(&self) -> bool {
+        self.most > 1
+    }
+
+    /// Takes a finger's event. Answers with how many fingers tapped, once they are all up.
+    pub fn take(&mut self, event: &egui::Event, text: egui::Rect, now: f64) -> Option<usize> {
+        let egui::Event::Touch { id, phase, pos, .. } = event else { return None };
+        match phase {
+            egui::TouchPhase::Start => {
+                if !text.contains(*pos) {
+                    return None;
+                }
+                if self.down.is_empty() {
+                    *self = Self { since: now, ..Self::default() };
+                }
+                self.down.insert(id.0, *pos);
+                self.most = self.most.max(self.down.len());
+                None
+            }
+            egui::TouchPhase::Move => {
+                self.moved |= self.down.get(&id.0).is_some_and(|from| from.distance(*pos) > TAP_SLOP);
+                None
+            }
+            egui::TouchPhase::End | egui::TouchPhase::Cancel => {
+                self.down.remove(&id.0)?;
+                self.moved |= *phase == egui::TouchPhase::Cancel;
+                if !self.down.is_empty() {
+                    return None;
+                }
+                let (most, tapped) = (self.most, !self.moved && now - self.since < TAP);
+                (tapped && most > 1).then_some(most)
+            }
+        }
+    }
+
+    /// Forgets the fingers once they are all up.
+    pub fn rest(&mut self) {
+        if self.down.is_empty() {
+            self.most = 0;
+        }
+    }
+}
+
 /// A fling's speed after `dt` seconds, or zero once it is slow enough to stop.
 pub fn slow_down(speed: egui::Vec2, dt: f32) -> egui::Vec2 {
     let next = speed * FLING_KEEP.powf(dt);
@@ -123,6 +181,34 @@ mod tests {
         assert_eq!(run(&[down(0.0, 0.0), down(1.0, 0.1), UP]), [Action::Nothing, Action::Nothing, Action::PlaceCursor]);
         // Down and up within one frame.
         assert_eq!(run(&[Frame { tapped: true, ..UP }]), [Action::PlaceCursor]);
+    }
+
+    #[test]
+    fn two_fingers_tapped_are_told_from_a_pinch() {
+        use egui::{Event, TouchDeviceId, TouchId, TouchPhase, pos2};
+        let text = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(300.0, 300.0));
+        let finger = |id, phase, x: f32| Event::Touch {
+            device_id: TouchDeviceId(0),
+            id: TouchId(id),
+            phase,
+            pos: pos2(x, 100.0),
+            force: None,
+        };
+        use TouchPhase::{End, Move, Start};
+        let run = |events: &[(Event, f64)]| {
+            let mut fingers = Fingers::default();
+            events.iter().filter_map(|(e, at)| fingers.take(e, text, *at)).collect::<Vec<_>>()
+        };
+        let (a, b) = (finger(1, Start, 50.0), finger(2, Start, 150.0));
+        let up = |at| [(finger(1, End, 52.0), at), (finger(2, End, 150.0), at + 0.02)];
+        let tap = [vec![(a.clone(), 0.0), (b.clone(), 0.03)], up(0.15).to_vec()].concat();
+        assert_eq!(run(&tap), [2]);
+        let pinch =
+            [vec![(a.clone(), 0.0), (b.clone(), 0.0), (finger(2, Move, 190.0), 0.1)], up(0.2).to_vec()].concat();
+        assert!(run(&pinch).is_empty());
+        let held = [vec![(a.clone(), 0.0), (b, 0.0)], up(2.0).to_vec()].concat();
+        assert!(run(&held).is_empty());
+        assert!(run(&[(a, 0.0), (finger(1, End, 50.0), 0.1)]).is_empty(), "one finger places the cursor");
     }
 
     #[test]

@@ -7,6 +7,7 @@
 #                               Ubuntu package
 #   linux run <program> …       runs a program of Ubuntu's here, in this folder
 #   linux shell                 a shell in Ubuntu
+#   linux remove <tools>        takes these away, and what only they needed
 #   linux remove                takes all of it away
 #
 # Under another name (a link in ~/linux/bin, such as `java`) it runs that program of Ubuntu's, so
@@ -32,13 +33,18 @@ enter() {
     case $here/ in "$files"/*) ;; *) here=$HOME ;; esac
     # What nobody waits for at a terminal (a language server) gives way to the rest of the phone.
     local gentle=""
-    [ -t 0 ] || gentle="nice -n 19"
+    local node=""
+    if [ ! -t 0 ]; then
+        gentle="nice -n 19"
+        node="NODE_OPTIONS=--max-old-space-size=512"
+    fi
     # shellcheck disable=SC2086 # a command and its arguments
     PROOT_TMP_DIR=$PREFIX/tmp PROOT_L2S_DIR=$root/.l2s exec $gentle "$PREFIX/bin/proot" --kill-on-exit --link2symlink --sysvipc -0 \
         -r "$root" -b /dev -b /proc -b /sys -b /dev/urandom:/dev/random -b "$files" -w "$here" \
         /usr/bin/env -u PREFIX -u SHELL -u LD_PRELOAD PATH="$ubuntu_path" TMPDIR=/tmp LANG=C.UTF-8 \
         HOME="$HOME" DISPLAY=:1 GDK_SCALE=2 QT_SCALE_FACTOR=2 COIMAN_LINUX=1 npm_config_cache=/var/cache/npm \
-        CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup DOTNET_CLI_TELEMETRY_OPTOUT=1 DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-readline}" "$@"
+        CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup DOTNET_CLI_TELEMETRY_OPTOUT=1 DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-readline}" \
+        MAVEN_OPTS="${MAVEN_OPTS:--Xmx384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1}" $node "$@"
 }
 
 # The screen that programs open their windows on. Coiman shows it in a tab (its socket tells).
@@ -151,29 +157,52 @@ setup() {
     echo "Ubuntu is ready."
 }
 
+# What each set asks of Ubuntu. Coiman's own list (crates/coiman-core/src/language/ubuntu.rs) is the same.
+screen="tigervnc-standalone-server openbox x11-xkb-utils xkb-data fonts-dejavu-core"
+packages() {
+    case $1 in
+        java) echo "openjdk-25-jdk-headless maven" ;;
+        javafx) echo "openjdk-25-jdk maven libgtk-3-0t64 libgl1 libxtst6 libxxf86vm1 $screen" ;;
+        cpp) echo "clang clangd make cmake gdb" ;;
+        node) echo "nodejs npm" ;;
+        python) echo "python3 python3-pip python3-venv python3-tk nodejs npm" ;;
+        go) echo "golang-go gopls" ;;
+        rust) echo "rustup gcc libc6-dev pkg-config" ;;
+        csharp) echo "dotnet-sdk-10.0" ;;
+        screen) echo "$screen" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# Whether all the packages of a set are installed.
+has() {
+    local one
+    for one in $(packages "$1"); do
+        [ -e "$root/var/lib/dpkg/info/$one.list" ] || [ -e "$root/var/lib/dpkg/info/$one:arm64.list" ] || return 1
+    done
+}
+
 install() {
     [ $# -gt 0 ] || fail "what to install? java, javafx, cpp, node, python, go, rust, csharp, screen, or an Ubuntu package"
     setup
-    local wanted="" screen="tigervnc-standalone-server openbox x11-xkb-utils xkb-data fonts-dejavu-core" npm="" rust="" csharp="" name
+    local wanted="" npm="" rust="" csharp="" name
     for name in "$@"; do
+        wanted="$wanted $(packages "$name")"
         case $name in
-            java) wanted="$wanted openjdk-25-jdk-headless maven" ;;
-            javafx) wanted="$wanted openjdk-25-jdk maven libgtk-3-0t64 libgl1 libxtst6 libxxf86vm1 $screen" ;;
-            cpp) wanted="$wanted clang clangd make cmake gdb" ;;
-            node) wanted="$wanted nodejs npm"; npm="$npm typescript@5 typescript-language-server@4" ;;
-            python) wanted="$wanted python3 python3-pip python3-venv python3-tk nodejs npm"; npm="$npm pyright" ;;
-            go) wanted="$wanted golang-go gopls" ;;
-            rust) wanted="$wanted rustup gcc libc6-dev pkg-config"; rust=1 ;;
-            csharp) wanted="$wanted dotnet-sdk-10.0"; csharp=1 ;;
-            screen) wanted="$wanted $screen" ;;
-            *) wanted="$wanted $name" ;;
+            node) npm="$npm typescript@5 typescript-language-server@4" ;;
+            python) npm="$npm pyright" ;;
+            rust) rust=1 ;;
+            csharp) csharp=1 ;;
         esac
     done
     # shellcheck disable=SC2086 # words, each a package
     ( DEBIAN_FRONTEND=noninteractive enter /usr/bin/apt-get install -y $wanted ) || fail "not everything was installed"
+    # The packages as they were downloaded, which would take their room twice.
+    ( enter /usr/bin/apt-get clean )
     if [ -n "$npm" ]; then
         # shellcheck disable=SC2086
         ( enter /usr/bin/npm install -g $npm ) || fail "the language servers were not installed"
+        rm -rf "$root/var/cache/npm"
     fi
     if [ -n "$rust" ]; then
         ( enter /usr/bin/rustup toolchain install stable --profile minimal -c rust-analyzer,rust-src,clippy,rustfmt ) &&
@@ -182,6 +211,43 @@ install() {
     if [ -n "$csharp" ] && [ ! -e "$root/usr/local/bin/csharp-ls" ]; then
         ( enter /usr/bin/dotnet tool install --tool-path /usr/local/bin csharp-ls ) || fail "the language server was not installed"
     fi
+    links
+}
+
+# Takes sets away, and what came along with them and nothing else needs.
+remove() {
+    local gone="" kept="" name other modules=$root/usr/local/lib/node_modules
+    for name in "$@"; do gone="$gone $(packages "$name")"; done
+    for other in java javafx cpp node python go rust csharp; do
+        case " $* " in *" $other "*) continue ;; esac
+        # Node.js comes with Python too: only with its own programs was it asked for.
+        [ "$other" = node ] && [ ! -d "$modules/typescript-language-server" ] && continue
+        [ "$other" = python ] && [ ! -d "$modules/pyright" ] && continue
+        has "$other" && kept="$kept $(packages "$other")"
+    done
+    # shellcheck disable=SC2086
+    ( enter /usr/bin/apt-mark auto $gone ) >/dev/null || fail "Ubuntu has no such package"
+    if [ -n "$kept" ]; then
+        # shellcheck disable=SC2086
+        ( enter /usr/bin/apt-mark manual $kept ) >/dev/null || fail "what stays could not be marked"
+    fi
+    ( DEBIAN_FRONTEND=noninteractive enter /usr/bin/apt-get autoremove --purge -y ) || fail "not everything was removed"
+    for name in "$@"; do
+        case $name in
+            java) rm -rf "${XDG_CONFIG_HOME:-$files/config}/coiman-ide/lsp/java" ;;
+            node) rm -rf "$modules/typescript" "$modules/typescript-language-server" ;;
+            python) rm -rf "$modules/pyright" ;;
+            rust) rm -rf "$root/usr/local/rustup" "$root/usr/local/cargo" ;;
+            csharp) rm -rf "$root/usr/local/bin/.store" "$root/usr/local/bin/csharp-ls" ;;
+        esac
+    done
+    # The links npm made to what is gone.
+    for name in "$root/usr/local/bin"/*; do
+        [ -L "$name" ] || continue
+        case $(readlink "$name") in
+            ../lib/node_modules/*) [ -e "$root/usr/local/bin/$(readlink "$name")" ] || rm -f "$name" ;;
+        esac
+    done
     links
 }
 
@@ -201,8 +267,12 @@ case $command in
     screen) screen ;;
     links) links ;;
     remove)
+        if [ $# -gt 0 ]; then
+            remove "$@"
+            exit
+        fi
         [ -f "$box/screen.pid" ] && kill "$(cat "$box/screen.pid")" 2>/dev/null
         chmod -R u+rwX "$box" 2>/dev/null
         rm -rf "$box" ;;
-    *) sed -n '2,11s/^# \{0,1\}//p' "$0" ;;
+    *) sed -n '2,12s/^# \{0,1\}//p' "$0" ;;
 esac

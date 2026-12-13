@@ -280,6 +280,8 @@ const SERVER_CRASH_LIMIT: u32 = 3;
 const SERVER_CRASH_WINDOW: f64 = 60.0;
 /// Seconds a phone keeps a server whose files aren't in front: each takes hundreds of megabytes.
 const SERVER_UNUSED: f64 = 45.0;
+/// The same while the device runs short of memory, or another app is in front.
+const SERVER_UNUSED_SHORT: f64 = 10.0;
 
 /// Seconds between looks for a server that was missing: it may have been installed since, in the
 /// terminal.
@@ -623,13 +625,15 @@ impl CodeApp {
         let front = self.docs.get(self.active).and_then(lsp_target);
         let in_front = &mut self.lsp.in_front;
         let mut next: Option<f64> = None;
+        let pressed = !ctx.input(|i| i.focused) || coiman_core::platform::memory_short();
+        let keep = if pressed { SERVER_UNUSED_SHORT } else { SERVER_UNUSED };
         let unused = self.lsp.clients.iter().position(|c| {
             let last = in_front.entry((c.kind, c.root.clone())).or_insert(now);
             if front.as_ref().is_some_and(|(path, _, kind)| serves(c, *kind, path)) {
                 *last = now;
                 return false;
             }
-            let left = SERVER_UNUSED - (now - *last);
+            let left = keep - (now - *last);
             next = Some(next.map_or(left, |n| n.min(left)));
             left <= 0.0
         });
@@ -644,7 +648,7 @@ impl CodeApp {
             self.lsp.progress.clear();
         }
         if let Some(left) = next {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.clamp(0.5, SERVER_UNUSED)));
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.clamp(0.5, SERVER_UNUSED_SHORT)));
         }
     }
 

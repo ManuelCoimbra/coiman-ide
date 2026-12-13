@@ -121,7 +121,7 @@ Checked on the same phone, the same day: clangd, TypeScript's server, pyright an
 (errors, completion or hints in each; Java's in a Maven project with JavaFX), Coiman's own offer
 installing Java's server, and windows of JavaFX, Swing and tkinter. With one server running, about
 150 MB for it and 190 MB for Coiman; Java's takes more. Not checked yet: Go, Rust and C#, a phone
-turned on its side, and a tablet.
+turned on its side, and Ubuntu on a tablet.
 
 ### Packages on request (a draft, 2026-12-12)
 
@@ -200,12 +200,22 @@ cursor back after Android had closed the app; a job going on with the app out of
 notification, and **Stop** in it. Not seen yet: typing by swiping or by voice, and Gboard (a crash with
 it was reported; what is thought to be its cause is fixed).
 
-## Agreed next (2026-12-13)
+## The list agreed on 2026-12-13
 
-In this order, each checked on the tablet and the phone: files from other apps (**Open with**, Share,
-Downloads); selection handles and a small Cut, Copy and Paste bar; a tablet layout (code and the App
-window side by side, a hardware keyboard, a mouse); less memory; one page to add and remove languages;
-wrapped lines that keep their indent; small comforts (vibration, shortcuts to recent projects).
+All of it is built. What was seen on the tablet:
+
+- Files from other apps: a file handed to Coiman opens.
+- Selection handles, and the small bar with Cut, Copy and Paste.
+- The App window beside the code (**Show beside the code**), the mouse wheel in it, **Close**; `Ctrl`
+  shortcuts from a (simulated) hardware keyboard.
+- **Language: Set Up Languages...** opens with the free space and each set's size.
+- Wrapped lines keep their indent, and a tap lands on the right letter.
+- A recent project opened the way the app icon's shortcut does it.
+
+Not seen on a device yet: a language installed or removed from that page; the key vibration (the tablet
+seems to have no motor); a real pen, mouse or keyboard; DeX and split screen; the tablet held upright;
+the storage permission and **This device**; Coiman picked in another app's **Open with** list; two
+fingers to undo. All of it is still to be seen on the phone.
 
 ## Needed from the owner
 

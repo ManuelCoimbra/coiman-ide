@@ -502,7 +502,10 @@ impl Terminals {
         }
         // Like VS Code, a terminal closes when its shell exits.
         let active_id = self.tabs.get(self.active).map(|t| t.id);
+        let typing = self.has_focus(ctx);
         self.tabs.retain(|t| t.task || !t.session.has_exited());
+        // Typing goes on in the one that comes in its place.
+        self.focus_requested |= typing && !self.tabs.iter().any(|t| Some(t.id) == active_id);
         self.active = active_id.and_then(|id| self.tabs.iter().position(|t| t.id == id)).unwrap_or(0);
         self.active = self.active.min(self.tabs.len().saturating_sub(1));
         before > 0 && self.tabs.is_empty()

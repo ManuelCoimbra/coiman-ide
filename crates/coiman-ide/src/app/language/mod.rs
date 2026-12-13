@@ -7,3 +7,4 @@ pub(crate) mod every_file;
 pub(crate) mod lsp;
 pub(crate) mod lsp_extra;
 pub(crate) mod lsp_room;
+pub(crate) mod setup_page;
