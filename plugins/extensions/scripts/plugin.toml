@@ -1,0 +1,18 @@
+id = "coiman.scripts"
+name = "Scripts and Settings"
+version = "1.0.0"
+description = "Shell scripts, cron lines and settings files checked offline while you type: what a script deletes or overwrites (and what it would delete if a variable were empty), what doesn't work in plain sh or on another system, cron lines in words with their next runs, and settings files side by side, with the value that wins and secrets masked. Runs nothing."
+permissions = ["workspace-read", "editor-read", "environment"]
+events = ["opened", "saved", "edited", "active-changed", "deleted", "renamed"]
+
+[[commands]]
+id = "show"
+title = "Scripts: Show Scripts and Cron Lines"
+
+[[commands]]
+id = "settings"
+title = "Scripts: Compare Settings Files"
+
+[[panels]]
+id = "scripts"
+title = "Scripts and Settings"

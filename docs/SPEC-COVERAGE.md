@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 872 items. Done 251, partial 219, missing 376,
+**Summary:** 872 items. Done 254, partial 221, missing 371,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -60,7 +60,7 @@ network 13, rules that hold 13.
 | 41. Old systems that still run |  | 1 | 10 |  |  |
 | 42. Programs that use language models |  | 2 | 11 |  |  |
 | 43. Promises between programs |  | 3 | 9 |  |  |
-| 44. Scripts and configuration |  | 3 | 10 |  |  |
+| 44. Scripts and configuration | 3 | 5 | 5 |  |  |
 | 45. Close to the machine |  | 2 | 13 |  |  |
 | 46. Getting it to people |  |  | 13 |  |  |
 | 47. Why it is the way it is |  |  | 10 |  |  |
@@ -1310,16 +1310,16 @@ program being written; sending anything needs a yes each time, or a local model.
 | Item | Status | Note |
 |---|---|---|
 | Shell scripts checked | Partial | A language server; ShellCheck only when it is there |
-| What a script would delete or overwrite | Missing | Paths that could be empty or the root |
-| A script's portability | Missing | Bash, POSIX, BusyBox, macOS and Windows differences |
+| What a script would delete or overwrite | Done | Scripts and Settings: each place listed; a path that could be empty, or a `cd` that could fail, is a problem |
+| A script's portability | Partial | Bash in plain sh, macOS, Windows line ends; not BusyBox |
 | Scripts tried on a copy of the folder | Missing |  |
 | Scripts stepped line by line | Missing |  |
 | CUE, Dhall, Jsonnet, KCL, Pkl | Missing | And what they come out as |
 | Nix and Guix | Partial | A Nix language server; no packages or build view |
-| Where a setting's value comes from | Missing | File, environment, default: the one that wins |
-| Two environments' settings compared | Missing | Secrets masked |
+| Where a setting's value comes from | Partial | `.env` files, appsettings and the environment: the one that wins; not the default in the code |
+| Two environments' settings compared | Done | `.env` and appsettings files key by key; secrets masked |
 | systemd units, launchd, scheduled tasks | Missing | Checked, and their next run |
-| Cron lines in words | Missing |  |
+| Cron lines in words | Done | With the next run; crontab, cron.d and YAML |
 | Regular files that are programs (Makefile, justfile, Taskfile) | Partial | Offered to run; not checked |
 | Findings ranked by how often they were right here | Missing | So noise goes down with use |
 

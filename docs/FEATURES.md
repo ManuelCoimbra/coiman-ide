@@ -7,7 +7,7 @@ Everything Coiman IDE does, area by area. The [README](../README.md) says how to
 | [Getting started](#getting-started) | [Installing and updating](#installing-and-updating), [First steps](#first-steps), [The window](#the-window), [Packs](#packs), [Workspace trust](#workspace-trust), [Settings, keybindings and themes](#settings-keybindings-and-themes), [Interface languages](#interface-languages) |
 | [Files and folders](#files-and-folders) | [Explorer](#explorer), [File Manager](#file-manager), [Recently opened](#recently-opened), [Saving and reloading](#saving-and-reloading), [Undo and interrupted work](#undo-and-interrupted-work), [Local history](#local-history), [Project snapshots](#project-snapshots), [Workspaces with more than one folder](#workspaces-with-more-than-one-folder) |
 | [The editor](#the-editor) | [Writing code](#writing-code), [Finding things](#finding-things), [Syntax colors and guides](#syntax-colors-and-guides), [Code structure](#code-structure), [Indentation](#indentation), [Tags and quotes](#tags-and-quotes), [Colors](#colors), [Fonts](#fonts), [Snippets and macros](#snippets-and-macros), [Markdown preview](#markdown-preview), [VS Code editor actions](#vs-code-editor-actions), [Vim and Helix modes](#vim-and-helix-modes) |
-| [Programming languages](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven), [Converting code](#converting-code) |
+| [Programming languages](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven), [Converting code](#converting-code), [Scripts and settings files](#scripts-and-settings-files) |
 | [Run, debug and test](#run-debug-and-test) | [Run Program](#run-program), [Terminal](#terminal), [Debugging](#debugging-codelldb), [Run, test and check](#run-test-and-check-cargo), [Testing extras](#testing-extras), [Run history](#run-history), [Profiling](#profiling), [Benchmarks](#benchmarks) |
 | [Git and review](#git-and-review) | [Source control](#source-control-git), [Code review](#code-review) |
 | [Understanding a project](#understanding-a-project) | [Architecture](#architecture), [Code health](#code-health), [Project status](#project-status), [Project metadata](#project-metadata), [Project docs](#project-docs), [API docs](#api-docs), [Build insights](#build-insights) |
@@ -1078,6 +1078,31 @@ Convert This File**; the **Convert Code** panel has the choices and the result.
   your rights in the open folder, so what they write there is written twice.
 
 What other conversions can be trusted, and what comes next, is in [CONVERTING.md](CONVERTING.md).
+
+### Scripts and settings files
+
+The **Scripts and Settings** extension (Code analysis pack) reads shell scripts, cron lines and settings
+files while you type. It runs nothing and connects to nothing. What it finds is in the editor and the
+Problems panel; **Scripts: Show Scripts and Cron Lines** lists the whole folder.
+
+- **What a script deletes or overwrites**, line by line, in the panel. A problem is shown when:
+  - a variable that could be empty would turn `rm -rf "$OUT/"*` into deleting everything on the disk
+    (`${OUT:?}` stops there instead);
+  - a `cd` could fail just before an `rm`, which would then delete in the wrong folder;
+  - a file is emptied before it is read (`sort list > list`).
+- **Where a script runs**: bash's own syntax in a script that starts with `#!/bin/sh` is a problem. What a
+  Mac's older bash and tools do differently, and lines that end as on Windows, are in the panel. Other
+  systems, such as BusyBox, aren't checked.
+- **Cron lines in words**, with their next run above them: in a `crontab`, in `cron.d`, and under `cron:`
+  or `schedule:` in YAML (GitHub's are in UTC). `*/7` isn't every 7 minutes, and a day no month has
+  never comes: both are said.
+- **Settings files side by side** (**Scripts: Compare Settings Files**): every `.env` file of a folder,
+  or .NET's `appsettings` files, key by key. It says which differ, what the example has and yours
+  lacks, and which value wins when the program runs, as Next.js, Vite, .NET or most `dotenv` libraries
+  read them. What the code itself falls back to isn't read. Values of keys that look secret are never
+  shown, only whether they are the same.
+
+ShellCheck, when you have it, finds more kinds of mistakes: see [Language servers](#language-servers).
 
 ## Run, debug and test
 
@@ -2606,6 +2631,9 @@ to the earlier <version> build**.
 - **Convert Code** (`workspace-read`, `workspace-write`, `editor-read`; programs `gcc`, `g++`,
   `clang`, `clang++`, `rustc`, `javac`, `javap`, `python`, `node`, and those it builds from your
   code): the file in front in another language; see [Converting code](#converting-code).
+- **Scripts and Settings** (`workspace-read`, `editor-read`, `environment`): what shell scripts delete,
+  cron lines in words, settings files compared; see
+  [Scripts and settings files](#scripts-and-settings-files).
 - **Code Health** (`workspace-read`; programs `cargo`, `npm`, `python`, `poetry`, `uv`, `git`):
   secrets, security, complexity, debt, duplicates, docs, dependencies, licences, audits and the
   project overview; see [Code health](#code-health).

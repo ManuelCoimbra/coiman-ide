@@ -6,7 +6,7 @@ Os nomes de botões e comandos são os da interface (crates/coiman-core/locales/
 painéis das extensões ainda estão em inglês.
 -->
 
-<!-- en: (top) | f535d4cfbbed -->
+<!-- en: (top) | ec39db168c2b -->
 # Funcionalidades
 
 Tudo o que o Coiman IDE faz, área a área. O [README](../README.md) explica como o compilar.
@@ -16,7 +16,7 @@ Tudo o que o Coiman IDE faz, área a área. O [README](../README.md) explica com
 | [Começar](#getting-started) | [Instalar e atualizar](#installing-and-updating), [Primeiros passos](#first-steps), [A janela](#the-window), [Packs](#packs), [Confiança na área de trabalho](#workspace-trust), [Definições, atalhos e temas](#settings-keybindings-and-themes), [Línguas da interface](#interface-languages) |
 | [Ficheiros e pastas](#files-and-folders) | [Explorador](#explorer), [Gestor de ficheiros](#file-manager), [Abertos recentemente](#recently-opened), [Guardar e recarregar](#saving-and-reloading), [Anular e trabalho interrompido](#undo-and-interrupted-work), [Local history](#local-history), [Project snapshots](#project-snapshots), [Workspaces with more than one folder](#workspaces-with-more-than-one-folder) |
 | [O editor](#the-editor) | [Escrever código](#writing-code), [Encontrar coisas](#finding-things), [Cores de sintaxe e guias](#syntax-colors-and-guides), [Code structure](#code-structure), [Indentation](#indentation), [Tags and quotes](#tags-and-quotes), [Colors](#colors), [Fonts](#fonts), [Snippets e macros](#snippets-and-macros), [Pré-visualização de Markdown](#markdown-preview), [VS Code editor actions](#vs-code-editor-actions), [Vim and Helix modes](#vim-and-helix-modes) |
-| [Linguagens de programação](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven), [Converter código](#converting-code) |
+| [Linguagens de programação](#programming-languages) | [Language servers](#language-servers), [Without a language server](#without-a-language-server), [Code generation and NULL checks](#code-generation-and-null-checks), [C and C++](#c-and-c), [Maven](#maven), [Converter código](#converting-code), [Scripts e ficheiros de configuração](#scripts-and-settings-files) |
 | [Executar, depurar e testar](#run-debug-and-test) | [Executar um programa](#run-program), [Terminal](#terminal), [Depuração](#debugging-codelldb), [Executar, testar e verificar](#run-test-and-check-cargo), [Testing extras](#testing-extras), [Run history](#run-history), [Profiling](#profiling), [Benchmarks](#benchmarks) |
 | [Git e revisão](#git-and-review) | [Controlo de código](#source-control-git), [Code review](#code-review) |
 | [Perceber um projeto](#understanding-a-project) | [Architecture](#architecture), [Code health](#code-health), [Project status](#project-status), [Project metadata](#project-metadata), [Project docs](#project-docs), [API docs](#api-docs), [Build insights](#build-insights) |
@@ -675,6 +675,32 @@ compiladores que já tem, em pastas de confiança e depois de aprovados, e não 
   Os dois correm com as suas permissões na pasta aberta, por isso o que lá escrevem é escrito duas vezes.
 
 Em que outras conversões se pode confiar, e o que vem a seguir, está em [CONVERTING.md](CONVERTING.md).
+
+<!-- en: Scripts and settings files | 98099b3ef4ae -->
+### Scripts e ficheiros de configuração
+
+A extensão **Scripts and Settings** (pack Code analysis) lê os scripts de shell, as linhas de cron e os
+ficheiros de configuração enquanto escreve. Não executa nada nem se liga a nada. O que encontra aparece no
+editor e no painel Problems; **Scripts: Show Scripts and Cron Lines** mostra a pasta inteira.
+
+- **O que um script apaga ou substitui**, linha a linha, no painel. Há um problema quando:
+  - uma variável que pode estar vazia faria de `rm -rf "$OUT/"*` apagar tudo no disco (com `${OUT:?}` o
+    script para aí);
+  - um `cd` pode falhar logo antes de um `rm`, que apagaria então na pasta errada;
+  - um ficheiro é esvaziado antes de ser lido (`sort list > list`).
+- **Onde um script funciona**: a sintaxe própria do bash num script que começa por `#!/bin/sh` é um
+  problema. O que o bash e as ferramentas mais antigas de um Mac fazem de outra forma, e as linhas que
+  acabam como no Windows, estão no painel. Outros sistemas, como o BusyBox, não são verificados.
+- **Linhas de cron por palavras**, com a próxima execução por cima: num `crontab`, em `cron.d`, e em
+  `cron:` ou `schedule:` num YAML (as do GitHub são em UTC). `*/7` não é de 7 em 7 minutos, e um dia que
+  nenhum mês tem nunca chega: ambos são ditos.
+- **Ficheiros de configuração lado a lado** (**Scripts: Compare Settings Files**): todos os `.env` de uma
+  pasta, ou os `appsettings` do .NET, chave a chave. Diz quais são diferentes, o que o exemplo tem e falta
+  no seu, e que valor ganha quando o programa corre, como o Next.js, o Vite, o .NET ou a maioria das
+  bibliotecas `dotenv` os leem. O valor que o próprio código usa na falta de outro não é lido. Os valores
+  de chaves que parecem secretas nunca são mostrados, só se são iguais.
+
+O ShellCheck, quando o tem, encontra mais tipos de erros: veja [Language servers](#language-servers).
 
 <!-- en: Run, debug and test | dc5c48e55409 -->
 ## Executar, depurar e testar

@@ -156,7 +156,7 @@ Indicative window: January 2027. It ships when its checks pass, not on a date.
 6. **Converting code** between languages, both sides shown and checked to behave the same
    ([CONVERTING.md](CONVERTING.md)). C, C++, Rust, Java, Python and TypeScript to what their compilers
    make (**done**), then Python to C or C++, C to Rust and Go, and other pairs by an agent.
-7. **Sections 34 to 50**: scripts, versions and API changes, translation files, decisions,
+7. **Sections 34 to 50**: scripts and settings files (**done**), versions and API changes, translation files, decisions,
    assembly, regular expressions.
 
 Each gets a version number when its scope is clear, and the same fields as 0.11 above. Version

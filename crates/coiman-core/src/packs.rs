@@ -109,6 +109,7 @@ pub const PACKS: [Pack; 10] = [
             "Project status: git, languages, outdated conventions, structure suggestions",
             "Testing extras: mutation testing, property-based tests, fuzzing, test environments",
             "Convert code: C, C++ and Rust to Assembly, Java and Python to bytecode, TypeScript to JavaScript",
+            "Scripts and settings: what a script deletes, cron lines in words, settings files compared",
         ],
         extensions: &[
             "coiman.class-diagram",
@@ -123,6 +124,7 @@ pub const PACKS: [Pack; 10] = [
             "coiman.status",
             "coiman.testing-extras",
             "coiman.convert",
+            "coiman.scripts",
         ],
     },
     Pack {

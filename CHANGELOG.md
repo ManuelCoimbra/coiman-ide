@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Scripts and Settings**, a new extension: what a shell script deletes or overwrites, and what it would
+  delete if a variable were empty; bash in a plain `sh` script; cron lines in words with their next run;
+  `.env` and `appsettings` files side by side, with the value that wins and secrets hidden.
 - **Convert Code**, a new extension: C, C++ and Rust to Assembly (also for ARM64, RISC-V and
   WebAssembly) and LLVM IR, Java and Python to bytecode, TypeScript to JavaScript, with each source line
   above what it became. C and C++ are also built both ways and run, to check they behave the same.

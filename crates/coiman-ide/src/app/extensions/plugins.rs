@@ -1874,7 +1874,8 @@ impl CodeApp {
                     }
                     Block::Links(links) => {
                         for l in links {
-                            ui.horizontal(|ui| {
+                            // A long one goes on in the next row: never wider than the panel.
+                            ui.horizontal_wrapped(|ui| {
                                 if ui.link(RichText::new(&l.text).monospace()).clicked() {
                                     open_at = Some((l.path.clone(), l.line));
                                 }
@@ -1897,37 +1898,40 @@ impl CodeApp {
                             continue;
                         }
                         let columns = rows.iter().map(|r| r.cells.len() + usize::from(!r.buttons.is_empty())).max();
-                        egui::Grid::new(("plugin_rows", index))
-                            .striped(true)
-                            .spacing([12.0, 3.0])
-                            .num_columns(columns.unwrap_or(1))
-                            .show(ui, |ui| {
-                                for row in rows {
-                                    for span in &row.cells {
-                                        let mut text = RichText::new(&span.text);
-                                        if let Some(c) = span.color {
-                                            text = text.color(rgb(c));
-                                        }
-                                        if span.bold {
-                                            text = text.strong();
-                                        }
-                                        if span.monospace {
-                                            text = text.monospace();
-                                        }
-                                        ui.label(text);
-                                    }
-                                    if !row.buttons.is_empty() {
-                                        ui.horizontal(|ui| {
-                                            for b in &row.buttons {
-                                                if ui.small_button(&b.label).clicked() {
-                                                    run = Some((b.command.clone(), b.argument.clone()));
-                                                }
+                        // A table wider than the panel scrolls sideways by itself.
+                        egui::ScrollArea::horizontal().id_salt(("plugin_table", index)).show(ui, |ui| {
+                            egui::Grid::new(("plugin_rows", index))
+                                .striped(true)
+                                .spacing([12.0, 3.0])
+                                .num_columns(columns.unwrap_or(1))
+                                .show(ui, |ui| {
+                                    for row in rows {
+                                        for span in &row.cells {
+                                            let mut text = RichText::new(&span.text);
+                                            if let Some(c) = span.color {
+                                                text = text.color(rgb(c));
                                             }
-                                        });
+                                            if span.bold {
+                                                text = text.strong();
+                                            }
+                                            if span.monospace {
+                                                text = text.monospace();
+                                            }
+                                            ui.label(text);
+                                        }
+                                        if !row.buttons.is_empty() {
+                                            ui.horizontal(|ui| {
+                                                for b in &row.buttons {
+                                                    if ui.small_button(&b.label).clicked() {
+                                                        run = Some((b.command.clone(), b.argument.clone()));
+                                                    }
+                                                }
+                                            });
+                                        }
+                                        ui.end_row();
                                     }
-                                    ui.end_row();
-                                }
-                            });
+                                });
+                        });
                     }
                 }
             }
