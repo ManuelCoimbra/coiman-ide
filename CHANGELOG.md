@@ -11,6 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Ubuntu's compilers make now runs inside Ubuntu.
 - **Android: files in the device's own folders** are seen by Ubuntu's programs, such as compilers and
   language servers, when Coiman may read them.
+- **Android: Run of a Maven project** shows what Maven is downloading. The first run could sit for
+  minutes with nothing on screen.
 
 ## [0.11.0] - 2026-12-13
 

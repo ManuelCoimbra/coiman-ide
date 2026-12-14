@@ -233,13 +233,15 @@ fn java_plan(file: &Path, main: &JavaMain, root: Option<&Path>) -> Result<RunPla
     if let Some(dir) = find_up(file, root, "pom.xml") {
         let mvn = crate::build::maven::find_mvn(&dir, root).ok_or_else(|| MAVEN_MISSING.to_owned())?;
         // JavaFX's own plugin puts its modules where Java looks for them, and needs no `main`.
+        // A phone's first run downloads for minutes: quiet, it looks like it hangs.
+        let quiet = if crate::platform::SMALL { "" } else { "-q " };
         let command = if fx {
             let pom = std::fs::read_to_string(dir.join("pom.xml")).unwrap_or_default();
             let has_plugin = pom.contains("javafx-maven-plugin");
             let goal = if has_plugin { "javafx:run" } else { "org.openjfx:javafx-maven-plugin:0.0.8:run" };
-            format!("-q {goal} {}", quote(&format!("-Djavafx.mainClass={full}")))
+            format!("{quiet}{goal} {}", quote(&format!("-Djavafx.mainClass={full}")))
         } else {
-            format!("-q compile exec:java {}", quote(&format!("-Dexec.mainClass={full}")))
+            format!("{quiet}compile exec:java {}", quote(&format!("-Dexec.mainClass={full}")))
         };
         return Ok(RunPlan { title: class.clone(), command: mvn.command(&command), cwd: dir });
     }
