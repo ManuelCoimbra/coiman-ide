@@ -994,7 +994,8 @@ fn literal(value: Value) -> String {
 /// options in a menu below. (A drop-down box of fixed width left the value off the edge
 /// the other settings line up on.)
 fn choice_menu(ui: &mut egui::Ui, shown: &str, options: impl FnOnce(&mut egui::Ui)) {
-    let button = ui.button(t!("{shown}  ▾", shown = shown));
+    // A long choice breaks in two on a narrow screen instead of widening the window.
+    let button = ui.add(egui::Button::new(t!("{shown}  ▾", shown = shown)).wrap());
     egui::Popup::menu(&button).layout(crate::ui::theme::menu_order()).show(|ui| {
         ui.set_min_width(220.0);
         egui::ScrollArea::vertical().max_height(320.0).show(ui, options);
@@ -1115,7 +1116,7 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
             let current = value.and_then(Value::as_str).unwrap_or("");
             let shown = if theme::follows_system(current) { theme::FOLLOW_SYSTEM } else { current };
             let label = format!("{shown}  ▾");
-            if ui.button(label).clicked() {
+            if ui.add(egui::Button::new(label).wrap()).clicked() {
                 *out = Some(Action::Theme);
             }
         }
@@ -1535,7 +1536,7 @@ impl CodeApp {
                                 // so does the env editor, a list wider than a column.
                                 if narrow || env {
                                     words(ui);
-                                    theme::reading_row(ui, |ui| {
+                                    theme::reading_row_wrapped(ui, |ui| {
                                         control(ui, state, row, value, &mut action);
                                         if changed && ui.small_button(t!("Reset")).clicked() {
                                             action = Some(Action::Reset(row.table, row.key));
@@ -1684,15 +1685,18 @@ mod fit_tests {
         app.settings.env.insert("JAVA_HOME".to_owned(), "/a/long/path/to/a/java/kit".to_owned());
         app.settings_ui.open = true;
         app.settings_ui.tab = false;
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(384.0, 854.0));
+        // The longest words a button here shows.
+        app.settings.workbench.color_theme = theme::FOLLOW_SYSTEM.to_owned();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 800.0));
         for _ in 0..4 {
             let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
             let mut out = ctx.run_ui(input, |ui| app.settings_window(ui.ctx()));
             out.textures_delta.clear();
         }
-        let id = egui::Id::unique(("settings_window_fitted", 332));
+        let id = egui::Id::unique(("settings_window_fitted", 308));
         let window = ctx.memory(|m| m.area_rect(id)).expect("the window is shown");
-        assert!(window.width() <= screen.width(), "the window is {} wide", window.width());
+        // The content's 308 and the frame around it.
+        assert!(window.width() <= 308.0 + 40.0, "the window is {} wide", window.width());
     }
 
     /// No setting is wider than a phone: one that is stretches the whole window off the screen.
