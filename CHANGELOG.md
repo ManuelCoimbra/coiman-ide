@@ -17,6 +17,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   lines break instead of being cut.
 - **Android: scrolling the file tree** with a finger no longer drags a folder along with it. Move files
   with Cut and Paste from the long-press menu.
+- **Android: Settings fit a phone**: the environment variables and picture paths no longer push the window
+  off the screen.
 - **The Maven panel** stops saying "not downloaded" once a run or a build has downloaded it.
 - **Android: the dock fits the screen** when a project adds views to it.
 - **Android: no keyboard with nothing to type into** after the app was stopped with it up.

@@ -1032,9 +1032,11 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
                     *out = Some(Action::ChoosePath(table, key, false));
                 }
             }
+            // A narrow screen: the path gets what the buttons leave.
+            let room = ui.available_width().clamp(60.0, 260.0);
             let saved = value.and_then(Value::as_str).unwrap_or("");
             let text = state.texts.entry(key).or_insert_with(|| saved.to_owned());
-            let edit = ui.add(egui::TextEdit::singleline(text).hint_text(t!(hint)).desired_width(260.0));
+            let edit = ui.add(egui::TextEdit::singleline(text).hint_text(t!(hint)).desired_width(room));
             if edit.lost_focus() {
                 if text != saved {
                     *out = Some(Action::Set(table, key, literal(Value::String(text.clone()))));
@@ -1050,12 +1052,15 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
                 .and_then(Value::as_table)
                 .map(|t| t.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned())).collect())
                 .unwrap_or_default();
+            // Name, value and a button in a row, narrower on a phone.
+            let name_w = (ui.available_width() * 0.3).min(140.0);
+            let value_w = (ui.available_width() - name_w - 90.0).clamp(60.0, 320.0);
             ui.vertical(|ui| {
                 for (name, saved) in &vars {
                     ui.horizontal(|ui| {
-                        ui.add_sized([140.0, 20.0], egui::Label::new(RichText::new(name).monospace()).truncate());
+                        ui.add_sized([name_w, 20.0], egui::Label::new(RichText::new(name).monospace()).truncate());
                         let text = state.env_texts.entry(name.clone()).or_insert_with(|| saved.clone());
-                        let edit = ui.add(egui::TextEdit::singleline(text).desired_width(320.0));
+                        let edit = ui.add(egui::TextEdit::singleline(text).desired_width(value_w));
                         if edit.lost_focus() {
                             if text != saved {
                                 *out = Some(Action::Env(name.clone(), Some(text.clone())));
@@ -1074,8 +1079,8 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
                     let valid = !name.is_empty()
                         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                         && !name.starts_with(|c: char| c.is_ascii_digit());
-                    ui.add(egui::TextEdit::singleline(name).hint_text(t!("NAME")).desired_width(140.0));
-                    ui.add(egui::TextEdit::singleline(val).hint_text(t!("value")).desired_width(320.0));
+                    ui.add(egui::TextEdit::singleline(name).hint_text(t!("NAME")).desired_width(name_w));
+                    ui.add(egui::TextEdit::singleline(val).hint_text(t!("value")).desired_width(value_w));
                     if ui.add_enabled(valid, egui::Button::new(t!("Add"))).clicked() {
                         *out = Some(Action::Env(name.clone(), Some(val.clone())));
                         name.clear();
@@ -1659,5 +1664,37 @@ mod tests {
         }
         let (field, seen) = frame(220.0, 1.0, false);
         assert!(seen.contains_rect(field), "{field:?} in {seen:?}");
+    }
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    /// No setting is wider than a phone: one that is stretches the whole window off the screen.
+    #[test]
+    fn every_setting_fits_a_phone() {
+        const WIDTH: f32 = 300.0;
+        let mut settings = Settings::default();
+        settings.env.insert("JAVA_HOME".to_owned(), "/a/long/path/to/a/java/kit".to_owned());
+        let values = Value::try_from(&settings).unwrap();
+        let ctx = egui::Context::default();
+        let mut state = SettingsUi::default();
+        for (_, rows) in SECTIONS {
+            for row in *rows {
+                let env = matches!(row.kind, Kind::Env);
+                let value = if env { values.get("env") } else { lookup(&values, row.table, row.key) };
+                let mut width = 0.0;
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    ui.scope(|ui| {
+                        ui.set_max_width(WIDTH);
+                        theme::reading_row(ui, |ui| control(ui, &mut state, row, value, &mut None));
+                        width = ui.min_rect().width();
+                    });
+                });
+                out.textures_delta.clear();
+                assert!(width <= WIDTH + 0.5, "{} is {width} wide", row.label);
+            }
+        }
     }
 }
