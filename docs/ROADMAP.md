@@ -9,7 +9,7 @@ panel drives the `opencode` program, if it is installed, and asks before the age
 
 ## Now
 
-- What comes after 0.11: see "Next, on the way to 1.0" below.
+- 0.12, then the milestones: see "Next, on the way to 1.0" below.
 
 ## Done lately
 
@@ -123,9 +123,21 @@ time is 0.11's goal ([STABILITY.md](STABILITY.md) has the plan), and new feature
 same time, each meeting the same bar. The roadmap has three horizons: the next release in
 detail, the milestones in order, and 1.0 by what it must meet.
 
-### Next release: 0.11, stability
+### Next release: 0.12
 
-Indicative window: January 2027. It ships when its checks pass, not on a date.
+Added on 2026-12-14, ahead of the rule that new ideas wait for 1.0; ideas from
+[rscode](https://github.com/rokartur/rscode).
+
+| | |
+|---|---|
+| Goal | Moving from VS Code is easy, and Coiman's speed is shown with numbers. |
+| Included | **Extensions: Import from VS Code** also brings your settings and keyboard shortcuts, those that have a match in Coiman, and lists what it left out. `scripts/bench.ps1` also measures idle CPU and quit time; the same measures for VS Code and Zed go in a table in the README, with the machine, the versions and the date. |
+| Depends on | VS Code and Zed installed on the machine that measures. |
+| Done when | A real VS Code profile imports without errors, with a test; the table can be made again with one command. |
+
+### Released: 0.11, stability
+
+Released on 2026-12-13. What it set out to do:
 
 | | |
 |---|---|
