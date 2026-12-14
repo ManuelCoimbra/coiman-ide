@@ -30,7 +30,14 @@ enter() {
     [ -x "$root/usr/bin/env" ] || fail "Ubuntu isn't set up yet: linux setup"
     unset LD_PRELOAD LD_LIBRARY_PATH
     local here=$PWD
-    case $here/ in "$files"/*) ;; *) here=$HOME ;; esac
+    # The device's own folders too, when Android lets Coiman read them.
+    local shared=""
+    [ -r /storage/emulated/0 ] && shared="-b /storage -b /sdcard"
+    case $here/ in
+        "$files"/*) ;;
+        /storage/* | /sdcard/*) [ -n "$shared" ] || here=$HOME ;;
+        *) here=$HOME ;;
+    esac
     # What nobody waits for at a terminal (a language server) gives way to the rest of the phone.
     local gentle=""
     local node=""
@@ -40,7 +47,7 @@ enter() {
     fi
     # shellcheck disable=SC2086 # a command and its arguments
     PROOT_TMP_DIR=$PREFIX/tmp PROOT_L2S_DIR=$root/.l2s exec $gentle "$PREFIX/bin/proot" --kill-on-exit --link2symlink --sysvipc -0 \
-        -r "$root" -b /dev -b /proc -b /sys -b /dev/urandom:/dev/random -b "$files" -w "$here" \
+        -r "$root" -b /dev -b /proc -b /sys -b /dev/urandom:/dev/random -b "$files" $shared -w "$here" \
         /usr/bin/env -u PREFIX -u SHELL -u LD_PRELOAD PATH="$ubuntu_path" TMPDIR=/tmp LANG=C.UTF-8 \
         HOME="$HOME" DISPLAY=:1 GDK_SCALE=2 QT_SCALE_FACTOR=2 COIMAN_LINUX=1 npm_config_cache=/var/cache/npm \
         CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup DOTNET_CLI_TELEMETRY_OPTOUT=1 DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-readline}" \

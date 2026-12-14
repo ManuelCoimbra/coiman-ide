@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android: Run of C, C++ and Rust files** built them and then said the program wasn't there. What
+  Ubuntu's compilers make now runs inside Ubuntu.
+- **Android: files in the device's own folders** are seen by Ubuntu's programs, such as compilers and
+  language servers, when Coiman may read them.
+
 ## [0.11.0] - 2026-12-13
 
 ### Added

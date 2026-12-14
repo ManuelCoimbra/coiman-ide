@@ -42,6 +42,22 @@ fn call(path: &Path) -> String {
     if cfg!(windows) { format!("& {}", q(path)) } else { q(path) }
 }
 
+/// Starts what `builder` made. On a phone, what Ubuntu's compilers make starts inside Ubuntu:
+/// Android has no loader for it, and says the file isn't there.
+fn call_built(builder: &str, exe: &Path) -> String {
+    let link = crate::platform::SMALL.then(|| which(builder).and_then(|p| std::fs::read_link(p).ok())).flatten();
+    inside(link.as_deref(), exe)
+}
+
+/// `link`: what the builder is a link to. Ubuntu's programs are links to `linux`.
+fn inside(link: Option<&Path>, exe: &Path) -> String {
+    if link.and_then(Path::file_name).is_some_and(|name| name == "linux") {
+        format!("linux run {}", q(exe))
+    } else {
+        call(exe)
+    }
+}
+
 /// `first`, then `second` if it worked (PowerShell 5 has no `&&`).
 fn then(first: &str, second: &str) -> String {
     if cfg!(windows) { format!("{first}; if ($?) {{ {second} }}") } else { format!("{first} && {second}") }
@@ -525,7 +541,7 @@ fn cmake_plans(dir: &Path, title_suffix: &str) -> Result<Outcome, String> {
             let configure = format!("cmake -S . -B build{generator}");
             let build = format!("cmake --build build --target {}", quote(&name));
             let exe = dir.join("build").join(exe_name(&name));
-            let command = then(&then(&configure, &build), &call(&exe));
+            let command = then(&then(&configure, &build), &call_built("cmake", &exe));
             RunPlan { title: format!("{name}{title_suffix}"), command, cwd: dir.to_path_buf() }
         })
         .collect();
@@ -623,7 +639,8 @@ fn c_family(file: &Path, source: &str, root: Option<&Path>, cpp: bool) -> Result
     } else {
         format!("mkdir -p {} && {compiler} {} -o {}", q(&out), q(file), q(&exe))
     };
-    Ok(Outcome::Run(RunPlan { title: stem, command: then(&compile, &call(&exe)), cwd: dir }))
+    let command = then(&compile, &call_built(compiler, &exe));
+    Ok(Outcome::Run(RunPlan { title: stem, command, cwd: dir }))
 }
 
 // ----- Rust and Go ---------------------------------------------------------------------
@@ -905,7 +922,8 @@ fn rust(file: &Path, root: Option<&Path>) -> Result<Outcome, String> {
         } else {
             format!("mkdir -p {} && rustc {} -o {}", q(&out), q(file), q(&exe))
         };
-        return Ok(Outcome::Run(RunPlan { title: stem, command: then(&compile, &call(&exe)), cwd: dir }));
+        let command = then(&compile, &call_built("rustc", &exe));
+        return Ok(Outcome::Run(RunPlan { title: stem, command, cwd: dir }));
     };
     if let Some(packages) = crate::build::cargo::packages(&package) {
         return rust_target(file, &packages);
@@ -1209,7 +1227,8 @@ fn other_run(language: &str, template: &str, file: &Path) -> Result<Outcome, Str
         let out = build_dir(&format!("native-{stem}"));
         std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
         let exe = out.join(exe_name(&stem));
-        command = then(&command.replace("{exe}", &q(&exe)), &call(&exe));
+        let builder = template.split(' ').next().unwrap_or_default();
+        command = then(&command.replace("{exe}", &q(&exe)), &call_built(builder, &exe));
     }
     let cwd = file.parent().unwrap_or(file).to_path_buf();
     Ok(Outcome::Run(RunPlan { title: name_of(file), command, cwd }))
@@ -1460,6 +1479,16 @@ mod program_line_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_ubuntu_builds_starts_inside_it() {
+        use std::path::Path;
+        let exe = Path::new("/data/data/app/files/usr/tmp/main");
+        let inside = super::inside(Some(Path::new("/data/data/app/files/usr/bin/linux")), exe);
+        assert_eq!(inside, format!("linux run {}", super::q(exe)));
+        assert_eq!(super::inside(Some(Path::new("clang-18")), exe), super::call(exe));
+        assert_eq!(super::inside(None, exe), super::call(exe));
+    }
+
     use super::*;
 
     #[test]
