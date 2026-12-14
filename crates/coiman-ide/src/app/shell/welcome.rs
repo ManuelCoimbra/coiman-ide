@@ -63,10 +63,14 @@ fn first_name(name: Option<&str>) -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
+fn tile_height(width: f32) -> f32 {
+    if width < 200.0 { 124.0 } else { 108.0 }
+}
+
 /// A tile: an icon, what it does, a line on it, and its keys. Returns whether it was clicked.
 fn tile(ui: &mut egui::Ui, width: f32, icon: Icon, title: &str, line: &str, keys: &str) -> bool {
     let pal = theme::colors();
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 108.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, tile_height(width)), Sense::click());
     let hover = theme::eased(ui.ctx(), resp.id.with("hover"), resp.hovered());
     let p = ui.painter();
     p.rect_filled(rect, 12.0, pal.widget_bg.lerp_to_gamma(pal.hover_bg, hover));
@@ -83,7 +87,11 @@ fn tile(ui: &mut egui::Ui, width: f32, icon: Icon, title: &str, line: &str, keys
     let small = egui::FontId::proportional(font.size * 0.85);
     let clip = rect.shrink2(egui::vec2(16.0, 0.0));
     let (at, align) = theme::text_start(rect, 16.0, 84.0);
-    p.with_clip_rect(clip).text(at, align, line, small.clone(), pal.text_dim);
+    // A narrow tile breaks its line in two rather than cutting it.
+    let text = p.layout(line.to_owned(), small.clone(), pal.text_dim, clip.width());
+    let first = text.rows.first().map_or(0.0, |row| row.height());
+    let spot = align.anchor_size(at, egui::vec2(text.size().x, first));
+    p.with_clip_rect(clip).galley(spot.min, text, pal.text_dim);
     if !keys.is_empty() {
         let (at, align) = if coiman_core::i18n::right_to_left() {
             (rect.left_top() + egui::vec2(14.0, 16.0), Align2::LEFT_TOP)
@@ -136,23 +144,33 @@ impl CodeApp {
                     // First time here: the tour, offered.
                     if !crate::app::tour::seen() {
                         ui.add_space(18.0);
-                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 52.0), Sense::click());
+                        let font = egui::FontId::proportional(15.0);
+                        let offer = t!("New here? A two-minute tour shows where everything is.");
+                        let rtl = coiman_core::i18n::right_to_left();
+                        let take = t!("Take the tour  →");
+                        let take = if rtl { take.replace('→', "←") } else { take.to_owned() };
+                        let lay = |ui: &egui::Ui, text: String, color, wrap| {
+                            ui.painter().layout(text, font.clone(), color, wrap)
+                        };
+                        let link = lay(ui, take, pal.accent, f32::INFINITY);
+                        // In a row when both fit; on a phone, the link goes under the offer.
+                        let whole = lay(ui, offer.to_owned(), pal.text, f32::INFINITY);
+                        let beside = whole.size().x + link.size().x + 60.0 <= width;
+                        let text = if beside { whole } else { lay(ui, offer.to_owned(), pal.text, width - 36.0) };
+                        let height = if beside { 52.0 } else { text.size().y + link.size().y + 36.0 };
+                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
                         let hover = theme::eased(ui.ctx(), resp.id.with("hover"), resp.hovered());
                         let p = ui.painter();
                         p.rect_filled(rect, 12.0, pal.accent.gamma_multiply(0.14 + 0.08 * hover));
                         p.rect_stroke(rect, 12.0, egui::Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
-                        let font = egui::FontId::proportional(15.0);
-                        let (at, align) = theme::row_start(rect, 18.0);
-                        let offer = t!("New here? A two-minute tour shows where everything is.");
-                        p.text(at, align, offer, font.clone(), pal.text);
-                        if coiman_core::i18n::right_to_left() {
-                            let at = rect.left_center() + egui::vec2(18.0, 0.0);
-                            let take = t!("Take the tour  →").replace('→', "←");
-                            p.text(at, Align2::LEFT_CENTER, take, font, pal.accent);
-                        } else {
-                            let at = rect.right_center() - egui::vec2(18.0, 0.0);
-                            p.text(at, Align2::RIGHT_CENTER, t!("Take the tour  →"), font, pal.accent);
-                        }
+                        let inner = rect.shrink2(egui::vec2(18.0, 0.0));
+                        let x = |w: f32, start: bool| if start != rtl { inner.left() } else { inner.right() - w };
+                        let y = |h: f32, top: f32| if beside { rect.center().y - h / 2.0 } else { top };
+                        let at = egui::pos2(x(text.size().x, true), y(text.size().y, rect.top() + 12.0));
+                        let under = y(link.size().y, rect.bottom() - 12.0 - link.size().y);
+                        let link_at = egui::pos2(x(link.size().x, !beside), under);
+                        p.galley(at, text, pal.text);
+                        p.galley(link_at, link, pal.accent);
                         if resp.clicked() {
                             cmd = Some(Command::TakeTour);
                         }

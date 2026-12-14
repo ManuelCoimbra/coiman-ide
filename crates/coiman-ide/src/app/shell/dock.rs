@@ -165,10 +165,12 @@ impl CodeApp {
             })
             .collect();
         let count = side.len() + PANELS.len();
-        let width = count as f32 * BUTTON.x + 12.0 + 16.0;
+        // A phone with every view has less than a full button for each.
+        let button = egui::vec2(BUTTON.x.min((strip.width() - 44.0) / count as f32), BUTTON.y);
+        let width = count as f32 * button.x + 12.0 + 16.0;
         let pill = egui::Rect::from_center_size(
             egui::pos2(strip.center().x.max(strip.left() + width / 2.0 + 8.0), strip.center().y),
-            egui::vec2(width, BUTTON.y + 6.0),
+            egui::vec2(width, button.y + 6.0),
         );
         // What's beside the dock swaps sides with it.
         let news = egui::Rect::from_min_max(strip.left_top(), egui::pos2(pill.left() - 16.0, strip.bottom()));
@@ -181,7 +183,7 @@ impl CodeApp {
         p.rect_stroke(pill, pill.height() / 2.0, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
         // Laid out from the left, and mirrored in the pill when the interface reads from the right.
         let button_at =
-            |x: f32| theme::placed(pill, egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), BUTTON));
+            |x: f32| theme::placed(pill, egui::Rect::from_min_size(egui::pos2(x, pill.top() + 3.0), button));
         let mut x = pill.left() + 8.0;
         let mut open_at = None;
         for (view, icon, tip, command) in side {
@@ -210,7 +212,7 @@ impl CodeApp {
             if let Some(spot) = spot {
                 self.tour_spot(spot, rect);
             }
-            x += BUTTON.x;
+            x += button.x;
         }
         // Between the sheets and the panels.
         let sep =
@@ -232,12 +234,12 @@ impl CodeApp {
             if tab == PanelTab::Terminal {
                 self.tour_spot("terminal", rect);
             }
-            x += BUTTON.x;
+            x += button.x;
         }
         // The dots under what's open glide from one tool to the next.
         let ctx = ui.ctx().clone();
         // Inside the tile, under its icon (see `dock_button`).
-        let dot_y = pill.top() + 3.0 + BUTTON.y / 2.0 + DOT_BELOW;
+        let dot_y = pill.top() + 3.0 + button.y / 2.0 + DOT_BELOW;
         for (at, name) in [(open_at, "dock_dot_side"), (panel_at, "dock_dot_panel")] {
             let id = egui::Id::unique(name);
             let shown = theme::eased(&ctx, id.with("shown"), at.is_some());

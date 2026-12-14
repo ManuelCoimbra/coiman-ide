@@ -13,6 +13,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
   language servers, when Coiman may read them.
 - **Android: Run of a Maven project** shows what Maven is downloading. The first run could sit for
   minutes with nothing on screen.
+- **The Welcome page on a narrow screen**: the tour's offer no longer draws over itself, and the tiles'
+  lines break instead of being cut.
+- **Android: scrolling the file tree** with a finger no longer drags a folder along with it. Move files
+  with Cut and Paste from the long-press menu.
+- **The Maven panel** stops saying "not downloaded" once a run or a build has downloaded it.
+- **Android: the dock fits the screen** when a project adds views to it.
+- **Android: no keyboard with nothing to type into** after the app was stopped with it up.
 
 ## [0.11.0] - 2026-12-13
 

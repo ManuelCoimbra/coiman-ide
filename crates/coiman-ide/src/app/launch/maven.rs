@@ -56,6 +56,7 @@ pub(crate) struct MavenState {
     checked_at: f64,
     trees: HashMap<PathBuf, Tree>,
     resolving: Option<Receiver<Trees>>,
+    resolved_at: f64,
     job: Option<Job>,
     /// Goals Maven gave for plugins not known here: (pom, plugin artifactId).
     described: HashMap<(PathBuf, String), Vec<String>>,
@@ -80,6 +81,7 @@ impl Default for MavenState {
             checked_at: 0.0,
             trees: HashMap::new(),
             resolving: None,
+            resolved_at: 0.0,
             job: None,
             described: HashMap::new(),
             history: load_history(),
@@ -148,6 +150,14 @@ impl CodeApp {
                 self.pom_changed();
             }
         }
+        // A build or a run downloads what was missing: read the trees again until nothing is.
+        let missing = |t: &Tree| !t.from_maven && maven::tree_counts(&t.nodes).1 > 0;
+        if self.maven.resolving.is_none() && self.maven.trees.values().any(missing) {
+            if now - self.maven.resolved_at > 10.0 {
+                self.resolve_maven(ctx);
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs(10));
+        }
         if let Some(rx) = &self.maven.resolving
             && let Ok(trees) = rx.try_recv()
         {
@@ -205,6 +215,11 @@ impl CodeApp {
             return;
         }
         coiman_core::applog::info(&format!("maven: {} project(s)", self.maven.stamps.len()));
+        self.resolve_maven(ctx);
+    }
+
+    fn resolve_maven(&mut self, ctx: &egui::Context) {
+        self.maven.resolved_at = ctx.input(|i| i.time);
         let projects: Vec<Project> = maven::all_projects(&self.maven.projects).into_iter().cloned().collect();
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ctx);

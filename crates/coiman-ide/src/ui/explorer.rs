@@ -1263,7 +1263,9 @@ enum Row<'a> {
 fn row(ui: &mut egui::Ui, depth: usize, text: &str, hint: &str, marks: Marks, what: Row) -> egui::Response {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let height = (font.size * crate::ui::theme::row_lines()).round();
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click_and_drag());
+    // A finger dragged over the tree scrolls it, and moves no file.
+    let sense = if crate::hooks::has_clear_area() { Sense::click() } else { Sense::click_and_drag() };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), sense);
     // Rows scrolled out of sight take their place but draw nothing: a folder of thousands
     // costs little more than what fits on screen.
     if !ui.is_rect_visible(rect) {

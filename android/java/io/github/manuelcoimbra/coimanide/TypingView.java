@@ -91,6 +91,15 @@ final class TypingView extends View {
         }
     }
 
+    /** A keyboard Android brought back by itself, with nothing to type into, goes. */
+    void settle() {
+        postDelayed(() -> {
+            if (field == 0) {
+                keyboard.hideSoftInputFromWindow(getWindowToken(), 0);
+            }
+        }, 700);
+    }
+
     private void tellSelection() {
         keyboard.updateSelection(this, Selection.getSelectionStart(copy), Selection.getSelectionEnd(copy),
                 BaseInputConnection.getComposingSpanStart(copy), BaseInputConnection.getComposingSpanEnd(copy));

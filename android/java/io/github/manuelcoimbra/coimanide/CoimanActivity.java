@@ -33,6 +33,14 @@ public final class CoimanActivity extends NativeActivity {
         }
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && typing != null) {
+            typing.settle();
+        }
+    }
+
     /**
      * The window was closed: swiped away from the recent apps, or Quit. The process ends with it, as
      * a program does on a computer. Coiman can't open a second window in a process that had one,
