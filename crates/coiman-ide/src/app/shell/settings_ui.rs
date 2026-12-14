@@ -892,16 +892,21 @@ const SECTIONS: &[(&str, &[Row])] = &[
 /// Whose settings to change: yours, the folder's, or yours for this folder.
 fn scope_choice(ui: &mut egui::Ui, scope: &mut Scope, has_folder: bool, trusted: bool) {
     ui.selectable_value(scope, Scope::User, t!("User"));
-    ui.add_enabled_ui(has_folder && trusted, |ui| {
-        ui.selectable_value(scope, Scope::Folder, t!("This folder"))
-            .on_hover_text(t!("Kept in the folder, for everyone who has it"))
-            .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
-    });
-    ui.add_enabled_ui(has_folder, |ui| {
-        ui.selectable_value(scope, Scope::OwnForFolder, t!("This folder, only me"))
-            .on_hover_text(t!("Kept with your settings on this computer, over the folder's"))
-            .on_disabled_hover_text(t!("Open a folder first"));
-    });
+    // Plain widgets, not a group of their own: each takes the next line when it doesn't fit.
+    let choose = |ui: &mut egui::Ui, scope: &mut Scope, on: bool, value: Scope, text: &str| {
+        let button = egui::Button::selectable(*scope == value, text);
+        let response = ui.add_enabled(on, button);
+        if response.clicked() {
+            *scope = value;
+        }
+        response
+    };
+    choose(ui, scope, has_folder && trusted, Scope::Folder, t!("This folder"))
+        .on_hover_text(t!("Kept in the folder, for everyone who has it"))
+        .on_disabled_hover_text(t!("Open a trusted folder to change its settings"));
+    choose(ui, scope, has_folder, Scope::OwnForFolder, t!("This folder, only me"))
+        .on_hover_text(t!("Kept with your settings on this computer, over the folder's"))
+        .on_disabled_hover_text(t!("Open a folder first"));
 }
 
 #[derive(Default)]
@@ -1670,6 +1675,25 @@ mod tests {
 #[cfg(test)]
 mod fit_tests {
     use super::*;
+
+    /// The window itself stays on a phone's screen, whatever is in it.
+    #[test]
+    fn the_window_fits_a_phone() {
+        let ctx = egui::Context::default();
+        let mut app = CodeApp::new(None, &ctx);
+        app.settings.env.insert("JAVA_HOME".to_owned(), "/a/long/path/to/a/java/kit".to_owned());
+        app.settings_ui.open = true;
+        app.settings_ui.tab = false;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(384.0, 854.0));
+        for _ in 0..4 {
+            let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| app.settings_window(ui.ctx()));
+            out.textures_delta.clear();
+        }
+        let id = egui::Id::unique(("settings_window_fitted", 332));
+        let window = ctx.memory(|m| m.area_rect(id)).expect("the window is shown");
+        assert!(window.width() <= screen.width(), "the window is {} wide", window.width());
+    }
 
     /// No setting is wider than a phone: one that is stretches the whole window off the screen.
     #[test]
