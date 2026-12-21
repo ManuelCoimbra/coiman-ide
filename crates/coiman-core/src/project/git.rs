@@ -361,9 +361,12 @@ pub fn clone_signed_in(url: &str, parent: &Path, user: &str, token: &str) -> Res
             target = target.display()
         ));
     }
+    // Kept in the new repository's config by the clone itself, ahead of the fetch: the empty
+    // helper drops any other one (a credential manager), so fetch and push use this sign-in.
+    // A second `git config` in it fails on Android's shared storage, where git won't take the
+    // folder for a repository of this user.
     let helper = format!("credential.helper={}", store_helper(&file));
-    git_outside(parent, &["-c", "credential.helper=", "-c", &helper, "clone", "--", url.trim(), &name])?;
-    git_outside(&target, &["config", "--local", "credential.helper", &store_helper(&file)])?;
+    git_outside(parent, &["clone", "--config", "credential.helper=", "--config", &helper, "--", url.trim(), &name])?;
     Ok(target)
 }
 
