@@ -112,6 +112,15 @@ run = "zig run {file}"
 hint = "Get zls from github.com/zigtools/zls, matching your Zig version"
 
 [[language]]
+name = "CM"
+extensions = ["cm"]
+comment = "//"
+server = "cm lsp"
+run = "cm run {file}"
+hint = "Build it from github.com/ManuelCoimbra/cm-language with `cargo install --path compiler`"
+runs_project_code = false
+
+[[language]]
 name = "Gleam"
 extensions = ["gleam"]
 comment = "//"

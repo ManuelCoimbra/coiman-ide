@@ -485,9 +485,15 @@ fn by_line(extension: &str, text: &str) -> Vec<(Range<usize>, Literal)> {
     let mut out = Vec::new();
     if crate::language::light_syntax::colors(extension) {
         use crate::language::light_syntax::{Kind, tokens};
-        let comments = tokens(extension, text).into_iter().filter(|t| matches!(t.kind, Kind::Comment));
-        let comments = comments.filter(|t| t.line < starts.len());
-        out.extend(comments.map(|t| (bytes(t.line, t.start, t.end), Literal::Written)));
+        let found = tokens(extension, text).into_iter().filter(|t| t.line < starts.len());
+        for t in found {
+            let literal = match t.kind {
+                Kind::Comment => Literal::Written,
+                Kind::Text => Literal::String,
+                _ => continue,
+            };
+            out.push((bytes(t.line, t.start, t.end), literal));
+        }
         return out;
     }
     let mut highlighter = Highlighter::new(extension, true);
@@ -636,6 +642,11 @@ mod tests {
         assert_eq!(wrong("rb", "# a wrnog word\nqwertz = 'zxcvb'\n"), ["wrnog"]);
         assert_eq!(wrong("py", "def f():\n    \"\"\"Opens the flie and reads it.\"\"\"\n"), ["flie"]);
         assert_eq!(wrong("html", "<p class=\"qwertz\">A shrot text</p>"), ["shrot"]);
+        // Colored by words: sentences in strings count too, and a key does not.
+        assert_eq!(
+            wrong("cm", "// a wrnog word\nlet key = \"qwertz\"\nprint(\"the flie is open\")\n"),
+            ["wrnog", "flie"]
+        );
     }
 
     #[test]
