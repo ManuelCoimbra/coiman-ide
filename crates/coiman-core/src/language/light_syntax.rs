@@ -362,6 +362,22 @@ const HOLYC: Rules = Rules {
     word_extra: "_",
 };
 
+/// CM (github.com/ManuelCoimbra/cm-language), in `.cm` files. Its server, `cm lsp`, colors nothing, so this does.
+const CM: Rules = Rules {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    quotes: &['"', '\''],
+    backslash: true,
+    keywords: &[
+        "let", "var", "const", "fn", "return", "if", "else", "match", "for", "in", "while", "loop", "break",
+        "continue", "struct", "enum", "trait", "impl", "type", "import", "pub", "self", "true", "false", "defer", "as",
+        "test",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_",
+};
+
 /// CURSED (github.com/ghuntley/cursed): Go with Gen Z slang for keywords, in `.💀` files.
 const CURSED: Rules = Rules {
     line_comments: &["fr fr", "#"],
@@ -412,6 +428,7 @@ fn rules_for(extension: &str) -> Option<&'static Rules> {
         "apl" | "dyalog" | "aplf" | "apln" => &APL,
         "cbl" | "cob" | "cpy" => &COBOL,
         "hc" | "hh" => &HOLYC,
+        "cm" => &CM,
         "💀" => &CURSED,
         _ => return None,
     })
@@ -563,6 +580,19 @@ mod tests {
         assert!(found.contains(&(1, "# note".into(), Kind::Comment)));
         assert!(found.contains(&(3, "block".into(), Kind::Comment)));
         assert!(found.contains(&(4, "yolo".into(), Kind::Keyword)));
+    }
+
+    #[test]
+    fn colors_cm() {
+        let found =
+            kinds("cm", "let total = 0 // count\nfn add(var n: Int) { n += 1 }\nprint(\"a \\\"b\\\"\") /* end */");
+        assert!(found.contains(&(0, "let".into(), Kind::Keyword)));
+        assert!(found.contains(&(0, "0".into(), Kind::Number)));
+        assert!(found.contains(&(0, "// count".into(), Kind::Comment)));
+        assert!(found.contains(&(1, "var".into(), Kind::Keyword)));
+        assert!(found.contains(&(2, "\"a \\\"b\\\"\"".into(), Kind::Text)));
+        assert!(found.contains(&(2, "/*".into(), Kind::Comment)));
+        assert!(!found.iter().any(|t| t.1 == "Int" || t.1 == "print"));
     }
 
     #[test]
