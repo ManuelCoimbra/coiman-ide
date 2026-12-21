@@ -250,10 +250,22 @@ pub fn clone(url: &str, parent: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-/// A URL typed without its scheme, as `github.com/owner/repo`, with `https://` in front.
-/// Anything else (a URL, `git@host:path`, a folder) as it is.
+/// A URL typed without its scheme, as `github.com/owner/repo`, with `https://` in front, and
+/// GitHub's short `owner/repo` as its full URL. Anything else (a URL, `git@host:path`, a
+/// folder) as it is.
 pub fn full_url(url: &str) -> String {
     let url = url.trim();
+    if let Some((owner, repo)) = url.split_once('/') {
+        let short = !owner.is_empty()
+            && !repo.is_empty()
+            && !owner.starts_with('-')
+            && owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && !repo.starts_with('.')
+            && repo.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+        if short {
+            return format!("https://github.com/{owner}/{repo}");
+        }
+    }
     let host = url.split('/').next().unwrap_or("");
     let bare = !url.contains("://")
         && !url.contains('@')
@@ -939,6 +951,7 @@ mod tests {
         assert_eq!(repo_name_from_url(""), None);
         assert_eq!(full_url(" github.com/a/b.git "), "https://github.com/a/b.git");
         assert_eq!(full_url("gitlab.example.org:8443/a/b"), "https://gitlab.example.org:8443/a/b");
+        assert_eq!(full_url("202002203/ProjetoTAPOO-PL01_07"), "https://github.com/202002203/ProjetoTAPOO-PL01_07");
         for kept in ["https://github.com/a/b", "git@github.com:a/b.git", "../repo", "./a.b/c", "C:/work/repo"] {
             assert_eq!(full_url(kept), kept);
         }
