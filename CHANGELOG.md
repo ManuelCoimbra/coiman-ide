@@ -20,6 +20,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Cloning a private repository** asks for a user name and a token (on GitHub, a personal access token)
   when there is no credential manager to sign in, as on Android. It is kept for that repository's
   fetches and pushes.
+- **Android: Git works in the shared storage** (Download, Documents). Git took no folder there for
+  a repository, as they belong to Android's media user.
 - **Clone takes a URL without `https://`**, as `github.com/owner/repo`, and GitHub's short
   `owner/repo`. Git took them for a folder.
 - **Android: Settings fit a phone**: the environment variables and picture paths no longer push the window

@@ -99,6 +99,7 @@ pub(crate) fn git_env(
     cmd.envs(env.iter().copied());
     cmd.current_dir(dir)
         .args(["-c", "core.quotepath=off", "-c", "color.ui=false"])
+        .args(SHARED_STORAGE)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
@@ -125,6 +126,14 @@ pub(crate) fn git_env(
         Err(if msg.is_empty() { format!("git {} failed", args.first().unwrap_or(&"")) } else { msg })
     }
 }
+
+/// On Android, a folder in the shared storage (Download, Documents) belongs to the media
+/// provider's user, never to Coiman's: git takes none of them for a repository ("dubious
+/// ownership"). Coiman's own trust check, above, already stands for git's there.
+#[cfg(target_os = "android")]
+const SHARED_STORAGE: &[&str] = &["-c", "safe.directory=*"];
+#[cfg(not(target_os = "android"))]
+const SHARED_STORAGE: &[&str] = &[];
 
 /// Who commits are made by: what Git writes into each one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
