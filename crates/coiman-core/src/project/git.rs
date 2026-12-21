@@ -250,6 +250,86 @@ pub fn clone(url: &str, parent: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// Whether git failed because the remote wants a sign-in it didn't get.
+pub fn needs_sign_in(error: &str) -> bool {
+    let e = error.to_lowercase();
+    e.contains("authentication failed")
+        || e.contains("could not read username")
+        || e.contains("terminal prompts disabled")
+        || e.contains("invalid username or password")
+}
+
+/// Where the sign-ins typed into Coiman are kept: a file of `git credential-store`, in
+/// Coiman's own folder (on Android, the app's private one). Git keeps them there as plain text.
+pub fn credentials_file() -> Option<PathBuf> {
+    crate::settings::config_dir().map(|d| d.join("git-credentials"))
+}
+
+/// The `credential.helper` that reads that file.
+fn store_helper(file: &Path) -> String {
+    format!("store --file='{}'", file.to_string_lossy().replace('\\', "/"))
+}
+
+/// Letters, digits and `-._~` as they are; the rest as `%XX`, as a URL needs.
+fn url_encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The credential store's lines, with `user`'s token for the host of `url` put in place of
+/// any it had for that host.
+fn stored_lines(old: &str, url: &str, user: &str, token: &str) -> Result<String, String> {
+    let rest =
+        url.trim().strip_prefix("https://").ok_or(crate::t!("Signing in works with an https:// URL.").to_owned())?;
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() || host.contains('@') {
+        return Err(crate::t!("That doesn't look like a repository URL.").to_owned());
+    }
+    let suffix = format!("@{host}");
+    let mut lines: Vec<String> =
+        old.lines().filter(|l| !l.trim().is_empty() && !l.trim_end().ends_with(&suffix)).map(str::to_owned).collect();
+    lines.push(format!("https://{}:{}@{host}", url_encoded(user.trim()), url_encoded(token.trim())));
+    Ok(lines.join("\n") + "\n")
+}
+
+/// Clones `url` signed in as `user` with `token` (on GitHub, a personal access token), as
+/// [`clone`] does. The sign-in is saved in [`credentials_file`], and the new repository
+/// uses it to fetch and push.
+pub fn clone_signed_in(url: &str, parent: &Path, user: &str, token: &str) -> Result<PathBuf, String> {
+    if user.trim().is_empty() || token.trim().is_empty() {
+        return Err(crate::t!("Fill in the user name and the token.").to_owned());
+    }
+    let file =
+        credentials_file().ok_or(crate::t!("Coiman has no folder of its own to keep the sign-in in.").to_owned())?;
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let lines = stored_lines(&old, url, user, token)?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&file, lines).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
+    }
+    let name = repo_name_from_url(url).ok_or(crate::t!("That doesn't look like a repository URL."))?;
+    let target = parent.join(&name);
+    if target.exists() {
+        return Err(crate::t!(
+            "{target} already exists. Choose another folder, or remove it first.",
+            target = target.display()
+        ));
+    }
+    let helper = format!("credential.helper={}", store_helper(&file));
+    git_outside(parent, &["-c", "credential.helper=", "-c", &helper, "clone", "--", url.trim(), &name])?;
+    git_outside(&target, &["config", "--local", "credential.helper", &store_helper(&file)])?;
+    Ok(target)
+}
+
 fn valid_remote_name(name: &str) -> Result<(), String> {
     let ok = !name.is_empty()
         && !name.starts_with('-')
@@ -275,11 +355,7 @@ pub fn explain(error: &str) -> String {
         || e.contains("unable to auto-detect email")
     {
         "Git doesn't know your name and email, which it writes into each commit. Set them in Source Control (Author)."
-    } else if e.contains("authentication failed")
-        || e.contains("could not read username")
-        || e.contains("terminal prompts disabled")
-        || e.contains("invalid username or password")
-    {
+    } else if needs_sign_in(error) {
         "The remote wants you to sign in. Git uses your system's credential manager: sign in once with `git push` in the terminal, or use an SSH remote. Your commit author (name and email) is a separate setting."
     } else if e.contains("permission denied (publickey)") {
         "The SSH key isn't accepted. Add your public key to your GitHub account, or use the HTTPS URL."
@@ -847,6 +923,11 @@ mod tests {
             assert_eq!(repo_name_from_url(url).as_deref(), Some(name), "{url}");
         }
         assert_eq!(repo_name_from_url(""), None);
+        let kept = "https://me:old@gitlab.com\nhttps://me:old@github.com\n";
+        let lines = stored_lines(kept, "https://github.com/a/b.git", "me", "p@ss w/rd").unwrap();
+        assert_eq!(lines, "https://me:old@gitlab.com\nhttps://me:p%40ss%20w%2Frd@github.com\n");
+        assert!(stored_lines("", "git@github.com:a/b.git", "me", "t").is_err());
+        assert!(needs_sign_in("fatal: could not read Username for 'https://github.com': terminal prompts disabled"));
         assert!(explain("Author identity unknown *** Please tell me who you are.").contains("name and email"));
         assert!(explain("fatal: Authentication failed for 'https://github.com/a/b.git/'").contains("sign in"));
         assert!(

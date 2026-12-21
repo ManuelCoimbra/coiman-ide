@@ -1258,6 +1258,7 @@ impl CodeApp {
         self.doctor_window(&ctx);
         self.setup_page_window(&ctx);
         self.settings_window(&ctx);
+        self.git_sign_in_window(&ctx);
         self.keys_window(&ctx);
         self.snippets_window(&ctx);
         self.web_windows(&ctx);

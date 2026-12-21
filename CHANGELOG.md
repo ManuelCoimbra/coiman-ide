@@ -17,6 +17,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   lines break instead of being cut.
 - **Android: scrolling the file tree** with a finger no longer drags a folder along with it. Move files
   with Cut and Paste from the long-press menu.
+- **Cloning a private repository** asks for a user name and a token (on GitHub, a personal access token)
+  when there is no credential manager to sign in, as on Android. It is kept for that repository's
+  fetches and pushes.
 - **Android: Settings fit a phone**: the environment variables and picture paths no longer push the window
   off the screen.
 - **The Maven panel** stops saying "not downloaded" once a run or a build has downloaded it.

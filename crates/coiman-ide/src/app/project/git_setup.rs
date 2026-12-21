@@ -34,6 +34,15 @@ struct AuthorForm {
     error: Option<String>,
 }
 
+/// A clone that needs a sign-in: its URL and folder, and what is typed.
+struct SignIn {
+    url: String,
+    parent: PathBuf,
+    user: String,
+    token: String,
+    error: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct GitSetup {
     /// The repository root the info was read for, and the info.
@@ -46,6 +55,8 @@ pub(crate) struct GitSetup {
     remote_url: String,
     /// A clone running: its URL, and its result.
     clone_url: Option<String>,
+    clone_parent: Option<PathBuf>,
+    sign_in: Option<SignIn>,
     cloning: Option<Receiver<Result<PathBuf, String>>>,
     /// A GitHub repository being created: its name, then its result.
     publish_name: Option<String>,
@@ -98,10 +109,23 @@ impl CodeApp {
         {
             self.git_setup.cloning = None;
             let url = self.git_setup.clone_url.take().unwrap_or_default();
+            let parent = self.git_setup.clone_parent.take();
             match result {
                 Ok(folder) => {
                     self.status = Some(t!("Cloned {url}", url = url));
+                    self.git_setup.sign_in = None;
                     self.open_folder(folder);
+                }
+                // A private repository: asked for a user name and a token, then cloned again.
+                Err(e) if git::needs_sign_in(&e) && url.trim().starts_with("https://") && parent.is_some() => {
+                    let again = self.git_setup.sign_in.take();
+                    self.git_setup.sign_in = Some(SignIn {
+                        url,
+                        parent: parent.unwrap_or_default(),
+                        user: again.as_ref().map(|s| s.user.clone()).unwrap_or_default(),
+                        token: String::new(),
+                        error: again.map(|_| t!("GitHub didn't take that user name and token.").to_owned()),
+                    });
                 }
                 Err(e) => self.status = Some(t!("Clone failed: {why}", why = git::explain(&e))),
             }
@@ -152,6 +176,7 @@ impl CodeApp {
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ctx);
         let job = url.clone();
+        self.git_setup.clone_parent = Some(parent.clone());
         std::thread::spawn(move || {
             let _ = tx.send(git::clone(&job, &parent));
             wake();
@@ -159,6 +184,65 @@ impl CodeApp {
         self.status = Some(t!("Cloning {url}...", url = url));
         self.git_setup.clone_url = Some(url);
         self.git_setup.cloning = Some(rx);
+    }
+
+    /// The sign-in a private repository's clone asked for: a user name and a token.
+    pub(crate) fn git_sign_in_window(&mut self, ctx: &egui::Context) {
+        let Some(form) = &mut self.git_setup.sign_in else { return };
+        let pal = theme::colors();
+        let width = (ctx.content_rect().width() - 48.0).min(440.0);
+        let (mut clone, mut cancel) = (false, false);
+        egui::Window::new(RichText::new(t!("Sign in to clone")).strong())
+            .collapsible(false)
+            .resizable(false)
+            .fixed_size(egui::vec2(width, 0.0))
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_max_width(width);
+                ui.label(RichText::new(&form.url).monospace().small());
+                ui.label(
+                    RichText::new(t!("This repository needs a sign-in. GitHub takes a personal access token in place of your password: make one in GitHub's settings, under Developer settings, with access to this repository. Coiman keeps it in its own folder, as plain text, and uses it again to fetch and push."))
+                        .small()
+                        .color(pal.text_dim),
+                );
+                ui.add(egui::TextEdit::singleline(&mut form.user).hint_text(t!("User name")).desired_width(f32::INFINITY));
+                ui.add(
+                    egui::TextEdit::singleline(&mut form.token)
+                        .hint_text(t!("Token"))
+                        .password(true)
+                        .desired_width(f32::INFINITY),
+                );
+                if let Some(error) = &form.error {
+                    ui.label(RichText::new(error).small().color(pal.modified));
+                }
+                theme::reading_row(ui, |ui| {
+                    clone = ui.button(t!("Clone")).clicked();
+                    cancel = ui.button(t!("Cancel")).clicked();
+                });
+            });
+        if cancel {
+            self.git_setup.sign_in = None;
+            return;
+        }
+        if clone && self.git_setup.cloning.is_none() {
+            let (url, parent, user, token) =
+                (form.url.clone(), form.parent.clone(), form.user.clone(), form.token.clone());
+            if user.trim().is_empty() || token.trim().is_empty() {
+                form.error = Some(t!("Fill in the user name and the token.").to_owned());
+                return;
+            }
+            let (tx, rx) = mpsc::channel();
+            let wake = repaint(ctx);
+            self.git_setup.clone_parent = Some(parent.clone());
+            let job = url.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(git::clone_signed_in(&job, &parent, &user, &token));
+                wake();
+            });
+            self.status = Some(t!("Cloning {url}...", url = url));
+            self.git_setup.clone_url = Some(url);
+            self.git_setup.cloning = Some(rx);
+        }
     }
 
     /// `Git: Initialize Repository` in the open folder.
