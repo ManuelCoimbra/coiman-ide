@@ -167,6 +167,7 @@ impl CodeApp {
 
     /// The folder to clone into was chosen.
     pub(crate) fn git_clone_into(&mut self, ctx: &egui::Context, url: String, parent: PathBuf) {
+        let url = git::full_url(&url);
         if self.git_setup.cloning.is_some() {
             self.status = Some(t!("A clone is already running").to_owned());
             return;

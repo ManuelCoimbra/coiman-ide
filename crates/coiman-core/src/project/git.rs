@@ -250,6 +250,20 @@ pub fn clone(url: &str, parent: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// A URL typed without its scheme, as `github.com/owner/repo`, with `https://` in front.
+/// Anything else (a URL, `git@host:path`, a folder) as it is.
+pub fn full_url(url: &str) -> String {
+    let url = url.trim();
+    let host = url.split('/').next().unwrap_or("");
+    let bare = !url.contains("://")
+        && !url.contains('@')
+        && url.contains('/')
+        && host.contains('.')
+        && !host.starts_with('.')
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'));
+    if bare { format!("https://{url}") } else { url.to_owned() }
+}
+
 /// Whether git failed because the remote wants a sign-in it didn't get.
 pub fn needs_sign_in(error: &str) -> bool {
     let e = error.to_lowercase();
@@ -923,6 +937,11 @@ mod tests {
             assert_eq!(repo_name_from_url(url).as_deref(), Some(name), "{url}");
         }
         assert_eq!(repo_name_from_url(""), None);
+        assert_eq!(full_url(" github.com/a/b.git "), "https://github.com/a/b.git");
+        assert_eq!(full_url("gitlab.example.org:8443/a/b"), "https://gitlab.example.org:8443/a/b");
+        for kept in ["https://github.com/a/b", "git@github.com:a/b.git", "../repo", "./a.b/c", "C:/work/repo"] {
+            assert_eq!(full_url(kept), kept);
+        }
         let kept = "https://me:old@gitlab.com\nhttps://me:old@github.com\n";
         let lines = stored_lines(kept, "https://github.com/a/b.git", "me", "p@ss w/rd").unwrap();
         assert_eq!(lines, "https://me:old@gitlab.com\nhttps://me:p%40ss%20w%2Frd@github.com\n");

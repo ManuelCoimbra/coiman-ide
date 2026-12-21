@@ -20,6 +20,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Cloning a private repository** asks for a user name and a token (on GitHub, a personal access token)
   when there is no credential manager to sign in, as on Android. It is kept for that repository's
   fetches and pushes.
+- **Clone takes a URL without `https://`**, as `github.com/owner/repo`. Git took it for a folder.
 - **Android: Settings fit a phone**: the environment variables and picture paths no longer push the window
   off the screen.
 - **The Maven panel** stops saying "not downloaded" once a run or a build has downloaded it.
