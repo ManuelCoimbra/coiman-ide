@@ -117,14 +117,18 @@ impl CodeApp {
                     self.open_folder(folder);
                 }
                 // A private repository: asked for a user name and a token, then cloned again.
-                Err(e) if git::needs_sign_in(&e) && url.trim().starts_with("https://") && parent.is_some() => {
+                Err(e)
+                    if (git::needs_sign_in(&e) || e.contains("access to repository not granted"))
+                        && url.trim().starts_with("https://")
+                        && parent.is_some() =>
+                {
                     let again = self.git_setup.sign_in.take();
                     self.git_setup.sign_in = Some(SignIn {
                         url,
                         parent: parent.unwrap_or_default(),
                         user: again.as_ref().map(|s| s.user.clone()).unwrap_or_default(),
                         token: String::new(),
-                        error: again.map(|_| t!("GitHub didn't take that user name and token.").to_owned()),
+                        error: again.map(|_| git::sign_in_refused(&e)),
                     });
                 }
                 Err(e) => self.status = Some(t!("Clone failed: {why}", why = git::explain(&e))),

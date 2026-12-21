@@ -285,6 +285,17 @@ pub fn needs_sign_in(error: &str) -> bool {
         || e.contains("invalid username or password")
 }
 
+/// Why a signed-in clone was turned down, in words: GitHub took the token but it has no access
+/// to the repository, or it took neither.
+pub fn sign_in_refused(error: &str) -> String {
+    let e = error.to_lowercase();
+    if e.contains("access to repository not granted") || e.contains("403") {
+        crate::t!("GitHub took the token, but it has no access to this repository. On GitHub, give the token this repository with Contents: read and write (a fine-grained token), or the repo scope (a classic one). A repository of another account or an organization needs a token made for that owner, or a classic token.").to_owned()
+    } else {
+        crate::t!("GitHub didn't take that user name and token.").to_owned()
+    }
+}
+
 /// Where the sign-ins typed into Coiman are kept: a file of `git credential-store`, in
 /// Coiman's own folder (on Android, the app's private one). Git keeps them there as plain text.
 pub fn credentials_file() -> Option<PathBuf> {
@@ -950,6 +961,9 @@ mod tests {
         }
         assert_eq!(repo_name_from_url(""), None);
         assert_eq!(full_url(" github.com/a/b.git "), "https://github.com/a/b.git");
+        let refused = "remote: Write access to repository not granted.\nfatal: unable to access 'https://github.com/a/b/': The requested URL returned error: 403";
+        assert!(sign_in_refused(refused).contains("no access to this repository"));
+        assert!(needs_sign_in("fatal: Authentication failed for 'https://github.com/a/b/'"));
         assert_eq!(full_url("gitlab.example.org:8443/a/b"), "https://gitlab.example.org:8443/a/b");
         assert_eq!(full_url("202002203/ProjetoTAPOO-PL01_07"), "https://github.com/202002203/ProjetoTAPOO-PL01_07");
         for kept in ["https://github.com/a/b", "git@github.com:a/b.git", "../repo", "./a.b/c", "C:/work/repo"] {
