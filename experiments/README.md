@@ -1,24 +1,24 @@
-# Experiências com CM no Coiman
+# CM Experiments in Coiman
 
-Esta pasta contém provas de conceito da CM relacionadas com o Coiman IDE.
+This directory contains CM proof-of-concept projects related to Coiman IDE.
 
-## Regras
+## Rules
 
-- O código aqui presente é experimental.
-- Não é compilado pelo workspace principal por defeito.
-- Não é utilizado pelo lançamento estável.
-- Cada experiência tem instruções próprias.
-- Cada experiência identifica a versão CM necessária.
-- Cada experiência inclui testes e limitações conhecidas.
-- Não substituir código Rust sem aprovação registada em `docs/cm-integration/DECISIONS.md`.
+- Code in this directory is experimental.
+- It is not built by the main workspace by default.
+- It is not used in stable releases.
+- Each experiment has its own instructions.
+- Each experiment identifies the required CM version.
+- Each experiment includes tests and known limitations.
+- Do not replace Rust code without approval recorded in `docs/cm-integration/DECISIONS.md`.
 
-## Experiência inicial proposta
+## Proposed initial experiment
 
-`cm-find/` será a primeira experiência, caso seja aprovada a Etapa 1 do plano.
+`cm-find/` will be the first experiment if Phase 1 of the plan is approved.
 
-O objectivo é comparar uma implementação CM com `crates/coiman-core/src/editor/find.rs`.
+The goal is to compare a CM implementation with `crates/coiman-core/src/editor/find.rs`.
 
-## Estrutura recomendada
+## Recommended structure
 
 ```text
 experiments/
@@ -31,11 +31,11 @@ experiments/
     results/
 ```
 
-Os ficheiros da experiência só devem ser criados quando a versão CM, o mecanismo de execução e os comandos de compilação estiverem confirmados.
+Create experiment files only after the CM version, execution mechanism and build commands have been confirmed.
 
-## Relação com a documentação
+## Related documentation
 
-Consultar:
+See:
 - `docs/cm-integration/STRATEGY.md`
 - `docs/cm-integration/EXECUTION_PLAN.md`
 - `docs/cm-integration/ARCHITECTURE.md`
