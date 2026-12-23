@@ -1,97 +1,97 @@
-# Estratégia de testes da integração CM
+# CM Integration Testing Strategy
 
-**Estado:** Proposta
+**Status:** Proposal
 
-## 1. Objectivo
+## 1. Goal
 
-Verificar que um componente CM reproduz o comportamento esperado, comunica correctamente com Rust e não introduz regressões no Coiman.
+Verify that a CM component reproduces the expected behaviour, communicates correctly with Rust and does not introduce regressions in Coiman.
 
-## 2. Testes de referência
+## 2. Reference tests
 
-A implementação em `crates/coiman-core/src/editor/find.rs` é a referência inicial para o piloto.
+The implementation in `crates/coiman-core/src/editor/find.rs` is the initial reference for the pilot.
 
-Os testes existentes cobrem:
-- Pesquisa literal e regex.
-- Sensibilidade a maiúsculas/minúsculas.
-- Palavra completa.
-- Offsets em caracteres com texto Unicode.
-- Padrões inválidos.
-- Limite de resultados de pesquisa.
-- Substituição literal.
-- Grupos de captura.
-- Linhas CRLF.
+Existing tests cover:
+- Literal and regex search.
+- Case sensitivity.
+- Whole-word matching.
+- Character offsets with Unicode text.
+- Invalid patterns.
+- Search result limits.
+- Literal replacement.
+- Capture groups.
+- CRLF line endings.
 
-Antes de implementar CM, rever os testes e identificar comportamentos que ainda não estejam cobertos.
+Before implementing CM, review the tests and identify behaviours that are not yet covered.
 
-## 3. Casos adicionais
+## 3. Additional cases
 
-Adicionar testes para:
-- Texto vazio e query vazia.
-- Limite zero e limites elevados.
-- Caracteres multibyte antes, dentro e depois da correspondência.
-- Combinações de Unicode e limites de palavra.
-- Correspondências adjacentes.
-- Correspondências vazias em regex.
-- Grupos de captura inexistentes ou opcionais.
-- Substituições com caracteres especiais.
-- CRLF, LF e texto sem newline final.
-- Mensagens JSON truncadas ou malformadas.
-- Timeout e encerramento inesperado do processo.
+Add tests for:
+- Empty text and empty query.
+- Zero and high limits.
+- Multibyte characters before, inside and after a match.
+- Unicode combinations and word boundaries.
+- Adjacent matches.
+- Empty regex matches.
+- Missing or optional capture groups.
+- Replacements containing special characters.
+- CRLF, LF and text without a final newline.
+- Truncated or malformed JSON messages.
+- Timeouts and unexpected process termination.
 
-## 4. Categorias de testes
+## 4. Test categories
 
-### Unitários
-Testam cada operação CM sem processo externo.
+### Unit tests
+Test each CM operation without an external process.
 
-### Contrato
-Confirmam que Rust e CM interpretam os mesmos pedidos e respostas.
+### Contract tests
+Confirm that Rust and CM interpret the same requests and responses.
 
-### Integração
-Iniciam o processo CM e executam pedidos reais.
+### Integration tests
+Start the CM process and execute real requests.
 
-### Regressão
-Comparam resultados com a implementação Rust.
+### Regression tests
+Compare results with the Rust implementation.
 
-### Plataforma
-Validam compilação e execução nos sistemas declarados como suportados.
+### Platform tests
+Validate compilation and execution on declared supported systems.
 
-### Desempenho
-Medem arranque, latência, throughput, memória e custo de serialização.
+### Performance tests
+Measure start-up, latency, throughput, memory and serialization overhead.
 
-## 5. Critérios de aceitação
+## 5. Acceptance criteria
 
-Um piloto não passa apenas porque compila. Deve:
-1. Passar todos os casos obrigatórios.
-2. Ter diferenças documentadas.
-3. Tratar erros de forma previsível.
-4. Validar entradas e respostas.
-5. Ser reproduzível.
-6. Ter resultados de desempenho.
-7. Ter instruções para executar os testes.
+A pilot does not pass merely because it compiles. It must:
+1. Pass all mandatory cases.
+2. Have documented differences.
+3. Handle errors predictably.
+4. Validate inputs and responses.
+5. Be reproducible.
+6. Include performance results.
+7. Include instructions for running the tests.
 
-## 6. Integração contínua
+## 6. Continuous integration
 
-A primeira fase deve manter os testes CM fora dos workflows obrigatórios do build principal. Depois da prova de conceito, pode ser criado um workflow dedicado.
+The first phase must keep CM tests outside the mandatory workflows of the main build. A dedicated workflow may be added after the proof of concept.
 
-A promoção para o build obrigatório exige:
-- Toolchain CM fixada.
-- Instalação reproduzível.
-- Testes determinísticos.
-- Suporte confirmado nas plataformas necessárias.
-- Tempo de CI aceitável.
+Promotion to the mandatory build requires:
+- A pinned CM toolchain.
+- Reproducible installation.
+- Deterministic tests.
+- Confirmed support on required platforms.
+- Acceptable CI execution time.
 
-## 7. Relatório de resultados
+## 7. Results report
 
-Cada execução de benchmark deve registar:
-- Commit do Coiman.
-- Commit ou versão CM.
-- Sistema operativo e arquitectura.
-- Versões das toolchains.
-- Comandos executados.
-- Número de repetições.
-- Resultados e dispersão.
-- Limitações conhecidas.
+Each benchmark run must record:
+- Coiman commit.
+- CM commit or version.
+- Operating system and architecture.
+- Toolchain versions.
+- Commands executed.
+- Number of repetitions.
+- Results and variance.
+- Known limitations.
 
-## 8. Política de falhas
+## 8. Failure policy
 
-Uma falha de teste não deve ser ignorada para permitir a migração. Classificar a falha como bug, diferença de especificação, limitação da linguagem ou problema do ambiente. Registar a decisão e repetir os testes depois da correcção.
+A test failure must not be ignored to allow a migration. Classify it as a bug, specification difference, language limitation or environment issue. Record the decision and rerun the tests after the fix.
