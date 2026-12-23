@@ -1,104 +1,104 @@
-# Plano de execução da integração CM
+# CM Integration Execution Plan
 
-**Estado:** Proposta  
-**Regra:** Não iniciar uma etapa dependente antes de cumprir os critérios da etapa anterior.
+**Status:** Proposal  
+**Rule:** Do not start a dependent phase before the previous phase meets its exit criteria.
 
-## Etapa 0. Baseline do Coiman
+## Phase 0. Coiman baseline
 
-**Objectivo:** Registar o comportamento e os custos actuais antes de introduzir CM.
+**Goal:** Record current behaviour and costs before introducing CM.
 
-Tarefas:
-- Registar commit, versão, sistema operativo, arquitectura e toolchain.
-- Medir compilação limpa e incremental.
-- Medir testes do workspace.
-- Registar tamanho dos artefactos e memória quando relevante.
-- Identificar os testes actuais de pesquisa e substituição.
+Tasks:
+- Record the commit, version, operating system, architecture and toolchain.
+- Measure clean and incremental builds.
+- Measure workspace tests.
+- Record artifact size and memory usage where relevant.
+- Identify the existing search and replace tests.
 
-Entregáveis:
-- Relatório de baseline.
-- Comandos exactos utilizados.
-- Ambiente e resultados registados.
+Deliverables:
+- Baseline report.
+- Exact commands used.
+- Recorded environment and results.
 
-Critério de saída: outra pessoa consegue repetir as medições.
+Exit criterion: another person can reproduce the measurements.
 
-## Etapa 1. Prova de comunicação
+## Phase 1. Communication proof of concept
 
-**Objectivo:** Validar o mecanismo de integração sem alterar o IDE.
+**Goal:** Validate the integration mechanism without changing the IDE.
 
-Tarefas:
-- Escolher uma versão CM estável e fixá-la para a experiência.
-- Confirmar como compilar e executar o programa CM.
-- Criar um processo mínimo de pedido/resposta.
-- Definir erros, codificação e encerramento.
-- Medir arranque e comunicação.
+Tasks:
+- Select a stable CM version and pin it for the experiment.
+- Confirm how to compile and run a CM program.
+- Create a minimal request/response process.
+- Define errors, encoding and shutdown behaviour.
+- Measure start-up and communication costs.
 
-Entregáveis:
-- Protótipo isolado.
-- Contrato inicial.
-- Testes de protocolo.
+Deliverables:
+- Isolated prototype.
+- Initial contract.
+- Protocol tests.
 
-Critério de saída: processo Rust consegue enviar um pedido e interpretar uma resposta CM, incluindo erros.
+Exit criterion: a Rust process can send a request and interpret a CM response, including errors.
 
-## Etapa 2. Piloto cm-find
+## Phase 2. cm-find pilot
 
-**Objectivo:** Reproduzir a funcionalidade de `find.rs` sem substituir Rust.
+**Goal:** Reproduce the functionality of `find.rs` without replacing Rust.
 
-Tarefas:
-- Criar `experiments/cm-find/`.
-- Implementar as operações necessárias em CM.
-- Reutilizar os casos de teste como especificação comportamental.
-- Adicionar casos adicionais para limites e Unicode.
-- Registar diferenças e limitações.
+Tasks:
+- Create `experiments/cm-find/`.
+- Implement the required operations in CM.
+- Reuse existing test cases as the behavioural specification.
+- Add cases for limits and Unicode.
+- Record differences and limitations.
 
-Critério de saída: todos os casos obrigatórios passam ou cada diferença está documentada e aceite como bloqueio conhecido.
+Exit criterion: all mandatory cases pass, or every difference is documented and accepted as a known blocker.
 
-## Etapa 3. Comparação
+## Phase 3. Comparison
 
-**Objectivo:** Comparar Rust e CM nas mesmas condições.
+**Goal:** Compare Rust and CM under the same conditions.
 
-Métricas:
-- Compilação limpa e incremental.
-- Arranque do processo.
-- Latência por pedido.
-- Tempo de execução.
-- Memória.
-- Tamanho dos artefactos.
-- Complexidade de manutenção.
+Metrics:
+- Clean and incremental compilation.
+- Process start-up.
+- Per-request latency.
+- Execution time.
+- Memory usage.
+- Artifact size.
+- Maintenance complexity.
 
-Critério de saída: relatório reproduzível com conclusão e limitações.
+Exit criterion: a reproducible report with conclusions and limitations.
 
-## Etapa 4. Decisão sobre o piloto
+## Phase 4. Pilot decision
 
-Resultados possíveis:
-- Aprovar a continuação.
-- Corrigir limitações e repetir.
-- Escolher outro mecanismo de integração.
-- Suspender a experiência.
+Possible outcomes:
+- Approve further work.
+- Fix limitations and repeat the experiment.
+- Select another integration mechanism.
+- Suspend the experiment.
 
-Não avançar automaticamente para outros componentes.
+Do not automatically proceed to other components.
 
-## Etapa 5. Componentes adicionais
+## Phase 5. Additional components
 
-Só após aprovação do piloto podem ser avaliados novos candidatos. EditorConfig é uma possibilidade, sujeita à revisão do código actual e à existência de testes de referência.
+Only after the pilot is approved may new candidates be evaluated. EditorConfig is one possibility, subject to review of the current code and availability of reference tests.
 
-Cada novo componente exige uma ficha com âmbito, interfaces, testes, métricas, riscos e responsável.
+Each new component requires a record covering scope, interfaces, tests, metrics, risks and ownership.
 
-## Etapa 6. Integração no build
+## Phase 6. Build integration
 
-Esta etapa só começa após decisão explícita. Inclui CI, empacotamento, compatibilidade por plataforma, documentação de instalação e plano de rollback.
+This phase starts only after an explicit decision. It includes CI, packaging, platform compatibility, installation documentation and a rollback plan.
 
-## Etapa 7. Revisão
+## Phase 7. Review
 
-Rever decisões, riscos, custos e benefícios. A integração pode continuar, permanecer limitada a alguns componentes ou ser suspensa.
+Review decisions, risks, costs and benefits. Integration may continue, remain limited to selected components or be suspended.
 
-## Responsáveis
+## Ownership
 
-Os nomes ainda não estão atribuídos. Cada etapa deve indicar:
-- Responsável técnico.
-- Revisor.
-- Responsável pelos testes.
-- Pessoa que aprova a passagem de etapa.
+Names have not yet been assigned. Each phase must identify:
+- Technical owner.
+- Reviewer.
+- Test owner.
+- Person authorised to approve the phase transition.
 
-## Regra de calendário
+## Scheduling rule
 
-Os prazos são definidos depois da baseline e da confirmação de disponibilidade. Não usar estimativas como compromissos de lançamento.
+Set deadlines after collecting the baseline and confirming availability. Do not treat estimates as release commitments.
