@@ -1,70 +1,70 @@
-# Estratégia de integração da CM no Coiman IDE
+# CM Integration Strategy for Coiman IDE
 
-**Estado:** Proposta para revisão  
-**Âmbito:** Integração experimental da CM no Coiman IDE
+**Status:** Proposal for review  
+**Scope:** Experimental integration of CM into Coiman IDE
 
-## 1. Contexto
+## 1. Context
 
-O Coiman é um IDE organizado como workspace Cargo. A lógica que pode funcionar sem janela está em `coiman-core`; a aplicação gráfica está em `coiman-ide`. As extensões são desenvolvidas separadamente e utilizam WebAssembly.
+Coiman is organised as a Cargo workspace. Logic that can run without a window is located in `coiman-core`; the graphical application is located in `coiman-ide`. Extensions are developed separately and use WebAssembly.
 
-A CM é uma linguagem independente, com compilador e ferramentas próprios. A sua utilização no Coiman deve ser validada com componentes reais e isolados.
+CM is an independent language with its own compiler and tools. Its use in Coiman must be validated through real, isolated components.
 
-## 2. Objectivos
+## 2. Goals
 
-- Testar a CM num projecto de dimensão real.
-- Identificar limitações do compilador, runtime e biblioteca padrão.
-- Medir o custo de compilação, execução, memória e distribuição.
-- Preservar a estabilidade e a arquitectura do Coiman.
-- Permitir que colaboradores continuem a contribuir em Rust.
-- Manter os dois repositórios e os seus ciclos de lançamento independentes.
+- Test CM in a project of meaningful size.
+- Identify limitations in the compiler, runtime and standard library.
+- Measure compilation, execution, memory and distribution costs.
+- Preserve Coiman's stability and architecture.
+- Allow contributors to continue working in Rust.
+- Keep both repositories and their release cycles independent.
 
-## 3. Fora do âmbito inicial
+## 3. Initial exclusions
 
-A primeira fase não pretende reescrever o IDE, substituir Rust, migrar a interface egui, alterar o sistema de extensões ou introduzir uma dependência CM no lançamento estável.
+The first phase does not aim to rewrite the IDE, replace Rust, migrate the egui interface, change the extension system or introduce a CM dependency into a stable release.
 
-## 4. Princípios
+## 4. Principles
 
-1. **Integração gradual.** Cada componente é avaliado individualmente.
-2. **Rust preservado.** A implementação original permanece disponível durante a experiência.
-3. **Isolamento.** O código experimental não altera o build normal.
-4. **Contratos explícitos.** A fronteira entre linguagens define entradas, saídas e erros.
-5. **Medição.** As decisões de desempenho usam benchmarks reproduzíveis.
-6. **Compatibilidade.** Uma migração não pode excluir plataformas suportadas sem aprovação.
-7. **Comunidade.** Conhecer CM não é requisito para contribuir em áreas Rust.
-8. **Reversibilidade.** Cada componente promovido tem um plano de recuperação.
+1. **Incremental integration.** Evaluate each component independently.
+2. **Preserve Rust.** Keep the original implementation available during the experiment.
+3. **Isolation.** Experimental code must not change the normal build.
+4. **Explicit contracts.** The language boundary must define inputs, outputs and errors.
+5. **Measurement.** Performance decisions must use reproducible benchmarks.
+6. **Compatibility.** A migration must not remove support for existing platforms without approval.
+7. **Community.** CM knowledge must not be required for contributions to Rust areas.
+8. **Reversibility.** Every promoted component must have a rollback plan.
 
-## 5. Primeiro piloto proposto
+## 5. Proposed first pilot
 
-O candidato inicial é o motor de pesquisa e substituição em `crates/coiman-core/src/editor/find.rs`.
+The initial candidate is the search and replace engine in `crates/coiman-core/src/editor/find.rs`.
 
-A implementação Rust actual oferece pesquisa literal e por expressão regular, opções de maiúsculas/minúsculas e palavra completa, offsets em caracteres, limite de resultados para pesquisa e substituições com grupos de captura.
+The current Rust implementation provides literal and regular expression search, case sensitivity and whole-word options, character-based offsets, a search result limit and replacements with capture groups.
 
-A experiência CM deve reproduzir o comportamento documentado pelos testes existentes. Antes de declarar equivalência, a equipa deve rever casos de Unicode, CRLF, limites, padrões inválidos, correspondências vazias e substituições.
+The CM experiment must reproduce the behaviour documented by the existing tests. Before declaring equivalence, review Unicode, CRLF, limits, invalid patterns, empty matches and replacement cases.
 
-## 6. Modelo de integração proposto
+## 6. Proposed integration model
 
-A primeira experiência deve avaliar um processo CM independente, com mensagens estruturadas. JSON é uma hipótese inicial, não uma decisão definitiva.
+The first experiment should evaluate a separate CM process using structured messages. JSON is an initial hypothesis, not a final decision.
 
-A arquitectura deve evitar que o Coiman dependa de detalhes internos do runtime CM.
+The architecture should avoid making Coiman depend on CM runtime internals.
 
-## 7. Critérios para continuar
+## 7. Criteria to continue
 
-A experiência só avança quando:
-- os resultados funcionais correspondem aos testes de referência;
-- o comportamento em erros está definido;
-- a comunicação é reproduzível;
-- os custos de arranque e serialização são medidos;
-- a compilação é compatível com as plataformas alvo;
-- existe um responsável pela manutenção.
+The experiment may proceed only when:
+- Functional results match the reference tests.
+- Error behaviour is defined.
+- Communication is reproducible.
+- Start-up and serialization costs are measured.
+- Compilation is compatible with target platforms.
+- A maintainer is assigned.
 
-## 8. Critérios para parar ou recuar
+## 8. Criteria to stop or roll back
 
-Suspender a experiência se a CM não suportar requisitos essenciais, se a integração introduzir riscos desproporcionados, se a compatibilidade for insuficiente ou se não existir capacidade de manutenção.
+Suspend the experiment if CM cannot support essential requirements, integration introduces disproportionate risks, compatibility is insufficient or no maintenance capacity is available.
 
-## 9. Relação com os outros documentos
+## 9. Related documents
 
-- O plano está em [EXECUTION_PLAN.md](EXECUTION_PLAN.md).
-- As decisões estão em [DECISIONS.md](DECISIONS.md).
-- A arquitectura está em [ARCHITECTURE.md](ARCHITECTURE.md).
-- O protocolo está em [INTEGRATION_PROTOCOL.md](INTEGRATION_PROTOCOL.md).
-- A validação está em [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+- The plan is in [EXECUTION_PLAN.md](EXECUTION_PLAN.md).
+- Decisions are in [DECISIONS.md](DECISIONS.md).
+- Architecture is in [ARCHITECTURE.md](ARCHITECTURE.md).
+- The protocol is in [INTEGRATION_PROTOCOL.md](INTEGRATION_PROTOCOL.md).
+- Validation is in [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
