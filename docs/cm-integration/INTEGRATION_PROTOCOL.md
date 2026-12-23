@@ -1,21 +1,21 @@
-# Protocolo de integração Rust/CM
+# Rust/CM Integration Protocol
 
-**Estado:** Proposta experimental  
-**Formato inicial a avaliar:** JSON sobre stdin/stdout
+**Status:** Experimental proposal  
+**Initial format to evaluate:** JSON over stdin/stdout
 
-Este documento descreve um contrato de referência para a prova de conceito. Não representa uma interface implementada ou estabilizada.
+This document describes a reference contract for the proof of concept. It does not represent an implemented or stable interface.
 
-## 1. Regras
+## 1. Rules
 
-- stdout é reservado para mensagens do protocolo.
-- Diagnósticos e logs são enviados para stderr.
-- Cada mensagem é um documento JSON completo, terminado por newline.
-- A codificação é UTF-8.
-- O consumidor valida todos os campos.
-- Mensagens inválidas produzem um erro estruturado.
-- O protocolo tem uma versão explícita.
+- stdout is reserved for protocol messages.
+- Diagnostics and logs are sent to stderr.
+- Each message is a complete JSON document terminated by a newline.
+- Encoding is UTF-8.
+- The consumer validates every field.
+- Invalid messages produce a structured error.
+- The protocol has an explicit version.
 
-## 2. Pedido conceptual
+## 2. Conceptual request
 
 ```json
 {
@@ -33,7 +33,7 @@ Este documento descreve um contrato de referência para a prova de conceito. Nã
 }
 ```
 
-## 3. Resposta de sucesso conceptual
+## 3. Conceptual success response
 
 ```json
 {
@@ -49,9 +49,9 @@ Este documento descreve um contrato de referência para a prova de conceito. Nã
 }
 ```
 
-Os offsets do motor actual são offsets em caracteres, não offsets UTF-8 em bytes. O contrato deve manter essa definição ou documentar explicitamente qualquer conversão.
+The current engine uses character offsets, not UTF-8 byte offsets. The contract must preserve this definition or explicitly document any conversion.
 
-## 4. Resposta de erro conceptual
+## 4. Conceptual error response
 
 ```json
 {
@@ -65,40 +65,40 @@ Os offsets do motor actual são offsets em caracteres, não offsets UTF-8 em byt
 }
 ```
 
-Os códigos apresentados são exemplos. A lista definitiva deve ser acordada antes da integração.
+The codes shown are examples. The final list must be agreed upon before integration.
 
-## 5. Operações candidatas para cm-find
+## 5. Candidate operations for cm-find
 
-- `find_all`: devolve intervalos de correspondências.
-- `replacements`: devolve intervalos e texto de substituição.
-- `replace_in_text`: devolve o texto final e o número de substituições.
+- `find_all`: returns match ranges.
+- `replacements`: returns ranges and replacement text.
+- `replace_in_text`: returns the final text and the number of replacements.
 
-O comportamento deve corresponder aos testes e à implementação de referência em Rust.
+Behaviour must match the tests and the Rust reference implementation.
 
-## 6. Limites e validação
+## 6. Limits and validation
 
-A implementação deve definir:
-- Tamanho máximo de cada mensagem.
-- Número máximo de resultados.
-- Comportamento para query vazia.
-- Tratamento de padrões inválidos.
-- Tratamento de correspondências vazias.
-- Limites de tempo.
-- Política para mensagens desconhecidas.
-- Política para versões incompatíveis.
+The implementation must define:
+- Maximum message size.
+- Maximum number of results.
+- Behaviour for an empty query.
+- Handling of invalid patterns.
+- Handling of empty matches.
+- Time limits.
+- Policy for unknown messages.
+- Policy for incompatible versions.
 
-Não aceitar silenciosamente campos obrigatórios em falta ou tipos inesperados.
+Do not silently accept missing required fields or unexpected types.
 
-## 7. Ciclo de vida
+## 7. Lifecycle
 
-A prova de conceito deve definir:
-- Como iniciar o processo.
-- Como confirmar que está pronto.
-- Como enviar pedidos.
-- Como associar respostas a pedidos.
-- Como tratar timeout e saída inesperada.
-- Como encerrar o processo.
+The proof of concept must define:
+- How to start the process.
+- How to confirm that it is ready.
+- How to send requests.
+- How to associate responses with requests.
+- How to handle timeouts and unexpected exits.
+- How to shut down the process.
 
-## 8. Evolução
+## 8. Evolution
 
-Alterações incompatíveis exigem uma nova versão do protocolo ou uma migração coordenada. Os testes de contrato devem ser executados nos dois lados.
+Incompatible changes require a new protocol version or a coordinated migration. Contract tests must run on both sides.
