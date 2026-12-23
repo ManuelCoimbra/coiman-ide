@@ -1,85 +1,85 @@
-# Arquitectura proposta para a integração CM
+# Proposed Architecture for CM Integration
 
-**Estado:** Documento de desenho. As opções abaixo não estão aprovadas até serem registadas em [DECISIONS.md](DECISIONS.md).
+**Status:** Design document. The options below are not approved until recorded in [DECISIONS.md](DECISIONS.md).
 
-## 1. Arquitectura actual relevante
+## 1. Relevant current architecture
 
-O Coiman é um workspace Cargo. A arquitectura documentada separa:
-- `crates/coiman-core`: modelo do editor e serviços sem dependências da interface gráfica.
-- `crates/coiman-ide`: aplicação egui e integração das funcionalidades na interface.
-- `crates/coiman-plugin`: ferramenta de publicação de plugins.
-- `plugins/`: extensões WebAssembly desenvolvidas separadamente.
+Coiman is a Cargo workspace. Its documented architecture separates:
+- `crates/coiman-core`: editor model and services without graphical interface dependencies.
+- `crates/coiman-ide`: egui application and integration of features into the interface.
+- `crates/coiman-plugin`: plugin publishing tool.
+- `plugins/`: separately developed WebAssembly extensions.
 
-A integração CM deve respeitar esta separação. O primeiro piloto não deve introduzir dependências CM em `coiman-ide` nem alterar o sistema de plugins.
+CM integration must respect this separation. The first pilot must not introduce CM dependencies into `coiman-ide` or change the plugin system.
 
-## 2. Limites de responsabilidade
+## 2. Responsibility boundaries
 
 **Rust**
-- Mantém o ciclo de vida da aplicação.
-- Controla a integração com o editor e os serviços do sistema.
-- Valida pedidos e respostas.
-- Decide quando executar ou desactivar um componente.
+- Maintains the application lifecycle.
+- Controls integration with the editor and system services.
+- Validates requests and responses.
+- Decides when to run or disable a component.
 
 **CM**
-- Implementa apenas a lógica atribuída ao componente experimental.
-- Não acede directamente ao estado interno do IDE.
-- Comunica através de um contrato explícito.
+- Implements only the logic assigned to the experimental component.
+- Does not directly access the IDE's internal state.
+- Communicates through an explicit contract.
 
-## 3. Opções de integração
+## 3. Integration options
 
-| Opção | Benefício | Custo ou risco |
+| Option | Benefit | Cost or risk |
 |---|---|---|
-| Processo independente | Isolamento e substituição simples | Arranque, IPC e empacotamento |
-| Biblioteca nativa | Menor custo de comunicação | ABI, memória e compatibilidade |
-| C ABI | Interface conhecida entre linguagens | Camada adicional e regras de ownership |
-| WebAssembly | Modelo de execução isolado | Integração com APIs e runtime |
+| Separate process | Isolation and simple replacement | Start-up, IPC and packaging |
+| Native library | Lower communication overhead | ABI, memory and compatibility |
+| C ABI | Established interface between languages | Additional layer and ownership rules |
+| WebAssembly | Isolated execution model | API and runtime integration |
 
-A primeira prova deve comparar a opção de processo independente com os requisitos reais. Não escolher uma opção permanente sem medições.
+The first proof of concept should compare the separate-process option against actual requirements. Do not select a permanent option without measurements.
 
-## 4. Fluxo proposto para o piloto
+## 4. Proposed pilot flow
 
-1. O código Rust prepara um pedido.
-2. O adaptador valida o pedido.
-3. O processo CM recebe a mensagem.
-4. O componente CM executa a operação.
-5. O processo devolve uma resposta estruturada.
-6. Rust valida a resposta e converte-a para os tipos internos.
-7. Em caso de falha, Rust aplica o comportamento de erro definido.
+1. Rust code prepares a request.
+2. The adapter validates the request.
+3. The CM process receives the message.
+4. The CM component executes the operation.
+5. The process returns a structured response.
+6. Rust validates the response and converts it to internal types.
+7. If a failure occurs, Rust applies the defined error behaviour.
 
-## 5. Isolamento e falhas
+## 5. Isolation and failures
 
-O processo deve ter:
-- Tempo limite configurável.
-- Limite de tamanho de mensagem.
-- Encerramento controlado.
-- Tratamento de processo inexistente ou terminado.
-- Mensagens de erro sem dados sensíveis desnecessários.
-- Possibilidade de desactivar o componente.
+The process must have:
+- Configurable timeouts.
+- Message size limits.
+- Controlled shutdown.
+- Handling for missing or terminated processes.
+- Error messages that avoid unnecessary sensitive data.
+- A way to disable the component.
 
-Um processo separado não constitui, por si só, uma sandbox de segurança.
+A separate process is not, by itself, a security sandbox.
 
-## 6. Memória e dados
+## 6. Memory and data
 
-Não partilhar ponteiros ou referências entre runtimes na primeira experiência. Os dados atravessam a fronteira através de mensagens serializadas.
+Do not share pointers or references between runtimes in the first experiment. Data crosses the boundary through serialized messages.
 
-Cada lado é responsável pela memória que cria.
+Each side is responsible for the memory it creates.
 
-## 7. Build e distribuição
+## 7. Build and distribution
 
-O piloto deve compilar fora do workspace normal. Só depois de aprovação será definida a integração no Cargo, nos scripts e nos workflows.
+The pilot must build outside the normal workspace. Cargo, scripts and workflows should only be updated after approval.
 
-A distribuição deve considerar cada plataforma suportada pelo Coiman. Não assumir que a disponibilidade do compilador CM ou do runtime é igual em Windows, Linux, macOS e Android.
+Distribution must account for every platform supported by Coiman. Do not assume the CM compiler or runtime is equally available on Windows, Linux, macOS and Android.
 
-## 8. Restrições do projecto
+## 8. Project constraints
 
-A integração não deve introduzir dependências de rede no workspace. Deve respeitar os controlos de dependências já existentes no projecto.
+Integration must not introduce network dependencies into the workspace. It must respect the project's existing dependency controls.
 
-## 9. Questões por resolver
+## 9. Open questions
 
-- Como localizar o compilador CM em cada plataforma?
-- O runtime CM pode ser distribuído junto do Coiman?
-- Qual é o custo de arranque do processo?
-- Como gerir processos persistentes?
-- Como versionar o protocolo?
-- Que comportamento adoptar quando o componente falha?
-- Como testar Android sem comprometer a distribuição actual?
+- How should the CM compiler be located on each platform?
+- Can the CM runtime be distributed with Coiman?
+- What is the process start-up cost?
+- How should persistent processes be managed?
+- How should the protocol be versioned?
+- What should happen when a component fails?
+- How can Android be tested without compromising the current distribution?
