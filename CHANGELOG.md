@@ -5,8 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-24
+
 ### Fixed
 
+- **Replace in files damaged files that were not open** when two matches touched, as with `a` in `aa` or
+  the spaces of an indentation: from there on, the rest of the file was written twice. If you replaced
+  something like that with an earlier version, check those files. Files open in the editor were right.
 - **Android: Run of C, C++ and Rust files** built them and then said the program wasn't there. What
   Ubuntu's compilers make now runs inside Ubuntu.
 - **Android: files in the device's own folders** are seen by Ubuntu's programs, such as compilers and
