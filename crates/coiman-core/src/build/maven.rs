@@ -561,8 +561,15 @@ impl Project {
     }
 }
 
-/// A pom, and when it was changed, as of just before it was read. `None` for one that is not there.
+/// A pom, and when it was changed, as of just before it was read. `None` for one that is not there or
+/// cannot be opened.
 pub type Stamp = (PathBuf, Option<SystemTime>);
+
+/// Whether a pom is to be read again. One that could not be opened is as soon as it can be: that
+/// changes its permissions, and not its time.
+pub fn differs((path, before): &Stamp) -> bool {
+    changed_at(path) != *before && (before.is_some() || path.is_dir() || std::fs::File::open(path).is_ok())
+}
 
 /// What [`find_projects`] found.
 #[derive(Clone, Debug, Default)]
@@ -591,9 +598,12 @@ fn read_project(pom_path: &Path, depth: usize, stop: &impl Fn() -> bool, unread:
         return None;
     }
     let changed = changed_at(pom_path);
-    let pom = std::fs::read_to_string(pom_path).ok().map(|text| parse_pom(&text));
+    let file = std::fs::File::open(pom_path);
+    // On Windows a folder cannot be opened either.
+    let closed = file.is_err() && !pom_path.is_dir();
+    let pom = file.and_then(std::io::read_to_string).ok().map(|text| parse_pom(&text));
     let Some(pom) = pom.filter(|p| !p.artifact_id.is_empty()) else {
-        unread.push((pom_path.to_path_buf(), changed));
+        unread.push((pom_path.to_path_buf(), changed.filter(|_| !closed)));
         return None;
     };
     let dir = pom_path.parent()?.to_path_buf();
@@ -1684,7 +1694,7 @@ mod tests {
         for pom in [&core, &dir.join("pom.xml")] {
             std::fs::File::options().write(true).open(pom).unwrap().set_modified(long_ago).unwrap();
         }
-        let differs = |found: &Search| found.stamps().iter().any(|(p, t)| changed_at(p) != *t);
+        let differs = |found: &Search| found.stamps().iter().any(differs);
         let started = SystemTime::now() - std::time::Duration::from_secs(5);
         let found = find_projects(&dir, || false);
         assert_eq!(all_projects(&found.projects).len(), 1);
@@ -1697,6 +1707,37 @@ mod tests {
         assert_eq!(all_projects(&found.projects).len(), 2);
         assert!(found.unread.is_empty() && !differs(&found));
         assert!(found.saved_since(started));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pom_that_may_be_read_again_is_seen() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rc-maven-closed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("folder").join("pom.xml")).unwrap();
+        let pom = dir.join("pom.xml");
+        std::fs::write(&pom, "<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>")
+            .unwrap();
+        let allow = |mode| std::fs::set_permissions(&pom, PermissionsExt::from_mode(mode)).unwrap();
+        allow(0o000);
+        // `root` may read everything.
+        if std::fs::File::open(&pom).is_err() {
+            let found = find_projects(&dir, || false);
+            assert!(found.projects.is_empty());
+            assert!(!found.stamps().iter().any(differs), "nothing changed yet");
+            allow(0o644);
+            assert!(found.stamps().iter().any(differs));
+        }
+        allow(0o644);
+        let found = find_projects(&dir, || false);
+        assert_eq!(found.projects.len(), 1);
+        assert!(!found.stamps().iter().any(differs));
+        // A folder with the name of a pom is not read again and again.
+        let folder = find_projects(&dir.join("folder"), || false);
+        assert_eq!(folder.unread.len(), 1);
+        assert!(!folder.stamps().iter().any(differs));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -164,7 +164,7 @@ impl CodeApp {
             self.read_maven(ctx);
         } else if self.maven.reading.is_none() && now - self.maven.checked_at > 2.0 {
             self.maven.checked_at = now;
-            if self.maven.stamps.iter().any(|(p, t)| maven::changed_at(p) != *t) {
+            if self.maven.stamps.iter().any(maven::differs) {
                 self.maven.tell_java = true;
                 self.read_maven(ctx);
             }
