@@ -10,6 +10,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Large projects open sooner**: the window waited until all folders near the top of the project, and
   those of `node_modules`, had been searched for Maven projects. That happens beside it now, and
   `node_modules` is left out.
+- **A Maven module that was made later, or whose pom was broken for a while**, appears by itself. Before,
+  it stayed away until Refresh.
 - **Deleting with several cursors closed Coiman** when two of them deleted the same text, as with
   Ctrl+Backspace and two cursors in one word, or Backspace with two in one indentation.
 - **Line numbers were wrong after a form feed**, a lone carriage return and a few rare characters: each
