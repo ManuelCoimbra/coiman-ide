@@ -67,6 +67,11 @@ if command -v xvfb-run >/dev/null; then
             timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" \
             target/release/coiman-ide --measure-startup "$work/startup-$i.txt" >>"$log" 2>&1 || echo "start $i failed" | tee -a "$log"
     done
+    # Memory of an empty window, once it has settled.
+    HOME="$work/home" XDG_CONFIG_HOME="$work/home/c" XDG_DATA_HOME="$work/home/d" LIBGL_ALWAYS_SOFTWARE=1 \
+        xvfb-run -a -s "-screen 0 1280x800x24" sh -c \
+        'target/release/coiman-ide & p=$!; sleep 6; grep VmRSS "/proc/$p/status"; kill "$p"' \
+        2>>"$log" | tee "$work/idle.txt" || echo "idle memory failed" | tee -a "$log"
 fi
 
 step find-bench-build cargo build --release --locked --manifest-path "$bench/Cargo.toml" --target-dir "$work/find-target"
