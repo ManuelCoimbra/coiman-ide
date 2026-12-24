@@ -1,7 +1,7 @@
 # CM Integration Decision Register
 
-**Overall status:** Proposals awaiting approval  
-**Last reviewed:** 2026-12-23
+**Overall status:** DEC-013 is approved. The others are proposals awaiting approval  
+**Last reviewed:** 2026-12-24
 
 This document is the source of truth for decisions about the integration. A proposal is not an approved decision.
 
@@ -85,6 +85,36 @@ Do not start new migrations before evaluating the previous pilot.
 
 The Coiman owner approves product changes and migrations. The CM owner is consulted when a decision affects the compiler, runtime, standard library or language. Technical validation must include the test owners.
 
+## DEC-013. Pilot in two stages
+
+- Status: Approved
+- Date: 2026-12-24
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+This plan proposed the search and replace engine as the first pilot. The readiness assessment of CM proposed the text
+buffer, undo tree and Vim mode.
+
+### Decision
+Do both, in this order (Option C of `docs/coiman-integration/SCOPE.md` in the CM repository):
+1. A small search component, to test how Rust and CM talk to each other.
+2. The text buffer and undo, to test whether CM is fit for the core of the editor.
+
+### Alternatives considered
+Search only, and then decide (Option A). Buffer and undo first (Option B).
+
+### Rationale
+It keeps the risk of the protocol apart from the question of whether the language is good enough.
+
+### Consequences
+- The search component stays small and never becomes a dependency of a release.
+- The second stage starts only after the first has been evaluated (DEC-011).
+- It approves no other decision here: process, protocol, pinning and the rest are still proposals.
+
+### References
+[EXECUTION_PLAN.md](EXECUTION_PLAN.md), [BASELINE.md](BASELINE.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -108,3 +138,4 @@ The Coiman owner approves product changes and migrations. The CM owner is consul
 | Date | Change |
 |---|---|
 | 2026-12-23 | Created DEC-001 through DEC-012 as proposals |
+| 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
