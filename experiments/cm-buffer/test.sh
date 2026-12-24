@@ -11,6 +11,8 @@ if [ "$have" != "$want" ]; then
     exit 1
 fi
 mkdir -p build
+CM=$cm
+export CM
 "$cm" build src/main.cm -o build/cm-buffer
 CM_BUFFER="$PWD/build/cm-buffer"
 export CM_BUFFER

@@ -1,6 +1,8 @@
 //! Does with Coiman's buffer what a script says, and prints the state after each step, as `src/main.cm` does with
 //! the one in CM.
 
+pub mod cm;
+
 use std::fmt::Write;
 
 use coiman_core::editor::buffer::undo_tree::rows;

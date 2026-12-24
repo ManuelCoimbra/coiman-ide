@@ -303,6 +303,7 @@ dependencies = [
 name = "cm-buffer-compare"
 version = "0.0.0"
 dependencies = [
+ "cc",
  "coiman-core",
 ]
 
