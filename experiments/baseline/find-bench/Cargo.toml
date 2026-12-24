@@ -1,0 +1,16 @@
+# Times the search and replace engine of Coiman, compiled from its own file.
+# A workspace of its own, so the normal build never sees it.
+[package]
+name = "find-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# The version in Coiman's Cargo.lock.
+regex = "=1.13.1"
+
+[profile.release]
+lto = "thin"
+
+[workspace]
