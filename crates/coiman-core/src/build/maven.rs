@@ -561,7 +561,10 @@ impl Project {
     }
 }
 
-fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
+fn read_project(pom_path: &Path, depth: usize, stop: &impl Fn() -> bool) -> Option<Project> {
+    if stop() {
+        return None;
+    }
     let changed = changed_at(pom_path);
     let text = std::fs::read_to_string(pom_path).ok()?;
     let pom = parse_pom(&text);
@@ -575,7 +578,7 @@ fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
             .filter_map(|m| {
                 let target = dir.join(m);
                 let file = if target.is_dir() { target.join("pom.xml") } else { target };
-                read_project(&file, depth + 1)
+                read_project(&file, depth + 1, stop)
             })
             .collect()
     } else {
@@ -586,9 +589,10 @@ fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
 
 /// The Maven projects under `root`: its own pom with its modules, else poms found a few
 /// folders down (several projects side by side). Build output and hidden folders are
-/// skipped, not even listed: `node_modules` can hold a hundred thousand folders.
+/// skipped, not even listed: `node_modules` can hold a hundred thousand folders. Once `stop`
+/// says so nothing more is read, and what is given is not all there is.
 pub fn find_projects(root: &Path, stop: impl Fn() -> bool) -> Vec<Project> {
-    if let Some(p) = read_project(&root.join("pom.xml"), 0) {
+    if let Some(p) = read_project(&root.join("pom.xml"), 0, &stop) {
         return vec![p];
     }
     let mut out = Vec::new();
@@ -601,7 +605,7 @@ pub fn find_projects(root: &Path, stop: impl Fn() -> bool) -> Vec<Project> {
         let path = entry.path();
         if path.file_name().is_some_and(|n| n == "pom.xml")
             && !seen.iter().any(|s| path.starts_with(s))
-            && let Some(p) = read_project(path, 0)
+            && let Some(p) = read_project(path, 0, &stop)
         {
             seen.insert(p.dir());
             out.push(p);
@@ -1606,6 +1610,28 @@ mod tests {
         assert_eq!(all_projects(&projects).len(), 2);
         let names: Vec<String> = projects[0].plugins().iter().map(Plugin::prefix).collect();
         assert_eq!(names, ["clean", "install", "deploy", "site"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stopping_while_modules_are_read() {
+        let dir = std::env::temp_dir().join(format!("rc-maven-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pom = |name: &str, more: &str| {
+            format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version>{more}</project>")
+        };
+        for at in ["a", "b", "c"] {
+            std::fs::create_dir_all(dir.join(at)).unwrap();
+            std::fs::write(dir.join(at).join("pom.xml"), pom(at, "")).unwrap();
+        }
+        let modules = "<modules><module>a</module><module>b</module><module>c</module></modules>";
+        std::fs::write(dir.join("pom.xml"), pom("root", modules)).unwrap();
+        assert_eq!(all_projects(&find_projects(&dir, || false)).len(), 4);
+        // It is asked before each pom: after the first two nothing more is read.
+        let asked = std::cell::Cell::new(0);
+        let found = find_projects(&dir, || asked.replace(asked.get() + 1) >= 2);
+        let names: Vec<&str> = all_projects(&found).iter().map(|p| p.pom.artifact_id.as_str()).collect();
+        assert_eq!(names, ["root", "a"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -158,9 +158,6 @@ impl CodeApp {
         let now = ctx.input(|i| i.time);
         let root = self.explorer.root.clone();
         if root != self.maven.read_for {
-            // Those of the other folder go at once.
-            self.maven.projects.clear();
-            self.maven.stamps.clear();
             self.maven.tell_java = false;
             self.maven.say_count = false;
             self.read_maven(ctx);
@@ -230,9 +227,14 @@ impl CodeApp {
     }
 
     /// Looks for the projects on another thread: in a large folder on a slow disk it takes
-    /// seconds, and the first frame waited for it. What was found before stays until then.
+    /// seconds, and the first frame waited for it. What was found before stays until then,
+    /// unless it is of another folder.
     fn read_maven(&mut self, ctx: &egui::Context) {
         let root = self.explorer.root.clone();
+        if root != self.maven.read_for {
+            self.maven.projects.clear();
+            self.maven.stamps.clear();
+        }
         self.maven.read_for = root.clone();
         self.maven.checked_at = ctx.input(|i| i.time);
         self.maven.reading = None;
