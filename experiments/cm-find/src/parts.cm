@@ -1,0 +1,37 @@
+// Where the time of a request goes: `parts <text file>`. Each number is the middle one of 15 runs.
+
+import std.json.{Json, parse, object}
+import std.regex.{Regex}
+import std.time
+import find.{Options, find_all}
+
+fn middle(what: String, work: fn() -> Int) {
+    var times: Int[] = []
+    var result = 0
+    for _ in 0..15 {
+        let start = time.ticks()
+        result = work()
+        times.push(time.ticks() - start)
+    }
+    times.sort()
+    print("| {what} | {Float(times[7] / 10000) / 100.0} | {result} |")
+}
+
+fn main() {
+    let text = read_file(args()[0]).unwrap()
+    let line = String(object([("operation", Json.Text("find_all")), ("text", Json.Text(text))]))
+    print("| Part | ms | Result |\n|---|---:|---:|")
+    middle("Read the request as JSON", || parse(line).unwrap().get("text").unwrap().as_text().unwrap().len())
+    middle("Count all characters", || text.char_count())
+    for (name, query, regex) in [("literal", "total", false), ("whole pattern", r"\w+;$", true)] {
+        let options = Options { query, match_case: true, whole_word: false, regex }
+        let re = Regex.new("(?mR)" + query).unwrap()
+        middle("{name}: all matches", || re.find_all(text).len())
+        middle("{name}: `find_all`, 10,000", || find_all(text, options, 10000).unwrap().len())
+    }
+    let found = find_all(text, Options { query: "total", match_case: true, whole_word: false, regex: false }, 10000).unwrap()
+    let answer = || object([("matches", Json.List(found.map(|m| object([("start", Json.Int(m.0)), ("end", Json.Int(m.1))]))))])
+    middle("The answer as values, 10,000 matches", || answer().get("matches").unwrap().as_list().unwrap().len())
+    let ready = answer()
+    middle("The answer as text", || String(ready).len())
+}

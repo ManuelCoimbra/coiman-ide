@@ -1,8 +1,9 @@
-//! Times the CM process and `find.rs` with the texts and searches of `experiments/baseline/find-bench`.
+//! Times the CM process, the same in Rust (`server.rs`) and `find.rs` by itself, with the texts and searches of `experiments/baseline/find-bench`.
 
+use cm_find_client::Client;
 use cm_find_client::find::{self, FindOptions};
-use cm_find_client::{Client, program};
 use std::hint::black_box;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// What the editor asks for at most (`MAX_FIND_MATCHES`).
@@ -39,12 +40,22 @@ fn peak_mb(id: u32) -> Option<u64> {
     Some(kb / 1024)
 }
 
+fn start(program: &str) -> Client {
+    Client::start(Command::new(program), Duration::from_secs(60)).unwrap_or_else(|e| panic!("{program}: {e:?}"))
+}
+
 fn main() {
-    let start = || Client::start(program(), Duration::from_secs(60)).expect("the CM program (CM_FIND)");
-    println!("| What | p50 ms | p95 ms |\n|---|---:|---:|");
-    println!("| Start, until it says that it is ready | {} |", time(100, || drop(start())));
-    let mut cm = start();
-    println!("| A request without work | {} |", time(1000, || drop(cm.ask("hello", serde_json::json!({})).unwrap())));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [cm_program, rust_program] = args.as_slice() else { panic!("bench <the CM program> <the Rust server>") };
+    let programs = [("CM", cm_program.as_str()), ("Rust", rust_program.as_str())];
+    println!("| What | Process | p50 ms | p95 ms |\n|---|---|---:|---:|");
+    for (name, program) in programs {
+        println!("| Start, until it says that it is ready | {name} | {} |", time(100, || drop(start(program))));
+        let mut p = start(program);
+        let hello = time(1000, || drop(p.ask("hello", serde_json::json!({})).unwrap()));
+        println!("| A request without work | {name} | {hello} |");
+        println!("| Memory after that, MB | {name} | {} | |", peak_mb(p.id()).unwrap_or(0));
+    }
 
     let options = |query: &str, match_case, whole_word, regex| FindOptions {
         query: query.to_owned(),
@@ -61,29 +72,52 @@ fn main() {
         ("regex, groups", options(r"(\w+)\((\w+): (\w+)\)", true, false, true)),
         ("regex, line end", options(r"\w+;$", true, false, true)),
     ];
-    println!("\n| Lines | Operation | Search | CM p50 ms | CM p95 ms | Rust p50 ms | Rust p95 ms |");
-    println!("|---:|---|---|---:|---:|---:|---:|");
-    for (lines, runs) in [(1_000, 40), (100_000, 20)] {
+    println!(
+        "\n| Lines | Operation | Search | CM p50 | CM p95 | CM, text kept p50 | p95 | Rust process p50 | p95 | Rust process, text kept p50 | p95 | Rust function p50 | p95 |"
+    );
+    println!("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    let mut peaks = Vec::new();
+    for (lines, runs) in [(1_000, 40), (10_000, 40), (100_000, 20)] {
         let text = text(lines);
+        let mut both = programs.map(|(_, program)| start(program));
         for (label, opts) in &searches {
-            assert_eq!(cm.find_all(&text, opts, LIMIT).unwrap(), find::find_all(&text, opts, LIMIT).unwrap());
-            let ours = time(runs, || drop(black_box(cm.find_all(&text, opts, LIMIT).unwrap())));
-            let rust = time(runs, || drop(black_box(find::find_all(&text, opts, LIMIT).unwrap())));
-            println!("| {lines} | `find_all` | {label} | {ours} | {rust} |");
+            let want = find::find_all(&text, opts, LIMIT).unwrap();
+            let mut row = Vec::new();
+            for p in &mut both {
+                assert_eq!(p.find_all(&text, opts, LIMIT).unwrap(), want);
+                row.push(time(runs, || drop(black_box(p.find_all(&text, opts, LIMIT).unwrap()))));
+                p.open("text", &text).unwrap();
+                assert_eq!(p.find_all_in("text", opts, LIMIT).unwrap(), want);
+                row.push(time(runs, || drop(black_box(p.find_all_in("text", opts, LIMIT).unwrap()))));
+                p.close_document("text").unwrap();
+            }
+            row.push(time(runs, || drop(black_box(find::find_all(&text, opts, LIMIT).unwrap()))));
+            println!("| {lines} | `find_all` | {label} | {} |", row.join(" | "));
         }
         for (label, opts, with) in
             [("literal, any case", &searches[0].1, "sum"), ("regex, groups", &searches[5].1, "$1($2)")]
         {
-            assert_eq!(
-                cm.replace_in_text(&text, opts, with).unwrap(),
-                find::replace_in_text(&text, opts, with).unwrap()
+            let want = find::replace_in_text(&text, opts, with).unwrap();
+            let mut row = Vec::new();
+            for p in &mut both {
+                assert_eq!(p.replace_in_text(&text, opts, with).unwrap(), want);
+                row.push(time(runs, || drop(black_box(p.replace_in_text(&text, opts, with).unwrap()))));
+                row.push("- | -".to_owned());
+            }
+            row.push(time(runs, || drop(black_box(find::replace_in_text(&text, opts, with).unwrap()))));
+            println!("| {lines} | `replace_in_text` | {label} | {} |", row.join(" | "));
+        }
+        for (p, (name, _)) in both.iter().zip(programs) {
+            peaks.push(format!("| {lines} | {name} | {} |", peak_mb(p.id()).unwrap_or(0)));
+        }
+        if lines == 100_000 {
+            println!(
+                "\nIn the client, {lines} lines: a request as JSON takes {} ms (p50 | p95).",
+                time(runs, || {
+                    black_box(serde_json::json!({"text": text, "limit": LIMIT}).to_string());
+                })
             );
-            let ours = time(runs, || drop(black_box(cm.replace_in_text(&text, opts, with).unwrap())));
-            let rust = time(runs, || drop(black_box(find::replace_in_text(&text, opts, with).unwrap())));
-            println!("| {lines} | `replace_in_text` | {label} | {ours} | {rust} |");
         }
     }
-    if let Some(mb) = peak_mb(cm.id()) {
-        println!("\nThe CM process used at most {mb} MB.");
-    }
+    println!("\n| Lines | Process | Most memory, MB |\n|---:|---|---:|\n{}", peaks.join("\n"));
 }

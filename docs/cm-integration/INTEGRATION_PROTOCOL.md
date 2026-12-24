@@ -111,6 +111,7 @@ Incompatible changes require a new protocol version or a coordinated migration. 
 | Ready | The request `hello`, with an empty payload, is answered with `component` and `version` |
 | Requests | One after the other. The answer has the `request_id` of the request, a text |
 | Payload | `text`, `query`, `match_case`, `whole_word`, `regex`; also `limit` for `find_all`, and `with` for the others |
+| Texts that are kept | `open` with `document` and `text`, and `close` with `document`. Then `document` can stand in place of `text` |
 | Results | `matches`; `replacements`, each with `start`, `end` and `text`; `text` and `count` for `replace_in_text` |
 | Empty query, empty matches | No match, as in `find.rs` |
 | Largest request | 256 MB. Checked after the line was read, so the client has to keep to it |
@@ -122,5 +123,5 @@ Incompatible changes require a new protocol version or a coordinated migration. 
 | End | The process ends with 0 when its input is closed |
 
 Codes of errors: `invalid_message` (not JSON, or not an object), `invalid_request` (a field is missing or of another type),
-`unsupported_version`, `unknown_operation`, `invalid_pattern`, `too_large`. After an error the process goes on. An
+`unsupported_version`, `unknown_operation`, `unknown_document`, `invalid_pattern`, `too_large`. After an error the process goes on. An
 `invalid_message` has `null` as its `request_id`.

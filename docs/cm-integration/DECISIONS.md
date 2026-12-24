@@ -115,6 +115,38 @@ It keeps the risk of the protocol apart from the question of whether the languag
 ### References
 [EXECUTION_PLAN.md](EXECUTION_PLAN.md), [BASELINE.md](BASELINE.md)
 
+## DEC-014. Outcome of the first stage
+
+- Status: Proposed
+- Date: 2026-12-24
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The first stage of the pilot (DEC-013) works and was compared with Rust in [COMPARISON.md](COMPARISON.md). CM gives the same
+results. It is too slow for the find bar, which searches after every key on the thread that draws.
+
+### Decision
+1. `find.rs` stays. `experiments/cm-find` stays an experiment, and is not developed further for now.
+2. A process with JSON is kept for work that is done now and then, not for work at every key or every frame.
+3. The second stage, the text buffer and undo, can start. It is written and measured inside CM first, without a process
+   between it and Rust, as an editor asks its buffer many times for each frame.
+
+### Alternatives considered
+Make `std.regex` as fast as Rust first: a large change, and the messages would still cost more than the search. Stop here:
+then the question of the second stage, whether CM is fit for the core of an editor, stays open.
+
+### Rationale
+The stage had to show how Rust and CM talk to each other, and it did.
+
+### Consequences
+- If the buffer in CM is good enough, Rust has to call it without a process. CM 0.19 has no functions that C or Rust can
+  call by name (specification, section 13), so that would be needed first.
+- DEC-004 and DEC-005 (a process, JSON) hold for the experiment only.
+
+### References
+[COMPARISON.md](COMPARISON.md), [experiments/cm-find](../../experiments/cm-find/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -139,3 +171,4 @@ It keeps the risk of the protocol apart from the question of whether the languag
 |---|---|
 | 2026-12-23 | Created DEC-001 through DEC-012 as proposals |
 | 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
+| 2026-12-24 | Added DEC-014 as a proposal: the outcome of the first stage |

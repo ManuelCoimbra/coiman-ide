@@ -64,6 +64,28 @@ fn wrong_requests_get_an_error_and_the_process_goes_on() {
 }
 
 #[test]
+fn documents_that_the_process_keeps() {
+    let mut cm = start();
+    let unknown = |f: Result<Vec<(usize, usize)>, Failure>| {
+        assert!(matches!(&f, Err(Failure::Refused { code, .. }) if code == "unknown_document"), "{f:?}");
+    };
+    unknown(cm.find_all_in("a", &find("x"), 9));
+    cm.open("a", "é x").unwrap();
+    cm.open("b", "x").unwrap();
+    assert_eq!(cm.find_all_in("a", &find("x"), 9), Ok(vec![(2, 3)]));
+    assert_eq!(cm.find_all_in("b", &find("x"), 9), Ok(vec![(0, 1)]));
+    cm.open("a", "x x").unwrap();
+    assert_eq!(cm.find_all_in("a", &find("x"), 9), Ok(vec![(0, 1), (2, 3)]));
+    // Another text does not change what is kept.
+    assert_eq!(cm.find_all("   x", &find("x"), 9), Ok(vec![(3, 4)]));
+    cm.close_document("a").unwrap();
+    unknown(cm.find_all_in("a", &find("x"), 9));
+    assert!(cm.close_document("a").is_err());
+    assert_eq!(cm.find_all_in("b", &find("x"), 9), Ok(vec![(0, 1)]));
+    assert!(cm.close());
+}
+
+#[test]
 fn a_program_that_is_missing() {
     let started = Client::start(std::process::Command::new("./there-is-no-such-program"), Duration::from_secs(5));
     assert!(matches!(started.err(), Some(Failure::NotStarted(_))));

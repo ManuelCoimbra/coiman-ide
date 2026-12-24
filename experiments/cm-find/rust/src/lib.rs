@@ -1,6 +1,7 @@
 //! Asks the CM process to find and replace. Nothing that it answers is trusted before it is checked.
 
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -13,7 +14,7 @@ pub mod find;
 
 use find::{FindOptions, Replacement};
 
-const PROTOCOL: u64 = 1;
+pub const PROTOCOL: u64 = 1;
 /// The longest line that is taken from the process, in bytes.
 const MAX_ANSWER: u64 = 1 << 30;
 
@@ -38,6 +39,8 @@ pub struct Client {
     answers: Receiver<Option<String>>,
     timeout: Duration,
     next_id: u64,
+    /// How many characters each open document has.
+    open: HashMap<String, usize>,
     /// After a failure of the process there is nobody left to ask.
     gone: bool,
 }
@@ -68,7 +71,8 @@ impl Client {
                 }
             }
         });
-        let mut client = Client { child, requests: Some(requests), answers, timeout, next_id: 1, gone: false };
+        let mut client =
+            Client { child, requests: Some(requests), answers, timeout, next_id: 1, open: HashMap::new(), gone: false };
         let hello = client.ask("hello", json!({}))?;
         if hello["component"] != "cm-find" {
             return Err(client.broken("this is another component"));
@@ -80,10 +84,39 @@ impl Client {
         let mut payload = payload(text, opts);
         payload["limit"] = json!(limit);
         let result = self.ask("find_all", payload)?;
+        self.matches(result, text.chars().count(), limit)
+    }
+
+    /// Has the process keep a text, to search it without sending it again.
+    pub fn open(&mut self, document: &str, text: &str) -> Result<(), Failure> {
+        self.ask("open", json!({"document": document, "text": text}))?;
+        self.open.insert(document.to_owned(), text.chars().count());
+        Ok(())
+    }
+
+    pub fn close_document(&mut self, document: &str) -> Result<(), Failure> {
+        self.open.remove(document);
+        self.ask("close", json!({"document": document})).map(drop)
+    }
+
+    pub fn find_all_in(
+        &mut self,
+        document: &str,
+        opts: &FindOptions,
+        limit: usize,
+    ) -> Result<Vec<(usize, usize)>, Failure> {
+        let size = self.open.get(document).copied().unwrap_or(0);
+        let payload = json!({"document": document, "query": opts.query, "match_case": opts.match_case,
+            "whole_word": opts.whole_word, "regex": opts.regex, "limit": limit});
+        let result = self.ask("find_all", payload)?;
+        self.matches(result, size, limit)
+    }
+
+    fn matches(&mut self, result: Value, size: usize, limit: usize) -> Result<Vec<(usize, usize)>, Failure> {
         let Some(all) = result["matches"].as_array().filter(|a| a.len() <= limit) else {
             return Err(self.broken("no list of matches, or too many"));
         };
-        self.ranges(text, all)
+        self.ranges(size, all)
     }
 
     pub fn replacements(&mut self, text: &str, opts: &FindOptions, with: &str) -> Result<Vec<Replacement>, Failure> {
@@ -91,7 +124,7 @@ impl Client {
         payload["with"] = json!(with);
         let result = self.ask("replacements", payload)?;
         let Some(all) = result["replacements"].as_array() else { return Err(self.broken("no list of replacements")) };
-        let ranges = self.ranges(text, all)?;
+        let ranges = self.ranges(text.chars().count(), all)?;
         let texts: Option<Vec<&str>> = all.iter().map(|r| r["text"].as_str()).collect();
         let Some(texts) = texts else { return Err(self.broken("a replacement without a text")) };
         Ok(ranges
@@ -112,8 +145,8 @@ impl Client {
     }
 
     /// Ranges in order, apart from each other, with characters and inside the text.
-    fn ranges(&mut self, text: &str, all: &[Value]) -> Result<Vec<(usize, usize)>, Failure> {
-        let size = text.chars().count() as u64;
+    fn ranges(&mut self, size: usize, all: &[Value]) -> Result<Vec<(usize, usize)>, Failure> {
+        let size = size as u64;
         let mut last = 0;
         let mut out = Vec::with_capacity(all.len());
         for r in all {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the CM program and runs all tests. `sh test.sh bench` also times it.
+# Builds the CM program and runs all tests, also with the same program in Rust.
 # `CM` names the compiler, if it is not on the PATH.
 set -eu
 cd "$(dirname "$0")"
@@ -17,4 +17,6 @@ CM_FIND="$PWD/build/cm-find"
 export CM_FIND
 cd rust
 cargo test --locked
-if [ "${1:-}" = bench ]; then cargo run --release --locked --bin bench; fi
+cargo build --release --locked --bins
+CM_FIND=$(cargo metadata --locked --no-deps --format-version 1 | sed 's/.*"target_directory":"\([^"]*\)".*/\1/')/release/server
+cargo test --locked

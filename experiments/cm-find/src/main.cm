@@ -38,7 +38,15 @@ fn options(from: Json) -> Result<Options, Failure> {
 
 fn bad_pattern(why: String) -> Failure { Failure { code: "invalid_pattern", message: why } }
 
-fn answer(request: Json) -> Result<Json, Failure> {
+// The text to search: `text`, or the one that `open` kept under the name `document`.
+fn searched(from: Json, kept: Map<String, String>) -> Result<String, Failure> {
+    if from.get("document").is_none() { return text(from, "text") }
+    if from.get("text").is_some() { return Err(wrong("`text` and `document` exclude each other")) }
+    let name = text(from, "document")?
+    kept.get(name).ok_or(Failure { code: "unknown_document", message: "no document `{name}` is open" })
+}
+
+fn answer(request: Json, var kept: Map<String, String>) -> Result<Json, Failure> {
     let version = field(request, "protocol_version")?.as_int().ok_or(wrong("`protocol_version` must be a whole number"))?
     if version != PROTOCOL {
         return Err(Failure { code: "unsupported_version", message: "this process speaks version {PROTOCOL}, not {version}" })
@@ -49,20 +57,31 @@ fn answer(request: Json) -> Result<Json, Failure> {
     if payload.as_object().is_none() { return Err(wrong("`payload` must be an object")) }
     match operation {
         "hello" => Ok(object([("component", Json.Text("cm-find")), ("version", Json.Text(VERSION))]))
+        "open" => {
+            kept.insert(text(payload, "document")?, text(payload, "text")?)
+            Ok(object([]))
+        }
+        "close" => {
+            let name = text(payload, "document")?
+            if kept.remove(name).is_none() {
+                return Err(Failure { code: "unknown_document", message: "no document `{name}` is open" })
+            }
+            Ok(object([]))
+        }
         "find_all" => {
             let limit = field(payload, "limit")?.as_int().unwrap_or(-1)
             if limit < 0 { return Err(wrong("`limit` must be a whole number from 0 up")) }
-            let found = find_all(text(payload, "text")?, options(payload)?, limit).map_err(bad_pattern)?
+            let found = find_all(searched(payload, kept)?, options(payload)?, limit).map_err(bad_pattern)?
             let all = found.map(|m| object([("start", Json.Int(m.0)), ("end", Json.Int(m.1))]))
             Ok(object([("matches", Json.List(all))]))
         }
         "replacements" => {
-            let found = replacements(text(payload, "text")?, options(payload)?, text(payload, "with")?).map_err(bad_pattern)?
+            let found = replacements(searched(payload, kept)?, options(payload)?, text(payload, "with")?).map_err(bad_pattern)?
             let all = found.map(|r| object([("start", Json.Int(r.start)), ("end", Json.Int(r.end)), ("text", Json.Text(r.text))]))
             Ok(object([("replacements", Json.List(all))]))
         }
         "replace_in_text" => {
-            let (new, count) = replace_in_text(text(payload, "text")?, options(payload)?, text(payload, "with")?).map_err(bad_pattern)?
+            let (new, count) = replace_in_text(searched(payload, kept)?, options(payload)?, text(payload, "with")?).map_err(bad_pattern)?
             Ok(object([("text", Json.Text(new)), ("count", Json.Int(count))]))
         }
         _ => Err(Failure { code: "unknown_operation", message: "there is no operation `{operation}`" })
@@ -70,7 +89,7 @@ fn answer(request: Json) -> Result<Json, Failure> {
 }
 
 // The answer to a line. It has the request's own id, or null if that cannot be told.
-fn respond(line: String) -> Json {
+fn respond(line: String, var kept: Map<String, String>) -> Json {
     var id = Json.Null
     var result: Result<Json, Failure> = Err(Failure { code: "invalid_message", message: "the request must be an object" })
     if line.len() > MAX_REQUEST {
@@ -79,7 +98,7 @@ fn respond(line: String) -> Json {
         match parse(line) {
             Ok(request) if request.as_object().is_some() => {
                 if let Some(Text(given)) = request.get("request_id") { id = Json.Text(given) }
-                result = answer(request)
+                result = answer(request, var kept)
             }
             Ok(_) => {}
             Err(why) => result = Err(Failure { code: "invalid_message", message: why })
@@ -94,7 +113,8 @@ fn respond(line: String) -> Json {
 
 test "answers" {
     let line = "\{\"protocol_version\":1,\"request_id\":\"7\",\"operation\":\"find_all\",\"payload\":\{\"text\":\"é a\",\"query\":\"a\",\"match_case\":true,\"whole_word\":false,\"regex\":false,\"limit\":5\}\}"
-    assert(String(respond(line)) == "\{\"protocol_version\":1,\"request_id\":\"7\",\"ok\":true,\"result\":\{\"matches\":[\{\"start\":2,\"end\":3\}]\}\}")
+    var kept: Map<String, String> = Map.new()
+    assert(String(respond(line, var kept)) == "\{\"protocol_version\":1,\"request_id\":\"7\",\"ok\":true,\"result\":\{\"matches\":[\{\"start\":2,\"end\":3\}]\}\}")
     for (request, code) in [
         ("", "invalid_message"), ("[1]", "invalid_message"), (line.slice(0, 40), "invalid_message"),
         ("\{\}", "invalid_request"), (line.replace("limit", "limits"), "invalid_request"),
@@ -103,17 +123,18 @@ test "answers" {
         (line.replace("find_all", "find_none"), "unknown_operation"),
         (line.replace("\"a\"", "\"(\"").replace("regex\":false", "regex\":true"), "invalid_pattern"),
     ] {
-        assert(respond(request).get("error").unwrap().get("code").unwrap().as_text() == Some(code), request)
+        assert(respond(request, var kept).get("error").unwrap().get("code").unwrap().as_text() == Some(code), request)
     }
 }
 
 fn main() {
     let input = io.stdin()
     let output = io.stdout()
+    var kept: Map<String, String> = Map.new()
     loop {
         match input.read_line() {
             Ok(Some(line)) => {
-                output.write_line(String(respond(line))).unwrap()
+                output.write_line(String(respond(line, var kept))).unwrap()
                 output.flush().unwrap()
             }
             Ok(None) => return
