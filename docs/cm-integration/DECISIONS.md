@@ -178,6 +178,8 @@ Without such functions no part of Coiman that is asked many times for each frame
 - Measured since: a call from Rust costs about 3 ns, and the buffer called from Rust is about as fast as inside CM, except for typing,
   opening and many edits at once, which take up to twice as long
   ([measurements](../../experiments/cm-buffer/README.md#called-from-rust)).
+- Since CM 0.19.14 a panic in CM is an error in Rust and no longer ends the program
+  ([what is lost](../../experiments/cm-buffer/README.md#when-cm-panics)).
 - Not shown yet: other systems than Linux x64.
 
 ### References

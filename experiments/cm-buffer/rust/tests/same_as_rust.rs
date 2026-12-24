@@ -3,7 +3,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::Command;
 
-use cm_buffer_compare::cm::{CmBuffer, Range};
+use cm_buffer_compare::cm::{CmBuffer, CmPanic, Range};
 use cm_buffer_compare::{Runner, shown};
 use coiman_core::editor::buffer::{Buffer, Selection};
 
@@ -201,33 +201,33 @@ fn every_character_is_the_same_kind() {
 fn called_from_rust() {
     std::thread::scope(|s| {
         for seed in 1..=4 {
-            s.spawn(move || (0..200).for_each(|n| calls(&mut Random(seed * 0x9E37_79B9 + n))));
+            s.spawn(move || (0..200).for_each(|n| calls(&mut Random(seed * 0x9E37_79B9 + n)).expect("no panic in CM")));
         }
     });
 }
 
-fn calls(random: &mut Random) {
+fn calls(random: &mut Random) -> Result<(), CmPanic> {
     let text = random.text(40);
-    let (mut rust, mut cm) = (Buffer::new(&text), CmBuffer::new(&text));
+    let (mut rust, mut cm) = (Buffer::new(&text), CmBuffer::new(&text)?);
     rust.track_syntax_edits();
-    cm.track_syntax_edits();
+    cm.track_syntax_edits()?;
     for _ in 0..100 {
         let size = rust.len_chars();
         match random.below(12) {
             0..=3 => {
                 let text = random.text(4);
                 rust.insert(&text);
-                cm.insert(&text);
+                cm.insert(&text)?;
             }
             4 => {
                 let word = random.below(2) == 0;
                 rust.delete_backward(word);
-                cm.delete_backward(word);
+                cm.delete_backward(word)?;
             }
             5 => {
                 let word = random.below(2) == 0;
                 rust.delete_forward(word);
-                cm.delete_forward(word);
+                cm.delete_forward(word)?;
             }
             6 | 7 => {
                 let many = 1 + random.below(4);
@@ -237,26 +237,51 @@ fn calls(random: &mut Random) {
                 rust.set_selections(all.iter().map(|(a, h)| Selection::new(*a, *h)).collect(), primary);
                 let ranges: Vec<Range> =
                     all.iter().map(|(a, h)| Range { anchor: *a as i64, head: *h as i64 }).collect();
-                cm.set_selections(&ranges, primary);
+                cm.set_selections(&ranges, primary)?;
             }
             8 => {
                 let (a, b) = (random.below(size + 1), random.below(size + 1));
                 let edits = vec![(a.min(b), a.max(b), random.text(3))];
-                cm.apply_edits(&edits);
+                cm.apply_edits(&edits)?;
                 rust.apply_edits(edits);
             }
-            9 | 10 => assert_eq!(rust.undo(), cm.undo()),
-            _ => assert_eq!(rust.redo(), cm.redo()),
+            9 | 10 => assert_eq!(rust.undo(), cm.undo()?),
+            _ => assert_eq!(rust.redo(), cm.redo()?),
         }
-        assert_eq!(rust.text(), *cm.text());
-        assert_eq!((rust.len_chars(), rust.len_lines()), (cm.len_chars(), cm.len_lines()));
-        assert_eq!(rust.version() as i64, cm.version());
+        assert_eq!(rust.text(), *cm.text()?);
+        assert_eq!((rust.len_chars(), rust.len_lines()), (cm.len_chars()?, cm.len_lines()?));
+        assert_eq!(rust.version() as i64, cm.version()?);
         let main = rust.primary();
-        assert_eq!(cm.selection(), Range { anchor: main.anchor as i64, head: main.head as i64 });
+        assert_eq!(cm.selection()?, Range { anchor: main.anchor as i64, head: main.head as i64 });
         let pos = random.below(rust.len_chars() + 1);
         let line = rust.char_to_line(pos);
-        assert_eq!((line, rust.next_word_boundary(pos)), (cm.char_to_line(pos), cm.word_after(pos)));
-        assert_eq!((rust.line_end(line), rust.line_text(line).as_str()), (cm.line_end(line), &*cm.line_text(line)));
-        assert_eq!(rust.take_syntax_edits().len(), cm.take_syntax_edits());
+        assert_eq!((line, rust.next_word_boundary(pos)), (cm.char_to_line(pos)?, cm.word_after(pos)?));
+        assert_eq!((rust.line_end(line), rust.line_text(line).as_str()), (cm.line_end(line)?, &*cm.line_text(line)?));
+        assert_eq!(rust.take_syntax_edits().len(), cm.take_syntax_edits()?);
     }
+    Ok(())
+}
+
+/// A panic in CM is an error in Rust, and a copy keeps the work.
+#[test]
+fn goes_on_after_a_panic() -> Result<(), CmPanic> {
+    let mut cm = CmBuffer::new("one\ntwo\n")?;
+    let wrong = cm.line_text(99).err().expect("there is no such line");
+    assert!(wrong.0.starts_with("there is no line 99"), "{wrong}");
+    assert!(wrong.0.contains("rope.cm:"), "{wrong}");
+    // It was only read, so it is still good.
+    cm.insert("zero\n")?;
+    let copy = cm.copy()?;
+    // A main selection that is not there: found when the selections are changed already.
+    let places = [Range { anchor: 0, head: 0 }, Range { anchor: 2, head: 2 }];
+    assert!(cm.set_selections(&places, usize::MAX).is_err());
+    let after = cm.text().err().expect("it may be half changed");
+    assert!(after.0.contains("half changed"), "{after}");
+    assert!(cm.insert("x").is_err() && cm.undo().is_err() && cm.copy().is_err());
+    drop(cm);
+    let mut cm = copy;
+    assert_eq!(&*cm.text()?, "zero\none\ntwo\n");
+    assert!(cm.undo()?);
+    assert_eq!(&*cm.text()?, "one\ntwo\n");
+    Ok(())
 }

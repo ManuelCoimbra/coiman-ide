@@ -12,6 +12,10 @@ pub struct Edit { start: Int, end: Int, text: *UInt8, len: Int }
 @export("C")
 fn buffer_new(text: String) -> Buffer { Buffer.new(text) }
 
+// The same text and undo steps. It copies nothing until one of the two changes.
+@export("C")
+fn buffer_copy(b: Buffer) -> Buffer { b }
+
 @export("C")
 fn buffer_version(b: Buffer) -> Int { b.version }
 

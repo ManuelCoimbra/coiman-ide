@@ -18,7 +18,7 @@ Coiman does not use it. It is measured inside CM, and called from Rust
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository (0.19.13 is `718b6d4`). Tested on Linux x64 only.
+repository (0.19.14 is `f08f09c`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                    # the first time also builds coiman-core, some minutes
@@ -89,7 +89,21 @@ compare within this one.
 - Text that goes to CM is copied and checked, which shows when a file is opened and with 1,000 edits. Text that comes back is not copied.
 - The C compiler matters: with `gcc`, which the crate `cc` takes on Linux, the same calls took up to twice as long as with
   `clang`, which CM prefers. `rust/build.rs` asks for `clang`.
-- A mistake that makes CM panic ends the whole program. Coiman can catch a panic in Rust, and could not catch this one.
+- These numbers are from CM 0.19.13.
+
+### When CM panics
+
+Until 0.19.13 a panic in CM ended the whole program. Now every call from Rust gives a `Result`, and a panic is an error with its
+message and place (`rust/src/cm.rs`). A test makes CM panic in the middle of a change and goes on.
+
+- A buffer that was being changed may be half changed. Every other call with it is an error too, so its text is lost.
+- `CmBuffer::copy` keeps the text and the undo steps from before. It copies nothing by itself, but the next change does: with a copy before
+  each letter, typing took 59 to 75 µs in place of 37 to 43, and another 16 to 18 for making the copy and freeing the last one. One
+  copy each time typing pauses would hardly be noticed.
+- The memory that the failed call used is not freed.
+- A call that does nothing took 17 ns in place of 3, because Rust asks after each call whether CM panicked. No other row of the table
+  above got slower by more than the runs differ: five runs of each version, taken in turns.
+- A panic in a thread that CM started, or no memory left, still ends the program. The buffer starts no threads.
 
 ## Lines
 
