@@ -14,7 +14,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 
 ## Proposed initial experiment
 
-`cm-find/` will be the first experiment if Phase 1 of the plan is approved.
+[`cm-find/`](cm-find/README.md) is the first experiment, the first stage of the pilot (DEC-013). [`baseline/`](baseline/README.md) measures Coiman without CM.
 
 The goal is to compare a CM implementation with `crates/coiman-core/src/editor/find.rs`.
 

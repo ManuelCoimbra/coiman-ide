@@ -3,7 +3,8 @@
 **Status:** Experimental proposal  
 **Initial format to evaluate:** JSON over stdin/stdout
 
-This document describes a reference contract for the proof of concept. It does not represent an implemented or stable interface.
+This document describes a reference contract for the proof of concept. `experiments/cm-find` implements version 1 of it as
+section 9 says. It is not a stable interface.
 
 ## 1. Rules
 
@@ -102,3 +103,24 @@ The proof of concept must define:
 ## 8. Evolution
 
 Incompatible changes require a new protocol version or a coordinated migration. Contract tests must run on both sides.
+
+## 9. Version 1, as `experiments/cm-find` has it
+
+| Question | Answer |
+|---|---|
+| Ready | The request `hello`, with an empty payload, is answered with `component` and `version` |
+| Requests | One after the other. The answer has the `request_id` of the request, a text |
+| Payload | `text`, `query`, `match_case`, `whole_word`, `regex`; also `limit` for `find_all`, and `with` for the others |
+| Results | `matches`; `replacements`, each with `start`, `end` and `text`; `text` and `count` for `replace_in_text` |
+| Empty query, empty matches | No match, as in `find.rs` |
+| Largest request | 256 MB. Checked after the line was read, so the client has to keep to it |
+| Largest answer | The client takes 1 GB |
+| Most results | `limit`, a whole number from 0 up. `replacements` has no limit |
+| Time | The client chooses. After that it stops the process, and a new one has to be started |
+| Unknown fields | Ignored |
+| Input that is not UTF-8 | The process writes to stderr and ends with 1 |
+| End | The process ends with 0 when its input is closed |
+
+Codes of errors: `invalid_message` (not JSON, or not an object), `invalid_request` (a field is missing or of another type),
+`unsupported_version`, `unknown_operation`, `invalid_pattern`, `too_large`. After an error the process goes on. An
+`invalid_message` has `null` as its `request_id`.

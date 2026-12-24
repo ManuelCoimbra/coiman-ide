@@ -1,0 +1,126 @@
+// The process that answers Coiman. Each line of the input is a request in JSON, and each gets one line as an
+// answer: docs/cm-integration/INTEGRATION_PROTOCOL.md. It ends when the input does.
+
+import std.io
+import std.json.{Json, parse, object}
+import find.{Options, find_all, replacements, replace_in_text}
+
+const PROTOCOL = 1
+const VERSION = "0.1.0"
+// The longest request, in bytes.
+const MAX_REQUEST = 268435456
+
+struct Failure {
+    code: String,
+    message: String,
+}
+
+fn wrong(message: String) -> Failure { Failure { code: "invalid_request", message } }
+
+fn field(from: Json, name: String) -> Result<Json, Failure> {
+    from.get(name).ok_or(wrong("`{name}` is missing"))
+}
+
+fn text(from: Json, name: String) -> Result<String, Failure> {
+    field(from, name)?.as_text().ok_or(wrong("`{name}` must be a text"))
+}
+
+fn flag(from: Json, name: String) -> Result<Bool, Failure> {
+    field(from, name)?.as_bool().ok_or(wrong("`{name}` must be true or false"))
+}
+
+fn options(from: Json) -> Result<Options, Failure> {
+    Ok(Options {
+        query: text(from, "query")?, match_case: flag(from, "match_case")?, whole_word: flag(from, "whole_word")?,
+        regex: flag(from, "regex")?,
+    })
+}
+
+fn bad_pattern(why: String) -> Failure { Failure { code: "invalid_pattern", message: why } }
+
+fn answer(request: Json) -> Result<Json, Failure> {
+    let version = field(request, "protocol_version")?.as_int().ok_or(wrong("`protocol_version` must be a whole number"))?
+    if version != PROTOCOL {
+        return Err(Failure { code: "unsupported_version", message: "this process speaks version {PROTOCOL}, not {version}" })
+    }
+    text(request, "request_id")?
+    let operation = text(request, "operation")?
+    let payload = field(request, "payload")?
+    if payload.as_object().is_none() { return Err(wrong("`payload` must be an object")) }
+    match operation {
+        "hello" => Ok(object([("component", Json.Text("cm-find")), ("version", Json.Text(VERSION))]))
+        "find_all" => {
+            let limit = field(payload, "limit")?.as_int().unwrap_or(-1)
+            if limit < 0 { return Err(wrong("`limit` must be a whole number from 0 up")) }
+            let found = find_all(text(payload, "text")?, options(payload)?, limit).map_err(bad_pattern)?
+            let all = found.map(|m| object([("start", Json.Int(m.0)), ("end", Json.Int(m.1))]))
+            Ok(object([("matches", Json.List(all))]))
+        }
+        "replacements" => {
+            let found = replacements(text(payload, "text")?, options(payload)?, text(payload, "with")?).map_err(bad_pattern)?
+            let all = found.map(|r| object([("start", Json.Int(r.start)), ("end", Json.Int(r.end)), ("text", Json.Text(r.text))]))
+            Ok(object([("replacements", Json.List(all))]))
+        }
+        "replace_in_text" => {
+            let (new, count) = replace_in_text(text(payload, "text")?, options(payload)?, text(payload, "with")?).map_err(bad_pattern)?
+            Ok(object([("text", Json.Text(new)), ("count", Json.Int(count))]))
+        }
+        _ => Err(Failure { code: "unknown_operation", message: "there is no operation `{operation}`" })
+    }
+}
+
+// The answer to a line. It has the request's own id, or null if that cannot be told.
+fn respond(line: String) -> Json {
+    var id = Json.Null
+    var result: Result<Json, Failure> = Err(Failure { code: "invalid_message", message: "the request must be an object" })
+    if line.len() > MAX_REQUEST {
+        result = Err(Failure { code: "too_large", message: "a request can have {MAX_REQUEST} bytes at most" })
+    } else {
+        match parse(line) {
+            Ok(request) if request.as_object().is_some() => {
+                if let Some(Text(given)) = request.get("request_id") { id = Json.Text(given) }
+                result = answer(request)
+            }
+            Ok(_) => {}
+            Err(why) => result = Err(Failure { code: "invalid_message", message: why })
+        }
+    }
+    let last = match result {
+        Ok(value) => ("result", value)
+        Err(e) => ("error", object([("code", Json.Text(e.code)), ("message", Json.Text(e.message))]))
+    }
+    object([("protocol_version", Json.Int(PROTOCOL)), ("request_id", id), ("ok", Json.Bool(result.is_ok())), last])
+}
+
+test "answers" {
+    let line = "\{\"protocol_version\":1,\"request_id\":\"7\",\"operation\":\"find_all\",\"payload\":\{\"text\":\"é a\",\"query\":\"a\",\"match_case\":true,\"whole_word\":false,\"regex\":false,\"limit\":5\}\}"
+    assert(String(respond(line)) == "\{\"protocol_version\":1,\"request_id\":\"7\",\"ok\":true,\"result\":\{\"matches\":[\{\"start\":2,\"end\":3\}]\}\}")
+    for (request, code) in [
+        ("", "invalid_message"), ("[1]", "invalid_message"), (line.slice(0, 40), "invalid_message"),
+        ("\{\}", "invalid_request"), (line.replace("limit", "limits"), "invalid_request"),
+        (line.replace(":5", ":-5"), "invalid_request"), (line.replace("true", "1"), "invalid_request"),
+        (line.replace("version\":1", "version\":2"), "unsupported_version"),
+        (line.replace("find_all", "find_none"), "unknown_operation"),
+        (line.replace("\"a\"", "\"(\"").replace("regex\":false", "regex\":true"), "invalid_pattern"),
+    ] {
+        assert(respond(request).get("error").unwrap().get("code").unwrap().as_text() == Some(code), request)
+    }
+}
+
+fn main() {
+    let input = io.stdin()
+    let output = io.stdout()
+    loop {
+        match input.read_line() {
+            Ok(Some(line)) => {
+                output.write_line(String(respond(line))).unwrap()
+                output.flush().unwrap()
+            }
+            Ok(None) => return
+            Err(why) => {
+                io.stderr().write_line("cm-find: {why}").unwrap()
+                exit(1)
+            }
+        }
+    }
+}

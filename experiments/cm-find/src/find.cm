@@ -1,0 +1,246 @@
+// Find and replace in a text: plain or by a pattern, with options for case and whole words. It does what
+// `crates/coiman-core/src/editor/find.rs` does. Places are in characters, like those of the editor.
+
+import std.regex.{Regex, Match, escape}
+
+pub struct Options {
+    pub query: String,
+    pub match_case: Bool,
+    pub whole_word: Bool,
+    pub regex: Bool,
+}
+
+// A match, and what replacing it gives.
+pub struct Replacement {
+    pub start: Int,
+    pub end: Int,
+    pub text: String,
+}
+
+fn compile(opts: Options) -> Result<Regex, String> {
+    let pattern = if opts.regex { opts.query } else { escape(opts.query) }
+    let before = if opts.whole_word { r"\b(?:" } else { "" }
+    let whole = if opts.whole_word { before + pattern + r")\b" } else { pattern }
+    if opts.regex {
+        // The whole of it, as the end of a query and what is added can make something together: `(?` and `)`.
+        if let Some((at, why)) = refused(whole) {
+            return Err("column {whole.slice(0, at).char_count() - before.len() + 1}: {why}")
+        }
+        // By itself first: after the options below, CM 0.19.11 takes a `*` with nothing before it. The column in
+        // the error is also that of the query. `\b(?:` has no such trouble.
+        if !opts.whole_word { Regex.new(opts.query)? }
+    }
+    Regex.new((if opts.match_case { "(?mR)" } else { "(?imR)" }) + whole)
+}
+
+// What `std.regex` takes, but for something else than the crate `regex` does, or where the crate has an error: where
+// it is in the pattern, and why it is refused. A pattern must never find other things than it does in the editor.
+fn refused(query: String) -> Option<(Int, String)> {
+    let size = query.len()
+    let byte = |i: Int| if i < size { query.byte_at(i) } else { -1 }
+    var in_class = false
+    var i = 0
+    while i < size {
+        let b = byte(i)
+        let next = byte(i + 1)
+        if b == b'\\' {
+            if next == b'<' || next == b'>' { return Some((i, r"`\<` and `\>` are not supported; use `\b`")) }
+            if next == b'0' { return Some((i, r"`\0` is not supported; use `\x00`")) }
+            i += 2
+            continue
+        }
+        if in_class {
+            if b == b'[' { return Some((i, r"a `[` inside `[...]` is not supported; a `[` itself is written `\[`")) }
+            if b == next && (b == b'&' || b == b'-' || b == b'~') {
+                return Some((i, "`&&`, `--` and `~~` inside `[...]` are not supported"))
+            }
+            if b == b']' { in_class = false }
+        } else if b == b'[' {
+            in_class = true
+            if byte(i + 1) == b'^' { i += 1 }
+            // The first one is a character of the class.
+            if byte(i + 1) == b']' { i += 1 }
+        } else if b == b'(' && next == b'?' {
+            var end = i + 2
+            while is_name(byte(end)) || byte(end) == b'-' { end += 1 }
+            if byte(end) == b')' {
+                if end == i + 2 { return Some((i, "there are no options here")) }
+                match byte(end + 1) {
+                    b'*' | b'+' | b'?' | b'{' => return Some((end + 1, "there is nothing to repeat here"))
+                    _ => {}
+                }
+            }
+        }
+        i += 1
+    }
+    None
+}
+
+// The matches that have characters.
+fn matches(text: String, opts: Options) -> Result<Match[], String> {
+    if opts.query.is_empty() { return Ok([]) }
+    Ok(compile(opts)?.find_all(text).filter(|m| m.end > m.start))
+}
+
+// Turns places in bytes into places in characters. They have to be asked for from left to right.
+struct Counter {
+    text: String,
+    byte: Int,
+    char: Int,
+}
+
+impl Counter {
+    fn at(var self, byte: Int) -> Int {
+        for i in self.byte..byte {
+            // All bytes of a character but its first are 10xxxxxx.
+            if self.text.byte_at(i) & 0xC0 != 0x80 { self.char += 1 }
+        }
+        self.byte = byte
+        self.char
+    }
+}
+
+// Where the matches are, at most `limit` of them.
+pub fn find_all(text: String, opts: Options, limit: Int) -> Result<(Int, Int)[], String> {
+    var out: (Int, Int)[] = []
+    var place = Counter { text, byte: 0, char: 0 }
+    for m in matches(text, opts)? {
+        if out.len() >= limit { break }
+        let start = place.at(m.start)
+        out.push((start, place.at(m.end)))
+    }
+    Ok(out)
+}
+
+// Every match with what replaces it. With `regex`, `$1` and `$\{name\}` in `with` are groups; without it, `with`
+// is taken as it is.
+pub fn replacements(text: String, opts: Options, with: String) -> Result<Replacement[], String> {
+    var out: Replacement[] = []
+    var place = Counter { text, byte: 0, char: 0 }
+    for m in matches(text, opts)? {
+        let start = place.at(m.start)
+        out.push(Replacement { start, end: place.at(m.end), text: if opts.regex { expand(with, m) } else { with } })
+    }
+    Ok(out)
+}
+
+// The whole text with every match replaced, and how many there were.
+pub fn replace_in_text(text: String, opts: Options, with: String) -> Result<(String, Int), String> {
+    let found = matches(text, opts)?
+    var out: String[] = []
+    var last = 0
+    for m in found {
+        out.push(text.slice(last, m.start))
+        out.push(if opts.regex { expand(with, m) } else { with })
+        last = m.end
+    }
+    out.push(text.slice(last, text.len()))
+    Ok((out.join(""), found.len()))
+}
+
+// `with` for one match, by the rules of the crate `regex`. Those of `std.regex` differ: there `$1x` is the
+// group 1 and an `x`, here it is the group with the name `1x`.
+fn expand(with: String, m: Match) -> String {
+    let size = with.len()
+    var out: String[] = []
+    var start = 0
+    var i = 0
+    while i < size {
+        if with.byte_at(i) != b'$' {
+            i += 1
+            continue
+        }
+        out.push(with.slice(start, i))
+        start = i
+        i += 1
+        if i == size { break }
+        let braces = with.byte_at(i) == b'{'
+        if with.byte_at(i) == b'$' {
+            // One of the two stays.
+            start = i
+            i += 1
+            continue
+        }
+        let name_at = if braces { i + 1 } else { i }
+        var end = name_at
+        while end < size && (if braces { with.byte_at(end) != b'}' } else { is_name(with.byte_at(end)) }) { end += 1 }
+        // Not a group, so the `$` stays.
+        if (braces && end == size) || (!braces && end == name_at) { continue }
+        out.push(group(m, with.slice(name_at, end)))
+        i = if braces { end + 1 } else { end }
+        start = i
+    }
+    out.push(with.slice(start, size))
+    out.join("")
+}
+
+fn is_name(b: Int) -> Bool {
+    (b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') || (b >= b'0' && b <= b'9') || b == b'_'
+}
+
+// What a group matched. Empty if it had no part in the match or does not exist.
+fn group(m: Match, name: String) -> String {
+    let digits = name.strip_prefix("+").unwrap_or(name)
+    var number = !digits.is_empty()
+    for i in 0..digits.len() { if digits.byte_at(i) < b'0' || digits.byte_at(i) > b'9' { number = false } }
+    let found = if number { m.groups.get(digits.to_int().unwrap_or(-1)).unwrap_or(None) } else { m.named(name) }
+    found.unwrap_or("")
+}
+
+fn plain(query: String) -> Options { Options { query, match_case: false, whole_word: false, regex: false } }
+fn pattern(query: String) -> Options { Options { query, match_case: false, whole_word: false, regex: true } }
+fn replaced(text: String, opts: Options, with: String) -> String { replace_in_text(text, opts, with).unwrap().0 }
+
+test "finds with each option" {
+    assert(find_all("Foo foo", plain("foo"), 10).unwrap() == [(0, 3), (4, 7)])
+    let case = Options { query: "foo", match_case: true, whole_word: false, regex: false }
+    assert(find_all("Foo foo", case, 10).unwrap() == [(4, 7)])
+    let word = Options { query: "caf", match_case: false, whole_word: true, regex: false }
+    assert(find_all("café caf", word, 10).unwrap() == [(5, 8)])
+    assert(find_all("a.b axb", plain("a.b"), 10).unwrap() == [(0, 3)])
+    assert(find_all("a.b axb", pattern("a.b"), 10).unwrap() == [(0, 3), (4, 7)])
+    assert(find_all("x", pattern("("), 10).is_err())
+    assert(find_all("x", pattern("*^"), 10).unwrap_err().starts_with("column 1:"))
+}
+
+test "places are characters" {
+    assert(find_all("😀 x 日x", plain("X"), 10).unwrap() == [(2, 3), (5, 6)])
+    assert(find_all("É é e", plain("é"), 10).unwrap() == [(0, 1), (2, 3)])
+}
+
+test "limits and empty matches" {
+    assert(find_all("aaa", plain("a"), 2).unwrap().len() == 2)
+    assert(find_all("aaa", plain("a"), 0).unwrap().is_empty())
+    assert(find_all("abc", plain(""), 10).unwrap().is_empty())
+    assert(find_all("bbba", pattern("a*"), 1).unwrap() == [(3, 4)])
+}
+
+test "replaces" {
+    assert(replaced("a é a", plain("a"), "$1b") == "$1b é $1b")
+    assert(replaced("aa", plain("a"), "b") == "bb")
+    assert(replaced("ab\r\nb\r\n", pattern("b$"), "c") == "ac\r\nc\r\n")
+    assert(replaced("k=v", pattern(r"(?<n>\w)="), "$\{n\}s: ") == "ks: v")
+    let both = replacements("é b", pattern("(é)|(b)"), "[$1|$2]").unwrap()
+    assert(both.map(|r| "{r.start}-{r.end} {r.text}") == ["0-1 [é|]", "2-3 [|b]"])
+}
+
+test "groups by the rules of the crate regex" {
+    let a = pattern("(a)")
+    assert(replaced("a", a, "$1x-$\{1\}x") == "-ax")
+    assert(replaced("a", a, "$9$nope$$") == "$")
+    assert(replaced("a", a, "$ $\{1 $é $") == "$ $\{1 $é $")
+    assert(replaced("a", a, "$\{\}$\{+1\}$\{-1\}$99999999999999999999") == "a")
+}
+
+test "refuses what would mean something else" {
+    for query in ["[a&&b]", "[a--b]", "[a~~b]", "[a[b]]", "[[:alpha:]]", r"\<a", r"a\>", r"\0", "(?)a", "(?i)*", "é(?i-s)\{2\}"] {
+        assert(find_all("a", pattern(query), 1).is_err(), query)
+    }
+    assert(find_all("a", pattern("é[[a]"), 1).unwrap_err().starts_with("column 3:"))
+    let word = Options { query: "é[[a]", match_case: true, whole_word: true, regex: true }
+    assert(find_all("a", word, 1).unwrap_err().starts_with("column 3:"))
+    assert(find_all("a", Options { query: "a|(?", match_case: true, whole_word: true, regex: true }, 1).is_err())
+    for query in ["[]&]", "[^]a-]", r"[\[&-]", "a&&b", "--", "(?i)a*", "(?i:a)*", r"\\<", "[<>]"] {
+        assert(find_all("a", pattern(query), 1).is_ok(), query)
+    }
+}
