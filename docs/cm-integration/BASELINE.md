@@ -45,7 +45,8 @@ used, because only the code for Windows uses it. The other crates have no warnin
 ### Tests of search and replace
 
 `find.rs` has two tests, `finds_with_each_option` and `replaces_literally_or_with_groups`. They cover all that
-[TESTING_STRATEGY.md](TESTING_STRATEGY.md#2-reference-tests) lists. They do not cover these, which the pilot has to add:
+[TESTING_STRATEGY.md](TESTING_STRATEGY.md#2-reference-tests) lists. They did not cover these, which were
+added after the baseline:
 
 - an empty text or an empty query, and a limit of zero
 - capitals and small letters beyond ASCII, such as `É` and `é`

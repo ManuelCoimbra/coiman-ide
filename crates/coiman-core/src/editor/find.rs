@@ -101,13 +101,14 @@ pub fn replace_in_text(text: &str, opts: &FindOptions, with: &str) -> Result<(St
         }
         byte
     };
-    let mut last = 0;
+    // Where the last match ended, in bytes and in chars: the next one can start right there.
+    let (mut last, mut last_char) = (0, 0);
     for r in &found {
-        let start = byte_of(r.start, &mut at);
+        let start = if r.start == last_char { last } else { byte_of(r.start, &mut at) };
         let end = if r.end > r.start { byte_of(r.end, &mut at) } else { start };
         out.push_str(&text[last..start]);
         out.push_str(&r.text);
-        last = end;
+        (last, last_char) = (end, r.end);
     }
     out.push_str(&text[last..]);
     Ok((out, found.len()))
@@ -203,5 +204,11 @@ mod tests {
         assert_eq!(find_all("ab\r\nab", &pattern("^a"), 10).unwrap(), [(0, 1), (4, 5)]);
         assert_eq!(find_all("ab\r\ncd", &pattern(".+"), 10).unwrap(), [(0, 2), (4, 6)]);
         assert_eq!(find_all("b\nb\r\nb", &pattern("b$"), 10).unwrap(), [(0, 1), (2, 3), (5, 6)]);
+    }
+
+    #[test]
+    fn replaces_matches_that_touch() {
+        assert_eq!(replace_in_text("aa", &opts("a"), "b").unwrap(), ("bb".to_owned(), 2));
+        assert_eq!(replace_in_text("xaaay", &opts("a"), "").unwrap(), ("xy".to_owned(), 3));
     }
 }
