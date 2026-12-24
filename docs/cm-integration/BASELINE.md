@@ -25,7 +25,7 @@ Dependencies were downloaded before. "Edit" adds a public function to `find.rs`.
 | The same, nothing changed | the same | 0.7 | 1 |
 | App after an edit | `cargo build --locked` | 11.9 to 12.1 | 3 |
 | Search tests after an edit, built and run | `cargo test --locked -p coiman-core --lib editor::find` | 6.2 | 2 |
-| Release, from nothing | `cargo build --release --locked -p coiman-ide` | pending | 1 |
+| Release, from nothing | `cargo build --release --locked -p coiman-ide` | 844 | 1 |
 | `find-bench`, from nothing | `cargo build --release --locked` | 15 | 1 |
 
 The release program is 241 MB, with the debug information that `Cargo.toml` asks to keep.
@@ -39,7 +39,8 @@ The release program is 241 MB, with the debug information that `Cargo.toml` asks
 | `editor::safe_save::tests::links_and_read_only_stay` | It ran as root, who can write to files that are read-only | Passes as another user |
 | `convert_extension` | `NODE_PATH` led Node to a TypeScript installed for the whole machine, where the test expects none | Passes without `NODE_PATH` |
 
-Clippy: pending.
+Clippy (`cargo lint`, as CI runs it) stops at one warning on Linux: the constant `NO_WEBRTC` of `coiman-preview` is never
+used, because only the code for Windows uses it. The other crates have no warnings. CI runs Clippy on Windows only.
 
 ### Tests of search and replace
 
@@ -92,9 +93,9 @@ On a virtual screen, drawn by the processor. A computer with a graphics card giv
 ## What this says about the pilot
 
 - **A process of its own is affordable.** A small CM program starts and ends in about 1.5 ms here.
-- **The speed of the search is the question.** In rough timings with the same text, `std.regex` of CM took 300 to 750 ms
-  where Rust takes about 1 to 6 ms. In those, neither stopped at 10,000 matches. It has to be measured properly in Phase 3,
-  and looked at before.
+- **The speed of the search is the question.** In rough timings of all matches in the 100k text, with no limit on either
+  side, `std.regex` of CM 0.19.11 took 20 to 30 ms for literal text and 190 to 300 ms for the two patterns, where Rust
+  takes 3 to 12 ms. CM 0.19.10 took up to 570 ms. It has to be measured properly in Phase 3.
 - **The language is ready for the search.** `std.regex` has had Unicode and `\r\n` since CM 0.19.10, and gives the
   same matches as the crate `regex` for 20,000 random patterns. Only `\p{…}` is missing.
 
@@ -102,5 +103,7 @@ On a virtual screen, drawn by the processor. A computer with a graphics card giv
 
 - One machine, and a virtual one: other programs on the same computer can slow it down.
 - Builds from nothing were timed once, so their variance is not known.
-- The release build is being timed again alone, because other work ran beside the first (957 s). The three edits of the search tests include one of 180 s that also built dependencies and is left out.
+- The release build was timed twice. The table has the second time, with nothing beside it; the first was 957 s, with other
+  work running.
+- The three edits of the search tests include one of 180 s that also built dependencies and is left out.
 - Starting and memory were measured after the rest, because a library was missing at first.
