@@ -853,6 +853,13 @@ impl Buffer {
         self.begin_edit(kind);
 
         changes.sort_by_key(|c| c.start);
+        // Two cursors in one word both delete it from its start: what one takes, the next leaves out.
+        let mut taken = 0;
+        for c in &mut changes {
+            c.start = c.start.max(taken);
+            c.end = c.end.max(c.start);
+            taken = c.end;
+        }
         let first_line = self.char_to_line(changes[0].start);
         let primary_start = self.selections[self.primary].start();
         let mut delta: isize = 0;
@@ -1854,6 +1861,26 @@ mod tests {
         b.delete_backward(false);
         assert_eq!(b.text(), "ab\ncd\nef");
         assert_eq!(b.selections().len(), 3);
+    }
+
+    #[test]
+    fn cursors_that_delete_the_same_text_delete_it_once() {
+        let after = |text: &str, cursors: &[usize], edit: &dyn Fn(&mut Buffer)| {
+            let mut b = Buffer::new(text);
+            b.set_selections(cursors.iter().map(|c| Selection::cursor(*c)).collect(), 0);
+            edit(&mut b);
+            let left = (b.text(), b.selections().to_vec());
+            assert!(b.undo());
+            assert_eq!(b.text(), text);
+            left
+        };
+        // In one word, in one indentation, and in a pair with a cursor after it.
+        let back = |word: bool| move |b: &mut Buffer| b.delete_backward(word);
+        assert_eq!(after("one two", &[5, 6], &back(true)), ("one o".to_owned(), vec![Selection::cursor(4)]));
+        assert_eq!(after("    x", &[3, 4], &back(false)), ("x".to_owned(), vec![Selection::cursor(0)]));
+        assert_eq!(after("a()b", &[2, 3], &back(false)), ("ab".to_owned(), vec![Selection::cursor(1)]));
+        let forward = |b: &mut Buffer| b.delete_forward(true);
+        assert_eq!(after("one two", &[4, 5], &forward), ("one ".to_owned(), vec![Selection::cursor(4)]));
     }
 
     #[test]

@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Deleting with several cursors closed Coiman** when two of them deleted the same text, as with
+  Ctrl+Backspace and two cursors in one word, or Backspace with two in one indentation.
+
 ## [0.11.1] - 2026-12-24
 
 ### Fixed
