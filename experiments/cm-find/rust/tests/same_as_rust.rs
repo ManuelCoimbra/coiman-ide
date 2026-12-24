@@ -167,10 +167,11 @@ fn random(seed: u64) -> [usize; 4] {
             }
             Pattern::Wrong => wrong += 1,
             Pattern::OnlyInRust => {
-                // All that these parts can make and CM refuses.
+                // All that these parts can make and CM refuses. "Has no": with whole words Coiman takes `a)(b`, and then
+                // the error is that of the query by itself.
                 let failure = format!("{:?}", cm.find_all("", &opts, 1).unwrap_err());
                 assert!(
-                    failure.contains("already repeated") || failure.contains("not supported"),
+                    ["already repeated", "not supported", "is written", "has no"].iter().any(|w| failure.contains(w)),
                     "{failure} {opts:?}"
                 );
                 only_in_rust += 1;
@@ -202,6 +203,14 @@ fn other_syntax() {
         "[a~~b]",
         "[a[b1]]",
         "[a&b]",
+        "[ --b]",
+        "[--a]",
+        "[+-[]",
+        r"[\<]",
+        "(?-)a",
+        "(?i-)a",
+        r"[\w-a]",
+        r"[\w-.]",
         "[a~#-]",
         "[]a]",
         "[^]a]",
@@ -307,6 +316,8 @@ fn other_syntax() {
                 Pattern::Good | Pattern::Wrong => {}
                 Pattern::OnlyInRust if flags == 0 => seen.push(query),
                 Pattern::OnlyInRust => {}
+                // A set with a class, a `-` and a character. CM takes the `-` as itself.
+                Pattern::OnlyInCm if query.starts_with(r"[\w-") => {}
                 other => panic!("{other:?} {opts:?}"),
             }
         }

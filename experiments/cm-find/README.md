@@ -15,7 +15,7 @@ what `crates/coiman-core/src/editor/find.rs` does, in a process of its own that 
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from the tag or commit of that
-version in the CM repository (0.19.11 is `e9687f6`).
+version in the CM repository (0.19.12 is `93400c8`).
 
 ```sh
 CM=/path/to/cm sh test.sh          # builds and tests
@@ -41,17 +41,20 @@ Tested on Linux x64 only. The tests with processes that misbehave need `sh`, and
 | `a**`, `a+*`, `a?+`, `a{2}{3}` | `std.regex` wants `(?:...)` around what is repeated again |
 | `a{1001}` | `std.regex` repeats by number up to 1000 times |
 | `(?<n.x>a)`, `(?<é>a)` | Names of groups have ASCII letters, digits and `_` |
-| `[a-z&&[^b]]`, `[a--b]`, `[a~~b]`, `[a[b]]`, `\<`, `\>` | `std.regex` takes them for plain characters, so `find.cm` refuses them itself |
+| `[a-z&&[^b]]`, `[a--b]`, `[a~~b]`, `[a[b]]`, `\<`, `\>` | Errors since CM 0.19.12. Before, `std.regex` took them for plain characters |
 
-`find.cm` also refuses `\0`, `(?)` and `(?i)*`, which `std.regex` takes and Coiman does not. The texts of the errors are
-others than those of Rust.
+**A pattern that this takes and Coiman refuses:** `[\w-.]`, with a class, a `-` and a character. CM takes the `-` as itself.
+The options `(?ii)` and `(?i-i)` are also only taken by CM. `find.cm` refuses `\0` itself, which `std.regex` takes and Coiman
+does not.
+
+The texts of the errors are others than those of Rust.
 
 **The limit** only cuts the answer: all matches are looked for first, where Rust stops at the limit.
 
 ## Speed
 
 On the machine of the [baseline](../../docs/cm-integration/BASELINE.md), with its texts, on 2026-12-24. Milliseconds, the
-middle one of 40 runs (20 for 100,000 lines); one run of the program. CM includes sending the text and the answer.
+middle one of 40 runs (20 for 100,000 lines); one run of the program. CM includes sending the text and the answer. Measured with CM 0.19.11; 0.19.12 only changes what is an error.
 
 | Operation | Search | 1k lines, CM | Rust | 100k lines, CM | Rust |
 |---|---|---:|---:|---:|---:|
