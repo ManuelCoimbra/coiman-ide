@@ -175,7 +175,10 @@ Without such functions no part of Coiman that is asked many times for each frame
 ### Consequences
 - It is a feature of the language, so the request follows the rule in section 6 of `docs/coiman-integration/SCOPE.md` in the CM
   repository, and it has a decision of its own there.
-- Not shown yet: other systems than Linux x64, and what a call between Rust and CM costs.
+- Measured since: a call from Rust costs about 3 ns, and the buffer called from Rust is about as fast as inside CM, except for typing,
+  opening and many edits at once, which take up to twice as long
+  ([measurements](../../experiments/cm-buffer/README.md#called-from-rust)).
+- Not shown yet: other systems than Linux x64.
 
 ### References
 [experiments/cm-buffer](../../experiments/cm-buffer/README.md)

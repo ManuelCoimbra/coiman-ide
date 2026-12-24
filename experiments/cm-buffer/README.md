@@ -68,6 +68,30 @@ of CM: the leaves in CM are parts of the text that was read, so it is there once
 besides its buffer. Without it Rust would have about as much as CM. In CM, that text stays in memory for as long as one leaf
 is still a part of it.
 
+## Called from Rust
+
+Microseconds, median of five runs taken in turns, 100,000 lines. The machine was busier than for the table above, so only
+compare within this one.
+
+| | Inside CM | Inside CM, counting for threads | Called from Rust | Coiman's buffer |
+|---|---|---|---|---|
+| Type a letter | 32 | 44 | 57 | 4.3 |
+| The same, all over the text | 32 | 48 | 52 | 7.0 |
+| Delete a letter | 12 | 10 | 15 | 2.4 |
+| Text of 50 lines to show | 118 | 149 | 121 | 58 |
+| Line of 1,000 places | 867 | 796 | 776 | 351 |
+| Type with 100 cursors | 1,008 | 1,125 | 1,045 | 199 |
+| 1,000 edits in one step | 16,226 | 18,504 | 28,602 | 4,505 |
+| Open | 13,095 | 10,708 | 18,289 | 4,084 |
+
+- A call that does nothing takes about 3 ns, so calls for each line or place on the screen cost almost nothing more.
+- Typing takes longer mostly because a library counts references in a way that is safe with several threads. The longest key took
+  0.3 ms, of the 4 ms that Coiman allows.
+- Text that goes to CM is copied and checked, which shows when a file is opened and with 1,000 edits. Text that comes back is not copied.
+- The C compiler matters: with `gcc`, which the crate `cc` takes on Linux, the same calls took up to twice as long as with
+  `clang`, which CM prefers. `rust/build.rs` asks for `clang`.
+- A mistake that makes CM panic ends the whole program. Coiman can catch a panic in Rust, and could not catch this one.
+
 ## Lines
 
 Only `\n` ends a line here, as in Coiman. The comparison found that Coiman did not keep to that: a form feed, a lone `\r` and
