@@ -149,4 +149,59 @@ mod tests {
         assert_eq!(replace_in_text("ab\r\nb\r\n", &end, "c").unwrap().0, "ac\r\nc\r\n");
         assert_eq!(replace_in_text("xyz", &opts("q"), "r").unwrap(), ("xyz".to_owned(), 0));
     }
+
+    fn pattern(query: &str) -> FindOptions {
+        FindOptions { regex: true, ..opts(query) }
+    }
+
+    #[test]
+    fn finds_nothing_in_empty_texts_or_with_empty_queries() {
+        assert_eq!(find_all("", &opts("a"), 10).unwrap(), []);
+        assert_eq!(find_all("abc", &opts(""), 10).unwrap(), []);
+        assert_eq!(find_all("abc", &pattern(""), 10).unwrap(), []);
+        assert_eq!(find_all("aaa", &opts("a"), 0).unwrap(), []);
+        // A pattern that is wrong is an error even when nothing is asked for.
+        assert!(find_all("aaa", &pattern("("), 0).is_err());
+        assert_eq!(replace_in_text("", &opts("a"), "b").unwrap(), (String::new(), 0));
+        assert_eq!(replace_in_text("abc", &opts(""), "b").unwrap(), ("abc".to_owned(), 0));
+    }
+
+    #[test]
+    fn letters_beyond_ascii() {
+        assert_eq!(find_all("É é e", &opts("é"), 10).unwrap(), [(0, 1), (2, 3)]);
+        let case = FindOptions { match_case: true, ..opts("é") };
+        assert_eq!(find_all("É é e", &case, 10).unwrap(), [(2, 3)]);
+        assert_eq!(find_all("Привет", &opts("ПРИВЕТ"), 10).unwrap(), [(0, 6)]);
+        // `é` is part of the word, so `caf` alone isn't one.
+        let word = FindOptions { whole_word: true, ..opts("caf") };
+        assert_eq!(find_all("café caf", &word, 10).unwrap(), [(5, 8)]);
+        // Characters of four bytes count as one.
+        assert_eq!(find_all("😀 x 日x", &opts("x"), 10).unwrap(), [(2, 3), (5, 6)]);
+        assert_eq!(replace_in_text("😀 É 日", &opts("é"), "ñ").unwrap(), ("😀 ñ 日".to_owned(), 1));
+    }
+
+    #[test]
+    fn leaves_out_matches_without_characters() {
+        assert_eq!(find_all("baac", &pattern("a*"), 10).unwrap(), [(1, 3)]);
+        assert_eq!(find_all("a\nb", &pattern("^"), 10).unwrap(), []);
+        // They don't count towards the limit.
+        assert_eq!(find_all("bbba", &pattern("a*"), 1).unwrap(), [(3, 4)]);
+        assert_eq!(replace_in_text("baac", &pattern("a*"), "x").unwrap(), ("bxc".to_owned(), 1));
+    }
+
+    #[test]
+    fn replaces_with_names_and_groups_that_had_no_part() {
+        assert_eq!(replace_in_text("k=v", &pattern(r"(?<n>\w)="), "${n}s: ").unwrap().0, "ks: v");
+        assert_eq!(replace_in_text("a b", &pattern("(a)|(b)"), "[$1|$2]").unwrap().0, "[a|] [|b]");
+        assert_eq!(replace_in_text("a", &pattern("a"), "$9$nope$$").unwrap().0, "$");
+        // Without the braces, the letters after the name belong to it.
+        assert_eq!(replace_in_text("a", &pattern("(a)"), "$1x-${1}x").unwrap().0, "-ax");
+    }
+
+    #[test]
+    fn lines_that_end_with_crlf() {
+        assert_eq!(find_all("ab\r\nab", &pattern("^a"), 10).unwrap(), [(0, 1), (4, 5)]);
+        assert_eq!(find_all("ab\r\ncd", &pattern(".+"), 10).unwrap(), [(0, 2), (4, 6)]);
+        assert_eq!(find_all("b\nb\r\nb", &pattern("b$"), 10).unwrap(), [(0, 1), (2, 3), (5, 6)]);
+    }
 }
