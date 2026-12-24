@@ -2,11 +2,11 @@ name: macOS
 
 # Checks Coiman IDE on a Mac (clippy and the tests), builds it for Apple silicon and Intel as
 # one program, packs it as "Coiman IDE.app" in a disk image and a zip, and starts it to see it
-# stays up. A v* tag also attaches the image and the zip to that release.
+# stays up. It runs for main and v* tags only, or by hand. A v* tag also attaches the image and the zip to that release.
 on:
   push:
     tags: ["v*"]
-    branches: ["**"]
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:

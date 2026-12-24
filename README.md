@@ -89,7 +89,7 @@ behind them. They are in `%APPDATA%\coiman-ide` on Windows, and `$XDG_CONFIG_HOM
 
 Version 0.10, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
 built and installed by the release's own checks, with fewer people trying them by hand. The macOS
-app is new: it is built, tested and started on a Mac by each push's checks, but no one has used it
+app is new: it is built, tested and started on a Mac by the checks of `main` and of each release, but no one has used it
 day to day yet. If something doesn't work on your Mac, please
 [open an issue](https://github.com/ManuelCoimbra/coiman-ide/issues) saying what.
 
