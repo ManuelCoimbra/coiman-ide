@@ -18,8 +18,7 @@ Coiman does not use it. It is measured inside CM, and called from Rust
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository. Calls from Rust need `@export`, which is on the branch `claude/wonderful-lamport-a7ekhq` there (`6fba354`) and in no
-version yet: its compiler also says 0.19.12. Tested on Linux x64 only.
+repository (0.19.13 is `718b6d4`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                    # the first time also builds coiman-core, some minutes
