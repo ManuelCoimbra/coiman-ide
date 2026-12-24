@@ -6,6 +6,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::SystemTime;
 
@@ -34,8 +36,17 @@ struct Tree {
 /// Each project's pom, with its dependency tree.
 type Trees = Vec<(PathBuf, Vec<DepNode>)>;
 
-/// The projects of a folder, and when each pom was changed.
-type Read = (Vec<Project>, Vec<(PathBuf, Option<SystemTime>)>);
+/// The projects of a folder, being looked for on another thread. Dropping it stops the search.
+struct Reading {
+    rx: Receiver<Vec<Project>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
 
 enum JobKind {
     EffectivePom(PathBuf),
@@ -55,8 +66,8 @@ struct Job {
 pub(crate) struct MavenState {
     projects: Vec<Project>,
     read_for: Option<PathBuf>,
-    /// The projects of `read_for`, being looked for on another thread.
-    reading: Option<Receiver<Read>>,
+    /// The search for the projects of `read_for`.
+    reading: Option<Reading>,
     /// What to do once they are there: tell Java's language server, and say how many there are.
     tell_java: bool,
     say_count: bool,
@@ -119,10 +130,6 @@ fn load_history() -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn stamp(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
-}
-
 /// Runs Maven to its end on this thread: its output, or why it failed.
 fn run_mvn(mvn: &Mvn, args: &[String], cwd: &Path) -> Result<String, String> {
     let out = quiet_command(&mvn.program)
@@ -159,18 +166,18 @@ impl CodeApp {
             self.read_maven(ctx);
         } else if self.maven.reading.is_none() && now - self.maven.checked_at > 2.0 {
             self.maven.checked_at = now;
-            let changed = self.maven.stamps.iter().any(|(p, t)| stamp(p) != *t)
+            let changed = self.maven.stamps.iter().any(|(p, t)| maven::changed_at(p) != *t)
                 || (self.maven.projects.is_empty() && root.as_deref().is_some_and(|r| r.join("pom.xml").is_file()));
             if changed {
                 self.maven.tell_java = true;
                 self.read_maven(ctx);
             }
         }
-        if let Some(rx) = &self.maven.reading
-            && let Ok(read) = rx.try_recv()
+        if let Some(reading) = &self.maven.reading
+            && let Ok(projects) = reading.rx.try_recv()
         {
             self.maven.reading = None;
-            self.maven_read(ctx, read);
+            self.maven_read(ctx, projects);
         }
         // A build or a run downloads what was missing: read the trees again until nothing is.
         let missing = |t: &Tree| !t.from_maven && maven::tree_counts(&t.nodes).1 > 0;
@@ -229,30 +236,31 @@ impl CodeApp {
         self.maven.read_for = root.clone();
         self.maven.checked_at = ctx.input(|i| i.time);
         self.maven.reading = None;
-        let Some(root) = root else { return self.maven_read(ctx, Read::default()) };
+        // Now, not once it is done: what Maven tells meanwhile is new, and stays.
+        self.maven.trees.clear();
+        self.maven.described.clear();
+        self.maven.resolving = None;
+        let Some(root) = root else { return self.maven_read(ctx, Vec::new()) };
         let (tx, rx) = mpsc::channel();
         let wake = repaint(ctx);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
         std::thread::spawn(move || {
-            let projects = maven::find_projects(&root);
-            let stamps =
-                maven::all_projects(&projects).iter().map(|p| (p.pom_path.clone(), stamp(&p.pom_path))).collect();
-            let _ = tx.send((projects, stamps));
+            let _ = tx.send(maven::find_projects(&root, || stopped.load(Ordering::Relaxed)));
             wake();
         });
-        self.maven.reading = Some(rx);
+        self.maven.reading = Some(Reading { rx, stop });
     }
 
-    fn maven_read(&mut self, ctx: &egui::Context, (projects, stamps): Read) {
+    fn maven_read(&mut self, ctx: &egui::Context, projects: Vec<Project>) {
+        self.maven.stamps = maven::all_projects(&projects).iter().map(|p| (p.pom_path.clone(), p.changed)).collect();
         self.maven.projects = projects;
-        self.maven.stamps = stamps;
         if std::mem::take(&mut self.maven.tell_java) {
             self.pom_changed();
         }
         if std::mem::take(&mut self.maven.say_count) {
             self.status = Some(t!("Maven: {count} project(s)", count = self.maven.stamps.len()));
         }
-        self.maven.trees.clear();
-        self.maven.described.clear();
         if self.maven.projects.is_empty() {
             return;
         }
@@ -344,9 +352,19 @@ impl CodeApp {
     fn need_project(&mut self) -> Option<Project> {
         let p = self.maven_project();
         if p.is_none() {
-            self.status = Some(t!("No Maven project here: open a folder with a pom.xml").to_owned());
+            self.say_no_project();
         }
         p
+    }
+
+    /// There is no project, or it is not known yet: then the count follows when it is.
+    fn say_no_project(&mut self) {
+        self.status = Some(if self.maven.reading.is_some() {
+            self.maven.say_count = true;
+            format!("Maven: {}", t!("Reading..."))
+        } else {
+            t!("No Maven project here: open a folder with a pom.xml").to_owned()
+        });
     }
 
     /// Maven: Run Goal... — phases, the plugins' goals, recent custom goals, or a new one.
@@ -919,7 +937,7 @@ impl CodeApp {
         self.sidebar_view = SidebarView::Explorer;
         self.maven.open = true;
         if !self.has_maven() {
-            self.status = Some(t!("No Maven project here: open a folder with a pom.xml").to_owned());
+            self.say_no_project();
         }
     }
 

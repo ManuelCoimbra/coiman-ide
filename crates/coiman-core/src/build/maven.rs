@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use quick_xml::Reader;
 use quick_xml::events::Event;
@@ -523,6 +524,13 @@ pub struct Project {
     pub pom_path: PathBuf,
     pub pom: Pom,
     pub modules: Vec<Project>,
+    /// When the pom was changed, as of just before it was read: one saved since then differs.
+    pub changed: Option<SystemTime>,
+}
+
+/// When a file was changed.
+pub fn changed_at(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 impl Project {
@@ -554,6 +562,7 @@ impl Project {
 }
 
 fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
+    let changed = changed_at(pom_path);
     let text = std::fs::read_to_string(pom_path).ok()?;
     let pom = parse_pom(&text);
     if pom.artifact_id.is_empty() {
@@ -572,13 +581,13 @@ fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
     } else {
         Vec::new()
     };
-    Some(Project { pom_path: pom_path.to_path_buf(), pom, modules })
+    Some(Project { pom_path: pom_path.to_path_buf(), pom, modules, changed })
 }
 
 /// The Maven projects under `root`: its own pom with its modules, else poms found a few
 /// folders down (several projects side by side). Build output and hidden folders are
 /// skipped, not even listed: `node_modules` can hold a hundred thousand folders.
-pub fn find_projects(root: &Path) -> Vec<Project> {
+pub fn find_projects(root: &Path, stop: impl Fn() -> bool) -> Vec<Project> {
     if let Some(p) = read_project(&root.join("pom.xml"), 0) {
         return vec![p];
     }
@@ -597,7 +606,7 @@ pub fn find_projects(root: &Path) -> Vec<Project> {
             seen.insert(p.dir());
             out.push(p);
         }
-        if out.len() >= 50 {
+        if out.len() >= 50 || stop() {
             break;
         }
     }
@@ -1520,7 +1529,7 @@ mod tests {
             deps(&[("g", "a", "1"), ("g", "b", "1"), ("g", "t", "1"), ("g", "missing", "3")])
         );
         std::fs::write(dir.join("pom.xml"), &pom).unwrap();
-        let project = find_projects(&dir).remove(0);
+        let project = find_projects(&dir, || false).remove(0);
         let tree = Resolver::new(repo.clone()).resolve(&project);
         assert_eq!(tree.len(), 4);
         // a -> c 1 (nearest first, breadth first), d not downloaded.
@@ -1566,7 +1575,7 @@ mod tests {
             <dependencies><dependency><groupId>g</groupId><artifactId>lib</artifactId><exclusions><exclusion><groupId>x</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>\
             <dependency><groupId>g</groupId><artifactId>fromBom</artifactId></dependency></dependencies></project>";
         std::fs::write(dir.join("pom.xml"), pom).unwrap();
-        let project = find_projects(&dir).remove(0);
+        let project = find_projects(&dir, || false).remove(0);
         let tree = Resolver::new(repo.clone()).resolve(&project);
         assert_eq!(tree[0].coordinates(), "g:lib:5", "version from the parent's management, with its property");
         assert_eq!(tree[0].children.len(), 1, "x:gone excluded");
@@ -1590,7 +1599,7 @@ mod tests {
             "<project><parent><groupId>g</groupId><artifactId>top</artifactId><version>1</version></parent><artifactId>core</artifactId></project>",
         )
         .unwrap();
-        let projects = find_projects(&dir);
+        let projects = find_projects(&dir, || false);
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].modules.len(), 1);
         assert_eq!(projects[0].modules[0].pom.coordinates(), "g:core:1");
@@ -1612,8 +1621,16 @@ mod tests {
                 format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version></project>");
             std::fs::write(dir.join(at).join("pom.xml"), pom).unwrap();
         }
-        let found: Vec<String> = find_projects(&dir).iter().map(|p| p.pom.coordinates()).collect();
+        let found: Vec<String> = find_projects(&dir, || false).iter().map(|p| p.pom.coordinates()).collect();
         assert_eq!(found, ["g:two:1", "g:one:1"]);
+        assert!(find_projects(&dir, || true).is_empty(), "stopped at once");
+
+        // A pom saved after it was read differs from what was found.
+        let one = find_projects(&dir, || false).remove(1);
+        assert_eq!(one.changed, changed_at(&one.pom_path));
+        let later = one.changed.unwrap() + std::time::Duration::from_secs(5);
+        std::fs::File::options().write(true).open(&one.pom_path).unwrap().set_modified(later).unwrap();
+        assert_ne!(one.changed, changed_at(&one.pom_path));
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
@@ -1762,7 +1779,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let project = find_projects(&dir).remove(0);
+        let project = find_projects(&dir, || false).remove(0);
         let env = Environment {
             os_name: "windows 11".into(),
             os_arch: "amd64".into(),
