@@ -1,0 +1,14 @@
+# ropey as Coiman asks for it, where only `\n` ends a line. The crate oxc, which Coiman uses too, asks for ropey with more
+# line ends, and Cargo builds one ropey with what everyone asks for. This one has nothing to turn on.
+[package]
+name = "ropey"
+version = "1.6.1"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+simd = ["real/simd"]
+
+[dependencies]
+real = { package = "ropey", git = "https://github.com/cessen/ropey", rev = "d41ee247f2f097c7f9c8e4730b7dd884734f1ee5", default-features = false }

@@ -1,0 +1,131 @@
+// Measures the buffer: `bench <file>`. `rust/src/bin/bench.rs` does the same steps with Coiman's.
+
+import std.time
+import buffer.{Buffer, Selection}
+
+fn show(name: String, all: Int[]) {
+    var sorted = all
+    sorted.sort()
+    let at = |p: Int| {
+        let tenths = sorted[(sorted.len() - 1) * p / 100] / 100
+        "{tenths / 10}.{tenths % 10}"
+    }
+    print("{name}\t{at(50)}\t{at(99)}\t{at(100)}")
+}
+
+fn memory(name: String) {
+    let Ok(status) = read_file("/proc/self/status") else { panic("Linux only") }
+    for line in status.lines() {
+        if line.starts_with("VmRSS:") { print("{name}\t{line.slice(6, line.len()).trim().split(" ")[0]}") }
+    }
+}
+
+fn main() {
+    let Ok(text) = read_file(args()[0]) else { panic("no such file") }
+    memory("memory: the text alone")
+    var b = Buffer.new(text)
+    memory("memory: and the buffer")
+    b.track_syntax_edits()
+    let lines = b.len_lines()
+    let size = b.len_chars()
+    let middle = b.line_end(lines / 2)
+    // Keeps what is only made to be measured.
+    var kept = 0
+
+    var t: Int[] = []
+    for _ in 0..9 {
+        let start = time.ticks()
+        kept += Buffer.new(text).len_lines()
+        t.push(time.ticks() - start)
+    }
+    show("open", t)
+    t = []
+    var pos = middle
+    for _ in 0..5000 {
+        let start = time.ticks()
+        b.set_single(Selection.cursor(pos))
+        b.insert("x")
+        pos += 1
+        kept += b.take_syntax_edits().len()
+        t.push(time.ticks() - start)
+    }
+    show("type a letter", t)
+    t = []
+    for _ in 0..5000 {
+        let start = time.ticks()
+        b.delete_backward(false)
+        kept += b.take_syntax_edits().len()
+        t.push(time.ticks() - start)
+    }
+    show("delete a letter", t)
+    memory("memory: and 1000 undo steps in one place")
+    t = []
+    for _ in 0..900 {
+        let start = time.ticks()
+        b.undo()
+        t.push(time.ticks() - start)
+    }
+    show("undo", t)
+    t = []
+    for _ in 0..900 {
+        let start = time.ticks()
+        b.redo()
+        t.push(time.ticks() - start)
+    }
+    show("redo", t)
+    t = []
+    for i in 0..5000 {
+        let start = time.ticks()
+        b.set_single(Selection.cursor(i * 7919 % size))
+        b.insert("x")
+        kept += b.take_syntax_edits().len()
+        t.push(time.ticks() - start)
+    }
+    show("type at another place", t)
+    memory("memory: and 1000 undo steps all over")
+    t = []
+    for i in 0..2000 {
+        let start = time.ticks()
+        let first = i * 7919 % (lines - 60)
+        for line in first..first + 50 { kept += b.line_text(line).len() }
+        t.push(time.ticks() - start)
+    }
+    show("50 lines to show", t)
+    t = []
+    for i in 0..200 {
+        let start = time.ticks()
+        for n in 0..1000 { kept += b.char_to_line((i * 1000 + n) * 7919 % size) }
+        t.push(time.ticks() - start)
+    }
+    show("line of 1000 places", t)
+    t = []
+    for i in 0..200 {
+        let start = time.ticks()
+        var all: Selection[] = []
+        for n in 0..100 { all.push(Selection.cursor((n * 97 + i) * 31 % size)) }
+        b.set_selections(all, 0)
+        b.insert("y")
+        kept += b.take_syntax_edits().len()
+        t.push(time.ticks() - start)
+    }
+    show("type with 100 cursors", t)
+    t = []
+    for i in 0..20 {
+        let start = time.ticks()
+        var edits: (Int, Int, String)[] = []
+        for n in 0..1000 { edits.push((n * (size / 1000), n * (size / 1000) + 3, "edit {i}")) }
+        b.apply_edits(edits)
+        kept += b.take_syntax_edits().len()
+        t.push(time.ticks() - start)
+    }
+    show("1000 edits in one step", t)
+    t = []
+    for _ in 0..9 {
+        let start = time.ticks()
+        kept += b.text().len()
+        t.push(time.ticks() - start)
+    }
+    show("the whole text", t)
+    memory("memory: at the end")
+    if kept == 0 { print("nothing was done") }
+}

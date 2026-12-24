@@ -1,0 +1,455 @@
+// A text that is cheap to change and cheap to copy, however long it is: a tree with pieces of it as its leaves.
+// A change makes new nodes on the way to the leaf and shares all others, so a copy from before it, such as an undo
+// step, costs only what differs. Places are in characters, and a line ends with `\n` only, as in the crate ropey
+// that Coiman uses.
+
+// The most bytes in a leaf, and what a new one gets, so that there is space for typing.
+const MAX_LEAF = 1024
+const NEW_LEAF = 768
+const MAX_KIDS = 16
+
+struct Size {
+    bytes: Int,
+    chars: Int,
+    // How many `\n`.
+    breaks: Int,
+}
+
+struct Part {
+    size: Size,
+    node: Node,
+}
+
+enum Node {
+    Leaf(String)
+    // All kids are equally deep, and none is empty.
+    Inner(Part[])
+}
+
+pub struct Rope {
+    root: Part,
+}
+
+fn leaf(text: String) -> Part {
+    var breaks = 0
+    for i in 0..text.len() { if text.byte_at(i) == b'\n' { breaks += 1 } }
+    Part { size: Size { bytes: text.len(), chars: text.char_count(), breaks }, node: Node.Leaf(text) }
+}
+
+fn inner(kids: Part[]) -> Part {
+    var (bytes, chars, breaks) = (0, 0, 0)
+    for kid in kids {
+        bytes += kid.size.bytes
+        chars += kid.size.chars
+        breaks += kid.size.breaks
+    }
+    Part { size: Size { bytes, chars, breaks }, node: Node.Inner(kids) }
+}
+
+fn continues(byte: Int) -> Bool { byte & 0xC0 == 0x80 }
+
+// The text as leaves; none if it is empty.
+fn leaves(text: String) -> Part[] {
+    let size = text.len()
+    if size == 0 { return [] }
+    if size <= MAX_LEAF { return [leaf(text)] }
+    var out: Part[] = []
+    var start = 0
+    while start < size {
+        // What is left goes into two leaves of the same size at the end, not into a large and a tiny one.
+        let left = size - start
+        var end = if left <= NEW_LEAF { size } else if left < NEW_LEAF * 2 { start + left / 2 } else { start + NEW_LEAF }
+        while end < size && continues(text.byte_at(end)) { end += 1 }
+        out.push(leaf(text.slice(start, end)))
+        start = end
+    }
+    out
+}
+
+// These nodes as the kids of as many nodes as it takes.
+fn grouped(parts: Part[]) -> Part[] {
+    let count = parts.len()
+    if count == 0 { return [] }
+    if count <= MAX_KIDS { return [inner(parts)] }
+    let groups = (count * 4 + MAX_KIDS * 3 - 1) / (MAX_KIDS * 3)
+    var out: Part[] = []
+    for g in 0..groups { out.push(inner(parts.slice(count * g / groups, count * (g + 1) / groups))) }
+    out
+}
+
+// Where the character `at` starts in the text of a leaf.
+fn byte_of(text: String, size: Size, at: Int) -> Int {
+    if size.bytes == size.chars { return at }
+    if at == size.chars { return size.bytes }
+    var left = at
+    var i = 0
+    loop {
+        if !continues(text.byte_at(i)) {
+            if left == 0 { return i }
+            left -= 1
+        }
+        i += 1
+    }
+}
+
+// Adds a node, or puts it together with the last one if one of them is small.
+fn add(var out: Part[], part: Part) {
+    if let Some(last) = out.last() {
+        match (last.node, part.node) {
+            (Leaf(a), Leaf(b)) => {
+                let (n, m) = (a.len(), b.len())
+                if n + m <= NEW_LEAF && (n < MAX_LEAF / 4 || m < MAX_LEAF / 4) {
+                    out[out.len() - 1] = Part { size: sum(last.size, part.size), node: Node.Leaf(a + b) }
+                    return
+                }
+            }
+            (Inner(a), Inner(b)) => {
+                let (n, m) = (a.len(), b.len())
+                if n + m <= MAX_KIDS && (n < MAX_KIDS / 4 || m < MAX_KIDS / 4) {
+                    var both = a
+                    both.extend(b)
+                    out[out.len() - 1] = Part { size: sum(last.size, part.size), node: Node.Inner(both) }
+                    return
+                }
+            }
+            _ => {}
+        }
+    }
+    out.push(part)
+}
+
+fn sum(a: Size, b: Size) -> Size {
+    Size { bytes: a.bytes + b.bytes, chars: a.chars + b.chars, breaks: a.breaks + b.breaks }
+}
+
+// What takes the place of a node, equally deep, when the characters from `start` to `end` in it become `text`.
+fn edited(part: Part, start: Int, end: Int, text: String) -> Part[] {
+    match part.node {
+        Leaf(old) => {
+            let from = byte_of(old, part.size, start)
+            let to = if end == start { from } else { byte_of(old, part.size, end) }
+            leaves(old.slice(0, from) + text + old.slice(to, old.len()))
+        }
+        Inner(kids) => {
+            var out: Part[] = []
+            var at = 0
+            var i = 0
+            while at + kids[i].size.chars < start {
+                at += kids[i].size.chars
+                out.push(kids[i])
+                i += 1
+            }
+            var first = true
+            while i < kids.len() && (first || end > at) {
+                let size = kids[i].size.chars
+                if first {
+                    for p in edited(kids[i], start - at, if end < at + size { end - at } else { size }, text) { add(var out, p) }
+                } else if end < at + size {
+                    for p in edited(kids[i], 0, end - at, "") { add(var out, p) }
+                }
+                first = false
+                at += size
+                i += 1
+            }
+            if i < kids.len() { add(var out, kids[i]) }
+            for k in i + 1..kids.len() { out.push(kids[k]) }
+            grouped(out)
+        }
+    }
+}
+
+fn collect(part: Part, start: Int, end: Int, var out: String[]) {
+    match part.node {
+        Leaf(text) => {
+            if start == 0 && end == part.size.chars {
+                out.push(text)
+            } else {
+                out.push(text.slice(byte_of(text, part.size, start), byte_of(text, part.size, end)))
+            }
+        }
+        Inner(kids) => {
+            var at = 0
+            for kid in kids {
+                let size = kid.size.chars
+                if at >= end { break }
+                if at + size > start {
+                    collect(kid, if start > at { start - at } else { 0 }, if end < at + size { end - at } else { size }, var out)
+                }
+                at += size
+            }
+        }
+    }
+}
+
+impl Rope {
+    pub fn new(text: String) -> Rope { Rope { root: rooted(leaves(text)) } }
+
+    pub fn len_bytes(self) -> Int { self.root.size.bytes }
+    pub fn len_chars(self) -> Int { self.root.size.chars }
+    // One more than there are line ends.
+    pub fn len_lines(self) -> Int { self.root.size.breaks + 1 }
+
+    // The characters from `start` up to `end` become `text`.
+    pub fn replace(var self, start: Int, end: Int, text: String) {
+        if start < 0 || end < start || end > self.len_chars() {
+            panic("cannot replace {start} to {end} of {self.len_chars()} characters")
+        }
+        self.root = rooted(edited(self.root, start, end, text))
+    }
+
+    pub fn slice(self, start: Int, end: Int) -> String {
+        if start < 0 || end < start || end > self.len_chars() {
+            panic("cannot take {start} to {end} of {self.len_chars()} characters")
+        }
+        if start == end { return "" }
+        var out: String[] = []
+        collect(self.root, start, end, var out)
+        if out.len() == 1 { out[0] } else { out.join("") }
+    }
+
+    pub fn text(self) -> String { self.slice(0, self.len_chars()) }
+
+    // The leaf with the character `at`, and where it is in it. The end is in the last leaf.
+    fn find(self, at: Int) -> (Part, Int) {
+        if at < 0 || at > self.len_chars() { panic("there is no character {at} in {self.len_chars()}") }
+        var part = self.root
+        var left = at
+        loop {
+            match part.node {
+                Leaf(_) => return (part, left)
+                Inner(kids) => {
+                    var i = 0
+                    while i + 1 < kids.len() && left >= kids[i].size.chars {
+                        left -= kids[i].size.chars
+                        i += 1
+                    }
+                    part = kids[i]
+                }
+            }
+        }
+    }
+
+    // A character.
+    pub fn char(self, at: Int) -> String {
+        if at == self.len_chars() { panic("there is no character {at} in {self.len_chars()}") }
+        let (part, left) = self.find(at)
+        let Leaf(text) = part.node else { panic("a leaf was found") }
+        let start = byte_of(text, part.size, left)
+        var end = start + 1
+        while end < text.len() && continues(text.byte_at(end)) { end += 1 }
+        text.slice(start, end)
+    }
+
+    // The line that a character is in.
+    pub fn char_to_line(self, at: Int) -> Int {
+        if at < 0 || at > self.len_chars() { panic("there is no character {at} in {self.len_chars()}") }
+        var part = self.root
+        var left = at
+        var line = 0
+        loop {
+            match part.node {
+                Leaf(text) => {
+                    for i in 0..byte_of(text, part.size, left) { if text.byte_at(i) == b'\n' { line += 1 } }
+                    return line
+                }
+                Inner(kids) => {
+                    var i = 0
+                    while i + 1 < kids.len() && left >= kids[i].size.chars {
+                        left -= kids[i].size.chars
+                        line += kids[i].size.breaks
+                        i += 1
+                    }
+                    part = kids[i]
+                }
+            }
+        }
+    }
+
+    // Where a line starts, in characters and in bytes. The line after the last one starts at the end.
+    fn line_place(self, line: Int) -> (Int, Int) {
+        if line < 0 || line > self.len_lines() { panic("there is no line {line} in {self.len_lines()}") }
+        if line == 0 { return (0, 0) }
+        if line == self.len_lines() { return (self.len_chars(), self.len_bytes()) }
+        var part = self.root
+        var left = line
+        var (chars, bytes) = (0, 0)
+        loop {
+            match part.node {
+                Leaf(text) => {
+                    for i in 0..text.len() {
+                        let b = text.byte_at(i)
+                        if !continues(b) { chars += 1 }
+                        if b == b'\n' {
+                            left -= 1
+                            if left == 0 { return (chars, bytes + i + 1) }
+                        }
+                    }
+                    panic("the line is in this leaf")
+                }
+                Inner(kids) => {
+                    var i = 0
+                    while left > kids[i].size.breaks {
+                        left -= kids[i].size.breaks
+                        chars += kids[i].size.chars
+                        bytes += kids[i].size.bytes
+                        i += 1
+                    }
+                    part = kids[i]
+                }
+            }
+        }
+    }
+
+    pub fn line_to_char(self, line: Int) -> Int { self.line_place(line).0 }
+    pub fn line_to_byte(self, line: Int) -> Int { self.line_place(line).1 }
+
+    pub fn char_to_byte(self, at: Int) -> Int {
+        var part = self.root
+        var left = at
+        var bytes = 0
+        loop {
+            match part.node {
+                Leaf(text) => return bytes + byte_of(text, part.size, left)
+                Inner(kids) => {
+                    var i = 0
+                    while i + 1 < kids.len() && left >= kids[i].size.chars {
+                        left -= kids[i].size.chars
+                        bytes += kids[i].size.bytes
+                        i += 1
+                    }
+                    part = kids[i]
+                }
+            }
+        }
+    }
+
+    // The character that a byte is part of.
+    pub fn byte_to_char(self, at: Int) -> Int {
+        var part = self.root
+        var left = at
+        var chars = 0
+        loop {
+            match part.node {
+                Leaf(text) => {
+                    for i in 0..left { if !continues(text.byte_at(i)) { chars += 1 } }
+                    return if left < text.len() && continues(text.byte_at(left)) { chars - 1 } else { chars }
+                }
+                Inner(kids) => {
+                    var i = 0
+                    while i + 1 < kids.len() && left >= kids[i].size.bytes {
+                        left -= kids[i].size.bytes
+                        chars += kids[i].size.chars
+                        i += 1
+                    }
+                    part = kids[i]
+                }
+            }
+        }
+    }
+
+    // The text in pieces.
+    pub fn pieces(self) -> String[] {
+        var out: String[] = []
+        collect(self.root, 0, self.len_chars(), var out)
+        out
+    }
+
+    // Panics if the tree is not as it should be. For tests.
+    pub fn check(self) { checked(self.root) }
+}
+
+// How deep the node is.
+fn checked(part: Part) -> Int {
+    match part.node {
+        Leaf(text) => {
+            assert(text.len() <= MAX_LEAF)
+            assert(part.size.bytes == text.len() && part.size.chars == text.char_count())
+            assert(part.size.breaks == text.split("\n").len() - 1)
+            0
+        }
+        Inner(kids) => {
+            assert(!kids.is_empty() && kids.len() <= MAX_KIDS, "{kids.len()} kids")
+            let depth = checked(kids[0])
+            var size = Size { bytes: 0, chars: 0, breaks: 0 }
+            for kid in kids {
+                assert(checked(kid) == depth, "all kids are equally deep")
+                assert(kid.size.bytes > 0, "no kid is empty")
+                size = sum(size, kid.size)
+            }
+            assert(size.bytes == part.size.bytes && size.chars == part.size.chars && size.breaks == part.size.breaks)
+            depth + 1
+        }
+    }
+}
+
+// One node for all of these.
+fn rooted(parts: Part[]) -> Part {
+    var all = parts
+    while all.len() > 1 { all = grouped(all) }
+    if all.is_empty() { return leaf("") }
+    var root = all[0]
+    loop {
+        match root.node {
+            Inner([only]) => root = only
+            _ => return root
+        }
+    }
+}
+
+test "an empty text" {
+    var r = Rope.new("")
+    assert(r.len_chars() == 0 && r.len_lines() == 1 && r.text() == "")
+    r.replace(0, 0, "é\n")
+    assert(r.len_chars() == 2 && r.len_bytes() == 3 && r.len_lines() == 2)
+    r.replace(0, 2, "")
+    assert(r.text() == "" && r.line_to_char(1) == 0)
+}
+
+test "a copy keeps the text from before" {
+    let long = "línea uno\n".repeat(5000)
+    var r = Rope.new(long)
+    let before = r
+    r.replace(20000, 20005, "x")
+    r.check()
+    assert(before.text() == long)
+    assert(r.len_chars() == 49996 && r.char(20000) == "x")
+}
+
+test "random changes" {
+    var seed = 12345
+    var next = 0
+    let bits = ["a", "é", "\n", "😀", "bc", "日本\n", "\r\n", "word "]
+    var r = Rope.new("")
+    var plain: String[] = []
+    for step in 0..6000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let size = plain.len()
+        let start = if size == 0 { 0 } else { seed / 7 % (size + 1) }
+        // It grows for a time, and then gets shorter.
+        let most = if step % 3000 < 1800 { 4 } else { 60 }
+        let end = if start + seed / 11 % most < size { start + seed / 11 % most } else { size }
+        let new = bits[seed / 13 % 8].repeat(if seed / 17 % 40 == 0 { 700 } else { seed / 19 % 5 })
+        r.replace(start, end, new)
+        var after = plain.slice(0, start)
+        after.extend(new.chars())
+        after.extend(plain.slice(end, size))
+        plain = after
+        assert(r.len_chars() == plain.len())
+        if step % 50 == 0 {
+            r.check()
+            let whole = plain.join("")
+            assert(r.text() == whole)
+            let at = if plain.is_empty() { 0 } else { seed / 23 % plain.len() }
+            let before = plain.slice(0, at).join("")
+            assert(r.char_to_byte(at) == before.len() && r.byte_to_char(before.len()) == at)
+            let line = before.split("\n").len() - 1
+            assert(r.char_to_line(at) == line)
+            let line_start = before.find_last("\n").map(|i| i + 1).unwrap_or(0)
+            assert(r.line_to_byte(line) == line_start && r.line_to_char(line) == whole.slice(0, line_start).char_count())
+            assert(r.slice(at, plain.len()) == plain.slice(at, plain.len()).join(""))
+            if at < plain.len() { assert(r.char(at) == plain[at]) }
+        }
+    }
+    r.replace(0, r.len_chars(), "")
+    r.check()
+}

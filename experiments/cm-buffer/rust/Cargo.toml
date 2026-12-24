@@ -1,0 +1,18 @@
+# Compares the buffer in CM with Coiman's own. A workspace of its own, so the normal build never sees it.
+[package]
+name = "cm-buffer-compare"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+coiman-core = { path = "../../../crates/coiman-core" }
+
+[profile.release]
+lto = "thin"
+
+# See ropey/Cargo.toml.
+[patch.crates-io]
+ropey = { path = "ropey" }
+
+[workspace]

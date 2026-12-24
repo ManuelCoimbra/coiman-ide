@@ -14,7 +14,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 
 ## Proposed initial experiment
 
-[`cm-find/`](cm-find/README.md) is the first experiment, the first stage of the pilot (DEC-013). [`baseline/`](baseline/README.md) measures Coiman without CM.
+[`cm-find/`](cm-find/README.md) is the first experiment, the first stage of the pilot (DEC-013). [`baseline/`](baseline/README.md) measures Coiman without CM. [`cm-buffer/`](cm-buffer/README.md) is the second stage: the text buffer and undo.
 
 The goal is to compare a CM implementation with `crates/coiman-core/src/editor/find.rs`.
 

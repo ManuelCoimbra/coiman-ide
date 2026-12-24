@@ -147,6 +147,39 @@ The stage had to show how Rust and CM talk to each other, and it did.
 ### References
 [COMPARISON.md](COMPARISON.md), [experiments/cm-find](../../experiments/cm-find/README.md)
 
+## DEC-015. After the buffer in CM
+
+- Status: Proposed
+- Date: 2026-12-24
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The text buffer and undo work in CM and give the same results as Coiman's. A key takes about 0.02 ms, and the longest of 5,000
+took 0.3 ms, where the target is 4 ms with highlighting. Coiman's own is 2 to 5 times faster, but both are far below what one
+can notice. See [experiments/cm-buffer](../../experiments/cm-buffer/README.md).
+
+### Decision
+1. The speed of CM is good enough for the buffer of an editor.
+2. Coiman keeps its buffer in Rust. Nothing here makes Coiman better for the people who use it.
+3. The next step is in CM and not in Coiman: functions that Rust and C can call by name. Then `cm-buffer` is called from Rust
+   in the experiment, and that is measured.
+
+### Alternatives considered
+Port more first (typing, Vim mode): it would show more of the language, but not the open question, which is the call from Rust.
+Stop here: CM then stays a language for programs of its own.
+
+### Rationale
+Without such functions no part of Coiman that is asked many times for each frame can be in CM, however fast it is.
+
+### Consequences
+- It is a feature of the language, so the request follows the rule in section 6 of `docs/coiman-integration/SCOPE.md` in the CM
+  repository, and it has a decision of its own there.
+- Not shown yet: other systems than Linux x64, and what a call between Rust and CM costs.
+
+### References
+[experiments/cm-buffer](../../experiments/cm-buffer/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -172,3 +205,4 @@ The stage had to show how Rust and CM talk to each other, and it did.
 | 2026-12-23 | Created DEC-001 through DEC-012 as proposals |
 | 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
 | 2026-12-24 | Added DEC-014, approved: the outcome of the first stage |
+| 2026-12-24 | Added DEC-015 as a proposal: what follows from the buffer in CM |
