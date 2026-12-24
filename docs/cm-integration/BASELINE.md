@@ -39,8 +39,8 @@ The release program is 241 MB, with the debug information that `Cargo.toml` asks
 | `editor::safe_save::tests::links_and_read_only_stay` | It ran as root, who can write to files that are read-only | Passes as another user |
 | `convert_extension` | `NODE_PATH` led Node to a TypeScript installed for the whole machine, where the test expects none | Passes without `NODE_PATH` |
 
-Clippy (`cargo lint`, as CI runs it) stops at one warning on Linux: the constant `NO_WEBRTC` of `coiman-preview` is never
-used, because only the code for Windows uses it. The other crates have no warnings. CI runs Clippy on Windows only.
+Clippy (`cargo lint`) stops at one warning on Linux: the constant `NO_WEBRTC` of `coiman-preview` is never
+used, because only the code for Windows uses it. The other crates have no warnings. CI checks `coiman-preview` only on Windows.
 
 ### Tests of search and replace
 
