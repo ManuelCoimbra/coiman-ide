@@ -18,7 +18,7 @@ Coiman does not use it. It is measured inside CM, and called from Rust
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository (0.19.14 is `f08f09c`). Tested on Linux x64 only.
+repository (0.19.16 is `09fce73`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                    # the first time also builds coiman-core, some minutes
@@ -90,6 +90,27 @@ compare within this one.
 - The C compiler matters: with `gcc`, which the crate `cc` takes on Linux, the same calls took up to twice as long as with
   `clang`, which CM prefers. `rust/build.rs` asks for `clang`.
 - These numbers are from CM 0.19.13.
+
+### With CM 0.19.16
+
+CM 0.19.15 made `Array.insert` and `Array.remove` faster, and programs built with `gcc`. Each letter takes the oldest of 1,000 undo
+steps out of an array, so typing gained most. CM 0.19.16 corrected how threads see each other's changes on processors such as ARM;
+the buffer starts no threads.
+
+Microseconds, median of five runs taken in turns, called from Rust, 100,000 lines. Single runs differed by half
+or more. With `clang` only typing a letter is clearly faster, and the other rows changed by less than the runs differ. Compare
+within this table only.
+
+| | 0.19.14, clang | 0.19.16, clang | 0.19.14, gcc | 0.19.16, gcc | Coiman's buffer |
+|---|---|---|---|---|---|
+| Type a letter | 47 | 14 | 80 | 19 | 3.9 |
+| The same, all over the text | 57 | 14 | 98 | 19 | 6.5 |
+| Delete a letter | 12 | 10 | 29 | 18 | 2.5 |
+| Text of 50 lines to show | 144 | 125 | 381 | 162 | 61 |
+| Line of 1,000 places | 702 | 818 | 2,498 | 804 | 266 |
+| Type with 100 cursors | 1,293 | 1,666 | 3,258 | 1,471 | 214 |
+| 1,000 edits in one step | 25,961 | 22,805 | 42,890 | 23,141 | 4,425 |
+| Open | 12,775 | 10,229 | 21,428 | 14,724 | 3,332 |
 
 ### When CM panics
 
