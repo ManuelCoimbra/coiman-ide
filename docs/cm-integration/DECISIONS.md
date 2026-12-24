@@ -1,6 +1,6 @@
 # CM Integration Decision Register
 
-**Overall status:** DEC-013 and DEC-014 are approved. The others are proposals awaiting approval  
+**Overall status:** DEC-013, DEC-014 and DEC-015 are approved. The others are proposals awaiting approval  
 **Last reviewed:** 2026-12-24
 
 This document is the source of truth for decisions about the integration. A proposal is not an approved decision.
@@ -149,7 +149,7 @@ The stage had to show how Rust and CM talk to each other, and it did.
 
 ## DEC-015. After the buffer in CM
 
-- Status: Proposed
+- Status: Approved
 - Date: 2026-12-24
 - Owner: the owner of Coiman and CM
 - Reviewers: not assigned
@@ -205,4 +205,4 @@ Without such functions no part of Coiman that is asked many times for each frame
 | 2026-12-23 | Created DEC-001 through DEC-012 as proposals |
 | 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
 | 2026-12-24 | Added DEC-014, approved: the outcome of the first stage |
-| 2026-12-24 | Added DEC-015 as a proposal: what follows from the buffer in CM |
+| 2026-12-24 | Added DEC-015, approved: what follows from the buffer in CM |

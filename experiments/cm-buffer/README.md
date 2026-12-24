@@ -65,7 +65,6 @@ is still a part of it.
 
 ## Lines
 
-Only `\n` ends a line here, which is what `buffer.rs` says and `Cargo.toml` asks for. The Coiman that is built does something
-else: `oxc`, which React Preview needs, asks for `ropey` with all its line ends, and Cargo builds one `ropey` for everyone. So a
-form feed, a lone `\r`, U+000B, U+0085, U+2028 and U+2029 also end lines there. `rust/ropey` gives the comparison a `ropey`
-as Coiman asks for it. The measurements of Rust are with that one.
+Only `\n` ends a line here, as in Coiman. The comparison found that Coiman did not keep to that: a form feed, a lone `\r` and
+some others ended lines too, as another crate turned that on in `ropey`. That is fixed with a patch
+([patches/README.md](../../patches/README.md)), which the comparison uses too.

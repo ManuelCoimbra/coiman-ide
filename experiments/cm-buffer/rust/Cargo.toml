@@ -11,8 +11,8 @@ coiman-core = { path = "../../../crates/coiman-core" }
 [profile.release]
 lto = "thin"
 
-# See ropey/Cargo.toml.
+# As in Coiman: see patches/README.md.
 [patch.crates-io]
-ropey = { path = "ropey" }
+oxc_data_structures = { path = "../../../patches/oxc_data_structures" }
 
 [workspace]

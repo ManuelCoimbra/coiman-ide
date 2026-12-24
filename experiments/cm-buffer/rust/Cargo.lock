@@ -350,7 +350,7 @@ dependencies = [
  "ratex-parser",
  "ratex-types",
  "regex",
- "ropey 1.6.1",
+ "ropey",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -2240,10 +2240,8 @@ dependencies = [
 [[package]]
 name = "oxc_data_structures"
 version = "0.156.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d8e8e829b37d1654ed3fb4b4d554eac80da790a2dcea333b5f4ca3209bca795"
 dependencies = [
- "ropey 1.6.1",
+ "ropey",
 ]
 
 [[package]]
@@ -3069,14 +3067,8 @@ dependencies = [
 [[package]]
 name = "ropey"
 version = "1.6.1"
-dependencies = [
- "ropey 1.6.1 (git+https://github.com/cessen/ropey?rev=d41ee247f2f097c7f9c8e4730b7dd884734f1ee5)",
-]
-
-[[package]]
-name = "ropey"
-version = "1.6.1"
-source = "git+https://github.com/cessen/ropey?rev=d41ee247f2f097c7f9c8e4730b7dd884734f1ee5#d41ee247f2f097c7f9c8e4730b7dd884734f1ee5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93411e420bcd1a75ddd1dc3caf18c23155eda2c090631a85af21ba19e97093b5"
 dependencies = [
  "smallvec",
  "str_indices",
