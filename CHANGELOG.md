@@ -9,6 +9,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - **Deleting with several cursors closed Coiman** when two of them deleted the same text, as with
   Ctrl+Backspace and two cursors in one word, or Backspace with two in one indentation.
+- **Line numbers were wrong after a form feed**, a lone carriage return and a few rare characters: each
+  counted as the end of a line, which it isn't for Git and compilers.
 
 ## [0.11.1] - 2026-12-24
 

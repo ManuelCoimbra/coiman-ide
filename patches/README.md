@@ -41,3 +41,17 @@ following the Unicode Bidirectional Algorithm through the `unicode-bidi` crate:
 - A section's `extra_letter_spacing` is kept in such a row, after each letter.
 
 See docs/RIGHT-TO-LEFT.md.
+
+## oxc_data_structures 0.156.0
+
+A part of oxc, which turns TSX into JavaScript for React Preview. License: MIT, as the original
+(<https://github.com/oxc-project/oxc>).
+
+The change is one line in `Cargo.toml`: `default-features = false` for `ropey`. Cargo builds one
+`ropey` for the whole program, with the features that anyone asks for. With the default ones a form
+feed, a lone `\r`, U+000B, U+0085, U+2028 and U+2029 end a line, and they did in the editor too, whose
+line numbers then weren't those of Git and compilers. In oxc it only changes the lines it counts in
+code with such characters.
+
+Its version must be the one `oxc_transformer` asks for: with another, Cargo leaves the patch out, and
+the test `only_a_line_feed_ends_a_line` in `buffer.rs` fails.
