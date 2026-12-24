@@ -1,7 +1,7 @@
 # Comparison: search in Rust and in CM
 
 **Status:** Phase 3 of the [execution plan](EXECUTION_PLAN.md), measured on 2026-12-24 on Linux x64. The decision that follows
-from it (Phase 4) is proposed as DEC-014 in [DECISIONS.md](DECISIONS.md).
+from it (Phase 4) is DEC-014 in [DECISIONS.md](DECISIONS.md).
 
 ## In short
 

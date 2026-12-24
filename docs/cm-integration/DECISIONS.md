@@ -1,6 +1,6 @@
 # CM Integration Decision Register
 
-**Overall status:** DEC-013 is approved. The others are proposals awaiting approval  
+**Overall status:** DEC-013 and DEC-014 are approved. The others are proposals awaiting approval  
 **Last reviewed:** 2026-12-24
 
 This document is the source of truth for decisions about the integration. A proposal is not an approved decision.
@@ -117,7 +117,7 @@ It keeps the risk of the protocol apart from the question of whether the languag
 
 ## DEC-014. Outcome of the first stage
 
-- Status: Proposed
+- Status: Approved
 - Date: 2026-12-24
 - Owner: the owner of Coiman and CM
 - Reviewers: not assigned
@@ -171,4 +171,4 @@ The stage had to show how Rust and CM talk to each other, and it did.
 |---|---|
 | 2026-12-23 | Created DEC-001 through DEC-012 as proposals |
 | 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
-| 2026-12-24 | Added DEC-014 as a proposal: the outcome of the first stage |
+| 2026-12-24 | Added DEC-014, approved: the outcome of the first stage |

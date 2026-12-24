@@ -20,7 +20,7 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 ## Current status
 
 - The baseline (Phase 0) is measured on Linux. The pilot has two stages, approved as DEC-013. The rest is still a proposal.
-- The first stage works on Linux: [experiments/cm-find](../../experiments/cm-find/README.md). It was compared with Rust in [COMPARISON.md](COMPARISON.md), and DEC-014 proposes what follows from it.
+- The first stage works on Linux: [experiments/cm-find](../../experiments/cm-find/README.md). It was compared with Rust in [COMPARISON.md](COMPARISON.md), and DEC-014 says what follows from it: `find.rs` stays, and the second stage starts.
 - The current Coiman architecture remains based on a Cargo workspace.
 - Logic that does not depend on the graphical interface belongs in `crates/coiman-core`.
 - The Rust search and replace engine is located at `crates/coiman-core/src/editor/find.rs`.
@@ -34,4 +34,4 @@ Do not treat protocol examples as an existing implementation. Do not add CM to t
 
 ## First step
 
-The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. Next is the decision about the first stage (Phase 4), DEC-014. Keep the existing Rust implementation unchanged during the comparison.
+The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. Next is the second stage: the text buffer and undo, in CM alone. Keep the existing Rust implementation unchanged during the comparison.
