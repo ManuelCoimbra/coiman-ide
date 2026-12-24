@@ -83,58 +83,62 @@ impl Measured for Buffer {
     }
 }
 
+/// Every place here is in the text.
+const GOOD: &str = "no panic in CM";
+
 impl Measured for CmBuffer {
     fn open(text: &str) -> Self {
-        CmBuffer::new(text)
+        CmBuffer::new(text).expect(GOOD)
     }
     fn track(&mut self) {
-        self.track_syntax_edits();
+        self.track_syntax_edits().expect(GOOD);
     }
     fn take_edits(&mut self) -> usize {
-        self.take_syntax_edits()
+        self.take_syntax_edits().expect(GOOD)
     }
     fn version(&self) -> i64 {
-        self.version()
+        self.version().expect(GOOD)
     }
     fn len_lines(&self) -> usize {
-        self.len_lines()
+        self.len_lines().expect(GOOD)
     }
     fn len_chars(&self) -> usize {
-        self.len_chars()
+        self.len_chars().expect(GOOD)
     }
     fn line_end(&self, line: usize) -> usize {
-        self.line_end(line)
+        self.line_end(line).expect(GOOD)
     }
     fn char_to_line(&self, pos: usize) -> usize {
-        self.char_to_line(pos)
+        self.char_to_line(pos).expect(GOOD)
     }
     fn line_text(&self, line: usize) -> usize {
-        self.line_text(line).len()
+        self.line_text(line).expect(GOOD).len()
     }
     fn text(&self) -> usize {
-        self.text().len()
+        self.text().expect(GOOD).len()
     }
     fn cursors(&mut self, at: &[usize]) {
         let cursor = |p: &usize| Range { anchor: *p as i64, head: *p as i64 };
-        match at {
+        let set = match at {
             [pos] => self.set_selections(&[cursor(pos)], 0),
             all => self.set_selections(&all.iter().map(cursor).collect::<Vec<_>>(), 0),
-        }
+        };
+        set.expect(GOOD);
     }
     fn insert(&mut self, text: &str) {
-        self.insert(text);
+        self.insert(text).expect(GOOD);
     }
     fn delete(&mut self) {
-        self.delete_backward(false);
+        self.delete_backward(false).expect(GOOD);
     }
     fn undo(&mut self) {
-        self.undo();
+        self.undo().expect(GOOD);
     }
     fn redo(&mut self) {
-        self.redo();
+        self.redo().expect(GOOD);
     }
     fn edits(&mut self, edits: Vec<(usize, usize, String)>) {
-        self.apply_edits(&edits);
+        self.apply_edits(&edits).expect(GOOD);
     }
 }
 
