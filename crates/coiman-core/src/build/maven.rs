@@ -12,6 +12,7 @@ use quick_xml::events::Event;
 use serde_json::Value;
 
 use crate::language::lsp::servers::which;
+use crate::project::workspace::IGNORED_DIRS;
 
 /// Maven's default lifecycle phases, with `clean` and `site`, in the order the VS Code
 /// Maven extension lists them.
@@ -576,18 +577,20 @@ fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
 
 /// The Maven projects under `root`: its own pom with its modules, else poms found a few
 /// folders down (several projects side by side). Build output and hidden folders are
-/// skipped.
+/// skipped, not even listed: `node_modules` can hold a hundred thousand folders.
 pub fn find_projects(root: &Path) -> Vec<Project> {
     if let Some(p) = read_project(&root.join("pom.xml"), 0) {
         return vec![p];
     }
     let mut out = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
-    let walk = ignore::WalkBuilder::new(root).max_depth(Some(3)).build();
+    let walk = ignore::WalkBuilder::new(root)
+        .max_depth(Some(3))
+        .filter_entry(|e| e.depth() == 0 || !e.file_name().to_str().is_some_and(|n| IGNORED_DIRS.contains(&n)))
+        .build();
     for entry in walk.filter_map(Result::ok) {
         let path = entry.path();
         if path.file_name().is_some_and(|n| n == "pom.xml")
-            && !path.components().any(|c| matches!(c.as_os_str().to_str(), Some("target" | "node_modules")))
             && !seen.iter().any(|s| path.starts_with(s))
             && let Some(p) = read_project(path, 0)
         {
@@ -1595,6 +1598,23 @@ mod tests {
         let names: Vec<String> = projects[0].plugins().iter().map(Plugin::prefix).collect();
         assert_eq!(names, ["clean", "install", "deploy", "site"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn projects_side_by_side() {
+        // The folder itself may be called `target`; those inside it are build output.
+        let dir = std::env::temp_dir().join(format!("rc-maven-beside-{}", std::process::id())).join("target");
+        let _ = std::fs::remove_dir_all(&dir);
+        for at in ["one", "group/two", "node_modules/three", "one/target/four", "target/five", "a/b/too-deep"] {
+            std::fs::create_dir_all(dir.join(at)).unwrap();
+            let name = at.rsplit('/').next().unwrap();
+            let pom =
+                format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version></project>");
+            std::fs::write(dir.join(at).join("pom.xml"), pom).unwrap();
+        }
+        let found: Vec<String> = find_projects(&dir).iter().map(|p| p.pom.coordinates()).collect();
+        assert_eq!(found, ["g:two:1", "g:one:1"]);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]
