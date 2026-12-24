@@ -5,8 +5,9 @@ page lists what works differently, or not at all, on some of them. When somethin
 the change goes in this page too.
 
 Windows is where Coiman is used most and checked most: the 14-step journey of
-[STABILITY.md](STABILITY.md) was last run there on 2026-12-11. Linux and macOS are built and
-tested by CI on every change; their journey is still to be run by hand.
+[STABILITY.md](STABILITY.md) was last run there on 2026-12-11. CI runs the tests on Windows for
+`main` and pull requests, on macOS for `main` and releases, and installs and starts the Linux packages for releases and when the
+packaging changes. The journey on Linux and macOS is still to be run by hand.
 
 ## Windows
 
@@ -22,6 +23,7 @@ tested by CI on every change; their journey is still to be run by hand.
   uses WebView2. The live preview in the browser works.
 - **Files cut in another program** and pasted in Coiman are copied, not moved, and pasting files
   into another program gives no paths as text.
+- **Dragging files out** of the window into another program is Windows only for now.
 - **Folder watching** watches each folder as it is listed (inotify), so a very large project can
   reach the system's limit on watches (`fs.inotify.max_user_watches`).
 - Profiling: Python with py-spy, and anything Run can run with `perf` (from your distribution's
@@ -32,7 +34,7 @@ tested by CI on every change; their journey is still to be run by hand.
 - **The app isn't signed by Apple.** The first time, macOS refuses it: open **System Settings >
   Privacy & Security** and choose **Open Anyway** (the README has the command line way).
 - **The page in the editor** is Windows only for now (see Linux).
-- **Files cut in another program** are copied, as on Linux.
+- **Files cut in another program** are copied, and none can be dragged out, as on Linux.
 - **Profiling** works for Python files only.
 - Shortcuts use `Cmd` where the docs say `Ctrl`, and `Option` for `Alt`.
 - Programs started from the Dock don't get the terminal's `PATH`: Coiman asks the login shell for

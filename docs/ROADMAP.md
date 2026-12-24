@@ -165,8 +165,8 @@ Released on 2026-12-13. What it set out to do:
    Planned step by step in [ENVIRONMENT-AND-CHANGES.md](ENVIRONMENT-AND-CHANGES.md).
 4. **The editor**: tab groups, undo as a tree, settings per project, mouse shortcuts,
    spelling and problems in every file (**done**). The interface in Japanese, Korean and Russian is done.
-5. **Access**: larger targets, spacing, less motion, colour vision (**done**). Interface in Indonesian,
-   Turkish, German.
+5. **Access**: larger targets, spacing, less motion, colour vision, and the interface in Indonesian,
+   Turkish and German (**done**).
 6. **Converting code** between languages, both sides shown and checked to behave the same
    ([CONVERTING.md](CONVERTING.md)). C, C++, Rust, Java, Python and TypeScript to what their compilers
    make (**done**), then Python to C or C++, C to Rust and Go, and other pairs by an agent.
@@ -245,7 +245,6 @@ The release workflow already has each of these; they wait for the one-time setup
 `docs/PUBLISHING.md`, and skip quietly until then.
 
 - winget: the first version by hand, then `WINGET_TOKEN`.
-- Signed APT and RPM repository: a signing key (`REPO_GPG_KEY`) and GitHub Pages.
 - Snap Store: register the name, ask for classic confinement, `SNAPCRAFT_STORE_CREDENTIALS`.
 - AUR: an account and an SSH key (`AUR_SSH_KEY`).
 

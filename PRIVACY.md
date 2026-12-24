@@ -78,7 +78,7 @@ from where:
   There are no automatic update checks. A URL is fetched with your system's
   `curl`; a folder is read directly. Nothing is installed until you approve the
   plugin's permissions.
-  - Build tools: when Run finds a CMake project on Windows with no build tool or compiler, it
+- **Build tools.** When Run finds a CMake project on Windows with no build tool or compiler, it
   offers Ninja from github.com/ninja-build, or GCC from github.com/brechtsanders. Fixed versions,
   fetched with your system's `curl` and `tar`, and checked against a known hash. Nothing is
   downloaded until you click **Download**.

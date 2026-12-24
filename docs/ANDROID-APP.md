@@ -1,17 +1,21 @@
 # Plan: Coiman IDE as an Android app
 
-A plan, under way: step 1 is done. Before it Coiman ran on a phone two ways, neither its own: inside Termux
+A plan, under way. Step 1 is done, and since 0.11.0 the test APK has the terminal of step 4, languages and their servers from an
+Ubuntu, files of other apps, and a page that keeps clear of the system's bars. What was seen on a device, and what wasn't, is in each
+part below; [PLATFORMS.md](PLATFORMS.md) says how it works for the person who uses it.
+
+Before it Coiman ran on a phone two ways, neither its own: inside Termux
 (proot-distro, the ARM64 `.deb`, shown through Termux:X11), and the APK port in
 artcraft-android, which is no longer kept up. This plan makes an APK built from this
 repository.
 
 ## What is there already
 
-- `coiman-ide` builds for `aarch64-linux-android` and CI checks it with clippy on each push.
+- `coiman-ide` builds for `aarch64-linux-android` and CI checks it with clippy, for `main` and pull requests.
 - The hooks in [PORTING.md](PORTING.md): programs routed elsewhere (`set_command_router`),
   terminals started elsewhere (`set_terminal_starter`), a file picker, status bar items, taps.
-- Phone-sized parts: Settings on narrow screens, the on-screen keyboard
-  (`workbench.soft_keyboard`), the File Manager listing the phone's storage, a tap placing the
+- Phone-sized parts: Settings on narrow screens, Coiman's own keyboard for code
+  (`workbench.code_keyboard`), the File Manager listing the phone's storage, a tap placing the
   cursor.
 - The rest of the toolchain on this computer: the Android Rust target, Java 21, `adb`. The
   Android SDK, the NDK, Gradle and `cargo-ndk` are not here (downloads, asked for first).
@@ -67,8 +71,7 @@ now the built-in terminal, not the Termux bridge:
   the same as on the desktop. Termux, if installed, isn't needed.
 
 The error some users saw, `coiman-<n>-<hex>.pty.sh: No such file or directory` under
-`/data/data/com.termux/files/usr/tmp`, comes from the APK port, not from this repository: this
-APK has no terminal yet.
+`/data/data/com.termux/files/usr/tmp`, comes from the APK port, not from this repository.
 
 ## Steps
 

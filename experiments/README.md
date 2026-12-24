@@ -12,11 +12,15 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 - Each experiment includes tests and known limitations.
 - Do not replace Rust code without approval recorded in `docs/cm-integration/DECISIONS.md`.
 
-## Proposed initial experiment
+## The experiments
 
-[`cm-find/`](cm-find/README.md) is the first experiment, the first stage of the pilot (DEC-013). [`baseline/`](baseline/README.md) measures Coiman without CM. [`cm-buffer/`](cm-buffer/README.md) is the second stage: the text buffer and undo.
+| Folder | What it is |
+|---|---|
+| [`baseline/`](baseline/README.md) | Measures Coiman without CM |
+| [`cm-find/`](cm-find/README.md) | The first stage of the pilot (DEC-013): the search of `crates/coiman-core/src/editor/find.rs`, in a process of its own |
+| [`cm-buffer/`](cm-buffer/README.md) | The second stage: the text buffer and undo, called from Rust |
 
-The goal is to compare a CM implementation with `crates/coiman-core/src/editor/find.rs`.
+Both stages are done. DEC-014 and DEC-015 say what follows from them.
 
 ## Recommended structure
 
@@ -25,10 +29,11 @@ experiments/
   README.md
   cm-find/
     README.md
-    src/
-    tests/
-    benchmarks/
-    results/
+    cm-version    the version of CM that it needs
+    src/          the CM code
+    rust/         the Rust side, its tests and measurements
+    test.sh
+    compare.sh
 ```
 
 Create experiment files only after the CM version, execution mechanism and build commands have been confirmed.

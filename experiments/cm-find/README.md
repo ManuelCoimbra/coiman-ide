@@ -38,7 +38,7 @@ Tested on Linux x64 only. The tests with processes that misbehave need `sh`, and
 
 | Pattern | Why |
 |---|---|
-| `\p{L}`, `[[:alpha:]]`, `(?x)`, `(?U)`, `\a`, `\U00000041`, `\b{start}`, `\_`, `x{ 2 }` | `std.regex` does not have them |
+| `\p{L}`, `[[:alpha:]]`, `(?x)`, `(?U)`, `\a`, `\U00000041`, `\b{start}`, `\_`, `x{ 2 }` | `std.regex` does not have them. CM 0.20 has `\p{L}` |
 | `a**`, `a+*`, `a?+`, `a{2}{3}` | `std.regex` wants `(?:...)` around what is repeated again |
 | `a{1001}` | `std.regex` repeats by number up to 1000 times |
 | `(?<n.x>a)`, `(?<é>a)` | Names of groups have ASCII letters, digits and `_` |

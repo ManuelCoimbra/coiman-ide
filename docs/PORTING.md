@@ -63,7 +63,7 @@ the keyboard, and types what an input method commits, as the editor does.
 - eframe uses the native Activity (`android-native-activity`), without `accesskit` (eframe has it
   on Android only with GameActivity).
 
-CI checks the Android build with clippy on every push (the `android` job in `ci.yml`), so a
+CI checks the Android build with clippy for `main` and pull requests (the `android` job in `ci.yml`), so a
 change that breaks it is caught here.
 
 ## Left to the port

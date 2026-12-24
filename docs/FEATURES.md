@@ -91,13 +91,13 @@ appear, and its background work doesn't run.
 | Embedded and systems | Serial monitor, binary size, memory and disassembly views |
 | Mobile | Android |
 | Graphics | Shader problems while typing, shader preview |
-| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs, build insights, project status, mutation testing, property-based tests, fuzzing, test environments |
+| Code analysis | Class diagrams, architecture, flow, code health, project docs, overview, session statistics, profiler, coverage, run history, stack traces, rules, search by syntax tree, API docs, build insights, project status, mutation testing, property-based tests, fuzzing, test environments, code converted to what the compilers make, scripts and settings files read |
 | Git, more of it | Git Graph, history search, submodules, hooks, `.gitignore` rules |
 | Agents | Agents (opencode), MCP servers |
-| Terminal extras | Command history and Ctrl+Space suggestions |
+| Terminal extras | Command history and Ctrl+Space suggestions, routines |
 
 Installing a pack also offers its extensions, one after the other (Class Diagram,
-Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights, Project Status and Testing Extras come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client,
+Architecture, Code Health, Project Docs, Project Metadata, Benchmarks, Python Calls and Memory, API Docs, Build Insights, Project Status, Testing Extras, Convert Code and Scripts and Settings come with Code analysis, Git Graph, Git Tools, Project Snapshots and Code Review with Git, HTTP Client,
 OpenAPI and Web Extras with Web and APIs, Docker, GitHub Actions, Remote over SSH, Remote Debugging and Infrastructure Files with Containers,
 SQL Databases, Redis, MongoDB and Data Viewers with Databases, Serial Monitor and Binary Size with Embedded
 and systems, Android with Mobile, Shaders with Graphics, Terminal Commands

@@ -7,7 +7,7 @@ own, and the one-time setup each channel needs.
 
 ## What a release does
 
-Pushing a tag such as `v0.7.0` runs two workflows.
+Pushing a tag such as `v0.7.0` runs three workflows.
 
 `.github/workflows/release.yml` (Windows) makes the release and attaches:
 
@@ -29,7 +29,10 @@ opens the pull request for the new version in `microsoft/winget-pkgs`.
 - pushes both PKGBUILDs to the AUR, with the `AUR_SSH_KEY` secret;
 - attaches `flathub-<version>.tar.gz`, the files for the Flathub repository.
 
-Each of these steps is skipped, with a note in the log, while its secret is missing. Nothing
+`.github/workflows/macos.yml` tests Coiman on a Mac, builds the app for Apple silicon and Intel, and attaches the disk
+image, the zip and their checksums.
+
+Each of the steps that need a secret is skipped, with a note in the log, while its secret is missing. Nothing
 fails because a channel isn't set up yet.
 
 | Channel | Secret | One-time setup | Then each release |

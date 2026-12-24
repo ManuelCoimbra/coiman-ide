@@ -37,7 +37,7 @@ Trying things that already exist comes first: it finds mistakes in what people u
 | You have | Try | Build |
 |---|---|---|
 | An Android phone or emulator | Android: devices, logcat, shell, installing an APK | SDK and emulators, APK inspection, building and signing |
-| A Mac with Xcode | Whether Coiman builds, starts and edits there | iOS projects and simulators |
+| A Mac with Xcode | | iOS projects and simulators |
 
 ### Graphics and computing on the graphics card
 
@@ -77,9 +77,9 @@ repository.
 | Only the keyboard, or voice, or a switch | The same | What can't be reached |
 | Larger text, other colours, or less motion | The same | What is hard to see |
 | Chinese, Japanese or Korean input | Typing in the editor, the terminal and every box | |
-| Arabic, Hebrew or another right-to-left script | | Showing and editing it |
+| Arabic, Hebrew or another right-to-left script | The interface in it, and editing text in it | What is still in the wrong order or place |
 | A keyboard that isn't Latin, or isn't QWERTY | Shortcuts | Shortcuts by place |
-| Another language as your own | | The interface in it |
+| Another language as your own | The interface in it: 18 of its languages were translated by AI and nobody has read them ([TRANSLATING.md](TRANSLATING.md)) | A language it doesn't have |
 
 ### Tools tried with stand-ins only
 

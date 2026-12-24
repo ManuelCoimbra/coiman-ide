@@ -83,11 +83,12 @@ publisher yet, so this is how to know it is the one the release built.
 
 Settings (`Ctrl+,`) and keyboard shortcuts (`Ctrl+K Ctrl+S`) each have a window; **Edit as File** opens the TOML
 behind them. They are in `%APPDATA%\coiman-ide` on Windows, and `$XDG_CONFIG_HOME/coiman-ide` or
-`~/.config/coiman-ide` elsewhere, macOS included. **Coiman Dark** is the default theme.
+`~/.config/coiman-ide` elsewhere, macOS included. The default theme follows the
+system: **Coiman Dark** when it is set to dark, else **Coiman Light**.
 
 ## Where it stands
 
-Version 0.10, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
+Version 0.11, on the way to [1.0](docs/ROADMAP.md). Used and tested most on Windows; the Linux packages are
 built and installed by the release's own checks, with fewer people trying them by hand. The macOS
 app is new: it is built, tested and started on a Mac by the checks of `main` and of each release, but no one has used it
 day to day yet. If something doesn't work on your Mac, please
@@ -133,12 +134,18 @@ crates/
   coiman-core/   everything that needs no UI, tested and benchmarked headlessly
   coiman-ide/    the egui app: the window, its panels and widgets
   coiman-plugin/ the plugin publisher's tool: keys, components, signing, registries
+  coiman-preview/ the page preview, a program of its own (Windows)
+  coiman-android/ the shell around the app on Android
 plugins/
   built-in/      plugins shipped inside the app (WebAssembly)
   extensions/    the extensions that come with Coiman, one per feature, installed by pack
   examples/      example plugins
 assets/icon/     the icon: coiman.svg and what is made from it
 docs/            features, architecture, the audit
+android/, packaging/  what the Android app and the packages are made with
+patches/         crates with a change Coiman needs
+experiments/     trials with the CM language; nothing of them is in the app
+site/            the website
 scripts/         checks, benchmarks, plugin builds, data generators
 ```
 

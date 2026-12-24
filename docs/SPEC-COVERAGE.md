@@ -12,7 +12,7 @@ Each item of the revised `Coiman IDE Feature Specification`, checked against the
 Rows that need hardware, systems or programs the project doesn't have are in
 [HELP-WANTED.md](HELP-WANTED.md), for whoever has them.
 
-**Summary:** 872 items. Done 254, partial 221, missing 371,
+**Summary:** 872 items. Done 255, partial 221, missing 370,
 network 13, rules that hold 13.
 
 | Area | Done | Partial | Missing | Network | Holds |
@@ -42,7 +42,7 @@ network 13, rules that hold 13.
 | 23. Trust in what is opened and run | 3 | 1 | 10 |  |  |
 | 24. Work that is never lost | 5 | 2 | 3 |  |  |
 | 25. Attention and understanding |  | 6 | 4 |  |  |
-| 26. Reading and writing code in every way | 2 | 6 | 5 |  |  |
+| 26. Reading and writing code in every way | 3 | 6 | 4 |  |  |
 | 27. Light on the computer |  | 5 | 3 |  |  |
 | 28. Checking code nobody wrote by hand |  | 3 | 6 |  |  |
 | 29. Change that stays safe over time |  | 4 | 9 |  |  |
@@ -928,8 +928,8 @@ studied much less.
 | Larger targets | Done | `workbench.touch` |
 | Voice control | Missing | The system's own works on named controls only |
 | One-handed and sticky shortcuts | Missing |  |
-| The interface in other languages | Partial | English, French, Portuguese (Portugal and Brazil), Spanish, Simplified Chinese; status bar messages still in English; more languages in 0.11 to 0.13, right-to-left ones planned in docs/RIGHT-TO-LEFT.md |
-| Right-to-left text | Missing |  |
+| The interface in other languages | Partial | 24, right-to-left ones too; no native speaker has read eighteen of them, and the extensions' panels are in English |
+| Right-to-left text | Done | Shown, edited and mirrored ([RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md)); no native speaker has checked it |
 | Input methods (Chinese, Japanese, Korean) | Partial | In the editor and terminal; not checked with each |
 
 ## 27. Light on the computer

@@ -1,6 +1,6 @@
 # Architecture
 
-Coiman IDE is a Cargo workspace of three crates, and a set of extensions built apart from it.
+Coiman IDE is a Cargo workspace of five crates, and a set of extensions built apart from it.
 Two rules shape it: **everything that can work without a window lives in `coiman-core`**, so it
 is tested and benchmarked headlessly, and the app only draws and wires; and **everything beyond
 editing is an extension** in a pack (see Packs and extensions below), installed only when wanted.
@@ -19,6 +19,7 @@ The editor's model and services. No UI dependencies. Modules are grouped by area
 | `appearance` | themes and their schedule, fonts, file icons |
 | `terminal` | pseudo-terminals and search in their text |
 | `extensions` | the WebAssembly plugin host (`plugin`): the sandbox, permissions, approved programs and the services it offers plugins; VS Code import and compatibility; themes from Open VSX (through `curl`). Running VS Code extensions (a Node.js host and a webview server) is on the `vscode-extensions` branch |
+| `analysis` | function flow, diagrams from the code, complexity |
 | `data` | large logs, CSV and TSV tables, JSON, YAML and TOML trees, bytes, and where client programs are off `PATH` (`clients`: database clients, `adb`) |
 
 `settings`, `packs` (the packs and which commands and extensions each has) and `applog` sit at
@@ -50,6 +51,12 @@ palette, the terminal, search, the keymap, icons and themes.
 
 The plugin publisher's tool: key generation, turning a built module into a component, signing and
 publishing to a registry folder.
+
+## `crates/coiman-preview` and `crates/coiman-android`
+
+The page preview is a program of its own around WebView2 (Windows), so that its engine stays out of the editor. The
+Android crate is the library that Android loads: it sets the hooks of [PORTING.md](PORTING.md) and opens the app
+([ANDROID-APP.md](ANDROID-APP.md)).
 
 ## Packs and extensions
 

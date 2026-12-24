@@ -121,7 +121,7 @@ message and place (`rust/src/cm.rs`). A test makes CM panic in the middle of a c
 - `CmBuffer::copy` keeps the text and the undo steps from before. It copies nothing by itself, but the next change does: with a copy before
   each letter, typing took 59 to 75 µs in place of 37 to 43, and another 16 to 18 for making the copy and freeing the last one. One
   copy each time typing pauses would hardly be noticed.
-- The memory that the failed call used is not freed.
+- The memory that the failed call used is not freed. CM 0.20 frees it, if its C is compiled with `-fexceptions`; this experiment uses 0.19.16.
 - A call that does nothing took 17 ns in place of 3, because Rust asks after each call whether CM panicked. No other row of the table
   above got slower by more than the runs differ: five runs of each version, taken in turns.
 - A panic in a thread that CM started, or no memory left, still ends the program. The buffer starts no threads.

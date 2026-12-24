@@ -78,8 +78,8 @@ Integration must not introduce network dependencies into the workspace. It must 
 
 - How should the CM compiler be located on each platform?
 - Can the CM runtime be distributed with Coiman?
-- What is the process start-up cost?
+- What is the process start-up cost? About 1.4 ms on Linux ([COMPARISON.md](COMPARISON.md#other-costs)).
 - How should persistent processes be managed?
-- How should the protocol be versioned?
-- What should happen when a component fails?
+- How should the protocol be versioned? The experiment has a number in each message ([INTEGRATION_PROTOCOL.md](INTEGRATION_PROTOCOL.md)).
+- What should happen when a component fails? In the experiments, Rust gets an error and goes on. What the editor then does is open.
 - How can Android be tested without compromising the current distribution?

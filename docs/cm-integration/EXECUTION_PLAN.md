@@ -1,6 +1,6 @@
 # CM Integration Execution Plan
 
-**Status:** Proposal  
+**Status:** Proposal. Phases 0 to 4 are done for both stages of the pilot, on Linux x64: [BASELINE.md](BASELINE.md), [COMPARISON.md](COMPARISON.md), and DEC-013 to DEC-015 in [DECISIONS.md](DECISIONS.md)  
 **Rule:** Do not start a dependent phase before the previous phase meets its exit criteria.
 
 ## Phase 0. Coiman baseline

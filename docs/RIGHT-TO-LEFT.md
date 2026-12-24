@@ -1,11 +1,11 @@
 # Right-to-left text and complex scripts
 
-What Coiman IDE needs before its interface can be in Hebrew, Arabic (Darija, Masri, Levantine) and
+What Coiman IDE needed before its interface could be in Hebrew, Arabic (Darija, Masri, Levantine) and
 Urdu, which are written from right to left, and in Hindi, whose letters change shape when joined.
-These languages are planned for 0.11 (see [ROADMAP.md](ROADMAP.md)). Checked on 2026-12-06 with
-egui 0.37.
+They came with 0.11.0. The first three parts below are from before, checked on 2026-12-06 with egui 0.37;
+[What was done](#what-was-done) says how it is now.
 
-## What already works
+## What already worked
 
 egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window showed:
 
@@ -14,7 +14,7 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 - Text in a single direction reads right: "פתח קובץ" and "فتح الملف" come out from right to left.
 - `Layout::right_to_left` already puts widgets from right to left.
 
-## What doesn't
+## What didn't
 
 - **Mixed text comes out in the wrong order.** egui has no bidirectional algorithm (Unicode
   Bidi, UAX #9). "שמור את main.rs עכשיו" is drawn as if the line ran left to right, so the words
@@ -25,7 +25,7 @@ egui 0.37 shapes text with harfrust, a Rust port of HarfBuzz. A test window show
 - **Fonts.** The built-in fonts have no Arabic, Hebrew or Devanagari letters.
 - **Urdu is usually written in Nastaliq**, a sloping style. Systems seldom have a Nastaliq font.
 
-## How each is solved
+## How each was to be solved
 
 1. **Order (bidi).** The `unicode-bidi` crate, already in the build through other crates,
    splits a line into runs of one direction and puts them in display order. Tried in the test

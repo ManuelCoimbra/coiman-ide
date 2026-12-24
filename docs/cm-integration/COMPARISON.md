@@ -3,6 +3,9 @@
 **Status:** Phase 3 of the [execution plan](EXECUTION_PLAN.md), measured on 2026-12-24 on Linux x64. The decision that follows
 from it (Phase 4) is DEC-014 in [DECISIONS.md](DECISIONS.md).
 
+**Since then:** the patterns of CM 0.20 remember the combinations that they have seen, as Rust's do. The numbers here are from CM 0.19.12, and
+have not been measured again.
+
 ## In short
 
 - **CM can do the job.** `experiments/cm-find` gives what `find.rs` gives, but for some rare patterns that it refuses.
