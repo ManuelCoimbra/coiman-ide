@@ -1,0 +1,112 @@
+// Does what a script says, a step on each line, and prints the state after each: `cm-buffer <script>`.
+// `rust/src/lib.rs` does the same with Coiman's buffer.
+
+import buffer.{Buffer, Selection, SyntaxEdit, Group}
+import undo_tree.{rows}
+
+fn plain(text: String) -> String {
+    text.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\s", "\\")
+}
+
+fn shown(text: String) -> String {
+    text.replace("\\", "\\s").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+fn number(text: String) -> Int {
+    let Some(n) = text.to_int() else { panic("not a number: {text}") }
+    n
+}
+
+fn selection(text: String) -> Selection {
+    let parts = text.split(":")
+    Selection.of(number(parts[0]), number(parts[1]))
+}
+
+fn list(items: Int[]) -> String { items.map(|n| "{n}").join(",") }
+
+fn state(b: Buffer) -> String {
+    let selections = b.selections.map(|s| "{s.anchor}:{s.head}").join(",")
+    let main = b.main_selection()
+    "v{b.version} {b.len_chars()}/{b.len_lines()} u{b.undone.len()} r{b.redone.len()} b{!b.branches.is_empty()} {selections} {main.anchor}:{main.head} {shown(b.text())}"
+}
+
+fn about(b: Buffer, pos: Int) -> String {
+    let line = b.char_to_line(pos)
+    let (row, column) = b.line_col(pos)
+    "{line} {row}:{column} {b.line_start(line)}-{b.line_end(line)} {b.word_before(pos)} {b.word_after(pos)} {shown(b.line_text(line))}"
+}
+
+fn tree(b: Buffer) -> String {
+    let states = b.undo_states()
+    var out: String[] = []
+    for (s, r) in states.zip(rows(states)) {
+        let parent = s.parent.unwrap_or(-1)
+        var line = "{s.version}<{parent} {s.in_line} {r.lane} [{list(r.through)}] [{list(r.from_above)}] {r.down} {s.at.is_some()}"
+        if let Some(p) = s.parent && let Some(d) = b.change_between(p, s.version) {
+            line += " {d.line} {shown(d.removed)}>{shown(d.added)}"
+        }
+        out.push(line)
+    }
+    out.join("; ")
+}
+
+fn parser_edits(var b: Buffer) -> String {
+    let edits = b.take_syntax_edits().map(|e| match e {
+        Reset => "reset"
+        Edit(e) => "{e.start} {e.old_end} {e.new_end} {e.start_place.0}:{e.start_place.1} {e.old_end_place.0}:{e.old_end_place.1} {e.new_end_place.0}:{e.new_end_place.1}"
+    })
+    let line = b.take_edited_from().unwrap_or(-1)
+    "{line} {edits.join("; ")}"
+}
+
+fn main() {
+    let Ok(script) = read_file(args()[0]) else { panic("no such script") }
+    var b = Buffer.new("")
+    var groups: Group[] = []
+    for line in script.lines() {
+        let f = line.split("\t")
+        var said = ""
+        match f[0] {
+            "new" => {
+                b = Buffer.new(plain(f[1]))
+                b.track_syntax_edits()
+                groups = []
+            }
+            "select" => b.set_selections(f.slice(2, f.len()).map(selection), number(f[1]))
+            "add" => b.add_selection(selection(f[1]))
+            "insert" => b.insert(plain(f[1]))
+            "each" => b.insert_each(f.slice(1, f.len()).map(plain))
+            "back" => b.delete_backward(f[1] == "word")
+            "forward" => b.delete_forward(f[1] == "word")
+            "edits" => {
+                var edits: (Int, Int, String)[] = []
+                var i = 2
+                while i < f.len() {
+                    edits.push((number(f[i]), number(f[i + 1]), plain(f[i + 2])))
+                    i += 3
+                }
+                if f[1] == "joined" { b.apply_edits_joined(edits) } else { b.apply_edits(edits) }
+            }
+            "replace" => b.replace_all(plain(f[1]), selection(f[2]))
+            "endings" => b.convert_line_endings(plain(f[1]))
+            "undo" => said = "{b.undo()}"
+            "redo" => said = "{b.redo()}"
+            "end run" => b.end_undo_run()
+            "begin" => groups.push(b.begin_group())
+            "end" => b.end_group(groups.pop())
+            "go" => said = "{b.go_to_state(number(f[1]))} {b.branch_jumps}"
+            "time" => said = "{b.go_in_time(f[1] == "later")}"
+            "tabs" => b.use_tabs = f[1] == "true"
+            "about" => said = about(b, number(f[1]))
+            "tree" => said = tree(b)
+            "parser" => said = parser_edits(var b)
+            "words" => {
+                // Not the state: this is asked for every character.
+                print("{Buffer.new(plain(f[1])).word_after(0)}")
+                continue
+            }
+            _ => panic("not a step: {f[0]}")
+        }
+        print("{f[0]} {said} | {state(b)}")
+    }
+}

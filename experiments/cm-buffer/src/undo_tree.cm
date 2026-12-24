@@ -1,0 +1,247 @@
+// Undo as a tree: what was undone is not lost when something else is typed. It does what
+// `crates/coiman-core/src/editor/buffer/undo_tree.rs` does.
+
+import rope.{Rope}
+import buffer.{Buffer, Snapshot, Branch}
+
+// Texts that are kept on branches, all together.
+const MAX_BRANCHED = 1000
+// The most characters of a change that are shown.
+const SHOWN = 80
+
+// A text in the tree.
+pub struct State {
+    // Which text: greater is later.
+    pub version: Int,
+    // The text that it was made from. None for the first one that is kept.
+    pub parent: Option<Int>,
+    pub at: Option<Int>,
+    // Whether undo and redo go there now.
+    pub in_line: Bool,
+}
+
+// How to draw a row of the tree: the lane of its dot, the lanes that pass by, those from above that end in the dot, and
+// whether a line goes down.
+pub struct Row {
+    pub lane: Int,
+    pub through: Int[],
+    pub from_above: Int[],
+    pub down: Bool,
+}
+
+pub fn rows(states: State[]) -> Row[] {
+    // The text that each lane goes down to.
+    var lanes: Option<Int>[] = [None]
+    var out: Row[] = []
+    for state in states {
+        var from_above: Int[] = []
+        for l in 0..lanes.len() {
+            if lanes[l] == Some(state.version) {
+                from_above.push(l)
+                lanes[l] = None
+            }
+        }
+        var lane = 0
+        if !state.in_line {
+            if from_above.is_empty() {
+                lane = 1
+                while lane < lanes.len() && lanes[lane].is_some() { lane += 1 }
+                if lane == lanes.len() { lanes.push(None) }
+            } else {
+                lane = from_above[0]
+            }
+        }
+        var through: Int[] = []
+        for l in 0..lanes.len() { if lanes[l].is_some() { through.push(l) } }
+        lanes[lane] = state.parent
+        out.push(Row { lane, through, from_above, down: state.parent.is_some() })
+    }
+    out
+}
+
+// What a text changed in another: the first place and the last, and all between.
+pub struct Difference {
+    pub line: Int,
+    pub removed: String,
+    pub added: String,
+}
+
+fn has(all: Snapshot[], version: Int) -> Bool { all.any(|s| s.version == version) }
+
+impl Buffer {
+    // An edit follows, so what could be redone becomes a branch.
+    pub fn set_redo_aside(var self) {
+        if self.redone.is_empty() { return }
+        self.branches.push(Branch { from: self.version, redo: self.redone })
+        self.redone = []
+        self.prune_branches()
+    }
+
+    // Keeps to the limit, and drops branches from texts that are gone.
+    pub fn prune_branches(var self) {
+        if self.branches.is_empty() { return }
+        while self.branches.fold(0, |n, b| n + b.redo.len()) > MAX_BRANCHED { self.branches.remove(0) }
+        loop {
+            let known = self.branches.filter(|b| self.rope_of(b.from).is_some())
+            if known.len() == self.branches.len() { return }
+            self.branches = known
+        }
+    }
+
+    // The text of a version.
+    fn rope_of(self, version: Int) -> Option<Rope> {
+        if version == self.version { return Some(self.rope) }
+        let same = |s: Snapshot| s.version == version
+        if let Some(s) = self.undone.find(same) { return Some(s.rope) }
+        if let Some(s) = self.redone.find(same) { return Some(s.rope) }
+        for b in self.branches { if let Some(s) = b.redo.find(same) { return Some(s.rope) } }
+        None
+    }
+
+    // Every text there is, the latest first.
+    pub fn undo_states(self) -> State[] {
+        var out: State[] = []
+        var parent: Option<Int> = None
+        var line = self.undone
+        line.push(self.snapshot())
+        line.extend(self.redone.reversed())
+        for s in line {
+            out.push(State { version: s.version, parent, at: s.at, in_line: true })
+            parent = Some(s.version)
+        }
+        for b in self.branches {
+            parent = Some(b.from)
+            for s in b.redo.reversed() {
+                out.push(State { version: s.version, parent, at: s.at, in_line: false })
+                parent = Some(s.version)
+            }
+        }
+        out.sort_by_key(|s| -s.version)
+        out
+    }
+
+    // Goes to a text of the tree. Undo and redo follow its branch from then on. Says whether there is such a text.
+    pub fn go_to_state(var self, version: Int) -> Bool {
+        if self.rope_of(version).is_none() { return false }
+        if version == self.version { return true }
+        self.branch_jumps += 1
+        // The branches to take, the last first: a branch can grow out of another.
+        var path: Int[] = []
+        var wanted = version
+        while !self.in_line(wanted) {
+            let Some(branch) = self.branches.find(|b| has(b.redo, wanted)) else { return false }
+            path.push(wanted)
+            wanted = branch.from
+        }
+        self.follow_line_to(wanted)
+        while path.len() > 0 {
+            let next = path.pop()
+            let Some(at) = self.branches.position(|b| has(b.redo, next)) else { return false }
+            let branch = self.branches.remove(at)
+            if !self.redone.is_empty() { self.branches.push(Branch { from: self.version, redo: self.redone }) }
+            self.redone = branch.redo
+            self.follow_line_to(next)
+        }
+        true
+    }
+
+    fn in_line(self, version: Int) -> Bool {
+        version == self.version || has(self.undone, version) || has(self.redone, version)
+    }
+
+    fn follow_line_to(var self, version: Int) {
+        if has(self.undone, version) {
+            while self.version != version && self.undo() {}
+        } else {
+            while self.version != version && self.redo() {}
+        }
+    }
+
+    // Goes to the text made before this one, or after it, on whatever branch. Says whether there was one.
+    pub fn go_in_time(var self, later: Bool) -> Bool {
+        let states = self.undo_states()
+        let next = if later {
+            states.reversed().find(|s| s.version > self.version)
+        } else {
+            states.find(|s| s.version < self.version)
+        }
+        let Some(state) = next else { return false }
+        self.go_to_state(state.version)
+    }
+
+    // What a text changed in the one that it was made from.
+    pub fn change_between(self, parent: Int, version: Int) -> Option<Difference> {
+        Some(difference(self.rope_of(parent)?, self.rope_of(version)?))
+    }
+}
+
+// How many bytes two texts, in pieces, start with alike, or end with alike.
+fn alike(old: String[], new: String[], from_end: Bool) -> Int {
+    var (i, j, a, b, total) = (0, 0, 0, 0, 0)
+    while i < old.len() && j < new.len() {
+        let x = if from_end { old[old.len() - 1 - i] } else { old[i] }
+        let y = if from_end { new[new.len() - 1 - j] } else { new[j] }
+        let (n, m) = (x.len(), y.len())
+        let size = if n - a < m - b { n - a } else { m - b }
+        // Most pieces are the same in both.
+        if !(a == 0 && b == 0 && n == m && x == y) {
+            for k in 0..size {
+                let same = if from_end {
+                    x.byte_at(n - 1 - a - k) == y.byte_at(m - 1 - b - k)
+                } else {
+                    x.byte_at(a + k) == y.byte_at(b + k)
+                }
+                if !same { return total + k }
+            }
+        }
+        total += size
+        a += size
+        b += size
+        if a == n {
+            i += 1
+            a = 0
+        }
+        if b == m {
+            j += 1
+            b = 0
+        }
+    }
+    total
+}
+
+fn difference(old: Rope, new: Rope) -> Difference {
+    let (x, y) = (old.pieces(), new.pieces())
+    let start = old.byte_to_char(alike(x, y, false))
+    // Up to a whole character, and not over what the start has already.
+    let (n, m) = (old.len_chars(), new.len_chars())
+    let most = (if n < m { n } else { m }) - start
+    let end_byte = old.len_bytes() - alike(x, y, true)
+    var end = old.byte_to_char(end_byte)
+    if old.char_to_byte(end) < end_byte { end += 1 }
+    let tail = if n - end < most { n - end } else { most }
+    let part = |rope: Rope, end: Int| rope.slice(start, if end - start > SHOWN { start + SHOWN } else { end })
+    Difference { line: new.char_to_line(start), removed: part(old, n - tail), added: part(new, m - tail) }
+}
+
+test "what was undone stays on a branch" {
+    var b = Buffer.new("")
+    b.insert("one")
+    b.insert("two")
+    let two = b.version
+    b.undo()
+    b.insert("three")
+    assert(b.text() == "onethree" && b.redone.is_empty() && b.branches.len() == 1)
+    assert(b.go_to_state(two) && b.text() == "onetwo")
+    assert(b.go_in_time(true) && b.text() == "onethree")
+    assert(rows(b.undo_states()).map(|r| r.lane) == [0, 1, 0, 0])
+    assert(!b.go_to_state(99))
+}
+
+test "what a text changed" {
+    for (old, new, removed, added) in [
+        ("é", "è", "é", "è"), ("aaa", "aa", "a", ""), ("", "abc", "", "abc"), ("xéy", "xÃ©y", "é", "Ã©"), ("a—b", "a–b", "—", "–"),
+    ] {
+        let d = difference(Rope.new(old), Rope.new(new))
+        assert(d.removed == removed && d.added == added, "{old} {new}: {d.removed} {d.added}")
+    }
+}

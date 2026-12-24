@@ -1,0 +1,21 @@
+# Compares the buffer in CM with Coiman's own. A workspace of its own, so the normal build never sees it.
+[package]
+name = "cm-buffer-compare"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+coiman-core = { path = "../../../crates/coiman-core" }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+lto = "thin"
+
+# As in Coiman: see patches/README.md.
+[patch.crates-io]
+oxc_data_structures = { path = "../../../patches/oxc_data_structures" }
+
+[workspace]

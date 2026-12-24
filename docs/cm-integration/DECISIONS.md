@@ -1,6 +1,6 @@
 # CM Integration Decision Register
 
-**Overall status:** DEC-013 is approved. The others are proposals awaiting approval  
+**Overall status:** DEC-013, DEC-014 and DEC-015 are approved. The others are proposals awaiting approval  
 **Last reviewed:** 2026-12-24
 
 This document is the source of truth for decisions about the integration. A proposal is not an approved decision.
@@ -115,6 +115,74 @@ It keeps the risk of the protocol apart from the question of whether the languag
 ### References
 [EXECUTION_PLAN.md](EXECUTION_PLAN.md), [BASELINE.md](BASELINE.md)
 
+## DEC-014. Outcome of the first stage
+
+- Status: Approved
+- Date: 2026-12-24
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The first stage of the pilot (DEC-013) works and was compared with Rust in [COMPARISON.md](COMPARISON.md). CM gives the same
+results. It is too slow for the find bar, which searches after every key on the thread that draws.
+
+### Decision
+1. `find.rs` stays. `experiments/cm-find` stays an experiment, and is not developed further for now.
+2. A process with JSON is kept for work that is done now and then, not for work at every key or every frame.
+3. The second stage, the text buffer and undo, can start. It is written and measured inside CM first, without a process
+   between it and Rust, as an editor asks its buffer many times for each frame.
+
+### Alternatives considered
+Make `std.regex` as fast as Rust first: a large change, and the messages would still cost more than the search. Stop here:
+then the question of the second stage, whether CM is fit for the core of an editor, stays open.
+
+### Rationale
+The stage had to show how Rust and CM talk to each other, and it did.
+
+### Consequences
+- If the buffer in CM is good enough, Rust has to call it without a process. CM 0.19 has no functions that C or Rust can
+  call by name (specification, section 13), so that would be needed first.
+- DEC-004 and DEC-005 (a process, JSON) hold for the experiment only.
+
+### References
+[COMPARISON.md](COMPARISON.md), [experiments/cm-find](../../experiments/cm-find/README.md)
+
+## DEC-015. After the buffer in CM
+
+- Status: Approved
+- Date: 2026-12-24
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The text buffer and undo work in CM and give the same results as Coiman's. A key takes about 0.02 ms, and the longest of 5,000
+took 0.3 ms, where the target is 4 ms with highlighting. Coiman's own is 2 to 5 times faster, but both are far below what one
+can notice. See [experiments/cm-buffer](../../experiments/cm-buffer/README.md).
+
+### Decision
+1. The speed of CM is good enough for the buffer of an editor.
+2. Coiman keeps its buffer in Rust. Nothing here makes Coiman better for the people who use it.
+3. The next step is in CM and not in Coiman: functions that Rust and C can call by name. Then `cm-buffer` is called from Rust
+   in the experiment, and that is measured.
+
+### Alternatives considered
+Port more first (typing, Vim mode): it would show more of the language, but not the open question, which is the call from Rust.
+Stop here: CM then stays a language for programs of its own.
+
+### Rationale
+Without such functions no part of Coiman that is asked many times for each frame can be in CM, however fast it is.
+
+### Consequences
+- It is a feature of the language, so the request follows the rule in section 6 of `docs/coiman-integration/SCOPE.md` in the CM
+  repository, and it has a decision of its own there.
+- Measured since: a call from Rust costs about 3 ns, and the buffer called from Rust is about as fast as inside CM, except for typing,
+  opening and many edits at once, which take up to twice as long
+  ([measurements](../../experiments/cm-buffer/README.md#called-from-rust)).
+- Not shown yet: other systems than Linux x64.
+
+### References
+[experiments/cm-buffer](../../experiments/cm-buffer/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -139,3 +207,5 @@ It keeps the risk of the protocol apart from the question of whether the languag
 |---|---|
 | 2026-12-23 | Created DEC-001 through DEC-012 as proposals |
 | 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
+| 2026-12-24 | Added DEC-014, approved: the outcome of the first stage |
+| 2026-12-24 | Added DEC-015, approved: what follows from the buffer in CM |

@@ -102,3 +102,5 @@ debug = "line-tables-only"
 epaint = { path = "patches/epaint" }
 # A mouse, a pen and a hardware keyboard's Ctrl on Android.
 winit = { path = "patches/winit" }
+# Only `\n` ends a line in ropey, for the editor too.
+oxc_data_structures = { path = "patches/oxc_data_structures" }

@@ -1,0 +1,75 @@
+// The buffer as a library: what Rust calls. `rust/src/cm.rs` has the other side.
+
+import buffer.{Buffer, Selection}
+
+@repr(C)
+pub struct Range { anchor: Int, head: Int }
+
+// Puts the `len` bytes of text at `text` in place of the characters from `start` to `end`.
+@repr(C)
+pub struct Edit { start: Int, end: Int, text: *UInt8, len: Int }
+
+@export("C")
+fn buffer_new(text: String) -> Buffer { Buffer.new(text) }
+
+@export("C")
+fn buffer_version(b: Buffer) -> Int { b.version }
+
+@export("C")
+fn buffer_len_chars(b: Buffer) -> Int { b.len_chars() }
+
+@export("C")
+fn buffer_len_lines(b: Buffer) -> Int { b.len_lines() }
+
+@export("C")
+fn buffer_text(b: Buffer) -> String { b.text() }
+
+@export("C")
+fn buffer_char_to_line(b: Buffer, pos: Int) -> Int { b.char_to_line(pos) }
+
+@export("C")
+fn buffer_line_end(b: Buffer, line: Int) -> Int { b.line_end(line) }
+
+@export("C")
+fn buffer_line_text(b: Buffer, line: Int) -> String { b.line_text(line) }
+
+@export("C")
+fn buffer_word_after(b: Buffer, pos: Int) -> Int { b.word_after(pos) }
+
+@export("C")
+fn buffer_selection(b: Buffer) -> Range {
+    let main = b.main_selection()
+    Range { anchor: main.anchor, head: main.head }
+}
+
+@export("C")
+fn buffer_set_selections(var b: Buffer, ranges: *Range, count: Int, primary: Int) {
+    b.set_selections(ranges.read(count).map(|r| Selection.of(r.anchor, r.head)), primary)
+}
+
+@export("C")
+fn buffer_insert(var b: Buffer, text: String) { b.insert(text) }
+
+@export("C")
+fn buffer_delete_backward(var b: Buffer, word: Bool) { b.delete_backward(word) }
+
+@export("C")
+fn buffer_delete_forward(var b: Buffer, word: Bool) { b.delete_forward(word) }
+
+@export("C")
+fn buffer_apply_edits(var b: Buffer, edits: *Edit, count: Int) {
+    b.apply_edits(edits.read(count).map(|e| (e.start, e.end, String.from_bytes(e.text.read(e.len)).unwrap_or(""))))
+}
+
+@export("C")
+fn buffer_undo(var b: Buffer) -> Bool { b.undo() }
+
+@export("C")
+fn buffer_redo(var b: Buffer) -> Bool { b.redo() }
+
+@export("C")
+fn buffer_track_syntax_edits(var b: Buffer) { b.track_syntax_edits() }
+
+// How many there were. A parser would get them one by one.
+@export("C")
+fn buffer_take_syntax_edits(var b: Buffer) -> Int { b.take_syntax_edits().len() }

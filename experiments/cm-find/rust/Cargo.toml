@@ -1,0 +1,21 @@
+# Talks to the CM process and compares it with `find.rs`. A workspace of its own, so the normal build never
+# sees it.
+[package]
+name = "cm-find-client"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# The versions in Coiman's Cargo.lock.
+regex = "=1.13.1"
+serde_json = "=1.0.154"
+
+[profile.release]
+lto = "thin"
+
+# The tests make tens of thousands of patterns.
+[profile.dev.package."*"]
+opt-level = 3
+
+[workspace]

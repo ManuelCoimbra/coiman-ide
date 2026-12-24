@@ -15,10 +15,13 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 | [INTEGRATION_PROTOCOL.md](INTEGRATION_PROTOCOL.md) | Proposed communication protocol and contracts |
 | [TESTING_STRATEGY.md](TESTING_STRATEGY.md) | Testing, equivalence and continuous integration |
 | [BASELINE.md](BASELINE.md) | What Coiman costs without CM, measured on Linux |
+| [COMPARISON.md](COMPARISON.md) | The search in Rust and in CM, compared |
 
 ## Current status
 
 - The baseline (Phase 0) is measured on Linux. The pilot has two stages, approved as DEC-013. The rest is still a proposal.
+- The first stage works on Linux: [experiments/cm-find](../../experiments/cm-find/README.md). It was compared with Rust in [COMPARISON.md](COMPARISON.md), and DEC-014 says what follows from it: `find.rs` stays, and the second stage starts.
+- The second stage works on Linux: [experiments/cm-buffer](../../experiments/cm-buffer/README.md). DEC-015 says what follows from it: Coiman keeps its buffer in Rust, and CM gets functions that Rust can call.
 - The current Coiman architecture remains based on a Cargo workspace.
 - Logic that does not depend on the graphical interface belongs in `crates/coiman-core`.
 - The Rust search and replace engine is located at `crates/coiman-core/src/editor/find.rs`.
@@ -32,4 +35,4 @@ Do not treat protocol examples as an existing implementation. Do not add CM to t
 
 ## First step
 
-The baseline is collected. Next is the communication proof of concept (Phase 1), and then the `experiments/cm-find/` experiment. Keep the existing Rust implementation unchanged during the comparison.
+The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo in CM alone, is written and measured. Next is in CM: functions that Rust can call by name (DEC-015). Then `cm-buffer` is called from Rust, and that is measured. Keep the existing Rust implementation unchanged during the comparison.

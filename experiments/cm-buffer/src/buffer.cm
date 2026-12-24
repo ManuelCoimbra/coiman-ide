@@ -1,0 +1,598 @@
+// The text of an editor, with several selections, and undo. It does what the same functions do in
+// `crates/coiman-core/src/editor/buffer.rs`. What typing does by itself (pairs, indentation, tags) is not here.
+
+import std.time
+import rope.{Rope}
+import undo_tree
+
+const MAX_UNDO = 1000
+
+pub struct Selection {
+    pub anchor: Int,
+    pub head: Int,
+    // The column to aim for when moving up and down through shorter lines.
+    pub goal: Option<Int>,
+}
+
+impl Equal for Selection {}
+
+impl Selection {
+    pub fn cursor(pos: Int) -> Selection { Selection { anchor: pos, head: pos, goal: None } }
+    pub fn of(anchor: Int, head: Int) -> Selection { Selection { anchor, head, goal: None } }
+    pub fn start(self) -> Int { if self.anchor < self.head { self.anchor } else { self.head } }
+    pub fn end(self) -> Int { if self.anchor > self.head { self.anchor } else { self.head } }
+    pub fn is_empty(self) -> Bool { self.anchor == self.head }
+}
+
+// What the last edit was, so that typing goes on in one undo step.
+enum Kind { Nothing, Typing, Deleting, Other }
+
+impl Equal for Kind {}
+
+pub struct Snapshot {
+    pub rope: Rope,
+    pub selections: Selection[],
+    pub primary: Int,
+    pub version: Int,
+    // When this text was made. None for the one opened.
+    pub at: Option<Int>,
+}
+
+// What was undone before something else was typed: see `undo_tree.cm`.
+pub struct Branch {
+    // The text it grew out of, by version.
+    pub from: Int,
+    // In the order redo has them: the first one after `from` is the last.
+    pub redo: Snapshot[],
+}
+
+// What undo and redo held before a group of edits.
+pub struct Group {
+    undo: Snapshot[],
+    redo: Snapshot[],
+    branches: Branch[],
+    start: Snapshot,
+}
+
+// The characters from `start` to `end` become `text`, and the cursor goes `cursor` characters after `start`, or to the
+// end of `text`.
+pub struct Change {
+    pub start: Int,
+    pub end: Int,
+    pub text: String,
+    pub cursor: Option<Int>,
+}
+
+// A change for the parser, in bytes. Places are a line and a byte in it.
+pub struct ByteEdit {
+    pub start: Int,
+    pub old_end: Int,
+    pub new_end: Int,
+    pub start_place: (Int, Int),
+    pub old_end_place: (Int, Int),
+    pub new_end_place: (Int, Int),
+}
+
+pub enum SyntaxEdit {
+    Edit(ByteEdit)
+    Reset
+}
+
+pub struct Buffer {
+    pub read_only: Bool,
+    pub auto_close: Bool,
+    pub pair_single_quote: Bool,
+    pub use_tabs: Bool,
+    pub indent_size: Int,
+    pub line_ending: String,
+    pub rope: Rope,
+    pub selections: Selection[],
+    primary: Int,
+    // Which text this is. Undo brings old ones back, so "changed since it was saved" is a comparison.
+    pub version: Int,
+    next_version: Int,
+    pub undone: Snapshot[],
+    pub redone: Snapshot[],
+    pub branches: Branch[],
+    pub branch_jumps: Int,
+    pub edited_at: Option<Int>,
+    last_edit: Kind,
+    last_typed_space: Bool,
+    edited_from: Option<Int>,
+    syntax_edits: Option<SyntaxEdit[]>,
+}
+
+fn least(a: Int, b: Int) -> Int { if a < b { a } else { b } }
+
+impl Buffer {
+    pub fn new(text: String) -> Buffer {
+        Buffer {
+            read_only: false, auto_close: true, pair_single_quote: true, use_tabs: false, indent_size: 4,
+            line_ending: if has_crlf(text) { "\r\n" } else { "\n" }, rope: Rope.new(text),
+            selections: [Selection.cursor(0)], primary: 0, version: 0, next_version: 1, undone: [], redone: [],
+            branches: [], branch_jumps: 0, edited_at: None, last_edit: Kind.Nothing, last_typed_space: false,
+            edited_from: None, syntax_edits: None,
+        }
+    }
+
+    // Reading.
+
+    pub fn len_chars(self) -> Int { self.rope.len_chars() }
+    pub fn len_lines(self) -> Int { self.rope.len_lines() }
+    pub fn text(self) -> String { self.rope.text() }
+    pub fn main_selection(self) -> Selection { self.selections[self.primary] }
+    pub fn char_to_line(self, pos: Int) -> Int { self.rope.char_to_line(least(pos, self.len_chars())) }
+    pub fn line_start(self, line: Int) -> Int { self.rope.line_to_char(line) }
+
+    // Just before the line's `\n`, or `\r\n`.
+    pub fn line_end(self, line: Int) -> Int {
+        let start = self.line_start(line)
+        var end = self.line_start(line + 1)
+        if end > start && self.rope.char(end - 1) == "\n" {
+            end -= 1
+            if end > start && self.rope.char(end - 1) == "\r" { end -= 1 }
+        }
+        end
+    }
+
+    pub fn line_text(self, line: Int) -> String { self.rope.slice(self.line_start(line), self.line_end(line)) }
+
+    // Line and column, from 1.
+    pub fn line_col(self, pos: Int) -> (Int, Int) {
+        let line = self.char_to_line(pos)
+        (line + 1, pos - self.line_start(line) + 1)
+    }
+
+    // What changed since the last call, for a parser that only looks at that.
+    pub fn track_syntax_edits(var self) { self.syntax_edits = Some([SyntaxEdit.Reset]) }
+
+    pub fn take_syntax_edits(var self) -> SyntaxEdit[] {
+        let Some(edits) = self.syntax_edits else { return [] }
+        self.syntax_edits = Some([])
+        edits
+    }
+
+    // The first line that changed since the last call.
+    pub fn take_edited_from(var self) -> Option<Int> {
+        let line = self.edited_from
+        self.edited_from = None
+        line
+    }
+
+    fn place_of_byte(self, byte: Int) -> (Int, Int) {
+        let line = self.rope.char_to_line(self.rope.byte_to_char(byte))
+        (line, byte - self.rope.line_to_byte(line))
+    }
+
+    // Selections.
+
+    pub fn set_selections(var self, selections: Selection[], primary: Int) {
+        let size = self.len_chars()
+        var all = selections.map(|s| Selection { anchor: least(s.anchor, size), head: least(s.head, size), goal: s.goal })
+        if all.is_empty() { all.push(Selection.cursor(0)) }
+        self.primary = least(primary, all.len() - 1)
+        self.selections = all
+        self.normalize()
+        self.last_edit = Kind.Nothing
+    }
+
+    pub fn set_single(var self, selection: Selection) { self.set_selections([selection], 0) }
+
+    pub fn add_selection(var self, selection: Selection) {
+        var all = self.selections
+        all.push(selection)
+        self.set_selections(all, all.len() - 1)
+    }
+
+    // Sorts the selections and joins those that overlap.
+    fn normalize(var self) {
+        if self.selections.len() == 1 {
+            self.primary = 0
+            return
+        }
+        let main = self.main_selection()
+        var all = self.selections
+        all.sort_by(|a, b| a.start() < b.start() || (a.start() == b.start() && a.end() < b.end()))
+        var joined: Selection[] = []
+        for s in all {
+            if let Some(last) = joined.last() && (s.start() < last.end() || s.start() == last.start()) {
+                let (start, end) = (last.start(), if s.end() > last.end() { s.end() } else { last.end() })
+                joined[joined.len() - 1] = if last.head >= last.anchor { Selection.of(start, end) } else { Selection.of(end, start) }
+                continue
+            }
+            joined.push(s)
+        }
+        self.primary = joined.position(|s| s.start() <= main.start() && main.start() <= s.end()).unwrap_or(joined.len() - 1)
+        self.selections = joined
+    }
+
+    // Edits.
+
+    pub fn snapshot(self) -> Snapshot {
+        Snapshot { rope: self.rope, selections: self.selections, primary: self.primary, version: self.version, at: self.edited_at }
+    }
+
+    // Makes an undo step, unless this edit goes on with the last one.
+    fn begin_edit(var self, kind: Kind) {
+        let goes_on = kind == self.last_edit && (kind == Kind.Typing || kind == Kind.Deleting)
+        if !goes_on {
+            self.undone.push(self.snapshot())
+            if self.undone.len() > MAX_UNDO {
+                self.undone.remove(0)
+                self.prune_branches()
+            }
+        }
+        self.set_redo_aside()
+        self.last_edit = kind
+    }
+
+    fn finish_edit(var self, first_line: Int) {
+        self.version = self.next_version
+        self.next_version += 1
+        self.edited_at = Some(time.now())
+        self.edited_from = Some(least(self.edited_from.unwrap_or(first_line), first_line))
+    }
+
+    // Changes that do not overlap, one for each selection, which goes along with it.
+    pub fn apply_changes(var self, changes: Change[], typing: Bool) {
+        let kind = if typing { Kind.Typing } else if changes.all(|c| c.text.is_empty()) { Kind.Deleting } else { Kind.Other }
+        self.apply_changes_as(changes, kind)
+    }
+
+    fn apply_changes_as(var self, changes: Change[], kind: Kind) {
+        if changes.is_empty() || self.read_only { return }
+        // A word after a space is another undo step.
+        let space = changes.all(|c| c.text.is_empty() || c.text.is_whitespace())
+        if kind == Kind.Typing && self.last_typed_space && !space { self.last_edit = Kind.Nothing }
+        self.last_typed_space = kind == Kind.Typing && space
+        self.begin_edit(kind)
+
+        var sorted = changes
+        if sorted.len() > 1 { sorted.sort_by_key(|c| c.start) }
+        // Two cursors in one word both delete it from its start: what one takes, the next leaves out.
+        var taken = 0
+        for i in 0..sorted.len() {
+            if sorted[i].start < taken { sorted[i].start = taken }
+            if sorted[i].end < sorted[i].start { sorted[i].end = sorted[i].start }
+            taken = sorted[i].end
+        }
+        let first_line = self.char_to_line(sorted[0].start)
+        let main_start = self.main_selection().start()
+        var delta = 0
+        var selections: Selection[] = []
+        var primary = 0
+        for c in sorted {
+            let start = c.start + delta
+            let inserted = self.splice(start, c.end + delta, c.text)
+            // One past the new text is in the text that came after it.
+            let cursor = least(start + c.cursor.unwrap_or(inserted), self.len_chars())
+            if c.start <= main_start { primary = selections.len() }
+            selections.push(Selection.cursor(cursor))
+            delta += inserted - (c.end - c.start)
+        }
+        let before = self.last_edit
+        self.set_selections(selections, primary)
+        self.last_edit = before
+        self.finish_edit(first_line)
+    }
+
+    // Changes the text, and notes it for the parser. Gives how many characters are new.
+    fn splice(var self, start: Int, end: Int, text: String) -> Int {
+        let before = self.len_chars()
+        if self.syntax_edits.is_none() {
+            self.rope.replace(start, end, text)
+            return self.len_chars() - before + (end - start)
+        }
+        let from = self.rope.char_to_byte(start)
+        let old_end = self.rope.char_to_byte(end)
+        let (start_place, old_end_place) = (self.place_of_byte(from), self.place_of_byte(old_end))
+        self.rope.replace(start, end, text)
+        let new_end = from + text.len()
+        let edit = ByteEdit { start: from, old_end, new_end, start_place, old_end_place, new_end_place: self.place_of_byte(new_end) }
+        if let Some(edits) = self.syntax_edits {
+            var all = edits
+            all.push(SyntaxEdit.Edit(edit))
+            self.syntax_edits = Some(all)
+        }
+        self.len_chars() - before + (end - start)
+    }
+
+    // Edits that do not overlap, with places in the text as it is now, as one undo step. Selections move with
+    // the text around them.
+    pub fn apply_edits(var self, edits: (Int, Int, String)[]) { self.apply_edits_in(edits, false) }
+
+    // The same, as a part of the last undo step, which goes on.
+    pub fn apply_edits_joined(var self, edits: (Int, Int, String)[]) { self.apply_edits_in(edits, true) }
+
+    fn apply_edits_in(var self, given: (Int, Int, String)[], joined: Bool) {
+        if self.read_only { return }
+        let size = self.len_chars()
+        // A server may replace much more than changes: only what differs is an edit.
+        var edits: (Int, Int, String)[] = []
+        for (a, b, text) in given {
+            let end = least(b, size)
+            let start = least(a, end)
+            let (same, tail, new) = difference(self.rope.slice(start, end), text)
+            if start + same < end - tail || !new.is_empty() { edits.push((start + same, end - tail, new)) }
+        }
+        if edits.is_empty() { return }
+        edits.sort_by(|x, y| x.0 < y.0 || (x.0 == y.0 && x.1 < y.1))
+        let sizes = edits.map(|e| e.2.char_count())
+        let map = |pos: Int| {
+            var delta = 0
+            for (i, (s, e, _)) in edits.indexed() {
+                if pos < s || (pos == s && pos < e) { break }
+                if pos < e { return s + delta + sizes[i] }
+                delta += sizes[i] - (e - s)
+            }
+            pos + delta
+        }
+        // A selection that an edit cuts into means nothing any more: a cursor stays.
+        let cut = |pos: Int| edits.any(|e| e.0 < pos && pos < e.1)
+        let selections = self.selections.map(|s| if !s.is_empty() && (cut(s.anchor) || cut(s.head)) {
+            Selection.cursor(map(s.head))
+        } else {
+            Selection.of(map(s.anchor), map(s.head))
+        })
+        let before = self.last_edit
+        // With something to redo there is no step that goes on.
+        let joins = joined && !self.undone.is_empty() && self.redone.is_empty()
+        if !joins { self.begin_edit(Kind.Other) }
+        let first_line = self.char_to_line(edits[0].0)
+        // From the end, so that the places before stay right.
+        for (s, e, text) in edits.reversed() { self.splice(s, e, text) }
+        self.set_selections(selections, self.primary)
+        self.last_edit = if joins { before } else { Kind.Other }
+        self.finish_edit(first_line)
+    }
+
+    // Every selection becomes `text`: typing and paste.
+    pub fn insert(var self, text: String) {
+        let changes = self.selections.map(|s| Change { start: s.start(), end: s.end(), text, cursor: None })
+        self.apply_changes(changes, text.len() <= 4 && text.char_count() == 1)
+    }
+
+    // Each selection becomes a text of its own.
+    pub fn insert_each(var self, texts: String[]) {
+        let changes = self.selections.zip(texts).map(|p| Change { start: p.0.start(), end: p.0.end(), text: p.1, cursor: None })
+        self.apply_changes(changes, false)
+    }
+
+    pub fn delete_backward(var self, word: Bool) {
+        let changes = self.selections.filter_map(|s| {
+            let gone = |start: Int, end: Int| Some(Change { start, end, text: "", cursor: None })
+            if !s.is_empty() { return gone(s.start(), s.end()) }
+            if s.head == 0 { return None }
+            // Between a pair with nothing in it, both go.
+            if self.auto_close && !word && s.head < self.len_chars() {
+                let before = self.rope.char(s.head - 1)
+                if closer_of(before) == Some(self.rope.char(s.head)) && (before != "'" || self.pair_single_quote) {
+                    return gone(s.head - 1, s.head + 1)
+                }
+            }
+            // In the spaces of an indentation, back to the tab stop before.
+            if !word && !self.use_tabs {
+                let line_start = self.line_start(self.char_to_line(s.head))
+                let column = s.head - line_start
+                if column > 1 && self.rope.slice(line_start, s.head).trim_start(" ").is_empty() {
+                    let size = if self.indent_size > 1 { self.indent_size } else { 1 }
+                    return gone(line_start + (column - 1) / size * size, s.head)
+                }
+            }
+            gone(if word { self.word_before(s.head) } else { self.skip_cr(s.head - 1, false) }, s.head)
+        })
+        self.apply_changes(changes, false)
+    }
+
+    pub fn delete_forward(var self, word: Bool) {
+        let size = self.len_chars()
+        let changes = self.selections.filter_map(|s| {
+            let gone = |start: Int, end: Int| Some(Change { start, end, text: "", cursor: None })
+            if !s.is_empty() { return gone(s.start(), s.end()) }
+            if s.head >= size { return None }
+            gone(s.head, if word { self.word_after(s.head) } else { self.skip_cr(s.head + 1, true) })
+        })
+        self.apply_changes(changes, false)
+    }
+
+    // A cursor is never between `\r` and `\n`.
+    fn skip_cr(self, pos: Int, forward: Bool) -> Int {
+        if pos > 0 && pos < self.len_chars() && self.rope.char(pos) == "\n" && self.rope.char(pos - 1) == "\r" {
+            return if forward { pos + 1 } else { pos - 1 }
+        }
+        pos
+    }
+
+    // Where the word after this place ends.
+    pub fn word_after(self, pos: Int) -> Int {
+        let size = self.len_chars()
+        var i = pos
+        while i < size && class_of(self.rope.char(i)) == 1 { i += 1 }
+        if i == size { return i }
+        let kind = class_of(self.rope.char(i))
+        if kind == 3 { return if i == pos { i + 1 } else { i } }
+        while i < size && class_of(self.rope.char(i)) == kind { i += 1 }
+        i
+    }
+
+    // Where the word before this place starts.
+    pub fn word_before(self, pos: Int) -> Int {
+        var i = pos
+        while i > 0 && class_of(self.rope.char(i - 1)) == 1 { i -= 1 }
+        if i == 0 { return i }
+        let kind = class_of(self.rope.char(i - 1))
+        if kind == 3 { return if i == pos { i - 1 } else { i } }
+        while i > 0 && class_of(self.rope.char(i - 1)) == kind { i -= 1 }
+        i
+    }
+
+    // Another text, as after a file was loaded again. Only what differs is an edit.
+    pub fn replace_all(var self, text: String, selection: Selection) {
+        let old = self.text()
+        if old != text {
+            let (same, tail, new) = difference(old, text)
+            self.apply_changes_as([Change { start: same, end: self.len_chars() - tail, text: new, cursor: None }], Kind.Other)
+        }
+        self.set_single(selection)
+    }
+
+    pub fn convert_line_endings(var self, ending: String) {
+        let head = self.main_selection().head
+        let line = self.char_to_line(head)
+        let column = head - self.line_start(line)
+        let text = self.text().replace("\r\n", "\n")
+        self.line_ending = ending
+        self.replace_all(if ending == "\r\n" { text.replace("\n", "\r\n") } else { text }, Selection.cursor(0))
+        self.set_single(Selection.cursor(least(self.line_start(line) + column, self.line_end(line))))
+    }
+
+    // Undo.
+
+    fn restore(var self, s: Snapshot) {
+        self.rope = s.rope
+        self.selections = s.selections
+        self.primary = s.primary
+        self.version = s.version
+        self.edited_at = s.at
+        self.last_edit = Kind.Nothing
+        self.edited_from = Some(0)
+        if self.syntax_edits.is_some() { self.syntax_edits = Some([SyntaxEdit.Reset]) }
+    }
+
+    pub fn undo(var self) -> Bool {
+        if self.undone.is_empty() { return false }
+        let s = self.undone.pop()
+        self.redone.push(self.snapshot())
+        self.restore(s)
+        true
+    }
+
+    pub fn redo(var self) -> Bool {
+        if self.redone.is_empty() { return false }
+        let s = self.redone.pop()
+        self.undone.push(self.snapshot())
+        self.restore(s)
+        true
+    }
+
+    // What is typed next is an undo step of its own.
+    pub fn end_undo_run(var self) {
+        self.last_edit = Kind.Nothing
+        self.last_typed_space = false
+    }
+
+    // Starts edits that are one undo step together. Until `end_group`, undo goes no further back than here.
+    pub fn begin_group(var self) -> Group {
+        self.end_undo_run()
+        let group = Group { undo: self.undone, redo: self.redone, branches: self.branches, start: self.snapshot() }
+        self.undone = []
+        self.redone = []
+        self.branches = []
+        group
+    }
+
+    pub fn end_group(var self, group: Group) {
+        self.end_undo_run()
+        self.undone = group.undo
+        self.branches = group.branches
+        if self.version == group.start.version {
+            // Nothing changed, so what was undone before can still be redone.
+            self.redone = group.redo
+            return
+        }
+        self.redone = []
+        self.undone.push(group.start)
+        if !group.redo.is_empty() { self.branches.push(Branch { from: group.start.version, redo: group.redo }) }
+        if self.undone.len() > MAX_UNDO { self.undone.remove(0) }
+        self.prune_branches()
+    }
+}
+
+// Whether the start of a text has `\r\n`.
+fn has_crlf(text: String) -> Bool {
+    let most = least(text.len(), 65536)
+    for i in 1..most { if text.byte_at(i) == b'\n' && text.byte_at(i - 1) == b'\r' { return true } }
+    false
+}
+
+fn closer_of(c: String) -> Option<String> {
+    match c {
+        "(" => Some(")")
+        "[" => Some("]")
+        "\{" => Some("\}")
+        "\"" | "'" | "`" => Some(c)
+        _ => None
+    }
+}
+
+// 0 for a letter, a number or `_`, 1 for a space, 3 for a line end, and 2 for the rest.
+fn class_of(c: String) -> Int {
+    if c == "\n" { 3 } else if c == "_" || c.is_letter() || c.is_digit() { 0 } else if c.is_whitespace() { 1 } else { 2 }
+}
+
+fn continues(byte: Int) -> Bool { byte & 0xC0 == 0x80 }
+
+// How many characters two texts start and end with alike, and what of the new one is between.
+fn difference(old: String, new: String) -> (Int, Int, String) {
+    let (n, m) = (old.len(), new.len())
+    let most = least(n, m)
+    var start = 0
+    while start < most && old.byte_at(start) == new.byte_at(start) { start += 1 }
+    // Back to the start of a character.
+    while start > 0 && ((start < n && continues(old.byte_at(start))) || (start < m && continues(new.byte_at(start)))) { start -= 1 }
+    var tail = 0
+    while tail < most - start && old.byte_at(n - 1 - tail) == new.byte_at(m - 1 - tail) { tail += 1 }
+    while tail > 0 && continues(old.byte_at(n - tail)) { tail -= 1 }
+    (old.slice(0, start).char_count(), old.slice(n - tail, n).char_count(), new.slice(start, m - tail))
+}
+
+fn typed(var b: Buffer, text: String) { for c in text.chars() { b.insert(c) } }
+
+test "typing is one undo step up to a space" {
+    var b = Buffer.new("")
+    typed(var b, "one two")
+    assert(b.undone.len() == 2)
+    b.undo()
+    assert(b.text() == "one ")
+    b.undo()
+    assert(b.text() == "" && !b.undo())
+    b.redo()
+    b.redo()
+    assert(b.text() == "one two" && !b.redo())
+}
+
+test "undo brings the version back" {
+    var b = Buffer.new("a")
+    let saved = b.version
+    b.insert("x")
+    assert(b.version != saved)
+    b.undo()
+    assert(b.version == saved)
+}
+
+test "several cursors" {
+    var b = Buffer.new("a\na\na")
+    b.set_selections([Selection.cursor(1), Selection.cursor(3), Selection.cursor(5)], 0)
+    b.insert("é")
+    assert(b.text() == "aé\naé\naé")
+    b.delete_backward(false)
+    assert(b.text() == "a\na\na" && b.selections.len() == 3)
+}
+
+test "edits move the cursors around them" {
+    var b = Buffer.new("one two three")
+    b.set_single(Selection.cursor(8))
+    b.apply_edits([(0, 3, "1"), (8, 13, "3")])
+    assert(b.text() == "1 two 3" && b.main_selection() == Selection.cursor(6))
+    b.undo()
+    assert(b.text() == "one two three" && b.main_selection() == Selection.cursor(8))
+}
+
+test "nothing changes a text that is read only" {
+    var b = Buffer.new("a")
+    b.read_only = true
+    b.insert("x")
+    b.apply_edits([(0, 1, "")])
+    b.delete_forward(false)
+    assert(b.text() == "a" && b.version == 0 && !b.undo())
+}

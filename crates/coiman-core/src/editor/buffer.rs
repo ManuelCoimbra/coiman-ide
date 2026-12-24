@@ -1863,6 +1863,16 @@ mod tests {
         assert_eq!(b.selections().len(), 3);
     }
 
+    /// Fails when a crate turns on more line ends in ropey: see `oxc_data_structures` in `patches/README.md`.
+    #[test]
+    fn only_a_line_feed_ends_a_line() {
+        for c in ['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'] {
+            let b = Buffer::new(&format!("a{c}b\nc"));
+            assert_eq!((b.len_lines(), b.line_text(0)), (2, format!("a{c}b")), "{c:?}");
+        }
+        assert_eq!(Buffer::new("a\r\nb").line_text(0), "a");
+    }
+
     #[test]
     fn cursors_that_delete_the_same_text_delete_it_once() {
         let after = |text: &str, cursors: &[usize], edit: &dyn Fn(&mut Buffer)| {
