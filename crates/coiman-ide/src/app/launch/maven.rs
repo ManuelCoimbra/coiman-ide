@@ -6,11 +6,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::SystemTime;
 
 use coiman_core::build::build_tools::BuildTool;
-use coiman_core::build::maven::{self, DepNode, DepState, Found, Mvn, Plugin, Project};
+use coiman_core::build::maven::{self, DepNode, DepState, Found, Mvn, Plugin, Project, Search, Stamp};
 use coiman_core::language::lsp::discovery::quiet_command;
 use coiman_core::launch::run::RunPlan;
 use egui::{RichText, Sense};
@@ -34,6 +36,19 @@ struct Tree {
 /// Each project's pom, with its dependency tree.
 type Trees = Vec<(PathBuf, Vec<DepNode>)>;
 
+/// The projects of a folder, being looked for on another thread. Dropping it stops the search.
+struct Reading {
+    rx: Receiver<Search>,
+    started: SystemTime,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 enum JobKind {
     EffectivePom(PathBuf),
     /// The project's pom, and the file Maven writes its tree to.
@@ -52,7 +67,12 @@ struct Job {
 pub(crate) struct MavenState {
     projects: Vec<Project>,
     read_for: Option<PathBuf>,
-    stamps: Vec<(PathBuf, Option<SystemTime>)>,
+    /// The search for the projects of `read_for`.
+    reading: Option<Reading>,
+    /// What to do once they are there: tell Java's language server, and say how many there are.
+    tell_java: bool,
+    say_count: bool,
+    stamps: Vec<Stamp>,
     checked_at: f64,
     trees: HashMap<PathBuf, Tree>,
     resolving: Option<Receiver<Trees>>,
@@ -77,6 +97,9 @@ impl Default for MavenState {
         Self {
             projects: Vec::new(),
             read_for: None,
+            reading: None,
+            tell_java: false,
+            say_count: false,
             stamps: Vec::new(),
             checked_at: 0.0,
             trees: HashMap::new(),
@@ -108,10 +131,6 @@ fn load_history() -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn stamp(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
-}
-
 /// Runs Maven to its end on this thread: its output, or why it failed.
 fn run_mvn(mvn: &Mvn, args: &[String], cwd: &Path) -> Result<String, String> {
     let out = quiet_command(&mvn.program)
@@ -140,14 +159,35 @@ impl CodeApp {
         let now = ctx.input(|i| i.time);
         let root = self.explorer.root.clone();
         if root != self.maven.read_for {
+            self.maven.tell_java = false;
+            self.maven.say_count = false;
             self.read_maven(ctx);
-        } else if now - self.maven.checked_at > 2.0 {
+        } else if self.maven.reading.is_none() && now - self.maven.checked_at > 2.0 {
             self.maven.checked_at = now;
-            let changed = self.maven.stamps.iter().any(|(p, t)| stamp(p) != *t)
-                || (self.maven.projects.is_empty() && root.as_deref().is_some_and(|r| r.join("pom.xml").is_file()));
-            if changed {
+            if self.maven.stamps.iter().any(maven::differs) {
+                self.maven.tell_java = true;
                 self.read_maven(ctx);
-                self.pom_changed();
+            }
+        }
+        if let Some(Reading { rx, started, .. }) = &self.maven.reading {
+            match rx.try_recv() {
+                Ok(found) => {
+                    // A pom saved before the search came to it looks unchanged from here on.
+                    self.maven.tell_java |= found.saved_since(*started);
+                    self.maven.reading = None;
+                    self.maven_read(ctx, found);
+                }
+                // It ended without an answer, and would again: only Refresh or another folder
+                // starts a new one.
+                Err(TryRecvError::Disconnected) => {
+                    self.maven.reading = None;
+                    self.maven.stamps.clear();
+                    self.maven.tell_java = false;
+                    if std::mem::take(&mut self.maven.say_count) {
+                        self.status = None;
+                    }
+                }
+                Err(TryRecvError::Empty) => {}
             }
         }
         // A build or a run downloads what was missing: read the trees again until nothing is.
@@ -200,21 +240,49 @@ impl CodeApp {
         }
     }
 
+    /// Looks for the projects on another thread: in a large folder on a slow disk it takes
+    /// seconds, and the first frame waited for it. What was found before stays until then,
+    /// unless it is of another folder.
     fn read_maven(&mut self, ctx: &egui::Context) {
         let root = self.explorer.root.clone();
+        if root != self.maven.read_for {
+            self.maven.projects.clear();
+            self.maven.stamps.clear();
+        }
         self.maven.read_for = root.clone();
         self.maven.checked_at = ctx.input(|i| i.time);
-        self.maven.projects = root.as_deref().map(maven::find_projects).unwrap_or_default();
-        self.maven.stamps = maven::all_projects(&self.maven.projects)
-            .iter()
-            .map(|p| (p.pom_path.clone(), stamp(&p.pom_path)))
-            .collect();
+        self.maven.reading = None;
+        // Now, not once it is done: what Maven tells meanwhile is new, and stays.
         self.maven.trees.clear();
         self.maven.described.clear();
+        self.maven.resolving = None;
+        let Some(root) = root else { return self.maven_read(ctx, Search::default()) };
+        let (tx, rx) = mpsc::channel();
+        let wake = repaint(ctx);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let started = SystemTime::now();
+        std::thread::spawn(move || {
+            let _ = tx.send(maven::find_projects(&root, || stopped.load(Ordering::Relaxed)));
+            wake();
+        });
+        self.maven.reading = Some(Reading { rx, started, stop });
+    }
+
+    fn maven_read(&mut self, ctx: &egui::Context, found: Search) {
+        self.maven.stamps = found.stamps();
+        self.maven.projects = found.projects;
+        let count = maven::all_projects(&self.maven.projects).len();
+        if std::mem::take(&mut self.maven.tell_java) {
+            self.pom_changed();
+        }
+        if std::mem::take(&mut self.maven.say_count) {
+            self.status = Some(t!("Maven: {count} project(s)", count = count));
+        }
         if self.maven.projects.is_empty() {
             return;
         }
-        coiman_core::applog::info(&format!("maven: {} project(s)", self.maven.stamps.len()));
+        coiman_core::applog::info(&format!("maven: {count} project(s)"));
         self.resolve_maven(ctx);
     }
 
@@ -236,7 +304,7 @@ impl CodeApp {
     /// A pom changed: Java's language server reads the project again, as VS Code's Java
     /// extension asks it to.
     fn pom_changed(&mut self) {
-        for (pom, _) in &self.maven.stamps {
+        for Project { pom_path: pom, .. } in maven::all_projects(&self.maven.projects) {
             let Some(uri) = coiman_core::language::lsp::convert::uri_from_path(pom) else { continue };
             for client in &mut self.lsp.clients {
                 if client.kind == coiman_core::language::lsp::servers::ServerKind::Jdtls
@@ -302,9 +370,19 @@ impl CodeApp {
     fn need_project(&mut self) -> Option<Project> {
         let p = self.maven_project();
         if p.is_none() {
-            self.status = Some(t!("No Maven project here: open a folder with a pom.xml").to_owned());
+            self.say_no_project();
         }
         p
+    }
+
+    /// There is no project, or it is not known yet: then the count follows when it is.
+    fn say_no_project(&mut self) {
+        self.status = Some(if self.maven.reading.is_some() {
+            self.maven.say_count = true;
+            format!("Maven: {}", t!("Reading..."))
+        } else {
+            t!("No Maven project here: open a folder with a pom.xml").to_owned()
+        });
     }
 
     /// Maven: Run Goal... — phases, the plugins' goals, recent custom goals, or a new one.
@@ -635,12 +713,12 @@ impl CodeApp {
     }
 
     pub(crate) fn maven_header_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.maven.job.is_some() || self.maven.resolving.is_some() {
+        if self.maven.job.is_some() || self.maven.resolving.is_some() || self.maven.reading.is_some() {
             crate::ui::theme::busy(ui);
         }
         if icons::button(ui, Icon::Refresh, t!("Refresh (reads the poms again)")).clicked() {
+            self.maven.tell_java = true;
             self.read_maven(ctx);
-            self.pom_changed();
         }
         if icons::button(ui, Icon::Plus, t!("Add Dependency...")).clicked() {
             self.maven_add_dependency(None);
@@ -867,9 +945,9 @@ impl CodeApp {
     }
 
     pub(crate) fn maven_refresh(&mut self, ctx: &egui::Context) {
+        self.maven.tell_java = true;
+        self.maven.say_count = true;
         self.read_maven(ctx);
-        self.pom_changed();
-        self.status = Some(t!("Maven: {count} project(s)", count = self.maven.stamps.len()));
     }
 
     pub(crate) fn show_maven(&mut self) {
@@ -877,7 +955,7 @@ impl CodeApp {
         self.sidebar_view = SidebarView::Explorer;
         self.maven.open = true;
         if !self.has_maven() {
-            self.status = Some(t!("No Maven project here: open a folder with a pom.xml").to_owned());
+            self.say_no_project();
         }
     }
 

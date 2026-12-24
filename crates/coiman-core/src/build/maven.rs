@@ -6,12 +6,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use serde_json::Value;
 
 use crate::language::lsp::servers::which;
+use crate::project::workspace::IGNORED_DIRS;
 
 /// Maven's default lifecycle phases, with `clean` and `site`, in the order the VS Code
 /// Maven extension lists them.
@@ -522,6 +524,13 @@ pub struct Project {
     pub pom_path: PathBuf,
     pub pom: Pom,
     pub modules: Vec<Project>,
+    /// When the pom was changed, as of just before it was read: one saved since then differs.
+    pub changed: Option<SystemTime>,
+}
+
+/// When a file was changed.
+pub fn changed_at(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 impl Project {
@@ -552,12 +561,51 @@ impl Project {
     }
 }
 
-fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
-    let text = std::fs::read_to_string(pom_path).ok()?;
-    let pom = parse_pom(&text);
-    if pom.artifact_id.is_empty() {
+/// A pom, and when it was changed, as of just before it was read. `None` for one that is not there or
+/// cannot be opened.
+pub type Stamp = (PathBuf, Option<SystemTime>);
+
+/// Whether a pom is to be read again. One that could not be opened is as soon as it can be: that
+/// changes its permissions, and not its time.
+pub fn differs((path, before): &Stamp) -> bool {
+    changed_at(path) != *before && (before.is_some() || path.is_dir() || std::fs::File::open(path).is_ok())
+}
+
+/// What [`find_projects`] found.
+#[derive(Clone, Debug, Default)]
+pub struct Search {
+    pub projects: Vec<Project>,
+    /// Poms that are no project, but can become one: the folder's own, and modules that a parent
+    /// names. They are not there, cannot be read, or have no artifactId.
+    pub unread: Vec<Stamp>,
+}
+
+impl Search {
+    /// All poms that were looked at. When one of them changes, the projects are to be read again.
+    pub fn stamps(&self) -> Vec<Stamp> {
+        let read = all_projects(&self.projects).into_iter().map(|p| (p.pom_path.clone(), p.changed));
+        read.chain(self.unread.iter().cloned()).collect()
+    }
+
+    /// Whether a project's pom was saved at `time` or later.
+    pub fn saved_since(&self, time: SystemTime) -> bool {
+        all_projects(&self.projects).iter().any(|p| p.changed.is_some_and(|t| t >= time))
+    }
+}
+
+fn read_project(pom_path: &Path, depth: usize, stop: &impl Fn() -> bool, unread: &mut Vec<Stamp>) -> Option<Project> {
+    if stop() {
         return None;
     }
+    let changed = changed_at(pom_path);
+    let file = std::fs::File::open(pom_path);
+    // On Windows a folder cannot be opened either.
+    let closed = file.is_err() && !pom_path.is_dir();
+    let pom = file.and_then(std::io::read_to_string).ok().map(|text| parse_pom(&text));
+    let Some(pom) = pom.filter(|p| !p.artifact_id.is_empty()) else {
+        unread.push((pom_path.to_path_buf(), changed.filter(|_| !closed)));
+        return None;
+    };
     let dir = pom_path.parent()?.to_path_buf();
     let modules = if depth < 6 {
         pom.modules
@@ -565,41 +613,47 @@ fn read_project(pom_path: &Path, depth: usize) -> Option<Project> {
             .filter_map(|m| {
                 let target = dir.join(m);
                 let file = if target.is_dir() { target.join("pom.xml") } else { target };
-                read_project(&file, depth + 1)
+                read_project(&file, depth + 1, stop, unread)
             })
             .collect()
     } else {
         Vec::new()
     };
-    Some(Project { pom_path: pom_path.to_path_buf(), pom, modules })
+    Some(Project { pom_path: pom_path.to_path_buf(), pom, modules, changed })
 }
 
 /// The Maven projects under `root`: its own pom with its modules, else poms found a few
 /// folders down (several projects side by side). Build output and hidden folders are
-/// skipped.
-pub fn find_projects(root: &Path) -> Vec<Project> {
-    if let Some(p) = read_project(&root.join("pom.xml"), 0) {
-        return vec![p];
+/// skipped, not even listed: `node_modules` can hold a hundred thousand folders. Once `stop`
+/// says so nothing more is read, and what is given is not all there is.
+pub fn find_projects(root: &Path, stop: impl Fn() -> bool) -> Search {
+    let mut unread = Vec::new();
+    if let Some(p) = read_project(&root.join("pom.xml"), 0, &stop, &mut unread) {
+        return Search { projects: vec![p], unread };
     }
     let mut out = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
-    let walk = ignore::WalkBuilder::new(root).max_depth(Some(3)).build();
+    let walk = ignore::WalkBuilder::new(root)
+        .max_depth(Some(3))
+        .filter_entry(|e| e.depth() == 0 || !e.file_name().to_str().is_some_and(|n| IGNORED_DIRS.contains(&n)))
+        .build();
     for entry in walk.filter_map(Result::ok) {
         let path = entry.path();
-        if path.file_name().is_some_and(|n| n == "pom.xml")
-            && !path.components().any(|c| matches!(c.as_os_str().to_str(), Some("target" | "node_modules")))
+        // The folder's own was just read.
+        if entry.depth() > 1
+            && path.file_name().is_some_and(|n| n == "pom.xml")
             && !seen.iter().any(|s| path.starts_with(s))
-            && let Some(p) = read_project(path, 0)
+            && let Some(p) = read_project(path, 0, &stop, &mut unread)
         {
             seen.insert(p.dir());
             out.push(p);
         }
-        if out.len() >= 50 {
+        if out.len() >= 50 || stop() {
             break;
         }
     }
     out.sort_by_key(|p| p.pom_path.clone());
-    out
+    Search { projects: out, unread }
 }
 
 /// Every project, modules included, in tree order.
@@ -1517,7 +1571,7 @@ mod tests {
             deps(&[("g", "a", "1"), ("g", "b", "1"), ("g", "t", "1"), ("g", "missing", "3")])
         );
         std::fs::write(dir.join("pom.xml"), &pom).unwrap();
-        let project = find_projects(&dir).remove(0);
+        let project = find_projects(&dir, || false).projects.remove(0);
         let tree = Resolver::new(repo.clone()).resolve(&project);
         assert_eq!(tree.len(), 4);
         // a -> c 1 (nearest first, breadth first), d not downloaded.
@@ -1563,7 +1617,7 @@ mod tests {
             <dependencies><dependency><groupId>g</groupId><artifactId>lib</artifactId><exclusions><exclusion><groupId>x</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>\
             <dependency><groupId>g</groupId><artifactId>fromBom</artifactId></dependency></dependencies></project>";
         std::fs::write(dir.join("pom.xml"), pom).unwrap();
-        let project = find_projects(&dir).remove(0);
+        let project = find_projects(&dir, || false).projects.remove(0);
         let tree = Resolver::new(repo.clone()).resolve(&project);
         assert_eq!(tree[0].coordinates(), "g:lib:5", "version from the parent's management, with its property");
         assert_eq!(tree[0].children.len(), 1, "x:gone excluded");
@@ -1587,7 +1641,12 @@ mod tests {
             "<project><parent><groupId>g</groupId><artifactId>top</artifactId><version>1</version></parent><artifactId>core</artifactId></project>",
         )
         .unwrap();
-        let projects = find_projects(&dir);
+        let found = find_projects(&dir, || false);
+        // The module that is not there is looked at again later.
+        let gone = dir.join("gone");
+        assert_eq!(found.unread, [(gone, None)]);
+        assert_eq!(found.stamps().len(), 3);
+        let projects = found.projects;
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].modules.len(), 1);
         assert_eq!(projects[0].modules[0].pom.coordinates(), "g:core:1");
@@ -1595,6 +1654,119 @@ mod tests {
         let names: Vec<String> = projects[0].plugins().iter().map(Plugin::prefix).collect();
         assert_eq!(names, ["clean", "install", "deploy", "site"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stopping_while_modules_are_read() {
+        let dir = std::env::temp_dir().join(format!("rc-maven-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pom = |name: &str, more: &str| {
+            format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version>{more}</project>")
+        };
+        for at in ["a", "b", "c"] {
+            std::fs::create_dir_all(dir.join(at)).unwrap();
+            std::fs::write(dir.join(at).join("pom.xml"), pom(at, "")).unwrap();
+        }
+        let modules = "<modules><module>a</module><module>b</module><module>c</module></modules>";
+        std::fs::write(dir.join("pom.xml"), pom("root", modules)).unwrap();
+        assert_eq!(all_projects(&find_projects(&dir, || false).projects).len(), 4);
+        // It is asked before each pom: after the first two nothing more is read.
+        let asked = std::cell::Cell::new(0);
+        let found = find_projects(&dir, || asked.replace(asked.get() + 1) >= 2);
+        let names: Vec<&str> = all_projects(&found.projects).iter().map(|p| p.pom.artifact_id.as_str()).collect();
+        assert_eq!(names, ["root", "a"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_module_that_is_mended_or_saved_is_seen() {
+        let dir = std::env::temp_dir().join(format!("rc-maven-mended-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("core")).unwrap();
+        let core = dir.join("core").join("pom.xml");
+        let whole = "<project><groupId>g</groupId><artifactId>core</artifactId><version>1</version></project>";
+        let top =
+            whole.replace("core", "top").replace("</project>", "<modules><module>core</module></modules></project>");
+        std::fs::write(dir.join("pom.xml"), top).unwrap();
+        // Half written: no artifactId.
+        std::fs::write(&core, "<project><groupId>g</groupId>").unwrap();
+        let long_ago = SystemTime::now() - std::time::Duration::from_secs(60);
+        for pom in [&core, &dir.join("pom.xml")] {
+            std::fs::File::options().write(true).open(pom).unwrap().set_modified(long_ago).unwrap();
+        }
+        let differs = |found: &Search| found.stamps().iter().any(differs);
+        let started = SystemTime::now() - std::time::Duration::from_secs(5);
+        let found = find_projects(&dir, || false);
+        assert_eq!(all_projects(&found.projects).len(), 1);
+        assert_eq!(found.unread.len(), 1);
+        assert!(!differs(&found) && !found.saved_since(started));
+
+        std::fs::write(&core, whole).unwrap();
+        assert!(differs(&found));
+        let found = find_projects(&dir, || false);
+        assert_eq!(all_projects(&found.projects).len(), 2);
+        assert!(found.unread.is_empty() && !differs(&found));
+        assert!(found.saved_since(started));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pom_that_may_be_read_again_is_seen() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rc-maven-closed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("folder").join("pom.xml")).unwrap();
+        let pom = dir.join("pom.xml");
+        std::fs::write(&pom, "<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>")
+            .unwrap();
+        let allow = |mode| std::fs::set_permissions(&pom, PermissionsExt::from_mode(mode)).unwrap();
+        allow(0o000);
+        // `root` may read everything.
+        if std::fs::File::open(&pom).is_err() {
+            let found = find_projects(&dir, || false);
+            assert!(found.projects.is_empty());
+            assert!(!found.stamps().iter().any(differs), "nothing changed yet");
+            allow(0o644);
+            assert!(found.stamps().iter().any(differs));
+        }
+        allow(0o644);
+        let found = find_projects(&dir, || false);
+        assert_eq!(found.projects.len(), 1);
+        assert!(!found.stamps().iter().any(differs));
+        // A folder with the name of a pom is not read again and again.
+        let folder = find_projects(&dir.join("folder"), || false);
+        assert_eq!(folder.unread.len(), 1);
+        assert!(!folder.stamps().iter().any(differs));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn projects_side_by_side() {
+        // The folder itself may be called `target`; those inside it are build output.
+        let dir = std::env::temp_dir().join(format!("rc-maven-beside-{}", std::process::id())).join("target");
+        let _ = std::fs::remove_dir_all(&dir);
+        for at in ["one", "group/two", "node_modules/three", "one/target/four", "target/five", "a/b/too-deep"] {
+            std::fs::create_dir_all(dir.join(at)).unwrap();
+            let name = at.rsplit('/').next().unwrap();
+            let pom =
+                format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version></project>");
+            std::fs::write(dir.join(at).join("pom.xml"), pom).unwrap();
+        }
+        let found = find_projects(&dir, || false);
+        let names: Vec<String> = found.projects.iter().map(|p| p.pom.coordinates()).collect();
+        assert_eq!(names, ["g:two:1", "g:one:1"]);
+        // The folder has no pom of its own yet.
+        assert_eq!(found.unread, [(dir.join("pom.xml"), None)]);
+        assert!(find_projects(&dir, || true).projects.is_empty(), "stopped at once");
+
+        // A pom saved after it was read differs from what was found.
+        let one = find_projects(&dir, || false).projects.remove(1);
+        assert_eq!(one.changed, changed_at(&one.pom_path));
+        let later = one.changed.unwrap() + std::time::Duration::from_secs(5);
+        std::fs::File::options().write(true).open(&one.pom_path).unwrap().set_modified(later).unwrap();
+        assert_ne!(one.changed, changed_at(&one.pom_path));
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]
@@ -1742,7 +1914,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let project = find_projects(&dir).remove(0);
+        let project = find_projects(&dir, || false).projects.remove(0);
         let env = Environment {
             os_name: "windows 11".into(),
             os_arch: "amd64".into(),
