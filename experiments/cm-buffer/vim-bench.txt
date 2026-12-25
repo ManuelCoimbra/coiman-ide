@@ -1,0 +1,25 @@
+start	1	50000G
+j	3000	j
+k	3000	k
+w	3000	w
+b	3000	b
+e	3000	e
+start	1	50000G
+dw	500	dw
+. (dw again)	400	.
+u	900	u
+start	1	50000G
+cwx<Esc>	500	cwx<Esc>
+A;<Esc>	500	A;<Esc>j
+dd	500	dd
+p	500	p
+>>	500	>>j
+ci(	200	/(<CR>ci(<Esc>
+start	1	50000G
+%	300	/{<CR>%
+*	300	*
+n	300	n
+/ and nothing is found	20	/no such text<CR>
+V10jd	300	V10jd
+:%s in all lines	3	:%s/self/this/g<CR>
+u of it	1	u

@@ -16,6 +16,6 @@ export CM
 "$cm" build src/main.cm -o build/cm-buffer
 CM_BUFFER="$PWD/build/cm-buffer"
 export CM_BUFFER
-"$cm" test src/rope.cm src/buffer.cm src/undo_tree.cm
+"$cm" test src/rope.cm src/buffer.cm src/undo_tree.cm src/vim.cm
 cd rust
 cargo test --locked

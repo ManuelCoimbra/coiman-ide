@@ -83,6 +83,8 @@ Only after the pilot is approved may new candidates be evaluated. EditorConfig i
 
 Each new component requires a record covering scope, interfaces, tests, metrics, risks and ownership.
 
+The first one is Vim mode, as a trial that Coiman does not use: DEC-016.
+
 ## Phase 6. Build integration
 
 This phase starts only after an explicit decision. It includes CI, packaging, platform compatibility, installation documentation and a rollback plan.

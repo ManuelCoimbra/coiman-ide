@@ -185,6 +185,47 @@ Without such functions no part of Coiman that is asked many times for each frame
 ### References
 [experiments/cm-buffer](../../experiments/cm-buffer/README.md)
 
+## DEC-016. Vim mode in CM, as a trial
+
+- Status: Approved
+- Date: 2026-12-25
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The owner asked how close a port of Coiman to CM is, with faster builds as the reason. The two stages of the pilot are small and close to algorithms.
+Vim mode is a larger component with many rules, it has tests that were compared with Vim itself, and it needs nothing from other crates.
+
+### Decision
+Vim mode is written in CM as a trial, on top of the buffer in `experiments/cm-buffer`. Coiman keeps `vim.rs`, and nothing of the product changes.
+
+- Scope: all of `crates/coiman-core/src/editor/vim.rs`, and the functions of the buffer that it needs.
+- Interfaces: keys go in, and the text, the selection and what the editor must do come out, as in Rust. It is not called from Rust.
+- Tests: the same random keys and the same cases in both, compared after every step.
+- Metrics: the time for a key, and the time to build after a change.
+- Risks: a second Vim mode has to follow changes of the first. It only does so if somebody keeps it up; `cm-version` and the tests tell when it no longer fits.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+EditorConfig, which the plan names: small, and it would say little that the search did not. Port the buffer's typing first: it depends on the
+rules for each language.
+
+### Rationale
+It answers how much of the code of an editor can move to CM as it is, and what is missing in CM for that.
+
+### Consequences
+- All of it could be written in CM 0.24.0 without a change of the language, and behaves as Coiman's in every step compared
+  ([results](../../experiments/cm-buffer/README.md#vim-mode)).
+- A key that moves or edits takes 2 to 6 times as long as in Rust, and still less than a hundredth of the target. Searching 100,000 lines takes up to 3 ms, half of what Rust
+  needs.
+- With the search, the buffer and undo, about 3 % of Coiman's 154,000 lines exist in CM. The rest is not like these parts: it
+  uses about 60 crates directly, among them for syntax trees, the terminal, WebAssembly, spelling and the whole interface (`egui`). Those need C libraries that CM can call, or
+  code in CM. This trial says nothing about them.
+- A decision to use any of it in Coiman is another one, and needs tests on Windows, macOS and Android first.
+
+### References
+[experiments/cm-buffer](../../experiments/cm-buffer/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -211,3 +252,4 @@ Without such functions no part of Coiman that is asked many times for each frame
 | 2026-12-24 | Added DEC-013, approved: the pilot has two stages |
 | 2026-12-24 | Added DEC-014, approved: the outcome of the first stage |
 | 2026-12-24 | Added DEC-015, approved: what follows from the buffer in CM |
+| 2026-12-25 | Added DEC-016, approved: Vim mode in CM as a trial |

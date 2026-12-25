@@ -1,24 +1,29 @@
 # cm-buffer
 
-The text buffer and undo, written in CM: the second stage of the pilot
+The text buffer, undo and Vim mode, written in CM: the second stage of the pilot
 ([DEC-013 and DEC-014](../../docs/cm-integration/DECISIONS.md)). It asks whether CM is good enough for the core of an editor.
 Coiman does not use it. It is measured inside CM, and called from Rust
-([DEC-015](../../docs/cm-integration/DECISIONS.md)).
+([DEC-015](../../docs/cm-integration/DECISIONS.md)). Vim mode came later
+([DEC-016](../../docs/cm-integration/DECISIONS.md)), and is measured inside CM only.
 
 | Path | Contents |
 |---|---|
 | `src/rope.cm` | The text: a tree with pieces as its leaves, cheap to change and to copy. Coiman has the crate `ropey` for this |
 | `src/buffer.cm` | Selections, edits and undo, as in `crates/coiman-core/src/editor/buffer.rs` |
 | `src/undo_tree.cm` | What was undone stays on branches, as in `buffer/undo_tree.rs` |
+| `src/vim.cm`, `src/vim_text.cm` | Vim mode and the way of Helix, as in `editor/vim.rs`; and what they know about words, lines and search |
+| `src/widths.cm`, `rust/src/bin/widths.rs` | How many columns each character takes, and what writes that table with Coiman's own function |
 | `src/main.cm`, `rust/src/lib.rs` | Do the steps of a script, and print the state after each: with CM, and with Coiman's buffer |
 | `src/textbuffer.cm`, `rust/src/cm.rs`, `rust/build.rs` | The buffer as a library: its functions for C, how Rust calls them, and how it is built in |
 | `rust/tests/same_as_rust.rs` | Compares the two, through the scripts and through calls from Rust |
-| `src/bench.cm`, `rust/src/bin/bench.rs`, `compare.sh` | The measurements |
+| `rust/tests/vim_as_rust.rs` | Compares Vim mode, through the scripts |
+| `src/bench.cm`, `rust/src/bin/bench.rs`, `compare.sh` | The measurements of the buffer |
+| `src/vim_bench.cm`, `rust/src/bin/vim_bench.rs`, `vim-bench.txt` | The measurement of Vim mode, and its keys |
 
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository (0.19.16 is `09fce73`). Tested on Linux x64 only.
+repository (0.24.0 is `6775ace`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                    # the first time also builds coiman-core, some minutes
@@ -34,13 +39,13 @@ CM=/path/to/cm sh compare.sh <new-folder>    # Linux only; the first time a rele
   a word are the same.
 - The limits of 1,000 undo steps and 1,000 texts on branches.
 - For every Unicode character, whether it is part of a word, a space or neither.
+- Vim mode: see [below](#vim-mode).
 - Nothing stays allocated at the end.
 
 ## What is not here
 
 - What typing does by itself: pairs, indentation, end tags, comments (`type_text`, `insert_newline`, `insert_tab`).
-- Moving the cursor, columns on screen, finding brackets, the next occurrence, and line commands.
-- Vim mode, highlighting and drawing.
+- The next occurrence, line commands, highlighting and drawing.
 
 ## Speed
 
@@ -66,6 +71,57 @@ takes 74 ms in CM and 29 ms in Rust.
 of CM: the leaves in CM are parts of the text that was read, so it is there once, while the Rust program keeps that text
 besides its buffer. Without it Rust would have about as much as CM. In CM, that text stays in memory for as long as one leaf
 is still a part of it.
+
+## Vim mode
+
+`vim.rs` has 1,942 lines without its tests, and the CM code 1,496 without them. It is all of it: normal, insert and visual mode, counts, operators with
+motions and text objects, registers, `.`, search, the command line, and Helix.
+
+**The same.** After every step the text, cursor, mode, status bar, undo steps and what the editor must do are the same:
+
+- 2,000 random scripts, about 300,000 steps, in Vim and Helix mode, with and without indentation: keys, and between them clicks,
+  edits, undo and jumps in the undo tree. Ten more sets (`SEED=1` to `10`) were tried once, 3 million steps.
+- The 77 cases that Coiman's own tests compare, those for Vim with Vim itself.
+- Capital and small letters of all characters, and how wide each one is.
+- 15 mistakes were put into the CM code on purpose, one at a time, and the tests found each of them.
+
+**Not the same.** Enter in insert mode with indentation on, when `.` or a count types it again: Coiman uses `insert_newline`, which knows
+about comments and brackets, and here the line above is copied. What a user types, the editor types itself in both.
+
+**Speed.** Microseconds for all keys of a row together, median of five runs taken in turns, 100,000 lines, CM 0.24.0. The target for a key is 4,000.
+
+| Keys | CM | Rust | CM / Rust |
+|---|---|---|---|
+| `j` | 8.7 | 2.5 | 3.5 |
+| `w` | 4.6 | 1.8 | 2.6 |
+| `dw` | 18 | 3.8 | 4.7 |
+| `.` | 16 | 2.6 | 6.0 |
+| `u` | 7.6 | 1.4 | 5.4 |
+| `cwx<Esc>` | 19 | 7.4 | 2.6 |
+| `dd` | 20 | 6.7 | 3.0 |
+| `>>j` | 29 | 11 | 2.7 |
+| `n` | 523 | 2,254 | 0.2 |
+| `/` with a text that is not there | 3,301 | 6,588 | 0.5 |
+| `:%s/self/this/g` in all lines | 195,780 | 111,824 | 1.8 |
+
+Searching is faster in CM for a reason that has nothing to do with the language: `vim.rs` counts characters from the start of the text to turn a
+place into bytes and back, and here the rope is asked, which `ropey` could do as well.
+
+**Building** after a changed text in Vim mode, 4 processors: CM checks this trial (3,500 lines) in 0.05 s, and builds it in 0.4 s with `--quick` and
+in 2 s for a release. `cargo check` of `coiman-core` takes 3.4 s, and building its tests 8 to 9 s. That is a crate with 82,000 lines, so the two are
+no comparison of the languages; it is what one waits for today, and what one would wait for with Vim mode as a part of its own.
+
+**What was found on the way**
+
+- In CM: `cm check` said that an import is never used, although it gave a type its methods. Fixed in the CM repository after 0.24.0;
+  with 0.24.0 this trial shows that warning once, for `import undo_tree`.
+- In Coiman, compared with Vim itself. The CM code does the same as Coiman, so that they can be compared:
+  - `viw`, `vi(` and the like select no word or bracket: in visual mode the `i` does nothing.
+  - `p` over a selection empties the register, where Vim keeps the text that was replaced.
+  - A count such as `99999999999p` asks for more memory than there is, which ends Coiman.
+
+**What it does not show.** Coiman keeps its buffer in Rust (DEC-015), and this Vim mode works on the buffer in CM. To use one without the other, each question
+about the text would be a call into Rust. That was not tried.
 
 ## Called from Rust
 
@@ -112,6 +168,11 @@ within this table only.
 | 1,000 edits in one step | 25,961 | 22,805 | 42,890 | 23,141 | 4,425 |
 | Open | 12,775 | 10,229 | 21,428 | 14,724 | 3,332 |
 
+### With CM 0.24.0
+
+Median of three runs, 100,000 lines, in microseconds: typing a letter takes 9 inside CM and 11 called from Rust, with 3.7 in Coiman's buffer;
+50 lines to show 91, 112 and 52; 1,000 edits in one step 11,039, 12,934 and 3,332; opening 6,731, 7,758 and 2,673. A call that does nothing takes 16 ns.
+
 ### When CM panics
 
 Until 0.19.13 a panic in CM ended the whole program. Now every call from Rust gives a `Result`, and a panic is an error with its
@@ -121,7 +182,7 @@ message and place (`rust/src/cm.rs`). A test makes CM panic in the middle of a c
 - `CmBuffer::copy` keeps the text and the undo steps from before. It copies nothing by itself, but the next change does: with a copy before
   each letter, typing took 59 to 75 µs in place of 37 to 43, and another 16 to 18 for making the copy and freeing the last one. One
   copy each time typing pauses would hardly be noticed.
-- The memory that the failed call used is not freed. CM 0.20 frees it, if its C is compiled with `-fexceptions`; this experiment uses 0.19.16.
+- The memory that the failed call used is not freed. CM 0.20 frees it, if its C is compiled with `-fexceptions`, which was not tried here.
 - A call that does nothing took 17 ns in place of 3, because Rust asks after each call whether CM panicked. No other row of the table
   above got slower by more than the runs differ: five runs of each version, taken in turns.
 - A panic in a thread that CM started, or no memory left, still ends the program. The buffer starts no threads.

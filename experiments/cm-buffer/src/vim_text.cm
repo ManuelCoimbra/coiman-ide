@@ -1,0 +1,223 @@
+// What Vim mode knows about text: words, lines, objects and search. Nothing here changes the buffer.
+
+import buffer.{Buffer}
+
+// 0 for blanks, 1 for words and 2 for the rest. With `big`, everything but blanks is a word.
+pub fn kind_of(c: String, big: Bool) -> Int {
+    if c.is_whitespace() { 0 } else if big || c == "_" || c.is_letter() || c.is_digit() { 1 } else { 2 }
+}
+
+// After the end there is a line end.
+pub fn ch(b: Buffer, p: Int) -> String { if p < b.len_chars() { b.rope.char(p) } else { "\n" } }
+
+pub fn line_of(b: Buffer, p: Int) -> Int { b.char_to_line(p) }
+
+// A line end at the end does not start another line.
+pub fn last_line(b: Buffer) -> Int {
+    let n = b.len_lines()
+    if n > 1 && b.line_start(n - 1) == b.len_chars() { n - 2 } else { n - 1 }
+}
+
+// The last character of a line: normal mode goes no further.
+pub fn last_col(b: Buffer, line: Int) -> Int {
+    let (s, e) = (b.line_start(line), b.line_end(line))
+    if e > s { e - 1 } else { s }
+}
+
+pub fn clamp_normal(b: Buffer, p: Int) -> Int {
+    let line = least(line_of(b, p), last_line(b))
+    most(least(p, last_col(b, line)), b.line_start(line))
+}
+
+pub fn first_non_blank(b: Buffer, line: Int) -> Int {
+    least(b.line_start(line) + leading_blanks(b, line).len(), last_col(b, line))
+}
+
+// The start of the next line, or the end of the text.
+pub fn next_line_start(b: Buffer, line: Int) -> Int { if line + 1 < b.len_lines() { b.line_start(line + 1) } else { b.len_chars() } }
+
+pub fn is_empty_line(b: Buffer, line: Int) -> Bool { b.line_start(line) == b.line_end(line) }
+
+// The spaces and tabs that a line starts with.
+pub fn leading_blanks(b: Buffer, line: Int) -> String {
+    let text = b.line_text(line)
+    var end = 0
+    while end < text.len() && (text.byte_at(end) == b' ' || text.byte_at(end) == b'\t') { end += 1 }
+    text.slice(0, end)
+}
+
+pub fn word_forward(b: Buffer, from: Int, big: Bool) -> Int {
+    let size = b.len_chars()
+    if from >= size { return size }
+    var p = from
+    let kind = kind_of(ch(b, p), big)
+    if kind != 0 { while p < size && kind_of(ch(b, p), big) == kind { p += 1 } }
+    // Over the blanks. A line without text is a word.
+    while p < size && kind_of(ch(b, p), big) == 0 {
+        if ch(b, p) == "\n" {
+            let line = line_of(b, p) + 1
+            if line <= last_line(b) && is_empty_line(b, line) { return b.line_start(line) }
+        }
+        p += 1
+    }
+    p
+}
+
+pub fn word_back(b: Buffer, from: Int, big: Bool) -> Int {
+    if from == 0 { return 0 }
+    var p = from - 1
+    while p > 0 && kind_of(ch(b, p), big) == 0 {
+        if ch(b, p) == "\n" && is_empty_line(b, line_of(b, p)) && b.line_start(line_of(b, p)) == p { return p }
+        p -= 1
+    }
+    let kind = kind_of(ch(b, p), big)
+    while p > 0 && kind != 0 && kind_of(ch(b, p - 1), big) == kind { p -= 1 }
+    p
+}
+
+pub fn word_end(b: Buffer, from: Int, big: Bool) -> Int {
+    let size = b.len_chars()
+    if from + 1 >= size { return from }
+    var p = from + 1
+    while p + 1 < size && kind_of(ch(b, p), big) == 0 { p += 1 }
+    let kind = kind_of(ch(b, p), big)
+    while p + 1 < size && kind_of(ch(b, p + 1), big) == kind && ch(b, p + 1) != "\n" { p += 1 }
+    p
+}
+
+// The first character of the text in other letters, as in Rust: `ß` becomes `S`.
+pub fn upper(c: String) -> String { c.to_upper().char_at(0) }
+pub fn lower(c: String) -> String { c.to_lower().char_at(0) }
+pub fn swap_case(c: String) -> String { if c.is_lower() { upper(c) } else { lower(c) } }
+
+// Without blanks of any script.
+pub fn trimmed_start(text: String) -> String {
+    let blank = text.chars().take_while(|c| c.is_whitespace())
+    text.slice(blank.join("").len(), text.len())
+}
+
+pub fn trimmed(text: String) -> String {
+    var chars = trimmed_start(text).chars()
+    while let Some(c) = chars.last() && c.is_whitespace() { chars.pop() }
+    chars.join("")
+}
+
+pub fn replace_first(text: String, from: String, to: String) -> String {
+    let Some((before, after)) = text.split_once(from) else { return text }
+    before + to + after
+}
+
+// `f`, `F`, `t` and `T`. With `repeat`, `;` after `t` goes over the one right here.
+pub fn find_in_line(b: Buffer, p: Int, kind: String, c: String, count: Int, repeat: Bool) -> Option<Int> {
+    let line = line_of(b, p)
+    let (start, end) = (b.line_start(line), b.line_end(line))
+    let step = if kind == "f" || kind == "t" { 1 } else { -1 }
+    // The cursor of Helix can be on the line end.
+    let inside = |q: Int| if step > 0 { q < end } else { q >= start }
+    var q = p
+    for i in 0..count {
+        q += if repeat && i == 0 && (kind == "t" || kind == "T") { step * 2 } else { step }
+        while inside(q) && ch(b, q) != c { q += step }
+        if !inside(q) { return None }
+    }
+    match kind {
+        "t" => Some(q - 1)
+        "T" => Some(q + 1)
+        _ => Some(q)
+    }
+}
+
+// Where the text is next, or was last, and else from the other end.
+pub fn search(b: Buffer, pattern: String, p: Int, forward: Bool) -> Option<Int> {
+    if pattern.is_empty() { return None }
+    let text = b.text()
+    let from = b.rope.char_to_byte(p)
+    var found: Option<Int> = None
+    if forward {
+        let start = if from < text.len() { from + b.rope.char(p).len() } else { from }
+        found = text.slice(start, text.len()).find(pattern).map(|i| start + i)
+        if found.is_none() { found = text.find(pattern) }
+    } else {
+        found = text.slice(0, from).find_last(pattern)
+        if found.is_none() { found = text.find_last(pattern) }
+    }
+    found.map(|i| b.rope.byte_to_char(i))
+}
+
+// `iw`, `aw`, `iW`, `aW`, quotes and brackets.
+pub fn text_object(b: Buffer, p: Int, around: Bool, object: String) -> Option<(Int, Int)> {
+    match object {
+        "w" | "W" => word_object(b, p, around, object == "W")
+        "\"" | "'" | "`" => quoted(b, p, around, object)
+        "(" | ")" | "b" => bracketed(b, p, around, "(", ")")
+        "[" | "]" => bracketed(b, p, around, "[", "]")
+        "\{" | "\}" | "B" => bracketed(b, p, around, "\{", "\}")
+        "<" | ">" => bracketed(b, p, around, "<", ">")
+        _ => None
+    }
+}
+
+fn word_object(b: Buffer, p: Int, around: Bool, big: Bool) -> Option<(Int, Int)> {
+    let line = line_of(b, p)
+    let (start, end) = (b.line_start(line), b.line_end(line))
+    if start == end { return None }
+    let back = |from: Int, kind: Int| {
+        var s = from
+        while s > start && kind_of(ch(b, s - 1), big) == kind { s -= 1 }
+        s
+    }
+    let on = |from: Int, kind: Int| {
+        var e = from
+        while e < end && kind_of(ch(b, e), big) == kind { e += 1 }
+        e
+    }
+    let kind = kind_of(ch(b, p), big)
+    let (s, e) = (back(p, kind), on(p + 1, kind))
+    if !around { return Some((s, e)) }
+    // Blanks go with the word after them. A word goes with the blanks after it, or else with those before it.
+    if kind == 0 { return Some((s, if e < end { on(e, kind_of(ch(b, e), big)) } else { e })) }
+    if e < end && kind_of(ch(b, e), big) == 0 { Some((s, on(e, 0))) } else { Some((back(s, 0), e)) }
+}
+
+fn quoted(b: Buffer, p: Int, around: Bool, quote: String) -> Option<(Int, Int)> {
+    let line = line_of(b, p)
+    let (start, end) = (b.line_start(line), b.line_end(line))
+    var open = -1
+    for x in start..end {
+        if ch(b, x) != quote || (x > start && ch(b, x - 1) == "\\") { continue }
+        if open < 0 {
+            open = x
+            continue
+        }
+        // The pair around the cursor, or the first one after it.
+        if x < p {
+            open = -1
+            continue
+        }
+        if !around { return Some((open + 1, x)) }
+        var e = x + 1
+        while e < end && (ch(b, e) == " " || ch(b, e) == "\t") { e += 1 }
+        return Some((open, e))
+    }
+    None
+}
+
+fn bracketed(b: Buffer, p: Int, around: Bool, open: String, close: String) -> Option<(Int, Int)> {
+    var depth = 0
+    var start = p
+    loop {
+        let c = ch(b, start)
+        if c == close && start != p { depth += 1 }
+        if c == open {
+            if depth == 0 { break }
+            depth -= 1
+        }
+        if start == 0 { return None }
+        start -= 1
+    }
+    let end = b.rope.partner_after(start, open.byte_at(0), close.byte_at(0), b.len_chars())?
+    if around { Some((start, end + 1)) } else { Some((start + 1, end)) }
+}
+
+fn least(a: Int, b: Int) -> Int { if a < b { a } else { b } }
+fn most(a: Int, b: Int) -> Int { if a > b { a } else { b } }

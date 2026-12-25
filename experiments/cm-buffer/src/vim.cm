@@ -1,0 +1,1297 @@
+// Vim mode: normal, insert and visual mode, counts, operators with motions and text objects, registers, `.`, search and the
+// command line; and the way of Helix, which selects first. It does what `crates/coiman-core/src/editor/vim.rs` does.
+// Positions are characters. The cursor is on a character, so a selection has both of its ends in it.
+
+import buffer.{Buffer, Selection}
+import vim_text.{
+    ch, kind_of, clamp_normal, find_in_line, first_non_blank, is_empty_line, last_col, last_line, leading_blanks, line_of,
+    lower, next_line_start, replace_first, search, swap_case, text_object, trimmed, trimmed_start, upper, word_back, word_end,
+    word_forward,
+}
+
+pub enum Press { Char(String), Ctrl(String), Esc, Enter, Backspace, Tab, Left, Right, Up, Down }
+
+impl Equal for Press {}
+
+pub enum Flavor { Vim, Helix }
+
+// `Select` is Helix extending its selection, and `Command` a `:` command or a `/` or `?` search being typed.
+pub enum Mode { Normal, Insert, Visual, VisualLine, Select, Command }
+
+// What the editor must do.
+pub enum Effect { Save, Quit(Bool), SaveQuit, Clipboard(String) }
+
+struct Register { text: String, linewise: Bool }
+
+// What an operator takes of the way a motion went.
+enum Reach { Exclusive, Inclusive, Linewise }
+
+enum Motion {
+    Left, Right, Up, Down
+    // Whether words end only at blanks.
+    WordStart(Bool), WordBack(Bool), WordEnd(Bool)
+    LineStart, FirstNonBlank, LineEnd, FileStart, FileEnd
+    Find(String, String)
+    RepeatFind(Bool)
+    MatchBracket, ParagraphForward, ParagraphBack
+    SearchNext(Bool)
+}
+
+impl Equal for Motion {}
+
+enum Op { Delete, Change, Yank, Indent, Outdent, ToggleCase, Lower, Upper }
+
+enum Target {
+    To(Motion, Option<Int>)
+    // The operator twice: whole lines.
+    Lines
+    // Whether with what is around it, and which.
+    Object(Bool, String)
+}
+
+enum Action { Move(Motion), Operate(Op, Target), Simple(String), Replace(String), Ctrl(String) }
+
+struct Cmd { register: Option<String>, count: Option<Int>, action: Action }
+
+enum Parsed { More, Invalid, Done(Cmd) }
+
+// What keys say about a motion: it is one, it is something else, it is wrong, or there must be more keys.
+enum Read { Is(Motion), Other, Wrong, Unfinished }
+
+// To the end of the line, however long the lines are.
+const LINE_END = 9223372036854775807
+const ESC = "\u{1b}"
+
+// `dw`, `ihi<Esc>`, `<C-r>`, `<CR>`, `<BS>`, `<lt>`.
+pub fn parse_keys(text: String) -> Press[] {
+    var keys: Press[] = []
+    var rest = text
+    while !rest.is_empty() {
+        if rest.starts_with("<") && let Some(end) = rest.find(">") && let Some(key) = named(rest.slice(1, end).to_lower()) {
+            keys.push(key)
+            rest = rest.slice(end + 1, rest.len())
+            continue
+        }
+        let c = rest.char_at(0)
+        keys.push(Press.Char(c))
+        rest = rest.slice(c.len(), rest.len())
+    }
+    keys
+}
+
+fn named(name: String) -> Option<Press> {
+    match name {
+        "esc" => Some(Press.Esc)
+        "cr" | "enter" => Some(Press.Enter)
+        "bs" => Some(Press.Backspace)
+        "tab" => Some(Press.Tab)
+        "left" => Some(Press.Left)
+        "right" => Some(Press.Right)
+        "up" => Some(Press.Up)
+        "down" => Some(Press.Down)
+        "lt" => Some(Press.Char("<"))
+        _ => if name.starts_with("c-") && name.len() == 3 { Some(Press.Ctrl(name.slice(2, 3))) } else { None }
+    }
+}
+
+fn least(a: Int, b: Int) -> Int { if a < b { a } else { b } }
+fn most(a: Int, b: Int) -> Int { if a > b { a } else { b } }
+
+fn digit(c: String) -> Option<Int> {
+    let byte = c.byte_at(0)
+    if byte >= b'0' && byte <= b'9' { Some(byte - b'0') } else { None }
+}
+
+struct Reader { keys: Press[], at: Int }
+
+impl Reader {
+    fn next(var self) -> Option<Press> {
+        let key = self.keys.get(self.at)
+        self.at += 1
+        key
+    }
+
+    fn count(var self) -> Option<Int> {
+        var n: Option<Int> = None
+        while let Some(Char(c)) = self.keys.get(self.at) && let Some(d) = digit(c) && (d > 0 || n.is_some()) {
+            n = Some(n.unwrap_or(0) * 10 + d)
+            self.at += 1
+        }
+        n
+    }
+
+    // The motion that starts with `key`. It can also be the target of an operator.
+    fn motion(var self, key: Press) -> Read {
+        let c = match key {
+            Char(c) => c
+            Left | Backspace => return Read.Is(Motion.Left)
+            Right => return Read.Is(Motion.Right)
+            Down => return Read.Is(Motion.Down)
+            Up => return Read.Is(Motion.Up)
+            _ => return Read.Other
+        }
+        let motion = match c {
+            "h" => Motion.Left
+            "l" | " " => Motion.Right
+            "j" => Motion.Down
+            "k" => Motion.Up
+            "w" | "W" => Motion.WordStart(c == "W")
+            "b" | "B" => Motion.WordBack(c == "B")
+            "e" | "E" => Motion.WordEnd(c == "E")
+            "0" => Motion.LineStart
+            "^" => Motion.FirstNonBlank
+            "$" => Motion.LineEnd
+            "G" => Motion.FileEnd
+            "%" => Motion.MatchBracket
+            "\}" => Motion.ParagraphForward
+            "\{" => Motion.ParagraphBack
+            ";" | "," => Motion.RepeatFind(c == ",")
+            "n" | "N" => Motion.SearchNext(c == "N")
+            "f" | "F" | "t" | "T" => match self.next() {
+                Some(Char(wanted)) => Motion.Find(c, wanted)
+                Some(_) => return Read.Wrong
+                None => return Read.Unfinished
+            }
+            "g" => match self.next() {
+                Some(Char("g")) => Motion.FileStart
+                Some(_) => return Read.Other
+                None => return Read.Unfinished
+            }
+            _ => return Read.Other
+        }
+        Read.Is(motion)
+    }
+}
+
+fn operator(c: String, next: Option<Press>) -> Option<Op> {
+    match c {
+        "d" => Some(Op.Delete)
+        "c" => Some(Op.Change)
+        "y" => Some(Op.Yank)
+        ">" => Some(Op.Indent)
+        "<" => Some(Op.Outdent)
+        "g" => match next {
+            Some(Char("~")) => Some(Op.ToggleCase)
+            Some(Char("u")) => Some(Op.Lower)
+            Some(Char("U")) => Some(Op.Upper)
+            _ => None
+        }
+        _ => None
+    }
+}
+
+fn parse(keys: Press[], visual: Bool) -> Parsed {
+    var r = Reader { keys, at: 0 }
+    var register: Option<String> = None
+    if let Some(Char("\"")) = keys.first() {
+        r.at = 1
+        match r.next() {
+            Some(Char(c)) => register = Some(c)
+            Some(_) => return Parsed.Invalid
+            None => return Parsed.More
+        }
+    }
+    let count = r.count()
+    let Some(key) = r.next() else { return Parsed.More }
+    let done = |action: Action| Parsed.Done(Cmd { register, count, action })
+
+    if let Char(c) = key && let Some(op) = operator(c, keys.get(r.at)) {
+        if c == "g" { r.at += 1 }
+        if visual { return done(Action.Operate(op, Target.Lines)) }
+        let count2 = r.count()
+        let Some(second) = r.next() else { return Parsed.More }
+        // `dd`, `>>`, `g~~`, `guu`. Also `gUg`, as in Rust.
+        let doubled = second == key || match (op, second) {
+            (ToggleCase, Char("~")) | (Lower, Char("u")) | (Upper, Char("U")) => true
+            _ => false
+        }
+        if doubled {
+            let total = count.unwrap_or(1) * count2.unwrap_or(1)
+            return Parsed.Done(Cmd { register, count: Some(total), action: Action.Operate(op, Target.Lines) })
+        }
+        if let Char(a) = second && (a == "i" || a == "a") {
+            return match r.next() {
+                Some(Char(object)) => done(Action.Operate(op, Target.Object(a == "a", object)))
+                Some(_) => Parsed.Invalid
+                None => Parsed.More
+            }
+        }
+        return match r.motion(second) {
+            Is(motion) => done(Action.Operate(op, Target.To(motion, count2)))
+            Other | Wrong => Parsed.Invalid
+            Unfinished => Parsed.More
+        }
+    }
+    match r.motion(key) {
+        Is(motion) => return done(Action.Move(motion))
+        Unfinished => return Parsed.More
+        Wrong => return Parsed.Invalid
+        Other => {}
+    }
+    match key {
+        Char("r") => match r.next() {
+            Some(Char(c)) => done(Action.Replace(c))
+            Some(Enter) => done(Action.Replace("\n"))
+            Some(_) => Parsed.Invalid
+            None => Parsed.More
+        }
+        Char(c) => if "xXpPJ~uUiaIAoOvVDCYsS.:/?*#".contains(c) { done(Action.Simple(c)) } else { Parsed.Invalid }
+        Ctrl(c) => done(Action.Ctrl(c))
+        Esc => done(Action.Simple(ESC))
+        Enter => done(Action.Move(Motion.Down))
+        _ => Parsed.Invalid
+    }
+}
+
+// The brackets of a line that are code, each with its pair, or None if it has no partner.
+pub struct BracketHint { pub line: Int, pub brackets: (Int, Option<(Int, Int)>)[] }
+
+pub struct Vim {
+    pub flavor: Flavor,
+    pub mode: Mode,
+    // The keys of a command that is not whole yet.
+    pending: Press[],
+    registers: Map<String, Register>,
+    // The keys of the last change, for `.`, and those of the one that goes on.
+    last_change: Press[],
+    recording: Option<Press[]>,
+    last_find: Option<(String, String)>,
+    // The text, and whether forward.
+    last_search: Option<(String, Bool)>,
+    // With its `:`, `/` or `?`.
+    cmdline: String,
+    // Both ends of the selection. The cursor is at `head`.
+    anchor: Int,
+    head: Int,
+    // The column to go up and down in, or `LINE_END`.
+    goal: Option<Int>,
+    // What was put in the buffer last, to see that somebody else moved the cursor.
+    expected: Option<Selection>,
+    // How many undo steps there were before and after each change, so that `u` undoes all of it.
+    undo_groups: (Int, Int)[],
+    redo_groups: (Int, Int)[],
+    // On another branch of the undo tree the groups mean nothing.
+    branch_jumps: Int,
+    change_depth: Option<Int>,
+    // `3ihi<Esc>`.
+    insert_count: Int,
+    insert_keys: Press[],
+    replaying: Bool,
+    pub autoindent: Bool,
+    effects: Effect[],
+    message: Option<String>,
+    // What the editor knows about the brackets of a line, for `%`. In other lines the text is searched.
+    pub bracket_hint: Option<BracketHint>,
+}
+
+impl Vim {
+    pub fn new(flavor: Flavor) -> Vim {
+        Vim {
+            flavor, mode: Mode.Normal, pending: [], registers: Map.new(), last_change: [], recording: None, last_find: None,
+            last_search: None, cmdline: "", anchor: 0, head: 0, goal: None, expected: None, undo_groups: [], redo_groups: [],
+            branch_jumps: 0, change_depth: None, insert_count: 1, insert_keys: [], replaying: false, autoindent: true,
+            effects: [], message: None, bracket_hint: None,
+        }
+    }
+
+    // For the status bar: the mode and the keys so far, or the command line.
+    pub fn status(self) -> String {
+        if self.mode == Mode.Command { return self.cmdline }
+        if let Some(message) = self.message { return message }
+        let mode = match self.mode {
+            Insert => "-- INSERT --"
+            Visual => "-- VISUAL --"
+            VisualLine => "-- VISUAL LINE --"
+            Select => "-- SELECT --"
+            _ => if self.flavor == Flavor.Helix { "NORMAL (helix)" } else { "NORMAL" }
+        }
+        let pending = self.pending.map(|key| match key {
+            Char(c) => c
+            Ctrl(c) => "^{upper(c)}"
+            _ => ""
+        }).join("")
+        if pending.is_empty() { mode } else { "{mode}  {pending}" }
+    }
+
+    // Back to normal mode, with the cursor of the buffer: another file is shown.
+    pub fn reset(var self, var buf: Buffer) {
+        self.mode = Mode.Normal
+        self.pending = []
+        self.expected = None
+        self.sync(buf)
+        self.apply(var buf)
+    }
+
+    // Remembers a key of insert mode that the editor typed itself.
+    pub fn observe(var self, key: Press) {
+        if self.mode != Mode.Insert { return }
+        self.insert_keys.push(key)
+        self.record(key)
+    }
+
+    fn record(var self, key: Press) {
+        if let Some(keys) = self.recording {
+            var all = keys
+            all.push(key)
+            self.recording = Some(all)
+        }
+    }
+
+    // A key. Gives what the editor must do.
+    pub fn handle(var self, var buf: Buffer, key: Press) -> Effect[] {
+        self.message = None
+        self.sync(buf)
+        match self.mode {
+            Insert => self.insert_key(var buf, key)
+            Command => self.cmdline_key(var buf, key)
+            _ => {
+                self.pending.push(key)
+                if self.flavor == Flavor.Vim { self.run_vim(var buf) } else { self.run_helix(var buf) }
+            }
+        }
+        self.apply(var buf)
+        let effects = self.effects
+        self.effects = []
+        effects
+    }
+
+    // Takes over a cursor that something else moved: the mouse, undo, a jump.
+    fn sync(var self, buf: Buffer) {
+        let selection = buf.main_selection()
+        if self.expected == Some(selection) || self.mode == Mode.Insert { return }
+        if self.flavor == Flavor.Helix && !selection.is_empty() {
+            self.anchor = least(selection.anchor, most(buf.len_chars() - 1, 0))
+            self.head = if selection.head > selection.anchor { selection.head - 1 } else { selection.head }
+        } else {
+            self.head = clamp_normal(buf, selection.head)
+            self.anchor = self.head
+            if self.mode != Mode.Command { self.mode = Mode.Normal }
+        }
+        self.goal = None
+    }
+
+    // Gives the cursor and selection to the buffer.
+    fn apply(var self, var buf: Buffer) {
+        let size = buf.len_chars()
+        let selection = match self.mode {
+            Insert => buf.main_selection()
+            Normal | Command if self.flavor == Flavor.Vim => {
+                self.head = clamp_normal(buf, self.head)
+                Selection.cursor(self.head)
+            }
+            VisualLine => {
+                let (a, h) = (line_of(buf, self.anchor), line_of(buf, self.head))
+                if h >= a { Selection.of(buf.line_start(a), buf.line_end(h)) } else { Selection.of(buf.line_end(a), buf.line_start(h)) }
+            }
+            _ => {
+                self.anchor = least(self.anchor, size)
+                self.head = least(self.head, size)
+                if self.head >= self.anchor {
+                    Selection.of(self.anchor, least(self.head + 1, size))
+                } else {
+                    Selection.of(least(self.anchor + 1, size), self.head)
+                }
+            }
+        }
+        if buf.main_selection() != selection || buf.selections.len() > 1 { buf.set_single(selection) }
+        self.expected = Some(buf.main_selection())
+    }
+
+    fn run_vim(var self, var buf: Buffer) {
+        let visual = self.mode == Mode.Visual || self.mode == Mode.VisualLine
+        let cmd = match parse(self.pending, visual) {
+            More => return
+            Invalid => {
+                self.pending = []
+                return
+            }
+            Done(cmd) => cmd
+        }
+        let keys = self.pending
+        self.pending = []
+        let is_change = match cmd.action {
+            Operate(op, _) => op != Op.Yank
+            Replace(_) => true
+            Simple(c) => "xXpPJ~iaIAoODCsS".contains(c)
+            Move(_) | Ctrl(_) => false
+        }
+        if is_change {
+            if !self.replaying { self.recording = Some(keys) }
+            self.change_depth = Some(buf.undo_depth())
+            self.redo_groups = []
+        }
+        if visual { self.run_visual(var buf, cmd) } else { self.run_normal(var buf, cmd) }
+        // One that is in insert mode now goes on.
+        if is_change && self.mode != Mode.Insert { self.finish_change(buf) }
+    }
+
+    fn finish_change(var self, buf: Buffer) {
+        if let Some(before) = self.change_depth && buf.undo_depth() > before { self.undo_groups.push((before, buf.undo_depth())) }
+        self.change_depth = None
+        if let Some(keys) = self.recording { self.last_change = keys }
+        self.recording = None
+    }
+
+    // Where a motion goes from `p`, done `count` times. None if it cannot.
+    fn target(var self, buf: Buffer, p: Int, motion: Motion, count: Int, for_op: Bool) -> Option<(Int, Reach)> {
+        let line = line_of(buf, p)
+        let (to, reach) = match motion {
+            Left => (most(p - count, buf.line_start(line)), Reach.Exclusive)
+            Right => (least(p + count, if for_op { buf.line_end(line) } else { last_col(buf, line) }), Reach.Exclusive)
+            Down | Up => {
+                if motion == Motion.Up && line < count { return None }
+                let wanted = if motion == Motion.Down { least(line + count, last_line(buf)) } else { line - count }
+                if wanted == line && !for_op { return None }
+                let goal = self.column(buf, p)
+                let end = last_col(buf, wanted)
+                (if goal == LINE_END { end } else { least(buf.pos_at_visual_col(wanted, goal), end) }, Reach.Linewise)
+            }
+            WordStart(big) => {
+                var q = p
+                for _ in 0..count { q = word_forward(buf, q, big) }
+                (q, Reach.Exclusive)
+            }
+            WordBack(big) => {
+                var q = p
+                for _ in 0..count { q = word_back(buf, q, big) }
+                (q, Reach.Exclusive)
+            }
+            WordEnd(big) => {
+                var q = p
+                for _ in 0..count { q = word_end(buf, q, big) }
+                (q, Reach.Inclusive)
+            }
+            LineStart => (buf.line_start(line), Reach.Exclusive)
+            FirstNonBlank => (first_non_blank(buf, line), Reach.Exclusive)
+            LineEnd => {
+                self.goal = Some(LINE_END)
+                (last_col(buf, least(line + count - 1, last_line(buf))), Reach.Inclusive)
+            }
+            // Here 0 is no count.
+            FileStart | FileEnd => {
+                let last = last_line(buf)
+                let wanted = if count > 0 { least(count - 1, last) } else if motion == Motion.FileStart { 0 } else { last }
+                (first_non_blank(buf, wanted), Reach.Linewise)
+            }
+            Find(kind, c) => {
+                self.last_find = Some((kind, c))
+                (find_in_line(buf, p, kind, c, count, false)?, reach_of(kind))
+            }
+            RepeatFind(reverse) => {
+                let (last, c) = self.last_find?
+                let kind = if !reverse { last } else if last == upper(last) { lower(last) } else { upper(last) }
+                (find_in_line(buf, p, kind, c, count, true)?, reach_of(kind))
+            }
+            MatchBracket => {
+                let (at, pair) = self.bracket_from(buf, p, line)?
+                let (open, close) = pair?
+                (if at == open { close } else { open }, Reach.Inclusive)
+            }
+            ParagraphForward | ParagraphBack => {
+                let forward = motion == Motion.ParagraphForward
+                var l = line
+                for _ in 0..count { l = blank_line(buf, l, if forward { 1 } else { -1 }) }
+                let to_end = forward && !is_empty_line(buf, l)
+                (if to_end { last_col(buf, l) } else { buf.line_start(l) }, Reach.Exclusive)
+            }
+            SearchNext(reverse) => {
+                let (pattern, forward) = self.last_search?
+                var q = p
+                for _ in 0..count { q = search(buf, pattern, q, forward != reverse)? }
+                (q, Reach.Exclusive)
+            }
+        }
+        Some((to, reach))
+    }
+
+    // The column to go up and down in. It stays until the cursor moves in another way.
+    fn column(var self, buf: Buffer, p: Int) -> Int {
+        let goal = if let Some(goal) = self.goal { goal } else { buf.visual_col(p) }
+        self.goal = Some(goal)
+        goal
+    }
+
+    // The first bracket of the line from `p` on, and its pair.
+    fn bracket_from(self, buf: Buffer, p: Int, line: Int) -> Option<(Int, Option<(Int, Int)>)> {
+        let end = buf.line_end(line)
+        if let Some(hint) = self.bracket_hint && hint.line == line {
+            return hint.brackets.find(|b| p <= b.0 && b.0 < end)
+        }
+        for q in p..end { if "()[]\{\}".contains(ch(buf, q)) { return Some((q, buf.matching_bracket(q, 1000000))) } }
+        None
+    }
+
+    fn run_normal(var self, var buf: Buffer, cmd: Cmd) {
+        let n = cmd.count.unwrap_or(1)
+        let p = self.head
+        match cmd.action {
+            Move(motion) => {
+                if motion != Motion.Up && motion != Motion.Down && motion != Motion.LineEnd { self.goal = None }
+                self.move_head(buf, motion, cmd.count)
+            }
+            Operate(op, target) => self.operate_on(var buf, op, target, cmd.count, cmd.register)
+            Replace(c) => {
+                let line = line_of(buf, p)
+                if p + n > buf.line_end(line) { return }
+                if c == "\n" {
+                    buf.apply_edits([(p, p + n, buf.line_ending)])
+                    self.head = buf.line_start(line + 1)
+                } else {
+                    buf.apply_edits([(p, p + n, c.repeat(n))])
+                    self.head = p + n - 1
+                }
+            }
+            Ctrl("r") => for _ in 0..n { self.redo(var buf) }
+            Ctrl(_) => {}
+            Simple(c) => self.simple(var buf, c, n, cmd.count, cmd.register)
+        }
+    }
+
+    fn move_head(var self, buf: Buffer, motion: Motion, count: Option<Int>) {
+        let whole = motion == Motion.FileStart || motion == Motion.FileEnd
+        if let Some((q, _)) = self.target(buf, self.head, motion, count.unwrap_or(if whole { 0 } else { 1 }), false) { self.head = q }
+    }
+
+    fn operate_on(var self, var buf: Buffer, op: Op, target: Target, count: Option<Int>, register: Option<String>) {
+        if let Some((s, e, linewise)) = self.op_range(buf, self.head, op, target, count) {
+            self.operate(var buf, op, s, e, linewise, register)
+        }
+    }
+
+    fn simple(var self, var buf: Buffer, c: String, n: Int, count: Option<Int>, register: Option<String>) {
+        let p = self.head
+        let line = line_of(buf, p)
+        match c {
+            "x" => self.operate_on(var buf, Op.Delete, Target.To(Motion.Right, None), Some(n), register)
+            "X" => self.operate_on(var buf, Op.Delete, Target.To(Motion.Left, None), Some(n), register)
+            "s" => self.operate_on(var buf, Op.Change, Target.To(Motion.Right, None), Some(n), register)
+            "D" => self.operate_on(var buf, Op.Delete, Target.To(Motion.LineEnd, None), Some(n), register)
+            "C" => self.operate_on(var buf, Op.Change, Target.To(Motion.LineEnd, None), Some(n), register)
+            "Y" => self.operate_on(var buf, Op.Yank, Target.Lines, Some(n), register)
+            "S" => self.operate_on(var buf, Op.Change, Target.Lines, Some(n), register)
+            "p" | "P" => self.put(var buf, c == "p", n, register)
+            "J" => for _ in 0..most(n, 2) - 1 { self.join(var buf, line) }
+            "~" => {
+                let e = least(p + n, buf.line_end(line))
+                if e > p {
+                    buf.apply_edits([(p, e, each(buf.rope.slice(p, e), swap_case))])
+                    self.head = least(e, last_col(buf, line))
+                }
+            }
+            "u" => for _ in 0..n { self.undo(var buf) }
+            "." => self.repeat(var buf, count)
+            "i" => self.start_insert(var buf, p, n)
+            "a" => self.start_insert(var buf, if is_empty_line(buf, line) { p } else { p + 1 }, n)
+            "I" => self.start_insert(var buf, first_non_blank(buf, line), n)
+            "A" => self.start_insert(var buf, buf.line_end(line), n)
+            "o" | "O" => {
+                let indent = if self.autoindent { leading_blanks(buf, line) } else { "" }
+                if c == "o" {
+                    let at = buf.line_end(line)
+                    buf.apply_edits([(at, at, buf.line_ending + indent)])
+                    self.start_insert(var buf, buf.line_start(line + 1) + indent.len(), n)
+                } else {
+                    let at = buf.line_start(line)
+                    buf.apply_edits([(at, at, indent + buf.line_ending)])
+                    self.start_insert(var buf, at + indent.len(), n)
+                }
+            }
+            "v" | "V" => {
+                self.mode = if c == "v" { Mode.Visual } else { Mode.VisualLine }
+                self.anchor = p
+            }
+            ":" | "/" | "?" => {
+                self.mode = Mode.Command
+                self.cmdline = c
+            }
+            "*" | "#" => {
+                let Some((s, e)) = buf.word_at(p) else { return }
+                let word = buf.rope.slice(s, e)
+                let forward = c == "*"
+                self.last_search = Some((word, forward))
+                if let Some(q) = search(buf, word, if forward { p } else { s }, forward) { self.head = q }
+            }
+            _ => {}
+        }
+    }
+
+    // What an operator covers, and whether that is whole lines.
+    fn op_range(var self, buf: Buffer, p: Int, op: Op, target: Target, count: Option<Int>) -> Option<(Int, Int, Bool)> {
+        let n = count.unwrap_or(1)
+        let line = line_of(buf, p)
+        let (given, count2) = match target {
+            Lines => return Some((buf.line_start(line), next_line_start(buf, least(line + n - 1, last_line(buf))), true))
+            Object(around, object) => {
+                let (s, e) = text_object(buf, p, around, object)?
+                return Some((s, e, false))
+            }
+            To(motion, count2) => (motion, count2)
+        }
+        var total = n * count2.unwrap_or(1)
+        var motion = given
+        // `cw` in a word is `ce`.
+        if op == Op.Change && let WordStart(big) = given && kind_of(ch(buf, p), big) != 0 { motion = Motion.WordEnd(big) }
+        if (motion == Motion.FileStart || motion == Motion.FileEnd) && count.is_none() && count2.is_none() { total = 0 }
+        var stays = false
+        if op == Op.Change && total == 1 && let WordEnd(big) = motion {
+            // On the last character of a word it takes only that.
+            let kind = kind_of(ch(buf, p), big)
+            stays = kind != 0 && kind_of(ch(buf, p + 1), big) != kind
+        }
+        let (q, reach) = if stays { (p, Reach.Inclusive) } else { self.target(buf, p, motion, total, true)? }
+        let (s, e) = (least(p, q), most(p, q))
+        match reach {
+            Linewise => Some((buf.line_start(line_of(buf, s)), next_line_start(buf, line_of(buf, e)), true))
+            Inclusive => Some((s, least(e + 1, buf.len_chars()), false))
+            Exclusive => {
+                // One that ends at the start of a later line ends with the line before: `dw` on the last word.
+                let (first, last) = (line_of(buf, s), line_of(buf, e))
+                if last > first && buf.line_start(last) == e {
+                    if s <= first_non_blank(buf, first) && last - 1 > first {
+                        return Some((buf.line_start(first), next_line_start(buf, last - 1), true))
+                    }
+                    return Some((s, buf.line_end(last - 1), false))
+                }
+                Some((s, e, false))
+            }
+        }
+    }
+
+    fn set_register(var self, name: Option<String>, text: String, linewise: Bool, yank: Bool) {
+        let register = Register { text, linewise }
+        if let Some(c) = name {
+            if c == "+" || c == "*" { self.effects.push(Effect.Clipboard(text)) }
+            if c == "_" { return }
+            if c >= "a" && c <= "z" { self.registers.insert(c, register) }
+            if c >= "A" && c <= "Z" {
+                let before = self.registers.get_or(c.to_lower(), Register { text: "", linewise: false })
+                self.registers.insert(c.to_lower(), Register { text: before.text + text, linewise: before.linewise })
+            }
+        } else if yank {
+            self.registers.insert("0", register)
+        }
+        self.registers.insert("\"", register)
+    }
+
+    fn register(self, name: String) -> Register { self.registers.get_or(name, Register { text: "", linewise: false }) }
+
+    fn operate(var self, var buf: Buffer, op: Op, from: Int, to: Int, linewise: Bool, register: Option<String>) {
+        let size = buf.len_chars()
+        let (s, e) = (least(from, size), least(to, size))
+        let line = line_of(buf, s)
+        match op {
+            Yank => {
+                self.set_register(register, whole_line(buf.rope.slice(s, e), linewise), linewise, true)
+                if !linewise {
+                    self.head = s
+                    return
+                }
+                self.head = most(most(least(self.head, s), buf.line_start(line)), least(self.head, e))
+                if line_of(buf, self.head) != line { self.head = s }
+            }
+            Delete => {
+                let text = buf.rope.slice(s, e)
+                self.set_register(register, whole_line(text, linewise), linewise, false)
+                if !linewise {
+                    buf.apply_edits([(s, e, "")])
+                    self.head = s
+                    return
+                }
+                // Of the last lines, the line end before them goes, so that the text ends as it did.
+                let at_end = e >= size && s > 0
+                let back = if !at_end { 0 } else if s >= 2 && ch(buf, s - 2) == "\r" { 2 } else { 1 }
+                let end = if text.ends_with("\n") { e - back } else { e }
+                let start = s - back
+                buf.apply_edits([(start, end, "")])
+                let l = line_of(buf, start)
+                self.head = first_non_blank(buf, if start > 0 && end >= size { l } else { least(l, last_line(buf)) })
+            }
+            Change => {
+                if !linewise {
+                    self.set_register(register, buf.rope.slice(s, e), false, false)
+                    buf.apply_edits([(s, e, "")])
+                    self.start_insert(var buf, s, 1)
+                    return
+                }
+                let last = line_of(buf, most(e - 1, s))
+                let (start, end) = (buf.line_start(line), buf.line_end(most(last, line)))
+                let indent = if self.autoindent { leading_blanks(buf, line) } else { "" }
+                self.set_register(register, buf.rope.slice(start, end) + "\n", true, false)
+                buf.apply_edits([(start, end, indent)])
+                self.start_insert(var buf, start + indent.len(), 1)
+            }
+            Indent | Outdent => {
+                var edits: (Int, Int, String)[] = []
+                for l in line..=most(line_of(buf, most(e - 1, s)), line) {
+                    let start = buf.line_start(l)
+                    if op == Op.Indent {
+                        if !is_empty_line(buf, l) { edits.push((start, start, "\t")) }
+                        continue
+                    }
+                    let blanks = leading_blanks(buf, l)
+                    let spaces = least(blanks.len() - blanks.trim_start(" ").len(), 8)
+                    let cut = if blanks.starts_with("\t") { 1 } else { spaces }
+                    if cut > 0 { edits.push((start, start + cut, "")) }
+                }
+                buf.apply_edits(edits)
+                self.head = first_non_blank(buf, line)
+            }
+            ToggleCase | Lower | Upper => {
+                let change = if op == Op.Lower { lower } else if op == Op.Upper { upper } else { swap_case }
+                buf.apply_edits([(s, e, each(buf.rope.slice(s, e), change))])
+                self.head = if linewise { least(self.head, buf.len_chars()) } else { s }
+            }
+        }
+    }
+
+    fn put(var self, var buf: Buffer, after: Bool, n: Int, name: Option<String>) {
+        let register = self.register(lower_ascii(name.unwrap_or("\"")))
+        if register.text.is_empty() { return }
+        let p = self.head
+        let line = line_of(buf, p)
+        let text = register.text.repeat(n)
+        if !register.linewise {
+            let at = if after && !is_empty_line(buf, line) { p + 1 } else { p }
+            buf.apply_edits([(at, at, text)])
+            self.head = at + text.char_count() - 1
+            return
+        }
+        let ending = buf.line_ending
+        var lines = text.replace("\n", ending)
+        var at = buf.line_start(line)
+        if after {
+            at = next_line_start(buf, line)
+            // After a last line that does not end.
+            if at >= buf.len_chars() && (at == 0 || ch(buf, at - 1) != "\n") { lines = ending + lines.strip_suffix(ending).unwrap_or(lines) }
+        }
+        buf.apply_edits([(at, at, lines)])
+        self.head = first_non_blank(buf, least(if after { line + 1 } else { line }, last_line(buf)))
+    }
+
+    fn join(var self, var buf: Buffer, line: Int) {
+        if line >= last_line(buf) { return }
+        let e = buf.line_end(line)
+        let rest = trimmed_start(buf.line_text(line + 1))
+        let ends_blank = e == buf.line_start(line) || ch(buf, e - 1) == " " || ch(buf, e - 1) == "\t"
+        let between = if rest.is_empty() || rest.starts_with(")") || ends_blank { "" } else { " " }
+        buf.apply_edits([(e, buf.line_start(line + 1) + leading_blanks(buf, line + 1).len(), between)])
+        self.head = e
+    }
+
+    fn start_insert(var self, var buf: Buffer, at: Int, count: Int) {
+        self.mode = Mode.Insert
+        self.insert_count = most(count, 1)
+        self.insert_keys = []
+        buf.set_single(Selection.cursor(at))
+        self.head = at
+    }
+
+    fn insert_key(var self, var buf: Buffer, key: Press) {
+        if key == Press.Esc {
+            self.leave_insert(var buf)
+            return
+        }
+        self.observe(key)
+        type_key(var buf, key, self.autoindent)
+    }
+
+    fn leave_insert(var self, var buf: Buffer) {
+        // `3ihi<Esc>` types it two more times.
+        for _ in 1..self.insert_count { for key in self.insert_keys { type_key(var buf, key, self.autoindent) } }
+        self.insert_keys = []
+        self.insert_count = 1
+        self.record(Press.Esc)
+        let head = buf.main_selection().head
+        self.head = if head > buf.line_start(line_of(buf, head)) { head - 1 } else { head }
+        self.mode = Mode.Normal
+        self.goal = None
+        if self.flavor == Flavor.Helix { self.anchor = self.head }
+        self.finish_change(buf)
+    }
+
+    fn run_visual(var self, var buf: Buffer, cmd: Cmd) {
+        let linewise = self.mode == Mode.VisualLine
+        let (s, e) = (least(self.anchor, self.head), most(self.anchor, self.head))
+        let lines = (buf.line_start(line_of(buf, s)), next_line_start(buf, line_of(buf, e)))
+        let (start, end) = if linewise { lines } else { (s, least(e + 1, buf.len_chars())) }
+        match cmd.action {
+            Move(motion) => self.move_head(buf, motion, cmd.count)
+            Operate(op, _) => {
+                self.mode = Mode.Normal
+                self.operate(var buf, op, start, end, linewise, cmd.register)
+                if op == Op.Yank { self.head = most(least(start, self.head), start) }
+            }
+            Replace(c) => {
+                buf.apply_edits([(start, end, filled(buf.rope.slice(start, end), c))])
+                self.mode = Mode.Normal
+                self.head = start
+            }
+            Ctrl(_) => {}
+            Simple(c) => match c {
+                "o" => {
+                    let anchor = self.anchor
+                    self.anchor = self.head
+                    self.head = anchor
+                }
+                "v" | "V" => {
+                    let wanted = if c == "v" { Mode.Visual } else { Mode.VisualLine }
+                    self.mode = if self.mode != wanted { wanted } else { Mode.Normal }
+                }
+                ESC => self.mode = Mode.Normal
+                "x" | "D" | "X" => {
+                    self.mode = Mode.Normal
+                    let whole = linewise || c != "x"
+                    let (from, to) = if whole { lines } else { (start, end) }
+                    self.operate(var buf, Op.Delete, from, to, whole, cmd.register)
+                }
+                "s" => {
+                    self.mode = Mode.Normal
+                    self.operate(var buf, Op.Change, start, end, linewise, cmd.register)
+                }
+                "J" => {
+                    self.mode = Mode.Normal
+                    self.join_lines(var buf, s, e)
+                }
+                "~" | "u" | "U" => {
+                    self.mode = Mode.Normal
+                    let op = if c == "u" { Op.Lower } else if c == "U" { Op.Upper } else { Op.ToggleCase }
+                    self.operate(var buf, op, start, end, linewise, None)
+                    self.head = start
+                }
+                "p" | "P" => {
+                    self.mode = Mode.Normal
+                    let text = self.register("\"").text
+                    buf.apply_edits([(start, end, text)])
+                    // As in Rust: Vim would keep the text that was replaced.
+                    self.registers.insert("\"", Register { text: "", linewise: false })
+                    self.head = start + most(text.char_count() - 1, 0)
+                }
+                ":" => {
+                    self.mode = Mode.Command
+                    self.cmdline = ":"
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // The lines from that of `s` to that of `e`, or with the next one.
+    fn join_lines(var self, var buf: Buffer, s: Int, e: Int) {
+        let first = line_of(buf, s)
+        for _ in 0..most(line_of(buf, e) - first, 1) { self.join(var buf, first) }
+    }
+
+    fn check_branch(var self, buf: Buffer) {
+        if self.branch_jumps == buf.branch_jumps { return }
+        self.branch_jumps = buf.branch_jumps
+        self.undo_groups = []
+        self.redo_groups = []
+    }
+
+    fn undo(var self, var buf: Buffer) {
+        self.check_branch(buf)
+        if self.undo_groups.is_empty() {
+            buf.undo()
+        } else {
+            let (before, after) = self.undo_groups.pop()
+            while buf.undo_depth() > before && buf.undo() {}
+            self.redo_groups.push((before, after))
+        }
+        self.head = clamp_normal(buf, buf.main_selection().start())
+    }
+
+    fn redo(var self, var buf: Buffer) {
+        self.check_branch(buf)
+        if self.redo_groups.is_empty() {
+            buf.redo()
+        } else {
+            let (before, after) = self.redo_groups.pop()
+            while buf.undo_depth() < after && buf.redo() {}
+            self.undo_groups.push((before, after))
+        }
+        self.head = clamp_normal(buf, buf.main_selection().start())
+    }
+
+    // `.`: the keys of the last change again. A new count takes the place of its own.
+    fn repeat(var self, var buf: Buffer, count: Option<Int>) {
+        var keys = self.last_change
+        if keys.is_empty() { return }
+        if let Some(n) = count {
+            let start = if keys[0] == Press.Char("\"") { 2 } else { 0 }
+            var rest = start
+            while let Some(Char(c)) = keys.get(rest) && digit(c).is_some() { rest += 1 }
+            var all = keys.slice(0, start)
+            all.extend("{n}".chars().map(|c| Press.Char(c)))
+            all.extend(keys.slice(rest, keys.len()))
+            keys = all
+        }
+        self.replaying = true
+        for key in keys {
+            self.message = None
+            match self.mode {
+                Insert => self.insert_key(var buf, key)
+                Command => self.cmdline_key(var buf, key)
+                _ => {
+                    self.pending.push(key)
+                    self.run_vim(var buf)
+                }
+            }
+        }
+        self.replaying = false
+        self.last_change = keys
+    }
+
+    fn cmdline_key(var self, var buf: Buffer, key: Press) {
+        match key {
+            Esc => {
+                self.mode = Mode.Normal
+                self.cmdline = ""
+            }
+            Backspace => {
+                self.cmdline = self.cmdline.slice_chars(0, self.cmdline.char_count() - 1)
+                if self.cmdline.is_empty() { self.mode = Mode.Normal }
+            }
+            Char(c) => self.cmdline += c
+            Enter => {
+                let line = self.cmdline
+                self.cmdline = ""
+                self.mode = Mode.Normal
+                self.execute(var buf, line.slice(0, 1), line.slice(1, line.len()))
+            }
+            _ => {}
+        }
+    }
+
+    fn execute(var self, var buf: Buffer, kind: String, body: String) {
+        if kind != ":" {
+            let last = self.last_search.map(|s| s.0).unwrap_or("")
+            let pattern = if body.is_empty() { last } else { body }
+            self.last_search = Some((pattern, kind == "/"))
+            if let Some(q) = search(buf, pattern, self.head, kind == "/") {
+                self.head = q
+            } else {
+                self.message = Some("Pattern not found: {pattern}")
+            }
+            return
+        }
+        let cmd = trimmed(body)
+        match cmd {
+            "w" => self.effects.push(Effect.Save)
+            "q" => self.effects.push(Effect.Quit(false))
+            "q!" => self.effects.push(Effect.Quit(true))
+            "wq" | "x" => self.effects.push(Effect.SaveQuit)
+            "noh" | "nohlsearch" | "" => {}
+            _ => {
+                if cmd.chars().all(|c| digit(c).is_some()) {
+                    self.head = first_non_blank(buf, least(most(cmd.to_int().unwrap_or(1) - 1, 0), last_line(buf)))
+                } else if cmd.starts_with("s/") || cmd.starts_with("%s/") {
+                    self.change_depth = Some(buf.undo_depth())
+                    if !self.substitute(var buf, cmd) { self.message = Some("Pattern not found") }
+                    self.finish_change(buf)
+                } else {
+                    self.message = Some("Not an editor command: {cmd}")
+                }
+            }
+        }
+    }
+
+    // `:s/a/b/` in the line of the cursor, or `:%s/a/b/g` in all of them. `a` is plain text.
+    fn substitute(var self, var buf: Buffer, cmd: String) -> Bool {
+        let parts = cmd.trim_start("%").trim_start("s").split("/")
+        if parts.len() < 3 || parts[1].is_empty() { return false }
+        let (pattern, with) = (parts[1], parts[2])
+        let global = parts.get(3).unwrap_or("").contains("g")
+        let line = line_of(buf, self.head)
+        let (first, last) = if cmd.starts_with("%") { (0, last_line(buf)) } else { (line, line) }
+        var edits: (Int, Int, String)[] = []
+        var changed = -1
+        for l in first..=last {
+            let text = buf.line_text(l)
+            let new = if global { text.replace(pattern, with) } else { replace_first(text, pattern, with) }
+            if new != text {
+                edits.push((buf.line_start(l), buf.line_end(l), new))
+                changed = l
+            }
+        }
+        if changed < 0 { return false }
+        buf.apply_edits(edits)
+        self.head = first_non_blank(buf, changed)
+        true
+    }
+
+    // Helix.
+
+    fn go(var self, q: Int) {
+        if self.mode != Mode.Select { self.anchor = q }
+        self.head = q
+    }
+
+    fn run_helix(var self, var buf: Buffer) {
+        var r = Reader { keys: self.pending, at: 0 }
+        let count = r.count()
+        let Some(key) = r.next() else { return }
+        let depth = buf.undo_depth()
+        let c = match key {
+            Char(c) => c
+            Left => "h"
+            Right => "l"
+            Down => "j"
+            Up => "k"
+            Esc => ESC
+            _ => ""
+        }
+        var arg = ""
+        if ["r", "g", "f", "t", "F", "T"].contains(c) {
+            match r.next() {
+                Some(Char(a)) => arg = a
+                Some(_) => {}
+                // There must be another key.
+                None => {
+                    self.keep_inside(buf)
+                    return
+                }
+            }
+        }
+        self.pending = []
+        let change = self.helix_command(var buf, c, arg, count)
+        if change && self.mode != Mode.Insert && buf.undo_depth() > depth {
+            self.undo_groups.push((depth, buf.undo_depth()))
+            self.redo_groups = []
+        }
+        if self.mode != Mode.Command { self.keep_inside(buf) }
+    }
+
+    fn keep_inside(var self, buf: Buffer) {
+        let last = most(buf.len_chars() - 1, 0)
+        self.anchor = least(self.anchor, last)
+        self.head = least(self.head, last)
+    }
+
+    // Gives whether it was a change.
+    fn helix_command(var self, var buf: Buffer, c: String, arg: String, count: Option<Int>) -> Bool {
+        let n = count.unwrap_or(1)
+        let extend = self.mode == Mode.Select
+        let size = buf.len_chars()
+        let depth = buf.undo_depth()
+        let (s, e) = (least(self.anchor, self.head), most(self.anchor, self.head))
+        let end = least(e + 1, size)
+        match c {
+            "h" => self.go(most(self.head - n, 0))
+            "l" => self.go(least(self.head + n, most(size - 1, 0)))
+            "j" | "k" => {
+                let line = line_of(buf, self.head)
+                let wanted = if c == "j" { least(line + n, last_line(buf)) } else { most(line - n, 0) }
+                let goal = self.column(buf, self.head)
+                self.go(least(buf.pos_at_visual_col(wanted, goal), last_col(buf, wanted)))
+            }
+            "w" | "W" | "e" | "E" | "b" | "B" => {
+                for _ in 0..n { self.helix_word(buf, c.to_lower(), c != c.to_lower()) }
+                self.goal = None
+            }
+            "x" => {
+                let (first, last) = (line_of(buf, s), line_of(buf, e))
+                // Whole lines already: one more.
+                let whole = s == buf.line_start(first) && e + 1 == next_line_start(buf, last)
+                self.anchor = buf.line_start(first)
+                self.head = most(next_line_start(buf, least(if whole { last + n } else { last + n - 1 }, last_line(buf))) - 1, 0)
+            }
+            "%" => {
+                self.anchor = 0
+                self.head = most(size - 1, 0)
+            }
+            ";" => self.anchor = self.head
+            "v" => self.mode = if extend { Mode.Normal } else { Mode.Select }
+            ESC => if extend { self.mode = Mode.Normal } else { self.anchor = self.head }
+            "d" | "c" => {
+                self.set_register(None, buf.rope.slice(s, end), false, false)
+                buf.apply_edits([(s, end, "")])
+                if c == "c" {
+                    self.start_insert(var buf, s, 1)
+                    self.change_depth = Some(depth)
+                } else {
+                    self.anchor = least(s, most(buf.len_chars() - 1, 0))
+                    self.head = self.anchor
+                    self.mode = Mode.Normal
+                }
+                return true
+            }
+            "y" => self.set_register(None, buf.rope.slice(s, end), false, true)
+            "p" | "P" => {
+                let text = self.register("\"").text
+                if text.is_empty() { return false }
+                let at = if c == "p" { end } else { s }
+                buf.apply_edits([(at, at, text.repeat(n))])
+                self.anchor = at
+                self.head = at + text.char_count() * n - 1
+                return true
+            }
+            "i" | "a" | "I" | "A" => {
+                let at = match c {
+                    "i" => s
+                    "a" => end
+                    "I" => first_non_blank(buf, line_of(buf, s))
+                    _ => buf.line_end(line_of(buf, e))
+                }
+                self.change_depth = Some(depth)
+                self.recording = None
+                self.start_insert(var buf, at, 1)
+            }
+            "o" | "O" => {
+                let line = line_of(buf, if c == "o" { e } else { s })
+                let at = if c == "o" { buf.line_end(line) } else { buf.line_start(line) }
+                buf.apply_edits([(at, at, buf.line_ending)])
+                self.change_depth = Some(depth)
+                self.start_insert(var buf, if c == "o" { buf.line_start(line + 1) } else { at }, 1)
+            }
+            "u" => {
+                self.undo(var buf)
+                self.anchor = self.head
+            }
+            "U" => {
+                self.redo(var buf)
+                self.anchor = self.head
+            }
+            "r" => {
+                if arg.is_empty() { return false }
+                buf.apply_edits([(s, end, filled(buf.rope.slice(s, end), arg))])
+                return true
+            }
+            "~" => {
+                buf.apply_edits([(s, end, each(buf.rope.slice(s, end), swap_case))])
+                return true
+            }
+            ">" | "<" => {
+                let (anchor, head) = (self.anchor, self.head)
+                self.operate(var buf, if c == ">" { Op.Indent } else { Op.Outdent }, s, end, true, None)
+                self.anchor = anchor
+                self.head = head
+                return true
+            }
+            "J" => {
+                self.join_lines(var buf, s, e)
+                self.anchor = self.head
+                return true
+            }
+            "g" => {
+                let line = line_of(buf, self.head)
+                match arg {
+                    "g" => self.go(if count.is_some() { buf.line_start(least(most(n - 1, 0), last_line(buf))) } else { 0 })
+                    "e" => self.go(buf.line_start(last_line(buf)))
+                    "h" => self.go(buf.line_start(line))
+                    "l" => self.go(last_col(buf, line))
+                    "s" => self.go(first_non_blank(buf, line))
+                    _ => {}
+                }
+            }
+            "f" | "t" | "F" | "T" => {
+                if !arg.is_empty() && let Some(q) = find_in_line(buf, self.head, c, arg, n, false) {
+                    if !extend { self.anchor = self.head }
+                    self.head = q
+                }
+            }
+            "/" | "?" | ":" => {
+                self.mode = Mode.Command
+                self.cmdline = c
+            }
+            "n" | "N" => {
+                if let Some((pattern, forward)) = self.last_search && let Some(q) = search(buf, pattern, self.head, forward == (c == "n")) {
+                    self.anchor = q
+                    self.head = q + pattern.char_count() - 1
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+
+    // Selects up to the next word, to the end of the word, or back to its start.
+    fn helix_word(var self, buf: Buffer, c: String, big: Bool) {
+        let h = self.head
+        let here = kind_of(ch(buf, h), big)
+        var start = h
+        if c == "b" {
+            if h > 0 && here != kind_of(ch(buf, h - 1), big) { start = h - 1 }
+            self.head = word_back(buf, start + 1, big)
+        } else {
+            if h + 1 < buf.len_chars() && here != kind_of(ch(buf, h + 1), big) { start = h + 1 }
+            self.head = if c == "w" { most(word_forward(buf, start, big) - 1, start) } else { word_end(buf, h, big) }
+        }
+        if self.mode != Mode.Select { self.anchor = start }
+    }
+}
+
+fn reach_of(kind: String) -> Reach { if kind == "f" || kind == "t" { Reach.Inclusive } else { Reach.Exclusive } }
+
+fn each(text: String, change: fn(String) -> String) -> String { text.chars().map(change).join("") }
+
+// `c` for every character, but the lines stay.
+fn filled(text: String, c: String) -> String { each(text, |x| if x == "\n" || x == "\r" { x } else { c }) }
+
+fn whole_line(text: String, linewise: Bool) -> String { if linewise && !text.ends_with("\n") { text + "\n" } else { text } }
+
+fn lower_ascii(c: String) -> String { if c >= "A" && c <= "Z" { c.to_lower() } else { c } }
+
+// The next line without text in this direction, after those right here; or the last there is.
+fn blank_line(buf: Buffer, from: Int, step: Int) -> Int {
+    let last = last_line(buf)
+    var l = from
+    while l + step >= 0 && l + step <= last {
+        l += step
+        if !is_empty_line(buf, l) { break }
+    }
+    while !is_empty_line(buf, l) && l + step >= 0 && l + step <= last { l += step }
+    l
+}
+
+// A key of insert mode, for `.` and counts. What the user types, the editor types itself.
+fn type_key(var buf: Buffer, key: Press, autoindent: Bool) {
+    match key {
+        Char(c) => buf.insert(c)
+        Tab => buf.insert("\t")
+        // Coiman knows more about indentation: `insert_newline` is not in this buffer.
+        Enter => {
+            let line = buf.char_to_line(buf.main_selection().start())
+            buf.insert(if autoindent { buf.line_ending + leading_blanks(buf, line) } else { buf.line_ending })
+        }
+        Backspace => buf.delete_backward(false)
+        Left => buf.move_horizontal(false, false, false)
+        Right => buf.move_horizontal(true, false, false)
+        Up => buf.move_vertical(-1, false)
+        Down => buf.move_vertical(1, false)
+        Esc | Ctrl(_) => {}
+    }
+}
+
+fn after(text: String, cursor: Int, keys: String) -> (String, Int) {
+    var buf = Buffer.new(text)
+    buf.set_single(Selection.cursor(cursor))
+    var vim = Vim.new(Flavor.Vim)
+    vim.reset(var buf)
+    for key in parse_keys(keys) { vim.handle(var buf, key) }
+    (buf.text(), buf.main_selection().head)
+}
+
+test "operators, counts and text objects" {
+    assert(after("one two three", 0, "2dw") == ("three", 0))
+    assert(after("f(a, b)", 3, "ci(x<Esc>") == ("f(x)", 2))
+    assert(after("a\nb\nc\n", 0, "ddp") == ("b\na\nc\n", 2))
+    assert(after("say \"hi\"", 0, "di\"") == ("say \"\"", 5))
+}
+
+test "a change again, and undone as one" {
+    assert(after("a b c", 0, "cwxy<Esc>w.") == ("xy xy c", 4))
+    assert(after("a b c", 0, "cwxy<Esc>w.u") == ("xy b c", 3))
+    assert(after("x", 0, "3ihi<Esc>u") == ("x", 0))
+}
+
+test "the brackets that the editor knows" {
+    // The first `(` is in a string, so it is no code.
+    var buf = Buffer.new("f(\"(\", x)")
+    var vim = Vim.new(Flavor.Vim)
+    vim.reset(var buf)
+    vim.bracket_hint = Some(BracketHint { line: 0, brackets: [(1, Some((1, 8))), (8, Some((1, 8)))] })
+    vim.handle(var buf, Press.Char("%"))
+    assert(buf.main_selection().head == 8)
+    vim.handle(var buf, Press.Char("%"))
+    assert(buf.main_selection().head == 1)
+}

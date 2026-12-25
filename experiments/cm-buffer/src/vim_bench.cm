@@ -1,0 +1,31 @@
+// Measures Vim mode: `vim_bench <file> <steps>`. Each step has a name, how many times, and its keys, as in
+// `vim-bench.txt`. `rust/src/bin/vim_bench.rs` does the same with Coiman's. It prints the median and the longest in tenths of
+// a microsecond for all keys of a step together, and at the end a number for the text, which must be the same.
+
+import std.time
+import buffer.{Buffer}
+import vim.{Flavor, Vim, parse_keys}
+
+fn main() {
+    let Ok(text) = read_file(args()[0]) else { panic("no such file") }
+    let Ok(steps) = read_file(args()[1]) else { panic("no such steps") }
+    var b = Buffer.new(text)
+    var vim = Vim.new(Flavor.Vim)
+    vim.autoindent = false
+    vim.reset(var b)
+    for line in steps.lines() {
+        let f = line.split("\t")
+        let keys = parse_keys(f[2])
+        var all: Int[] = []
+        for _ in 0..f[1].to_int().unwrap_or(0) {
+            let start = time.ticks()
+            for key in keys { vim.handle(var b, key) }
+            all.push(time.ticks() - start)
+        }
+        all.sort()
+        print("{f[0]}\t{all[(all.len() - 1) / 2] / 100}\t{all[all.len() - 1] / 100}")
+    }
+    var sum = 7
+    for byte in b.text().bytes() { sum = (sum * 31 + Int(byte)) % 1000000007 }
+    print("text\t{sum}\t{b.main_selection().head}")
+}

@@ -6,7 +6,8 @@ pub mod cm;
 use std::fmt::Write;
 
 use coiman_core::editor::buffer::undo_tree::rows;
-use coiman_core::editor::buffer::{Buffer, Selection, SyntaxEdit};
+use coiman_core::editor::buffer::{Buffer, Selection, SyntaxEdit, char_width};
+use coiman_core::editor::vim::{Effect, Flavor, Mode, Vim, parse_keys};
 
 pub fn shown(text: &str) -> String {
     text.replace('\\', "\\s").replace('\n', "\\n").replace('\r', "\\r").replace('\t', "\\t")
@@ -102,15 +103,41 @@ fn parser_edits(b: &mut Buffer) -> String {
     format!("{line} {}", edits.join("; "))
 }
 
+fn said_by(vim: &Vim, effects: &[Effect]) -> String {
+    let all: Vec<String> = effects
+        .iter()
+        .map(|e| match e {
+            Effect::Save => "save".to_owned(),
+            Effect::Quit { force } => format!("quit {force}"),
+            Effect::SaveQuit => "save and quit".to_owned(),
+            Effect::Clipboard(text) => format!("copy {}", shown(text)),
+        })
+        .collect();
+    let mode = match vim.mode() {
+        Mode::Normal => "normal",
+        Mode::Insert => "insert",
+        Mode::Visual => "visual",
+        Mode::VisualLine => "lines",
+        Mode::Select => "select",
+        Mode::Command => "command",
+    };
+    format!("{mode} [{}] {}", shown(&vim.status()), all.join(", "))
+}
+
+fn pair(found: Option<(usize, usize)>) -> String {
+    found.map_or("none".to_owned(), |(a, b)| format!("{a}:{b}"))
+}
+
 /// One buffer, and what a script did with it.
 pub struct Runner {
     pub buffer: Buffer,
+    pub vim: Vim,
     groups: Vec<coiman_core::editor::buffer::Group>,
 }
 
 impl Default for Runner {
     fn default() -> Self {
-        Self { buffer: Buffer::new(""), groups: Vec::new() }
+        Self { buffer: Buffer::new(""), vim: Vim::new(Flavor::Vim), groups: Vec::new() }
     }
 }
 
@@ -118,7 +145,7 @@ impl Runner {
     /// Does a step, and gives the line that is printed for it.
     pub fn step(&mut self, line: &str) -> String {
         let f: Vec<&str> = line.split('\t').collect();
-        let b = &mut self.buffer;
+        let (b, vim) = (&mut self.buffer, &mut self.vim);
         let mut said = String::new();
         match f[0] {
             "new" => {
@@ -152,6 +179,54 @@ impl Runner {
             "about" => said = about(b, number(f[1])),
             "tree" => said = tree(b),
             "parser" => said = parser_edits(b),
+            "vim" => {
+                *vim = Vim::new(if f[1] == "helix" { Flavor::Helix } else { Flavor::Vim });
+                vim.autoindent = f[2] == "true";
+                vim.reset(b);
+            }
+            "keys" => {
+                let effects: Vec<Effect> =
+                    parse_keys(&plain(f[1])).into_iter().flat_map(|k| vim.handle(b, k)).collect();
+                said = said_by(vim, &effects);
+            }
+            "reset" => vim.reset(b),
+            "typed" => {
+                if vim.mode() == Mode::Insert {
+                    b.insert(&plain(f[1]));
+                }
+                parse_keys(&plain(f[1])).into_iter().for_each(|k| vim.observe(k));
+            }
+            "hint" => {
+                let brackets = f[2..].iter().map(|t| match t.split_once(',') {
+                    Some((at, found)) => {
+                        let ends = selection(found);
+                        (number(at), Some((ends.anchor, ends.head)))
+                    }
+                    None => (number(t), None),
+                });
+                vim.set_bracket_hint((number(f[1]), brackets.collect()));
+            }
+            "no hint" => vim.clear_bracket_hint(),
+            "column" => {
+                said = format!("{} {}", b.visual_col(number(f[1])), b.pos_at_visual_col(number(f[2]), number(f[3])));
+            }
+            "across" => b.move_horizontal(f[1] == "true", f[2] == "true", f[3] == "true"),
+            "down" => b.move_vertical(number(f[1]), f[2] == "true"),
+            "near" => {
+                let at = number(f[1]);
+                said = format!("{} {}", pair(b.word_at(at)), pair(b.matching_bracket(at, number(f[2]))));
+            }
+            "widths" => {
+                let from: u32 = number(f[1]);
+                let chars = (from..from + 4096).filter_map(char::from_u32);
+                return chars.map(|c| char_width(c, 0).to_string()).collect();
+            }
+            "case" => {
+                let (mut x, mut v) = (Buffer::new(&plain(f[1])), Vim::new(Flavor::Vim));
+                v.reset(&mut x);
+                parse_keys(f[2]).into_iter().for_each(|k| drop(v.handle(&mut x, k)));
+                return x.text();
+            }
             "words" => return Buffer::new(&plain(f[1])).next_word_boundary(0).to_string(),
             step => panic!("not a step: {step}"),
         }

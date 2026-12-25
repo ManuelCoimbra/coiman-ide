@@ -1,8 +1,10 @@
 // Does what a script says, a step on each line, and prints the state after each: `cm-buffer <script>`.
 // `rust/src/lib.rs` does the same with Coiman's buffer.
 
-import buffer.{Buffer, Selection, SyntaxEdit, Group}
+import buffer.{Buffer, Selection, Group}
 import undo_tree.{rows}
+import vim.{BracketHint, Effect, Flavor, Mode, Vim, parse_keys}
+import widths.{char_width}
 
 fn plain(text: String) -> String {
     text.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\s", "\\")
@@ -59,10 +61,32 @@ fn parser_edits(var b: Buffer) -> String {
     "{line} {edits.join("; ")}"
 }
 
+// What Vim mode shows, and what it wants done.
+fn said_by(vim: Vim, effects: Effect[]) -> String {
+    let all = effects.map(|e| match e {
+        Save => "save"
+        Quit(force) => "quit {force}"
+        SaveQuit => "save and quit"
+        Clipboard(text) => "copy {shown(text)}"
+    })
+    let mode = match vim.mode {
+        Normal => "normal"
+        Insert => "insert"
+        Visual => "visual"
+        VisualLine => "lines"
+        Select => "select"
+        Command => "command"
+    }
+    "{mode} [{shown(vim.status())}] {all.join(", ")}"
+}
+
+fn pair(found: Option<(Int, Int)>) -> String { if let Some((a, b)) = found { "{a}:{b}" } else { "none" } }
+
 fn main() {
     let Ok(script) = read_file(args()[0]) else { panic("no such script") }
     var b = Buffer.new("")
     var groups: Group[] = []
+    var vim = Vim.new(Flavor.Vim)
     for line in script.lines() {
         let f = line.split("\t")
         var said = ""
@@ -100,6 +124,57 @@ fn main() {
             "about" => said = about(b, number(f[1]))
             "tree" => said = tree(b)
             "parser" => said = parser_edits(var b)
+            // A flavor, and whether new lines are indented.
+            "vim" => {
+                vim = Vim.new(if f[1] == "helix" { Flavor.Helix } else { Flavor.Vim })
+                vim.autoindent = f[2] == "true"
+                vim.reset(var b)
+            }
+            "keys" => {
+                var effects: Effect[] = []
+                for key in parse_keys(plain(f[1])) { effects.extend(vim.handle(var b, key)) }
+                said = said_by(vim, effects)
+            }
+            "reset" => vim.reset(var b)
+            // Typed by the editor, in insert mode.
+            "typed" => {
+                if vim.mode == Mode.Insert { b.insert(plain(f[1])) }
+                for key in parse_keys(plain(f[1])) { vim.observe(key) }
+            }
+            // A line, and its brackets with their pairs: `4,4:9`, or `4` alone.
+            "hint" => {
+                let brackets = f.slice(2, f.len()).map(|t| {
+                    let parts = t.split(",")
+                    let ends = parts.get(1).map(selection)
+                    (number(parts[0]), ends.map(|s| (s.anchor, s.head)))
+                })
+                vim.bracket_hint = Some(BracketHint { line: number(f[1]), brackets })
+            }
+            "no hint" => vim.bracket_hint = None
+            "column" => {
+                let column = b.visual_col(number(f[1]))
+                said = "{column} {b.pos_at_visual_col(number(f[2]), number(f[3]))}"
+            }
+            "across" => b.move_horizontal(f[1] == "true", f[2] == "true", f[3] == "true")
+            "down" => b.move_vertical(number(f[1]), f[2] == "true")
+            "near" => said = "{pair(b.word_at(number(f[1])))} {pair(b.matching_bracket(number(f[1]), number(f[2])))}"
+            // Of 4,096 characters.
+            "widths" => {
+                var widths = ""
+                for code in number(f[1])..number(f[1]) + 4096 {
+                    if code < 0xD800 || code > 0xDFFF { widths += "{char_width(code, 0, 4)}" }
+                }
+                print(widths)
+                continue
+            }
+            "case" => {
+                var x = Buffer.new(plain(f[1]))
+                var v = Vim.new(Flavor.Vim)
+                v.reset(var x)
+                for key in parse_keys(f[2]) { v.handle(var x, key) }
+                print(x.text())
+                continue
+            }
             "words" => {
                 // Not the state: this is asked for every character.
                 print("{Buffer.new(plain(f[1])).word_after(0)}")

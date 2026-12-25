@@ -347,6 +347,52 @@ impl Rope {
         }
     }
 
+    // Where the bracket at `at` is closed, among the `limit` characters from there. Brackets are one byte each.
+    pub fn partner_after(self, at: Int, open: Int, close: Int, limit: Int) -> Option<Int> {
+        var pos = at
+        var depth = 0
+        while pos < self.len_chars() && pos - at < limit {
+            let (part, left) = self.find(pos)
+            let Leaf(text) = part.node else { panic("a leaf was found") }
+            for i in byte_of(text, part.size, left)..text.len() {
+                let byte = text.byte_at(i)
+                if continues(byte) { continue }
+                if pos - at >= limit { return None }
+                if byte == open { depth += 1 }
+                if byte == close {
+                    depth -= 1
+                    if depth == 0 { return Some(pos) }
+                }
+                pos += 1
+            }
+        }
+        None
+    }
+
+    // Where the bracket that `at` closes was opened, at most `limit` characters before.
+    pub fn partner_before(self, at: Int, open: Int, close: Int, limit: Int) -> Option<Int> {
+        var pos = at
+        var depth = 0
+        while pos >= 0 && at - pos <= limit {
+            let (part, left) = self.find(pos)
+            let Leaf(text) = part.node else { panic("a leaf was found") }
+            var i = byte_of(text, part.size, left)
+            while i >= 0 {
+                let byte = text.byte_at(i)
+                i -= 1
+                if continues(byte) { continue }
+                if at - pos > limit { return None }
+                if byte == close { depth += 1 }
+                if byte == open {
+                    depth -= 1
+                    if depth == 0 { return Some(pos) }
+                }
+                pos -= 1
+            }
+        }
+        None
+    }
+
     // The text in pieces.
     pub fn pieces(self) -> String[] {
         var out: String[] = []
@@ -417,7 +463,6 @@ test "a copy keeps the text from before" {
 
 test "random changes" {
     var seed = 12345
-    var next = 0
     let bits = ["a", "é", "\n", "😀", "bc", "日本\n", "\r\n", "word "]
     var r = Rope.new("")
     var plain: String[] = []
