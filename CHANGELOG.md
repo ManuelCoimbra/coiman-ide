@@ -10,6 +10,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Emojis in color**, with skin tones, in code, the terminal, previews and the rest of the app. One made of
   several characters, such as 👩🏽‍🚀, is one picture two columns wide, which the arrow keys and Backspace take as
   one character. Signs such as ▶ and ⚠ stay plain, unless the text asks for the emoji.
+- **Insert Emoji or Flag**, a command: finds any emoji or country's flag by its name in English or Portuguese and
+  puts it in the file. Tab changes the skin tone, which is remembered, and the ones used last come first.
 - **Flags in color**: those of all countries in code, the terminal, previews and the rest of the app. Outside
   code and the terminal also those of the US states and many regions; in code, the hidden characters that make
   them stay marked. The language list in Settings shows a flag beside each language.

@@ -10,6 +10,7 @@ pub mod edit_ops;
 pub mod editorconfig;
 pub mod emmet;
 pub mod emoji;
+pub mod emoji_names;
 pub mod encoding;
 pub mod find;
 pub mod generate;

@@ -2,7 +2,7 @@
 //! symbols, a bar of glyphs, and following includes along search paths.
 
 use coiman_core::language::lsp::registry::{self, Language};
-use coiman_core::{appearance::fonts, editor::symbols};
+use coiman_core::{appearance::fonts, editor::emoji_names::Choices, editor::symbols};
 use eframe::egui::{self, RichText};
 
 use crate::app::CodeApp;
@@ -128,6 +128,21 @@ impl CodeApp {
     pub(crate) fn picked_glyph(&mut self, label: &str) {
         let symbol = label.split("  ").next().unwrap_or_default().to_owned();
         self.insert_glyph(&symbol);
+    }
+
+    /// `Insert Emoji or Flag`: every emoji and country's flag, searchable by name.
+    pub(crate) fn pick_emoji(&mut self) {
+        self.palette.show_emojis(Choices::load(), t!("Find an emoji or a flag by name (Tab changes the skin tone)"));
+    }
+
+    pub(crate) fn picked_emoji(&mut self, label: &str) {
+        let emoji = label.split("  ").next().unwrap_or_default();
+        let mut choices = Choices::load();
+        choices.used(emoji);
+        if let Err(e) = choices.save() {
+            coiman_core::applog::info(&format!("the recent emojis weren't saved: {e}"));
+        }
+        self.insert_glyph(emoji);
     }
 
     fn insert_glyph(&mut self, symbol: &str) {

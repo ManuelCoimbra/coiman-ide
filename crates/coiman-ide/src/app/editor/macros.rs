@@ -48,6 +48,7 @@ fn only_opens(cmd: Command) -> bool {
             | Command::SearchEverywhere
             | Command::InsertSnippet
             | Command::InsertSymbol
+            | Command::InsertEmoji
             | Command::TriggerSuggest
             | Command::ShowHover
     )

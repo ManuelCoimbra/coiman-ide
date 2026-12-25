@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use coiman_core::editor::emoji_names::{Choices, TONES};
 use coiman_core::project::search::{Msg, Query, SearchHandle};
 use egui::{Key, RichText};
 
@@ -64,6 +65,8 @@ pub enum InputKind {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PickerKind {
     Glyph,
+    /// An emoji or a flag, found by [`Choices::search`].
+    Emoji,
     Theme,
     IconTheme,
     TerminalProfile,
@@ -251,6 +254,8 @@ pub struct Palette {
     opening_press: bool,
     /// When set, the palette is a picker over these items instead of files/commands.
     picker: Option<Picker>,
+    /// The skin tone and the recent ones, for the picker of emojis.
+    emojis: Choices,
     /// When set, the palette is a plain input box.
     input: Option<(InputKind, &'static str)>,
     /// Commands of running plugins: (title, key).
@@ -333,6 +338,31 @@ impl Palette {
     pub fn lingering(&self, ctx: &egui::Context, seconds: f64) -> Option<(PickerKind, &str)> {
         let (kind, label, since) = self.hover.as_ref().filter(|_| self.open)?;
         (ctx.input(|i| i.time) - since >= seconds).then_some((*kind, label.as_str()))
+    }
+
+    /// Opens the picker of emojis and flags, with the skin tone and the recent ones of `choices`.
+    pub fn show_emojis(&mut self, choices: Choices, placeholder: &'static str) {
+        self.show_picker(PickerKind::Emoji, Vec::new(), "", placeholder);
+        self.emojis = choices;
+        self.find_emojis();
+    }
+
+    /// Fills the picker of emojis with those that fit what's typed.
+    fn find_emojis(&mut self) {
+        let found = self.emojis.search(&self.query);
+        if let Some(picker) = &mut self.picker {
+            picker.items = found.iter().map(|n| format!("{}  {}", n.spelled(&self.emojis.tone), n.name())).collect();
+            picker.details = found.iter().map(|n| n.code.to_owned()).collect();
+        }
+    }
+
+    /// Chooses another skin tone, for the next times too.
+    fn set_tone(&mut self, change: impl FnOnce(&mut Choices)) {
+        change(&mut self.emojis);
+        if let Err(e) = self.emojis.save() {
+            coiman_core::applog::info(&format!("the skin tone wasn't saved: {e}"));
+        }
+        self.find_emojis();
     }
 
     pub fn show_picker(&mut self, kind: PickerKind, items: Vec<String>, current: &str, placeholder: &'static str) {
@@ -441,8 +471,23 @@ impl Palette {
         // Build the candidate list: (label, detail, result, highlighted label chars).
         let mut items: Vec<(String, String, PaletteResult, Vec<usize>)> = Vec::new();
         let mut empty_text = t!("No matching results");
+        let emojis = picker_kind == Some(PickerKind::Emoji);
+        if emojis {
+            let (next, back) = ctx.input_mut(|i| {
+                (i.consume_key(egui::Modifiers::NONE, Key::Tab), i.consume_key(egui::Modifiers::SHIFT, Key::Tab))
+            });
+            if next || back {
+                self.set_tone(|c| c.turn_tone(back));
+            }
+        }
         if let Some(picker) = &self.picker {
-            for (i, hl) in rank(picker.items.iter().map(String::as_str), &self.query) {
+            // Emojis come found and in order already.
+            let shown = if emojis {
+                (0..picker.items.len()).map(|i| (i, Vec::new())).collect()
+            } else {
+                rank(picker.items.iter().map(String::as_str), &self.query)
+            };
+            for (i, hl) in shown {
                 let t = &picker.items[i];
                 let detail = picker.details.get(i).cloned().unwrap_or_default();
                 items.push((t.clone(), detail, PaletteResult::Picked(picker.kind, t.clone()), hl));
@@ -622,8 +667,22 @@ impl Palette {
                         if edit.changed() {
                             self.selected = 0;
                             self.hover = None;
+                            if emojis {
+                                self.find_emojis();
+                            }
                         }
                         ui.add_space(6.0);
+                        if emojis {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(t!("Skin tone")).small().color(theme::colors().text_dim));
+                                for tone in TONES {
+                                    if ui.selectable_label(self.emojis.tone == tone, format!("✋{tone}")).clicked() {
+                                        self.set_tone(|c| tone.clone_into(&mut c.tone));
+                                    }
+                                }
+                            });
+                            ui.separator();
+                        }
                         if let Some(tab) = shown_tab {
                             // Too narrow for them in one row (a phone): they wrap.
                             let narrow = width < 460.0;
@@ -672,6 +731,14 @@ impl Palette {
                                     ui.label(RichText::new(group).small().strong().color(theme::colors().text_dim));
                                 }
                                 let selected = i == self.selected;
+                                // There are too many emojis to draw those out of sight.
+                                if emojis && !selected {
+                                    let size = egui::vec2(ui.available_width(), ROW_HEIGHT);
+                                    if !ui.is_rect_visible(egui::Rect::from_min_size(ui.cursor().min, size)) {
+                                        ui.allocate_space(size);
+                                        continue;
+                                    }
+                                }
                                 // The whole row is one target, with its background painted under it.
                                 let background = ui.painter().add(egui::Shape::Noop);
                                 let mut cross = None;
@@ -1060,5 +1127,38 @@ mod tests {
     fn words_in_any_order() {
         assert!(words_match("View: Toggle Terminal", "terminal toggle"));
         assert!(!words_match("View: Toggle Terminal", "tgl"));
+    }
+
+    /// Insert Emoji: Enter picks what is found, in the tone chosen.
+    #[test]
+    fn an_emoji_is_found_and_picked_in_the_tone_chosen() {
+        let ctx = egui::Context::default();
+        let (mut palette, mut finder, keymap) = (Palette::default(), FileFinder::new(|| {}), Keymap::defaults());
+        palette.show_emojis(Choices::default(), "");
+        let mut frame = |palette: &mut Palette, keys: &[Key]| {
+            let key = |&key: &Key| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let input = egui::RawInput { events: keys.iter().map(key).collect(), ..Default::default() };
+            let mut result = None;
+            let mut out = ctx.run_ui(input, |ui| result = palette.ui(ui.ctx(), &mut finder, &keymap));
+            out.textures_delta.clear();
+            result
+        };
+        assert!(frame(&mut palette, &[]).is_none());
+        palette.query = "polegar para cima".to_owned();
+        palette.find_emojis();
+        palette.emojis.turn_tone(false);
+        palette.find_emojis();
+        let picked = frame(&mut palette, &[Key::Enter]);
+        assert!(
+            matches!(&picked, Some(PaletteResult::Picked(PickerKind::Emoji, label)) if label.starts_with("👍🏻  ")),
+            "{:?}",
+            palette.picker.as_ref().map(|p| &p.items)
+        );
     }
 }
