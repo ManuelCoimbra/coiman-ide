@@ -42,6 +42,9 @@ following the Unicode Bidirectional Algorithm through the `unicode-bidi` crate:
 
 See docs/RIGHT-TO-LEFT.md.
 
+Another, in `src/text/font_face.rs` (`rasterize_color_glyph`): a color glyph wider than two letters,
+as the flag of Qatar is, has room for its whole width. It was cut off on the right.
+
 ## oxc_data_structures 0.156.0
 
 A part of oxc, which turns TSX into JavaScript for React Preview. License: MIT, as the original

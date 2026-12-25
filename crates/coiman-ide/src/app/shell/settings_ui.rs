@@ -77,6 +77,46 @@ const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("ur", "اردو"),
 ];
 
+/// The flag shown beside a language. Levantine Arabic is spoken across several countries: its own is a
+/// proposal, not an official flag, at a private code point of the flag font.
+fn language_flag(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "en" => "🇺🇸",
+        "pt-PT" => "🇵🇹",
+        "pt-BR" => "🇧🇷",
+        "es" => "🇪🇸",
+        "fr" => "🇫🇷",
+        "de" => "🇩🇪",
+        "it" => "🇮🇹",
+        "nl" => "🇳🇱",
+        "pl" => "🇵🇱",
+        "cs" => "🇨🇿",
+        "uk" => "🇺🇦",
+        "sv" => "🇸🇪",
+        "tr" => "🇹🇷",
+        "id" => "🇮🇩",
+        "zh-Hans" => "🇨🇳",
+        "ja" => "🇯🇵",
+        "ko" => "🇰🇷",
+        "ru" => "🇷🇺",
+        "hi" => "🇮🇳",
+        "he" => "🇮🇱",
+        "ar-arz" => "🇪🇬",
+        "ar-ary" => "🇲🇦",
+        "ar-apc" => "\u{10f000}",
+        "ur" => "🇵🇰",
+        _ => return None,
+    })
+}
+
+/// A choice's name, with a flag before it when it is a language.
+fn choice_name(key: &str, value: &str, name: &'static str) -> String {
+    let flag = if key == "language" { language_flag(value) } else { None };
+    // The mark keeps the flag first, on the side the interface reads from, whichever way the name goes.
+    let side = if coiman_core::i18n::right_to_left() { '\u{200f}' } else { '\u{200e}' };
+    flag.map_or_else(|| t!(name).to_owned(), |flag| format!("{side}{flag}  {}", t!(name)))
+}
+
 const SECTIONS: &[(&str, &[Row])] = &[
     (
         "Editor",
@@ -1014,10 +1054,11 @@ fn control(ui: &mut egui::Ui, state: &mut SettingsUi, row: &Row, value: Option<&
         }
         Kind::Choice(options) => {
             let current = value.and_then(Value::as_str).unwrap_or("");
-            let shown = options.iter().find(|o| o.0 == current).map_or(current, |o| t!(o.1));
-            choice_menu(ui, shown, |ui| {
+            let found = options.iter().find(|o| o.0 == current);
+            let shown = found.map_or_else(|| current.to_owned(), |o| choice_name(key, o.0, o.1));
+            choice_menu(ui, &shown, |ui| {
                 for (v, name) in options {
-                    if ui.selectable_label(*v == current, t!(name)).clicked() {
+                    if ui.selectable_label(*v == current, choice_name(key, v, name)).clicked() {
                         *out = Some(Action::Set(table, key, literal(Value::String((*v).to_owned()))));
                     }
                 }
@@ -1628,6 +1669,21 @@ fn window_height(room: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn languages_have_a_flag_drawn_in_color() {
+        let ctx = egui::Context::default();
+        CodeApp::new(None, &ctx).install_fonts(&ctx);
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+        for (code, name) in LANGUAGE_CHOICES.iter().filter(|l| l.0 != "system") {
+            let flag = language_flag(code).unwrap_or_else(|| panic!("{name} has no flag"));
+            for font in [egui::FontId::proportional(14.0), egui::FontId::monospace(14.0)] {
+                let row = ctx.fonts_mut(|f| f.layout_no_wrap(flag.to_owned(), font, egui::Color32::WHITE));
+                let drawn: Vec<_> = row.rows[0].glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).collect();
+                assert!(drawn.len() == 1 && drawn[0].is_color, "{name}: {} glyphs", drawn.len());
+            }
+        }
+    }
 
     #[test]
     fn settings_open_in_any_room() {

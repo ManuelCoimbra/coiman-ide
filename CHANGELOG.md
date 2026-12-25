@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Flags in color**: those of all countries in code, the terminal, previews and the rest of the app. Outside
+  code and the terminal also those of the US states and many regions; in code, the hidden characters that make
+  them stay marked. The language list in Settings shows a flag beside each language.
+
 ### Fixed
 
 - **Large projects open sooner**: the window waited until all folders near the top of the project, and

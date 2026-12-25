@@ -213,9 +213,16 @@ impl FontCell {
 
         // We don't know the bounds of the glyph up front, so we render it onto a
         // canvas with room for one em on each side of the em box, then crop.
-        let canvas_size = (3.0 * font_size_px)
-            .ceil()
-            .clamp(1.0, crate::text::MAX_GLYPH_SIZE as f32) as u16;
+        // Wide glyphs, such as the flag of Qatar, get room for their whole width.
+        let advance = font_data
+            .skrifa
+            .glyph_metrics(size, location)
+            .advance_width(glyph_id)
+            .unwrap_or(0.0);
+        let canvas_px =
+            |size: f32| size.ceil().clamp(1.0, crate::text::MAX_GLYPH_SIZE as f32) as u16;
+        let canvas_width = canvas_px((font_size_px + advance).max(2.0 * font_size_px) + font_size_px);
+        let canvas_height = canvas_px(3.0 * font_size_px);
         let origin_x = font_size_px as f64;
         let origin_y = 2.0 * font_size_px as f64;
 
@@ -225,7 +232,7 @@ impl FontCell {
         );
         let coords: Vec<i16> = location.coords().iter().map(|c| c.to_bits()).collect();
 
-        let mut ctx = vello_cpu::RenderContext::new(canvas_size, canvas_size);
+        let mut ctx = vello_cpu::RenderContext::new(canvas_width, canvas_height);
         let mut resources = vello_cpu::Resources::new();
         ctx.set_paint(color::OpaqueColor::<color::Srgb>::WHITE);
         ctx.glyph_run(&mut resources, &font)
@@ -237,18 +244,18 @@ impl FontCell {
                 x: origin_x as f32,
                 y: origin_y as f32,
             }));
-        let mut pixmap = vello_cpu::Pixmap::new(canvas_size, canvas_size);
+        let mut pixmap = vello_cpu::Pixmap::new(canvas_width, canvas_height);
         ctx.render(&mut pixmap, &mut resources);
 
-        let canvas_size = canvas_size as usize;
+        let (canvas_width, canvas_height) = (canvas_width as usize, canvas_height as usize);
         let pixels = pixmap.data_as_u8_slice();
-        let alpha_at = |x: usize, y: usize| pixels[4 * (y * canvas_size + x) + 3];
+        let alpha_at = |x: usize, y: usize| pixels[4 * (y * canvas_width + x) + 3];
 
         // Crop to the painted pixels:
-        let mut min = [canvas_size, canvas_size];
+        let mut min = [canvas_width, canvas_height];
         let mut max = [0, 0];
-        for y in 0..canvas_size {
-            for x in 0..canvas_size {
+        for y in 0..canvas_height {
+            for x in 0..canvas_width {
                 if alpha_at(x, y) != 0 {
                     min = [min[0].min(x), min[1].min(y)];
                     max = [max[0].max(x + 1), max[1].max(y + 1)];
@@ -264,7 +271,7 @@ impl FontCell {
         let cropped: Vec<Color32> = (min[1]..max[1])
             .flat_map(|y| (min[0]..max[0]).map(move |x| (x, y)))
             .map(|(x, y)| {
-                let i = 4 * (y * canvas_size + x);
+                let i = 4 * (y * canvas_width + x);
                 // `vello_cpu::Pixmap` holds premultiplied RGBA8:
                 Color32::from_rgba_premultiplied(
                     pixels[i],

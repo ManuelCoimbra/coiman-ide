@@ -1672,6 +1672,18 @@ fn paint(
         painter.galley(pos, galley, color);
     };
 
+    // Two letters make a flag, drawn in the cells of both.
+    let draw_flag = |flag: String, pos: Pos2, color: Color32| {
+        let galley = ui.fonts_mut(|f| {
+            let (font, _) = crate::ui::editor_view::fit_flag(&flag, font, grid.char_w * 2.0, f);
+            f.layout_no_wrap(flag, font, color)
+        });
+        let down = (grid.row_h - galley.size().y) / 2.0;
+        painter.galley(pos + Vec2::new(0.0, down), galley, color);
+    };
+    // A flag's first letter, waiting for the second: line, column, letter and color.
+    let mut flag_start: Option<(i32, usize, char, Color32)> = None;
+
     // Runs of same-styled ASCII text are drawn together; other characters
     // (wide, symbols) are placed one by one so the grid never drifts.
     let mut run = String::new();
@@ -1729,6 +1741,19 @@ fn paint(
         if !continues || !plain {
             flush(&mut run, &mut run_start);
         }
+        let flag_letter = crate::ui::editor_view::is_flag_letter(c);
+        if let Some((line, col, first, color)) = flag_start.take() {
+            let first_pos = cell_pos(line, col);
+            if flag_letter && line == point.line.0 && col + 1 == point.column.0 {
+                draw_flag([first, c].iter().collect(), first_pos, color);
+                continue;
+            }
+            draw_text(first.to_string(), first_pos, color, false);
+        }
+        if flag_letter {
+            flag_start = Some((point.line.0, point.column.0, c, fg));
+            continue;
+        }
         if c == ' ' || c == '\0' {
             continue;
         }
@@ -1742,6 +1767,9 @@ fn paint(
         }
     }
     flush(&mut run, &mut run_start);
+    if let Some((line, col, first, color)) = flag_start {
+        draw_text(first.to_string(), cell_pos(line, col), color, false);
+    }
 
     // Cursor.
     let cursor = content.cursor;

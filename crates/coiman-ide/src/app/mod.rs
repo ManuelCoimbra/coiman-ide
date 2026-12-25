@@ -27,6 +27,9 @@ use shell::{
 };
 use views::{bytes_view, constant, image_view, logs, md_preview, preview, svg_preview, tables};
 
+#[cfg(test)]
+pub(crate) use shell::config::flag_font;
+
 use std::path::PathBuf;
 
 use egui::KeyboardShortcut;

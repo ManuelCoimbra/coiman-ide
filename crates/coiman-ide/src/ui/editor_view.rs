@@ -2737,6 +2737,23 @@ fn fit_to_cells(mut job: LayoutJob, char_w: f32, gap: f32, fonts: &mut egui::epa
             if c.is_ascii() || cells == 0 {
                 continue;
             }
+            // Two letters make a flag, which takes the cells of both.
+            if is_flag_letter(c)
+                && let Some((_, second)) = chars.next_if(|&(_, n)| is_flag_letter(n))
+            {
+                push(from..at, section.format.clone(), &mut leading);
+                from = at + c.len_utf8() + second.len_utf8();
+                if at > 0 {
+                    leading += gap;
+                }
+                let room = (cells + crate::buffer::char_width(second, 0)) as f32 * char_w - gap;
+                let flag = &job.text[at..from];
+                let (font_id, width) = fit_flag(flag, &section.format.font_id, room, fonts);
+                let format = TextFormat { extra_letter_spacing: 0.0, font_id, ..section.format.clone() };
+                push(at..from, format, &mut leading);
+                leading = room - width;
+                continue;
+            }
             let advance = if matches!(c as u32, 0x2600..=0x27BF | 0x1F000..) {
                 // Emoji are drawn at another size than the font tells.
                 let font = section.format.font_id.clone();
@@ -2758,6 +2775,28 @@ fn fit_to_cells(mut job: LayoutJob, char_w: f32, gap: f32, fonts: &mut egui::epa
         owed = leading;
     }
     LayoutJob { sections, ..job }
+}
+
+/// Whether `c` is one of the letters that make a country's flag, two by two.
+pub(crate) fn is_flag_letter(c: char) -> bool {
+    ('\u{1F1E6}'..='\u{1F1FF}').contains(&c)
+}
+
+/// The font size at which `flag` is no wider than `room`, and its width then.
+pub(crate) fn fit_flag(
+    flag: &str,
+    font: &FontId,
+    room: f32,
+    fonts: &mut egui::epaint::text::FontsView<'_>,
+) -> (FontId, f32) {
+    let mut width = |font: &FontId| fonts.layout_no_wrap(flag.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let full = width(font);
+    if full <= room {
+        return (font.clone(), full);
+    }
+    let smaller = FontId::new(font.size * room / full, font.family.clone());
+    let width = width(&smaller);
+    (smaller, width)
 }
 
 /// Whether `c` is in a script whose letters join or combine, so it is shaped as a run
@@ -3114,7 +3153,8 @@ mod spacing_tests {
             ui.fonts_mut(|f| {
                 for gap in [0.0, 2.5] {
                     let char_w = f.glyph_width(&font, '0') + gap;
-                    for text in ["let x = 1;", "😀😀 = abc", "a😀b😀c", "→x→y"] {
+                    for text in ["let x = 1;", "😀😀 = abc", "a😀b😀c", "→x→y", "a🇵🇹b🇶🇦c", "🇧🇷 = x"]
+                    {
                         let mut job = LayoutJob::default();
                         // In two colors, as code is: the second starts mid-word.
                         let half = text.char_indices().nth(1).unwrap().0;
@@ -3139,6 +3179,41 @@ mod spacing_tests {
                         }
                     }
                 }
+            });
+        });
+        out.textures_delta.clear();
+    }
+
+    /// The two letters of a flag are one picture, in the cells of both.
+    #[test]
+    fn a_flag_is_one_picture() {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("flags".to_owned(), crate::app::flag_font());
+        for names in fonts.families.values_mut() {
+            names.insert(1, "flags".to_owned());
+        }
+        ctx.set_fonts(fonts);
+        let font = FontId::monospace(14.0);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.fonts_mut(|f| {
+                let char_w = f.glyph_width(&font, '0');
+                let job = LayoutJob::simple_singleline("a🇵🇹🇶🇦b".to_owned(), font.clone(), Color32::WHITE);
+                let job = fit_to_cells(job, char_w, 0.0, f);
+                let galley = f.layout_job(job);
+                let drawn: Vec<_> = galley.rows[0].glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).collect();
+                assert_eq!(drawn.len(), 4, "two letters and two flags");
+                for (glyph, cell) in drawn.iter().zip([0.0, 1.0, 3.0, 5.0]) {
+                    assert!((glyph.pos.x - cell * char_w).abs() < 1.0, "{} at {}", glyph.chr, glyph.pos.x);
+                }
+                assert!(drawn[1].uv_rect.size.x <= 2.0 * char_w + 1.0);
+                // Ohio's, as text outside code has it: a black flag, then hidden letters that say which.
+                let ohio = "\u{1F3F4}\u{E0075}\u{E0073}\u{E006F}\u{E0068}\u{E007F}".to_owned();
+                let galley = f.layout_no_wrap(ohio, FontId::proportional(14.0), Color32::WHITE);
+                let drawn = galley.rows[0].glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).count();
+                assert_eq!(drawn, 1);
+                let black = f.layout_no_wrap("\u{1F3F4}".to_owned(), FontId::proportional(14.0), Color32::WHITE);
+                assert!((galley.size().x - black.size().x).abs() > 1.0, "not the plain black flag");
             });
         });
         out.textures_delta.clear();

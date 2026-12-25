@@ -12,6 +12,14 @@ use std::path::{Path, PathBuf};
 use crate::app::CodeApp;
 use coiman_core::settings::Scope;
 
+/// The flags of countries and regions, in color: Flags Revamp without its text
+/// (assets/fonts/FlagsRevamp-OFL.txt is its license).
+pub(crate) fn flag_font() -> std::sync::Arc<egui::FontData> {
+    static FONT: std::sync::OnceLock<std::sync::Arc<egui::FontData>> = std::sync::OnceLock::new();
+    let bytes = include_bytes!("../../../../../assets/fonts/FlagsRevampOnly.ttf");
+    FONT.get_or_init(|| std::sync::Arc::new(egui::FontData::from_static(bytes))).clone()
+}
+
 impl CodeApp {
     /// Opens a settings/keybindings file, creating it with `initial` contents first.
     pub(crate) fn open_config_file(&mut self, path: Option<PathBuf>, initial: String) {
@@ -199,12 +207,19 @@ impl CodeApp {
 
     pub(crate) fn install_fonts(&self, ctx: &egui::Context) {
         const EDITOR: &str = "editor font";
+        const FLAGS: &str = "flags";
         let mut fonts = egui::FontDefinitions::default();
         crate::ui::ligatures::set_off(&self.settings.editor.font_ligatures_off);
         if let Some(font) = &self.editor_font {
             fonts.font_data.insert(EDITOR.to_owned(), font.clone());
             // The built-in fonts stay behind it for characters it lacks.
             fonts.families.entry(egui::FontFamily::Monospace).or_default().insert(0, EDITOR.to_owned());
+        }
+        // Before the built-in emoji fonts, which have only the letters that flags are made of.
+        fonts.font_data.insert(FLAGS.to_owned(), flag_font());
+        for names in fonts.families.values_mut() {
+            let at = names.iter().position(|n| n.contains("moji")).unwrap_or(names.len());
+            names.insert(at, FLAGS.to_owned());
         }
         // Last, for what neither the code font nor the built-in ones have. In Chinese, the Chinese
         // font comes before the Japanese one.
