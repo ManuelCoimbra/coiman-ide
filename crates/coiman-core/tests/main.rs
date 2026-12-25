@@ -6,6 +6,7 @@
 //!
 //! One file: `cargo test --workspace vim_golden`.
 
+use std::fs::File;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
@@ -74,16 +75,27 @@ fn ran_alone(here: &str) -> bool {
     }
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|failed| failed.into_inner());
-    let out = Command::new(std::env::current_exe().unwrap())
+    // What it says goes to files: a pipe stays open as long as anything that the test started still runs.
+    let file = |what: &str| {
+        std::env::temp_dir().join(format!("coiman-{}-{}-{what}", std::process::id(), name.replace("::", "-")))
+    };
+    let (said, errors) = (file("said.txt"), file("errors.txt"));
+    let status = Command::new(std::env::current_exe().unwrap())
         .args([name, "--exact", "--include-ignored", "--nocapture"])
         .env(ALONE, name)
         .stdin(Stdio::null())
-        .output()
+        .stdout(File::create(&said).unwrap())
+        .stderr(File::create(&errors).unwrap())
+        .status()
         .unwrap();
-    let (said, errors) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let [said, errors] = [said, errors].map(|path| {
+        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        let _ = std::fs::remove_file(path);
+        text
+    });
     print!("{said}");
     eprint!("{errors}");
-    assert!(out.status.success(), "{name} failed: what it said is above ({})", out.status);
+    assert!(status.success(), "{name} failed: what it said is above ({status})");
     assert!(said.contains("1 passed"), "{name} did not run");
     true
 }
