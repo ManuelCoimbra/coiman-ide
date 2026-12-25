@@ -81,7 +81,7 @@ motions and text objects, registers, `.`, search, the command line, and Helix.
 
 - 2,000 random scripts, about 300,000 steps, in Vim and Helix mode, with and without indentation: keys, and between them clicks,
   edits, undo and jumps in the undo tree. More sets, with other values of `SEED`, were tried too.
-- The 109 cases that Coiman's own tests compare, those for Vim with Vim itself.
+- The 119 cases that Coiman's own tests compare, those for Vim with Vim itself.
 - Capital and small letters of all characters, and how wide each one is.
 - 15 mistakes were put into the CM code on purpose, one at a time, and the tests found each of them.
 
@@ -122,8 +122,8 @@ no comparison of the languages; it is what one waits for today, and what one wou
   - `p` over a selection emptied the register, where Vim keeps the text that was replaced.
   - A count such as `99999999999p` asked for more memory than there is, which ended Coiman.
   - Pasting lines in a file with Windows line ends wrote `\r\r\n`.
-- Still different from Vim, in both: `.` after a change of a selection does not do it again, word objects stay in their line, and between two quoted texts
-  `i"` takes the next one, not the gap.
+  - `.` after a change of a selection did not do it again.
+- Still different from Vim, in both: word objects stay in their line, and between two quoted texts `i"` takes the next one, not the gap.
 
 **What it does not show.** Coiman keeps its buffer in Rust (DEC-015), and this Vim mode works on the buffer in CM. To use one without the other, each question
 about the text would be a call into Rust. That was not tried.

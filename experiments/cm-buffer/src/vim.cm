@@ -57,6 +57,9 @@ enum Action {
 
 struct Cmd { register: Option<String>, count: Option<Int>, action: Action }
 
+// How much a selection covers, for `.`: lines after the first, and the characters of the only line or up to the end in the last.
+struct Shape { linewise: Bool, lines: Int, chars: Int }
+
 enum Parsed { More, Invalid, Done(Cmd) }
 
 // What keys say about a motion: it is one, it is something else, it is wrong, or there must be more keys.
@@ -282,6 +285,9 @@ pub struct Vim {
     // The keys of the last change, for `.`, and those of the one that goes on.
     last_change: Press[],
     recording: Option<Press[]>,
+    // How much was selected, if these changed a selection.
+    last_shape: Option<Shape>,
+    recording_shape: Option<Shape>,
     last_find: Option<(String, String)>,
     // The text, and whether forward.
     last_search: Option<(String, Bool)>,
@@ -314,7 +320,7 @@ pub struct Vim {
 impl Vim {
     pub fn new(flavor: Flavor) -> Vim {
         Vim {
-            flavor, mode: Mode.Normal, pending: [], registers: Map.new(), last_change: [], recording: None, last_find: None,
+            flavor, mode: Mode.Normal, pending: [], registers: Map.new(), last_change: [], recording: None, last_shape: None, recording_shape: None, last_find: None,
             last_search: None, cmdline: "", anchor: 0, head: 0, goal: None, expected: None, undo_groups: [], redo_groups: [],
             branch_jumps: 0, change_depth: None, insert_count: 1, insert_keys: [], replaying: false, autoindent: true,
             effects: [], message: None, bracket_hint: None,
@@ -440,11 +446,19 @@ impl Vim {
             Operate(op, _) => op != Op.Yank
             Replace(_) => true
             // `o` in visual mode only goes to the other end.
-            Simple(c) => "xXpPJ~DCsS".contains(c) || (!visual && "iaIAoO".contains(c))
+            Simple(c) => "xXpPJ~DCsS".contains(c) || (if visual { "uU" } else { "iaIAoO" }).contains(c)
             Move(_) | Ctrl(_) | Select(_, _) => false
         }
         if is_change {
-            if !self.replaying { self.recording = Some(keys) }
+            if !self.replaying {
+                // As in Vim, `.` after `p` over a selection only deletes as much.
+                self.recording = Some(match cmd.action {
+                    Simple("p") if visual => parse_keys("d")
+                    Simple("P") if visual => parse_keys("\"_d")
+                    _ => keys
+                })
+                self.recording_shape = if visual { Some(self.shape(buf)) } else { None }
+            }
             self.change_depth = Some(buf.undo_depth())
             self.redo_groups = []
         }
@@ -456,7 +470,10 @@ impl Vim {
     fn finish_change(var self, buf: Buffer) {
         if let Some(before) = self.change_depth && buf.undo_depth() > before { self.undo_groups.push((before, buf.undo_depth())) }
         self.change_depth = None
-        if let Some(keys) = self.recording { self.last_change = keys }
+        if let Some(keys) = self.recording {
+            self.last_change = keys
+            self.last_shape = self.recording_shape
+        }
         self.recording = None
     }
 
@@ -992,6 +1009,26 @@ impl Vim {
         done
     }
 
+    fn shape(self, buf: Buffer) -> Shape {
+        let (s, e) = (least(self.anchor, self.head), most(self.anchor, self.head))
+        let (first, last) = (line_of(buf, s), line_of(buf, e))
+        Shape { linewise: self.mode == Mode.VisualLine, lines: last - first, chars: e - if first == last { s } else { buf.line_start(last) } }
+    }
+
+    // Selects as much as the last change did, from the cursor on.
+    fn select_shape(var self, buf: Buffer, shape: Shape) {
+        self.mode = if shape.linewise { Mode.VisualLine } else { Mode.Visual }
+        self.anchor = self.head
+        let last = least(line_of(buf, self.head) + shape.lines, last_line(buf))
+        let to = shape.chars + if shape.lines == 0 { self.head } else { buf.line_start(last) }
+        self.head = if to < buf.line_end(last) || shape.linewise || last == last_line(buf) {
+            least(to, last_col(buf, last))
+        } else {
+            // Past the end of the line, its line end too.
+            next_line_start(buf, last) - 1
+        }
+    }
+
     // `.`: the keys of the last change again. A new count takes the place of its own.
     fn repeat(var self, var buf: Buffer, count: Option<Int>) {
         var keys = self.last_change
@@ -1005,6 +1042,7 @@ impl Vim {
             all.extend(keys.slice(rest, keys.len()))
             keys = all
         }
+        if let Some(shape) = self.last_shape { self.select_shape(buf, shape) }
         self.replaying = true
         for key in keys {
             self.message = None

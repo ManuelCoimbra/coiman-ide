@@ -576,3 +576,76 @@ a5
 --- /a<CR>8N
 a1 a2 a3 |a4
 a5
+
+=== . deletes as many chars as were selected
+|one two three four
+five six seven
+--- vlldj.
+ two three four
+|e six seven
+
+=== . goes to the end of a line and its break
+a|bcde
+xyz
+longer
+--- vlldj.
+ae
+x|longer
+
+=== . deletes as many lines
+|a
+b
+c
+d
+e
+--- Vjd.
+|e
+
+=== . changes as much as was selected
+|one two three
+--- viwcX<Esc>w.
+X |X three
+
+=== . of several lines ends in the same column
+|abcdef
+ghijkl
+mnopqr
+stuvwx
+--- vjld.
+|opqr
+stuvwx
+
+=== . makes capitals again
+|one two
+three four
+--- viwUj0.
+ONE two
+|THRee four
+
+=== . indents as many lines
+|a
+b
+c
+d
+--- Vj>jj.
+	a
+	b
+	|c
+	d
+
+=== a count for . of a selection changes nothing
+|abcdefghij
+--- vld3.
+|efghij
+
+=== . after p over a selection deletes
+|one two three four
+--- yiwwviwpw.
+one one |ee four
+
+=== . after a selection and then a plain change
+|abcdefgh
+ijkl
+--- vlldxj.
+efgh
+|jkl

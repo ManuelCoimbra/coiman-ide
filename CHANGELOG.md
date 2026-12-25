@@ -14,6 +14,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Vim mode: a very large count no longer ends Coiman.** `99999999999p` asked for more memory than there is. It says that the
   text would be too long now, and moving, undoing or searching stops when there is nothing more to do.
 - **Vim and Helix mode: pasting lines in a file with Windows line endings** wrote broken ones (`\r\r\n`).
+- **Vim mode: `.` repeats a change of a selection**, as after `vjd` or `viwcnew`, with as much text from the cursor on. It waited for
+  more keys before.
 - **Vim mode: `di{` over several lines** deletes whole lines, `aw` leaves the indentation, `da"` takes the space before the quotes if
   there is none after them, and the cursor is where Vim has it after pasting text of several lines.
 

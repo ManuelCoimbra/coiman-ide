@@ -264,6 +264,8 @@ fn pasting_with_windows_line_endings() {
         ("yyjVp", "one\r\none\r\n"),
         ("vjyP", "one\r\ntone\r\ntwo\r\n"),
         ("jddp", "one\r\ntwo\r\n"),
+        // Past the end of the line: its whole line break.
+        ("lvld.", "two\r\n"),
     ] {
         assert_eq!(vim_text(Flavor::Vim, "|one\r\ntwo\r\n", keys).0, want, "{keys}");
     }

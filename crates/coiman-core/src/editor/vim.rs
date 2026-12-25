@@ -192,6 +192,15 @@ enum Parsed {
     Done(Cmd),
 }
 
+/// How much a selection covers, for `.`: lines after the first, and the chars of the only line or up to
+/// the end in the last one.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    linewise: bool,
+    lines: usize,
+    chars: usize,
+}
+
 /// The largest count, as in Vim.
 const MAX_COUNT: usize = 99_999_999;
 /// The most text (in bytes) and keys that a count may repeat: `99999999p` must not take all memory.
@@ -330,6 +339,9 @@ pub struct Vim {
     registers: HashMap<char, Register>,
     /// Keys of the last change, for `.`.
     last_change: Vec<Key>,
+    /// How much was selected, if the last change (or the one being recorded) changed a selection.
+    last_shape: Option<Shape>,
+    recording_shape: Option<Shape>,
     /// Keys of the change in progress (until it leaves insert mode).
     recording: Option<Vec<Key>>,
     last_find: Option<(char, char)>,
@@ -383,6 +395,8 @@ impl Vim {
             pending: Vec::new(),
             registers: HashMap::new(),
             last_change: Vec::new(),
+            last_shape: None,
+            recording_shape: None,
             recording: None,
             last_find: None,
             last_search: None,
@@ -699,11 +713,18 @@ impl Vim {
             Action::Operate(Op::Yank, _) | Action::Move(_) => false,
             Action::Operate(..) | Action::Replace(_) => true,
             // `o` in visual mode only goes to the other end.
-            Action::Simple(c) => "xXpPJ~DCsS".contains(c) || !visual && "iaIAoO".contains(c),
+            Action::Simple(c) => "xXpPJ~DCsS".contains(c) || (if visual { "uU" } else { "iaIAoO" }).contains(c),
             Action::Ctrl(_) | Action::Select(..) => false,
         };
         if is_change && !self.replaying {
-            self.recording = Some(keys);
+            // As in Vim, `.` after `p` over a selection only deletes as much.
+            let put = match cmd.action {
+                Action::Simple('p') if visual => "d",
+                Action::Simple('P') if visual => "\"_d",
+                _ => "",
+            };
+            self.recording = Some(if put.is_empty() { keys } else { parse_keys(put) });
+            self.recording_shape = visual.then(|| self.shape(buf));
         }
         if is_change {
             self.change_depth = Some(buf.undo_depth());
@@ -729,6 +750,7 @@ impl Vim {
         }
         if let Some(keys) = self.recording.take() {
             self.last_change = keys;
+            self.last_shape = self.recording_shape.take();
         }
     }
 
@@ -1468,6 +1490,28 @@ impl Vim {
         done
     }
 
+    fn shape(&self, buf: &Buffer) -> Shape {
+        let (s, e) = (self.anchor.min(self.head), self.anchor.max(self.head));
+        let (first, last) = (line_of(buf, s), line_of(buf, e));
+        let from = if first == last { s } else { buf.line_start(last) };
+        Shape { linewise: self.mode == Mode::VisualLine, lines: last - first, chars: e - from }
+    }
+
+    /// Selects as much as the last change did, from the cursor on.
+    fn select_shape(&mut self, buf: &Buffer, shape: Shape) {
+        self.mode = if shape.linewise { Mode::VisualLine } else { Mode::Visual };
+        self.anchor = self.head;
+        let line = line_of(buf, self.head);
+        let last = (line + shape.lines).min(last_line(buf));
+        let from = if shape.lines == 0 { self.head } else { buf.line_start(last) };
+        self.head = if from + shape.chars < buf.line_end(last) || shape.linewise || last == last_line(buf) {
+            (from + shape.chars).min(last_col(buf, last))
+        } else {
+            // Past the end of the line, its line break too.
+            next_line_start(buf, last) - 1
+        };
+    }
+
     fn repeat(&mut self, buf: &mut Buffer, count: Option<usize>) {
         let mut keys = self.last_change.clone();
         if keys.is_empty() {
@@ -1478,6 +1522,9 @@ impl Vim {
             let start = usize::from(keys.first() == Some(&Key::Char('"'))) * 2;
             let digits = keys[start..].iter().take_while(|k| matches!(k, Key::Char(c) if c.is_ascii_digit())).count();
             keys.splice(start..start + digits, n.to_string().chars().map(Key::Char));
+        }
+        if let Some(shape) = self.last_shape {
+            self.select_shape(buf, shape);
         }
         self.replaying = true;
         for k in &keys {
