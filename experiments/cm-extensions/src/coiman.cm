@@ -1,0 +1,147 @@
+// The functions that Coiman gives its extensions, as far as the two extensions of the tests use them.
+// The others of `wit/plugin.wit` stop an extension that calls them.
+import std.files
+import std.math
+import std.path
+import std.thread
+import host.{Function}
+import value.{Value}
+
+const MAX_READ_BYTES = 8 << 20
+const MAX_LIST = 10000
+
+// What is in the front of the editor.
+pub struct Document { pub path: String, pub language: String, pub text: String }
+
+// What an extension may see and do. The functions below run while it is called.
+pub struct State {
+    pub workspace: String
+    // Its panels, tree views and status items, as `plugin.toml` names them.
+    pub declared: String[]
+    pub granted: thread.Shared<String[]>
+    pub document: thread.Shared<Option<Document>>
+    // What it asked the editor to do.
+    pub updates: thread.Channel<Update>
+}
+
+pub struct Update { pub name: String, pub values: Value[] }
+
+fn good(value: Value) -> Option<Value> { Some(Value.Result(true, Some(value))) }
+fn done() -> Option<Value> { Some(Value.Result(true, None)) }
+fn bad(why: String) -> Option<Value> { Some(Value.Result(false, Some(Value.Text(why)))) }
+
+fn text(v: Value) -> String {
+    let Value.Text(t) = v else { panic("wasmtime checked that this is text") }
+    t
+}
+
+fn count(v: Value) -> Int {
+    let Value.UInt32(n) = v else { panic("wasmtime checked that this is a number") }
+    Int(n)
+}
+
+impl State {
+    fn need(self, permission: String) -> Result<Void, String> {
+        if self.granted.get().contains(permission) { return Ok() }
+        Err("permission denied: {permission}")
+    }
+
+    fn send(self, name: String, values: Value[]) { self.updates.send(Update { name, values }) }
+
+    fn log(self, line: String) { self.send("log", [Value.Text(line)]) }
+
+    // The whole path of a file inside the open folder. No link leads out of it.
+    fn resolve(self, relative: String, must_exist: Bool) -> Result<String, String> {
+        let outside = "\"{relative}\" isn't a path inside the open folder"
+        if relative == "" || path.is_absolute(relative) || path.parts(relative).contains("..") { return Err(outside) }
+        let full = path.join(self.workspace, relative)
+        let root = files.real_path(self.workspace)?
+        let check = if must_exist { full } else { path.parent(full).unwrap_or(full) }
+        let real = files.real_path(check).map_err(|_| "{relative}: not found")?
+        if real != root && !real.starts_with(root + "/") { return Err(outside) }
+        Ok(full)
+    }
+
+    fn read(self, relative: String) -> Result<String, String> {
+        self.need("workspace-read")?
+        let full = self.resolve(relative, true)?
+        let info = files.info(full).map_err(|e| "{relative}: {e}")?
+        if info.size > MAX_READ_BYTES { return Err("{relative}: larger than {MAX_READ_BYTES >> 20} MB") }
+        read_file(full).map_err(|e| "{relative}: {e}")
+    }
+
+    // Links are left out. Coiman also leaves out what `.gitignore` names.
+    fn list(self, suffix: String, limit: Int) -> Result<String[], String> {
+        self.need("workspace-read")?
+        let most = math.min(limit, MAX_LIST)
+        var out: String[] = []
+        for f in files.walk(self.workspace)? {
+            if out.len() >= most { break }
+            let name = path.relative(f, self.workspace).unwrap_or(f)
+            if name.ends_with(suffix) && files.info(f, follow: false).map(|i| !i.is_link).unwrap_or(false) { out.push(name) }
+        }
+        out.sort()
+        Ok(out)
+    }
+
+    fn write(self, relative: String, contents: String) -> Result<Void, String> {
+        self.need("workspace-write")?
+        write_file(self.resolve(relative, false)?, contents).map_err(|e| "{relative}: {e}")
+    }
+
+    fn front(self) -> Result<Option<Value>, String> {
+        self.need("editor-read")?
+        Ok(self.document.get().map(|d| Value.Record([
+            ("path", Value.Text(d.path)), ("language", Value.Text(d.language)), ("text", Value.Text(d.text)),
+            ("line", Value.UInt32(1)), ("column", Value.UInt32(1)), ("dirty", Value.Bool(false)),
+            ("selection", Value.Text("")),
+        ])))
+    }
+
+    // Shows something, if `plugin.toml` names its place.
+    fn show(self, name: String, kind: String, args: Value[]) -> Option<Value> {
+        let place = text(args[0])
+        if self.declared.contains("{kind} {place}") {
+            self.send(name, args)
+        } else {
+            self.log("{kind} \"{place}\" isn't declared in plugin.toml")
+        }
+        None
+    }
+
+    pub fn functions(self) -> Function[] {
+        [
+            ("log", |a| { self.log(text(a[0])); None }),
+            ("show-message", |a| { self.send("message", a); None }),
+            ("set-status-item", |a| self.show("status", "status item", a)),
+            ("set-tree-items", |a| self.show("tree", "tree view", a)),
+            ("set-panel", |a| self.show("panel", "panel", a)),
+            ("set-decorations", |a| { self.send("decorations", a); None }),
+            ("set-problems", |a| { self.send("problems", a); None }),
+            ("open-location", |a| match self.resolve(text(a[0]), true) {
+                Ok(_) => { self.send("open", a); done() }
+                Err(e) => bad(e)
+            }),
+            ("read-file", |a| match self.read(text(a[0])) {
+                Ok(t) => good(Value.Text(t))
+                Err(e) => bad(e)
+            }),
+            ("list-files", |a| match self.list(text(a[0]), count(a[1])) {
+                Ok(names) => good(Value.List(names.map(|n| Value.Text(n))))
+                Err(e) => bad(e)
+            }),
+            ("write-file", |a| match self.write(text(a[0]), text(a[1])) {
+                Ok => done()
+                Err(e) => bad(e)
+            }),
+            ("active-document", |_| match self.front() {
+                Ok(d) => good(Value.Option(d))
+                Err(e) => bad(e)
+            }),
+            ("insert-text", |a| match self.need("editor-write") {
+                Ok => { self.send("insert", a); done() }
+                Err(e) => bad(e)
+            }),
+        ]
+    }
+}

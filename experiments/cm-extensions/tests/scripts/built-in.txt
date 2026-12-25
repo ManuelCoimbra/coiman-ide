@@ -1,0 +1,15 @@
+load
+document style.css
+event opened style.css
+event active-changed style.css
+event edited style.css
+document notes.md
+event edited notes.md
+event saved notes.md
+document unit.sii
+event opened unit.sii
+event edited unit.sii
+document empty.txt
+event edited empty.txt
+document
+event edited 

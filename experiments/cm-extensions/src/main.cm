@@ -1,0 +1,193 @@
+// Runs an extension of Coiman through a script, and prints everything that it asks the editor to do:
+//   cm-extensions <plugin folder> <open folder> < script
+//   cm-extensions load <plugin folder>...
+// `rust/src/main.rs` does the same with Coiman's own host, and prints the same.
+import std.io
+import std.json.{Data}
+import std.path
+import std.thread
+import std.time
+import std.toml
+import coiman.{Document, State, Update}
+import host.{Host, Plugin}
+import value.{Value}
+
+const INTERFACE = "coiman:plugin/host@0.7.0"
+const SHOWN = 200
+
+// A value as both programs print it, in one line.
+fn shown(v: Value) -> String {
+    match v {
+        Bool(b) => "{b}"
+        UInt8(n) => "{n}"
+        Int32(n) => "{n}"
+        UInt32(n) => "{n}"
+        Int(n) => "{n}"
+        UInt64(n) => "{n}"
+        Float(x) => "{x}"
+        Text(t) => "\"" + t.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+        Enum(name) => name
+        List(items) | Tuple(items) => "[" + items.map(shown).join(", ") + "]"
+        Record(fields) => "\{" + fields.map(|f| "{f.0}: " + shown(f.1)).join(", ") + "\}"
+        Variant(name, None) => name
+        Variant(name, Some(x)) => name + "(" + shown(x) + ")"
+        Option(None) => "none"
+        Option(Some(x)) => shown(x)
+        Result(good, x) => (if good { "ok(" } else { "err(" }) + x.map(shown).unwrap_or("") + ")"
+    }
+}
+
+// `cm-extensions load <plugin folder>...`: whether they can be loaded, and how long each takes.
+fn load_all(folders: String[]) -> Result<Void, String> {
+    let host = Host.start()
+    for f in folders {
+        let bytes = read_bytes(path.join(f, "plugin.wasm"))?
+        let before = time.ticks()
+        let plugin = host.load(bytes, INTERFACE, []).map_err(|e| "{f}: {e}")?
+        io.print_error("{path.name(f)}: {bytes.len() / 1024} KB in {(time.ticks() - before) / 1000000} ms")
+        plugin.free()
+    }
+    host.stop()
+    print("{folders.len()} loaded")
+    Ok()
+}
+
+fn print_updates(updates: thread.Channel<Update>) {
+    while let Some(u) = updates.try_receive() {
+        print("{u.name}: " + u.values.map(shown).join(", "))
+    }
+}
+
+// Why a component was stopped, as Coiman says it.
+fn why(error: String) -> String {
+    if error.contains("wasm trap: interrupt") { return "took longer than 2 s and was stopped" }
+    if let Some(at) = error.find("wasm trap: ") {
+        return "crashed: " + error.slice(at, error.len()).lines()[0]
+    }
+    error
+}
+
+struct Declared { id: String }
+impl Data for Declared {}
+
+struct Manifest {
+    permissions: String[] = []
+    events: String[] = []
+    panels: Declared[] = []
+    tree_views: Declared[] = []
+    status_items: Declared[] = []
+}
+impl Data for Manifest {}
+
+fn words(line: String) -> (String, String) {
+    match line.find(" ") {
+        Some(at) => (line.slice(0, at), line.slice(at + 1, line.len()))
+        None => (line, "")
+    }
+}
+
+// The event that the script names, with its values as text.
+fn event(kind: String, rest: String) -> Value {
+    let parts = rest.split("|")
+    let t = |i: Int| Value.Text(parts[i])
+    let id = Value.UInt64(18446744073709551615)
+    let inside = match kind {
+        "deleted" => Value.List(parts.map(|p| Value.Text(p)))
+        "renamed" => Value.Tuple([t(0), t(1)])
+        "job-finished" => Value.Record([
+            ("id", id), ("exit-code", Value.Option(Some(Value.Int32(-1)))), ("stdout", t(0)), ("stderr", t(1)),
+        ])
+        "picked" => Value.Record([("pick", t(0)), ("text", t(1)), ("action", Value.Enum("forget"))])
+        "form-submitted" => Value.Record([
+            ("form", t(0)), ("button", t(1)), ("values", Value.List([Value.Tuple([t(0), t(1)])])),
+        ])
+        "serial-data" => Value.Record([
+            ("id", id), ("data", Value.List([Value.UInt8(0), Value.UInt8(255)])),
+        ])
+        _ => Value.Text(rest)
+    }
+    Value.Variant(kind, Some(inside))
+}
+
+struct Running { plugin: Plugin, events: String[] }
+
+// Calls the extension. It is gone after a crash.
+fn run(plugin: Plugin, name: String, args: Value[], results: Int) -> Bool {
+    match plugin.call(name, args, results) {
+        Ok(Some(Value.Result(false, Some(Value.Text(e))))) => { LATER.send(Update { name: "message", values: [Value.Text(e)] }); true }
+        Ok(_) => true
+        Err(e) => { LATER.send(Update { name: "stopped", values: [Value.Text(why(e))] }); false }
+    }
+}
+
+const LATER: thread.Channel<Update> = thread.Channel.new()
+
+fn start(folder: String, workspace: String) -> Result<Void, String> {
+    let manifest: Manifest = toml.read(read_file(path.join(folder, "plugin.toml"))?)?
+    var declared: String[] = []
+    for d in manifest.panels { declared.push("panel {d.id}") }
+    for d in manifest.tree_views { declared.push("tree view {d.id}") }
+    for d in manifest.status_items { declared.push("status item {d.id}") }
+    let granted = thread.Shared.new(manifest.permissions)
+    let nothing: Option<Document> = None
+    let document = thread.Shared.new(nothing)
+    let state = State { workspace, declared, granted, document, updates: LATER }
+    let bytes = read_bytes(path.join(folder, "plugin.wasm"))?
+    let host = Host.start()
+    var plugin: Option<Plugin> = None
+    for line in io.stdin().read_all()?.lines() {
+        let (what, rest) = words(line)
+        match (what, plugin) {
+            ("load", _) => {
+                let before = time.ticks()
+                if let Some(old) = plugin { old.free() }
+                granted.set(manifest.permissions)
+                let made = host.load(bytes, INTERFACE, state.functions())?
+                io.print_error("load: {(time.ticks() - before) / 1000} µs")
+                plugin = Some(made)
+                if run(made, "activate", [], 1) {
+                    LATER.send(Update { name: "activated", values: [] })
+                } else {
+                    made.free()
+                    plugin = None
+                }
+            }
+            ("grant", _) => granted.set(if rest == "" { [] } else { rest.split(" ") })
+            ("document", _) => document.set(if rest == "" { None } else {
+                Some(Document { path: rest, language: "Plain Text", text: read_file(path.join(workspace, rest))? })
+            })
+            ("run", Some(p)) => {
+                let (id, argument) = words(rest)
+                if !run(p, "run-command", [Value.Text(id), Value.Text(argument)], 1) { p.free(); plugin = None }
+            }
+            // Not to compare: how long a command takes, over and over.
+            ("time", Some(p)) => {
+                let (n, command) = words(rest)
+                let (id, argument) = words(command)
+                let times = n.to_int().unwrap()
+                let before = time.ticks()
+                for _ in 0..times {
+                    run(p, "run-command", [Value.Text(id), Value.Text(argument)], 1)
+                    while let Some(_) = LATER.try_receive() {}
+                }
+                io.print_error("{command}: {(time.ticks() - before) / times / 1000} µs")
+            }
+            ("event", Some(p)) => {
+                let (kind, values) = words(rest)
+                if !run(p, "on-event", [event(kind, values)], 0) { p.free(); plugin = None }
+            }
+            _ => {}
+        }
+        print_updates(LATER)
+    }
+    if let Some(p) = plugin { p.free() }
+    host.stop()
+    Ok()
+}
+
+let all = args()
+let done = if all.len() > 1 && all[0] == "load" { load_all(all.slice(1, all.len())) } else { start(all[0], all[1]) }
+if let Err(e) = done {
+    io.print_error(e)
+    exit(1)
+}

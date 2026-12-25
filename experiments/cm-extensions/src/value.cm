@@ -1,0 +1,207 @@
+// The values that a component and its host give each other, and how wasmtime's C interface writes them.
+import std.c
+import wasmtime
+import wasmtime.{Bytes, Entry, Val}
+
+pub enum Value {
+    Bool(Bool)
+    UInt8(UInt8)
+    Int32(Int32)
+    UInt32(UInt32)
+    Int(Int)
+    UInt64(UInt64)
+    Float(Float)
+    Text(String)
+    List(Value[])
+    Record((String, Value)[])
+    Tuple(Value[])
+    Variant(String, Option<Value>)
+    Enum(String)
+    Option(Option<Value>)
+    Result(Bool, Option<Value>)
+}
+
+impl Equal for Value {}
+
+// The numbers of the kinds, as in `component/val.h`: those that Coiman uses.
+const BOOL: UInt8 = 0
+const U8: UInt8 = 2
+const S32: UInt8 = 5
+const U32: UInt8 = 6
+const S64: UInt8 = 7
+const U64: UInt8 = 8
+const F64: UInt8 = 10
+const TEXT: UInt8 = 12
+const LIST: UInt8 = 13
+const RECORD: UInt8 = 14
+const TUPLE: UInt8 = 15
+const VARIANT: UInt8 = 16
+const ENUM: UInt8 = 17
+const OPTION: UInt8 = 18
+const RESULT: UInt8 = 19
+
+// The number `at` whose C type has the size of `T`.
+fn number<T: Native>(at: *Void) -> T {
+    let p: *T = at.cast()
+    p[0]
+}
+
+// Where the union in a value starts.
+fn inside(v: *Val) -> *Void {
+    let words: *UInt64 = v.cast()
+    words.offset(1).cast()
+}
+
+// The value that a variant, an option or a result holds, if any.
+fn held(at: *Void) -> Option<Value> {
+    let p: **Val = at.cast()
+    if p[0].is_null() { None } else { Some(read(p[0])) }
+}
+
+pub fn read_all(first: *Val, count: Int) -> Value[] {
+    var out: Value[] = []
+    for i in 0..count { out.push(read(first.offset(i))) }
+    out
+}
+
+pub fn read(v: *Val) -> Value {
+    let at = inside(v)
+    match v[0].kind {
+        BOOL => Value.Bool(number(at))
+        U8 => Value.UInt8(number(at))
+        S32 => Value.Int32(number(at))
+        U32 => Value.UInt32(number(at))
+        S64 => Value.Int(number(at))
+        U64 => Value.UInt64(number(at))
+        F64 => Value.Float(number(at))
+        TEXT => Value.Text(wasmtime.text_of(at.cast()))
+        ENUM => Value.Enum(wasmtime.text_of(at.cast()))
+        LIST | TUPLE => {
+            let list: *Bytes = at.cast()
+            let items = read_all(list[0].data.cast(), Int(list[0].size))
+            if v[0].kind == LIST { Value.List(items) } else { Value.Tuple(items) }
+        }
+        RECORD => {
+            let list: *Bytes = at.cast()
+            let entries: *Entry = list[0].data.cast()
+            var fields: (String, Value)[] = []
+            for i in 0..Int(list[0].size) {
+                let entry = entries.offset(i)
+                let name: *Bytes = entry.cast()
+                fields.push((wasmtime.text_of(name), read(name.offset(1).cast())))
+            }
+            Value.Record(fields)
+        }
+        VARIANT => {
+            let name: *Bytes = at.cast()
+            Value.Variant(wasmtime.text_of(name), held(name.offset(1).cast()))
+        }
+        OPTION => Value.Option(held(at))
+        RESULT => {
+            let words: *UInt64 = at.cast()
+            Value.Result(number(at), held(words.offset(1).cast()))
+        }
+        other => panic("a value of kind {other}, which Coiman does not use")
+    }
+}
+
+fn put<T: Native>(v: *Val, kind: UInt8, value: T) {
+    let kinds: *UInt8 = v.cast()
+    kinds[0] = kind
+    let p: *T = inside(v).cast()
+    p[0] = value
+}
+
+fn put_text(at: *Void, text: String) { wasmtime.wasm_byte_vec_new(at.cast(), UInt64(text.len()), text) }
+
+fn put_held(at: *Void, value: Option<Value>) {
+    let p: **Val = at.cast()
+    p[0] = c.null_pointer()
+    if let Some(x) = value {
+        let made: *Val = c.alloc()
+        write(made, x)
+        p[0] = wasmtime.wasmtime_component_val_new(made)
+        c.free(made)
+    }
+}
+
+// Writes `value` to `v`. The memory it needs belongs to wasmtime: `wasmtime_component_val_delete`.
+pub fn write(v: *Val, value: Value) {
+    let kinds: *UInt8 = v.cast()
+    let at = inside(v)
+    let list: *Bytes = at.cast()
+    match value {
+        Bool(b) => put(v, BOOL, b)
+        UInt8(n) => put(v, U8, n)
+        Int32(n) => put(v, S32, n)
+        UInt32(n) => put(v, U32, n)
+        Int(n) => put(v, S64, n)
+        UInt64(n) => put(v, U64, n)
+        Float(x) => put(v, F64, x)
+        Text(t) => { kinds[0] = TEXT; put_text(at, t) }
+        Enum(t) => { kinds[0] = ENUM; put_text(at, t) }
+        List(items) => {
+            kinds[0] = LIST
+            wasmtime.wasmtime_component_vallist_new_uninit(list, UInt64(items.len()))
+            let first: *Val = list[0].data.cast()
+            for (i, x) in items.indexed() { write(first.offset(i), x) }
+        }
+        Tuple(items) => {
+            kinds[0] = TUPLE
+            wasmtime.wasmtime_component_valtuple_new_uninit(list, UInt64(items.len()))
+            let first: *Val = list[0].data.cast()
+            for (i, x) in items.indexed() { write(first.offset(i), x) }
+        }
+        Record(fields) => {
+            kinds[0] = RECORD
+            wasmtime.wasmtime_component_valrecord_new_uninit(list, UInt64(fields.len()))
+            let first: *Entry = list[0].data.cast()
+            for (i, (name, x)) in fields.indexed() {
+                let entry: *Bytes = first.offset(i).cast()
+                put_text(entry.cast(), name)
+                write(entry.offset(1).cast(), x)
+            }
+        }
+        Variant(name, x) => {
+            kinds[0] = VARIANT
+            put_text(at, name)
+            put_held(list.offset(1).cast(), x)
+        }
+        Option(x) => { kinds[0] = OPTION; put_held(at, x) }
+        Result(good, x) => {
+            put(v, RESULT, good)
+            let words: *UInt64 = at.cast()
+            put_held(words.offset(1).cast(), x)
+        }
+    }
+}
+
+fn same(value: Value) {
+    let made: *Val = c.alloc()
+    write(made, value)
+    let copy = wasmtime.wasmtime_component_val_new(made)
+    assert(read(copy) == value)
+    wasmtime.wasmtime_component_val_delete(copy)
+    c.free(made)
+}
+
+test "each kind comes back as it was" {
+    let long = "text with é, 日本 and 😀 ".repeat(1000)
+    let all = [
+        Value.Bool(true), Value.Bool(false), Value.UInt8(255), Value.Int32(-2147483648), Value.UInt32(4294967295),
+        Value.Int(-1), Value.UInt64(18446744073709551615), Value.Float(-0.5), Value.Text(""), Value.Text(long),
+        Value.Enum("warning"), Value.List([]), Value.Option(None), Value.Result(true, None), Value.Result(false, None),
+        Value.Variant("separator", None),
+    ]
+    for v in all {
+        same(v)
+        same(Value.Option(Some(v)))
+        same(Value.Result(false, Some(v)))
+        same(Value.Variant("some", Some(v)))
+        same(Value.List([v, v, v]))
+        same(Value.Tuple([v, Value.Text("x")]))
+        same(Value.Record([("a", v), ("second-field", Value.List([v]))]))
+    }
+    same(Value.List(all))
+    same(Value.Option(Some(Value.Record([("deep", Value.Option(Some(Value.Tuple(all))))]))))
+}

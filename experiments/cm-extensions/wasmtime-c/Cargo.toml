@@ -1,0 +1,18 @@
+[package]
+name = "wasmtime-c"
+description = "The C interface of wasmtime as one library, in the version that Coiman uses."
+version = "50.0.0"
+publish = false
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+wasmtime-c-api = { package = "wasmtime-c-api-impl", version = "=50.0.0", default-features = false, features = ["cranelift", "component-model"] }
+
+[profile.release]
+debug = false
+strip = "debuginfo"
+
+[workspace]

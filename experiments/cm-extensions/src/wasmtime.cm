@@ -1,0 +1,105 @@
+// What this experiment uses of wasmtime's C interface (version 50): the names of its header files, shorter.
+import std.c
+
+@extern("C") pub struct Config
+@extern("C") pub struct Engine
+@extern("C") pub struct Store
+@extern("C") pub struct Context
+@extern("C") pub struct Component
+@extern("C") pub struct Linker
+@extern("C") pub struct LinkerInstance
+@extern("C") pub struct FuncType
+@extern("C") pub struct ExportIndex
+@extern("C") pub struct Error
+
+// `wasm_byte_vec_t` and the other lists: how many, and where the first is.
+@repr(C)
+pub struct Bytes { pub size: UInt64, pub data: *UInt8 }
+
+@repr(C)
+pub struct Instance { store: UInt64, index: UInt32 }
+
+@repr(C)
+pub struct Func { store: UInt64, one: UInt32, unused: UInt32, two: UInt32, three: *Void }
+
+// `wasmtime_component_val_t`: a kind, and a union of 24 bytes.
+@repr(C)
+pub struct Val { pub kind: UInt8, a: UInt64, b: UInt64, d: UInt64 }
+
+// A field of a record: its name and value.
+@repr(C)
+pub struct Entry { name: Bytes, value: Val }
+
+@link("../build/libwasmtime_c.a")
+@extern("C") pub fn wasm_config_new() -> *Config
+@extern("C") pub fn wasmtime_config_epoch_interruption_set(config: *Config, on: Bool)
+@extern("C") pub fn wasmtime_config_wasm_component_model_set(config: *Config, on: Bool)
+@extern("C") pub fn wasmtime_config_max_wasm_stack_set(config: *Config, bytes: UInt64)
+@extern("C") pub fn wasm_engine_new_with_config(config: *Config) -> *Engine
+@extern("C") pub fn wasm_engine_delete(engine: *Engine)
+@extern("C") pub fn wasmtime_engine_increment_epoch(engine: *Engine)
+
+@extern("C") pub fn wasmtime_store_new(engine: *Engine, data: *Void, finalizer: *Void) -> *Store
+@extern("C") pub fn wasmtime_store_context(store: *Store) -> *Context
+@extern("C") pub fn wasmtime_store_limiter(store: *Store, memory: Int, elements: Int, instances: Int, tables: Int, memories: Int)
+@extern("C") pub fn wasmtime_store_delete(store: *Store)
+@extern("C") pub fn wasmtime_context_set_epoch_deadline(context: *Context, ticks: UInt64)
+
+@extern("C") pub fn wasmtime_error_new(message: String) -> *Error
+@extern("C") pub fn wasmtime_error_message(error: *Error, to: *Bytes)
+@extern("C") pub fn wasmtime_error_delete(error: *Error)
+
+@extern("C") pub fn wasmtime_component_new(engine: *Engine, bytes: UInt8[], size: UInt64, to: **Component) -> *Error
+@extern("C") pub fn wasmtime_component_delete(component: *Component)
+@extern("C") pub fn wasmtime_component_linker_new(engine: *Engine) -> *Linker
+@extern("C") pub fn wasmtime_component_linker_delete(linker: *Linker)
+@extern("C") pub fn wasmtime_component_linker_define_unknown_imports_as_traps(linker: *Linker, component: *Component) -> *Error
+@extern("C") pub fn wasmtime_component_linker_root(linker: *Linker) -> *LinkerInstance
+@extern("C") pub fn wasmtime_component_linker_instance_delete(instance: *LinkerInstance)
+@extern("C")
+pub fn wasmtime_component_linker_instance_add_instance(at: *LinkerInstance, name: String, size: UInt64, to: **LinkerInstance) -> *Error
+@extern("C")
+pub fn wasmtime_component_linker_instance_add_func(
+    at: *LinkerInstance, name: String, size: UInt64,
+    call: fn(*Void, *Context, *FuncType, *Val, UInt64, *Val, UInt64) -> *Error, data: *Void, finalizer: *Void,
+) -> *Error
+@extern("C")
+pub fn wasmtime_component_linker_instantiate(linker: *Linker, context: *Context, component: *Component, to: *Instance) -> *Error
+@extern("C")
+pub fn wasmtime_component_instance_get_export_index(
+    instance: *Instance, context: *Context, inside: *ExportIndex, name: String, size: UInt64,
+) -> *ExportIndex
+@extern("C") pub fn wasmtime_component_export_index_delete(index: *ExportIndex)
+@extern("C")
+pub fn wasmtime_component_instance_get_func(instance: *Instance, context: *Context, index: *ExportIndex, to: *Func) -> Bool
+@extern("C")
+pub fn wasmtime_component_func_call(
+    func: *Func, context: *Context, args: *Val, count: UInt64, results: *Val, result_count: UInt64,
+) -> *Error
+
+@extern("C") pub fn wasm_byte_vec_new(to: *Bytes, size: UInt64, data: String)
+@extern("C") pub fn wasm_byte_vec_delete(bytes: *Bytes)
+@extern("C") pub fn wasmtime_component_vallist_new_uninit(to: *Bytes, count: UInt64)
+@extern("C") pub fn wasmtime_component_valtuple_new_uninit(to: *Bytes, count: UInt64)
+@extern("C") pub fn wasmtime_component_valrecord_new_uninit(to: *Bytes, count: UInt64)
+@extern("C") pub fn wasmtime_component_val_new(value: *Val) -> *Val
+@extern("C") pub fn wasmtime_component_val_delete(value: *Val)
+
+// The text of `bytes`, which stay where they are.
+pub fn text_of(bytes: *Bytes) -> String {
+    let size = Int(bytes[0].size)
+    if size == 0 { return "" }
+    String.from_bytes(bytes[0].data.read(size)).unwrap_or("(not text)")
+}
+
+// What went wrong, whose memory is freed; `Ok` for the null pointer.
+pub fn check(error: *Error) -> Result<Void, String> {
+    if error.is_null() { return Ok() }
+    let text: *Bytes = c.alloc()
+    wasmtime_error_message(error, text)
+    let message = text_of(text)
+    wasm_byte_vec_delete(text)
+    c.free(text)
+    wasmtime_error_delete(error)
+    Err(message)
+}

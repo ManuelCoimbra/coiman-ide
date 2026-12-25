@@ -1,0 +1,149 @@
+// Runs components in wasmtime, as `crates/coiman-core/src/extensions/plugin/host.rs` does: with a limit of time for each
+// call and of memory for each component, and only the functions that it is given.
+import std.c
+import std.thread
+import value
+import value.{Value}
+import wasmtime
+import wasmtime.{Bytes, Component, Context, Engine, Error, Func, FuncType, Instance, Linker, LinkerInstance, Store, Val}
+
+// How often the clock for the limit of time ticks, in milliseconds, and how many ticks a call may take.
+const TICK = 10
+const CALL_TICKS: UInt64 = 200
+const MEMORY_LIMIT = 64 << 20
+
+// `running` is what the clock looks at: it stops with the host.
+pub struct Host { engine: *Engine, running: thread.Shared<Bool>, clock: thread.Task<Void> }
+
+pub struct Plugin {
+    store: *Store
+    context: *Context
+    component: *Component
+    linker: *Linker
+    instance: *Instance
+    // The numbers that wasmtime gives back to `called`.
+    numbers: *Int
+}
+
+// A function for components: its name, and what it does with the arguments.
+pub type Function = (String, fn(Value[]) -> Option<Value>)
+
+// The functions of all plugins: wasmtime says only the number of the one that it calls.
+const FUNCTIONS: thread.Shared<Function[]> = thread.Shared.new([])
+
+fn called(
+    data: *Void, context: *Context, form: *FuncType, args: *Val, count: UInt64, results: *Val, result_count: UInt64,
+) -> *Error {
+    let number: *Int = data.cast()
+    let f = FUNCTIONS.get()[number[0]]
+    match f.1(value.read_all(args, Int(count))) {
+        Some(x) if result_count == 1 => value.write(results, x)
+        None if result_count == 0 => {}
+        _ => return wasmtime.wasmtime_error_new("`{f.0}` gives {result_count} values")
+    }
+    c.null_pointer()
+}
+
+impl Host {
+    pub fn start() -> Host {
+        let config = wasmtime.wasm_config_new()
+        wasmtime.wasmtime_config_epoch_interruption_set(config, true)
+        wasmtime.wasmtime_config_wasm_component_model_set(config, true)
+        wasmtime.wasmtime_config_max_wasm_stack_set(config, 1 << 20)
+        let engine = wasmtime.wasm_engine_new_with_config(config)
+        let running = thread.Shared.new(true)
+        let clock = thread.spawn(|| {
+            while running.get() {
+                thread.sleep(TICK)
+                wasmtime.wasmtime_engine_increment_epoch(engine)
+            }
+        })
+        Host { engine, running, clock }
+    }
+
+    // After its plugins are freed.
+    pub fn stop(self) {
+        self.running.set(false)
+        self.clock.join()
+        wasmtime.wasm_engine_delete(self.engine)
+    }
+
+    // Makes the component ready to be called. `functions` are those of the interface `name`; any other that it calls
+    // stops it.
+    pub fn load(self, bytes: UInt8[], name: String, functions: Function[]) -> Result<Plugin, String> {
+        let made: **Component = c.alloc()
+        wasmtime.check(wasmtime.wasmtime_component_new(self.engine, bytes, UInt64(bytes.len()), made))?
+        let component = made[0]
+        c.free(made)
+
+        let linker = wasmtime.wasmtime_component_linker_new(self.engine)
+        let root = wasmtime.wasmtime_component_linker_root(linker)
+        let inner: **LinkerInstance = c.alloc()
+        wasmtime.check(wasmtime.wasmtime_component_linker_instance_add_instance(root, name, UInt64(name.len()), inner))?
+        let before = FUNCTIONS.get().len()
+        FUNCTIONS.change(|var all| { all.extend(functions) })
+        let numbers: *Int = c.alloc(functions.len())
+        for (i, f) in functions.indexed() {
+            numbers[i] = before + i
+            wasmtime.check(wasmtime.wasmtime_component_linker_instance_add_func(
+                inner[0], f.0, UInt64(f.0.len()), called, numbers.offset(i).cast(), c.null_pointer(),
+            ))?
+        }
+        wasmtime.wasmtime_component_linker_instance_delete(inner[0])
+        wasmtime.wasmtime_component_linker_instance_delete(root)
+        c.free(inner)
+        wasmtime.check(wasmtime.wasmtime_component_linker_define_unknown_imports_as_traps(linker, component))?
+
+        let store = wasmtime.wasmtime_store_new(self.engine, c.null_pointer(), c.null_pointer())
+        let context = wasmtime.wasmtime_store_context(store)
+        wasmtime.wasmtime_store_limiter(store, MEMORY_LIMIT, -1, 16, 16, 4)
+        wasmtime.wasmtime_context_set_epoch_deadline(context, CALL_TICKS)
+        let instance: *Instance = c.alloc()
+        let plugin = Plugin { store, context, component, linker, instance, numbers }
+        if let Err(e) = wasmtime.check(wasmtime.wasmtime_component_linker_instantiate(linker, context, component, instance)) {
+            plugin.free()
+            return Err(e)
+        }
+        Ok(plugin)
+    }
+}
+
+impl Plugin {
+    // Calls a function of the component that gives one value or none. An error is what stopped it.
+    pub fn call(self, name: String, args: Value[], results: Int) -> Result<Option<Value>, String> {
+        let index = wasmtime.wasmtime_component_instance_get_export_index(
+            self.instance, self.context, c.null_pointer(), name, UInt64(name.len()),
+        )
+        if index.is_null() { return Err("has no function `{name}`") }
+        let func: *Func = c.alloc()
+        let found = wasmtime.wasmtime_component_instance_get_func(self.instance, self.context, index, func)
+        wasmtime.wasmtime_component_export_index_delete(index)
+        if !found { return Err("`{name}` is not a function") }
+        let given: *Val = c.alloc(args.len())
+        for (i, a) in args.indexed() { value.write(given.offset(i), a) }
+        let result: *Val = c.alloc()
+        wasmtime.wasmtime_context_set_epoch_deadline(self.context, CALL_TICKS)
+        let done = wasmtime.check(wasmtime.wasmtime_component_func_call(
+            func, self.context, given, UInt64(args.len()), result, UInt64(results),
+        ))
+        let answer: Result<Option<Value>, String> = match done {
+            Err(e) => Err(e)
+            Ok if results == 0 => Ok(None)
+            Ok => Ok(Some(value.read(result)))
+        }
+        for i in 0..args.len() { wasmtime.wasmtime_component_val_delete(given.offset(i)) }
+        wasmtime.wasmtime_component_val_delete(result)
+        c.free(given)
+        c.free(result)
+        c.free(func)
+        answer
+    }
+
+    pub fn free(self) {
+        c.free(self.instance)
+        wasmtime.wasmtime_store_delete(self.store)
+        wasmtime.wasmtime_component_linker_delete(self.linker)
+        wasmtime.wasmtime_component_delete(self.component)
+        c.free(self.numbers)
+    }
+}

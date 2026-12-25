@@ -1,0 +1,23 @@
+load
+document notes.md
+event active-changed notes.md
+run report
+run refresh-todos
+document style.css
+event saved style.css
+run report
+run open notes.md:1
+run open ../notes.md:1
+run open nothing.md:3
+run open x
+run what
+document empty.txt
+event active-changed empty.txt
+run report
+document
+event active-changed 
+run report
+grant
+event active-changed 
+run report
+run refresh-todos

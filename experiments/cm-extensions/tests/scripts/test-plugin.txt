@@ -1,0 +1,42 @@
+load
+run run read src/a.txt
+run run list .txt
+run run list 
+run run write src/new.txt
+run run read src/new.txt
+run run read ../outside.txt
+run run read /etc/passwd
+run run read src/../../outside.txt
+run run read 
+run run read nothing.txt
+run run read link.txt
+run run write ../evil.txt
+run run write linked/evil.txt
+run run doc
+document notes.md
+run run doc
+run run insert hi "you"
+run run panel Title
+run run undeclared
+run run tree leaf
+run run decorate careful é
+event saved src/a.txt
+event deleted a|b
+event renamed a|b
+event picked p|q
+event form-submitted f|b
+grant editor-read
+run run read src/a.txt
+run run write src/x.txt
+run run insert x
+run run fail
+run other
+grant
+run run doc
+run run spin
+run run doc
+load
+run run trap
+run run doc
+load
+run run doc
