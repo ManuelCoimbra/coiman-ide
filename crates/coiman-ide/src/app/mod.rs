@@ -10,6 +10,7 @@ mod project;
 mod shell;
 #[cfg(test)]
 mod soak;
+pub(crate) mod startup;
 mod views;
 
 // Each file stays reachable as `crate::app::<file>`.
@@ -337,9 +338,8 @@ pub struct CodeApp {
     last_backup_time: f64,
     /// Window title last sent to the OS.
     last_title: String,
-    /// Set by `--measure-startup`: process start, time the window was ready,
-    /// and where to write the timings.
-    pub(crate) startup_probe: Option<(std::time::Instant, std::time::Duration, PathBuf)>,
+    /// Set by `--measure-startup` and `--measure-typing`.
+    pub(crate) startup_probe: Option<startup::Probe>,
     /// When the program started, until its first frame is logged.
     pub(crate) first_frame_from: Option<std::time::Instant>,
     /// When the first frame's last logged step ended (see `first_step`).
@@ -347,8 +347,7 @@ pub struct CodeApp {
     /// Whether the window was checked against the screen once the screen's size was known.
     fitted_to_screen: bool,
     pub(crate) pending_session: Option<coiman_core::project::session::Session>,
-    pub(crate) pending_docs: std::collections::VecDeque<coiman_core::editor::document::Document>,
-    pub(crate) pending_active: usize,
+    pub(crate) pending_docs: editor::restoring::Restoring,
     pub(crate) active_view: Option<crate::app::views::view_tabs::ActiveView>,
     pub(crate) agents_pinned: bool,
     /// Background tree-sitter parser, started on the first frame.
@@ -546,8 +545,7 @@ impl CodeApp {
             first_frame_step: None,
             fitted_to_screen: false,
             pending_session: None,
-            pending_docs: std::collections::VecDeque::new(),
-            pending_active: 0,
+            pending_docs: Default::default(),
             active_view: None,
             agents_pinned: false,
             syntax: None,
@@ -591,8 +589,11 @@ impl CodeApp {
             let path = path.canonicalize().map(strip_verbatim).unwrap_or(path);
             if path.is_dir() {
                 app.open_folder(path);
-            } else {
+            } else if !app.pending_docs.asked_for(&path) {
                 app.open_file(&path);
+                if !app.docs.is_empty() {
+                    app.pending_docs.go_left();
+                }
             }
         }
         slow_step("opening the folder or file asked for", &mut clock);
@@ -624,6 +625,7 @@ impl eframe::App for CodeApp {
         }
         self.files_paste_key(ctx, raw_input);
         self.take_mouse_shortcuts(ctx, raw_input);
+        self.probe_types(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1381,12 +1383,7 @@ impl CodeApp {
         if let Some(started) = self.first_frame_from.take() {
             coiman_core::applog::info(&format!("startup: first frame after {} ms", started.elapsed().as_millis()));
         }
-        if let Some((started, window_ready, file)) = self.startup_probe.take() {
-            // "<ms until window ready> <ms until first frame>"
-            let _ = std::fs::write(file, format!("{} {}", window_ready.as_millis(), started.elapsed().as_millis()));
-            self.allow_close = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
+        self.probe_first_frame(&ctx);
     }
 }
 

@@ -16,6 +16,7 @@ pub(crate) mod macros;
 pub(crate) mod markup;
 pub(crate) mod outline;
 pub(crate) mod profile;
+pub(crate) mod restoring;
 pub(crate) mod snippets_ui;
 pub(crate) mod spelling_ui;
 pub(crate) mod split;

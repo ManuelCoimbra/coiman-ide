@@ -181,12 +181,14 @@ pub fn run_desktop() -> eframe::Result {
         return Ok(());
     }
     // `--measure-startup <file>`: write the time to the first frame to <file>
-    // and exit (used by scripts/bench.ps1).
+    // and exit (used by scripts/bench.ps1). `--measure-typing <file>` goes on until a typed
+    // letter is on the screen (used by scripts/startup.py).
     let startup_probe = match args.first().map(String::as_str) {
-        Some("--measure-startup") if args.len() >= 2 => {
+        Some(option @ ("--measure-startup" | "--measure-typing")) if args.len() >= 2 => {
+            let typing = option == "--measure-typing";
             let file = PathBuf::from(args.remove(1));
             args.remove(0);
-            Some((started, file))
+            Some((typing, file))
         }
         _ => None,
     };
@@ -226,7 +228,15 @@ pub fn run_desktop() -> eframe::Result {
                 started.elapsed().as_millis()
             ));
             app.first_frame_from = Some(started);
-            app.startup_probe = startup_probe.map(|(t, file)| (t, window_ready, file));
+            app.startup_probe = startup_probe.map(|(typing, out)| app::startup::Probe {
+                started,
+                window_ready,
+                out,
+                typing,
+                first_frame: None,
+                typed: 0,
+                done: false,
+            });
             Ok(Box::new(app))
         }),
     );

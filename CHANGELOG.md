@@ -7,6 +7,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **What you type right after the start goes into the right file.** While last time's tabs came back, each
+  was in front for a moment, and a letter typed then went into that one. The tab that was in front comes
+  first now, and the others around it.
+- **The right tab is in front after a start.** It was the last one if the first had been in front, and
+  another one if a file had been deleted meanwhile. A file opened with Coiman, as by a double click, was
+  behind last time's tabs.
+- **Closing Coiman while last time's tabs were still coming back** could forget the others, with their
+  unsaved text.
 - **Large projects open sooner**: the window waited until all folders near the top of the project, and
   those of `node_modules`, had been searched for Maven projects. That happens beside it now, and
   `node_modules` is left out.

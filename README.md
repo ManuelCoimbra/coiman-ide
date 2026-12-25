@@ -167,6 +167,13 @@ powershell -File scripts/bench.ps1 [-Quick]
 `cargo bench -p coiman-core` runs only the headless part. Each row prints p50/p99 and
 PASS, FAIL or GAP; a GAP is a known shortfall tracked on the roadmap and doesn't fail the run.
 
+How long it takes until the first typed letter is on the screen, with files open from last time and
+also in messy folders (86,000 folders in `node_modules`, 100,000 source files):
+
+```
+python scripts/startup.py [--quick]
+```
+
 ## Icon
 
 `assets/icon/coiman.svg` is the icon: a hexagon, three linked nodes making a C, and a small

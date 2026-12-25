@@ -141,10 +141,11 @@ pub struct SessionDoc {
 impl Session {
     /// `include_unsaved: false` (hot exit off) remembers tabs but not unsaved text.
     pub fn capture(root: Option<&Path>, docs: &[Document], active: usize, include_unsaved: bool) -> Self {
+        // Its place among those that are kept.
+        let active = docs.iter().take(active).filter(|d| worth_keeping(d)).count();
         let docs = docs
             .iter()
-            // An empty, never-saved untitled tab is not worth restoring.
-            .filter(|d| d.path.is_some() || d.buffer.len_chars() > 0)
+            .filter(|d| worth_keeping(d))
             .map(|d| SessionDoc {
                 path: d.path.clone(),
                 untitled_index: d.untitled_index(),
@@ -176,38 +177,56 @@ impl Session {
     }
 
     /// Rebuilds documents. Files that no longer exist are dropped unless they have
-    /// unsaved content, which is kept so it can be saved elsewhere.
-    pub fn restore_docs(self) -> Vec<Document> {
-        self.docs
-            .into_iter()
-            .filter_map(|d| {
-                let on_disk = d.path.as_ref().and_then(|p| std::fs::read(p).ok());
-                let decoded = on_disk.map(crate::editor::encoding::detect_and_decode);
-                let mut doc = match (d.path, decoded, d.backup) {
-                    (Some(path), Some(decoded), backup) => {
-                        let text = backup.unwrap_or_else(|| decoded.text.clone());
-                        let mut doc = Document::restored(Some(path), 0, decoded.text, text);
-                        doc.encoding = decoded.encoding;
-                        doc.bom = decoded.bom;
-                        Some(doc)
-                    }
-                    (Some(path), None, Some(backup)) => Some(Document::restored(Some(path), 0, String::new(), backup)),
-                    (Some(_), None, None) => None,
-                    (None, _, backup) => {
-                        Some(Document::restored(None, d.untitled_index, String::new(), backup.unwrap_or_default()))
-                    }
-                }?;
-                doc.tab_group = d.group;
-                // Changed meanwhile by another program, it may be shorter.
-                let cursor = d.cursor.min(doc.buffer.len_chars());
-                if cursor > 0 {
-                    doc.buffer.set_single(crate::editor::buffer::Selection::cursor(cursor));
-                    doc.reveal = true;
-                }
-                Some(doc)
-            })
-            .collect()
+    /// unsaved content, which is kept so it can be saved elsewhere. Also returns which one was
+    /// in front, or took its place.
+    pub fn restore_docs(self) -> (Vec<Document>, usize) {
+        // Past the end when the one in front was the last, and wasn't kept.
+        let mut front = usize::MAX;
+        let mut docs = Vec::new();
+        for (i, d) in self.docs.into_iter().enumerate() {
+            if i == self.active {
+                front = docs.len();
+            }
+            docs.extend(d.restore());
+        }
+        let last = docs.len().saturating_sub(1);
+        (docs, front.min(last))
     }
+}
+
+impl SessionDoc {
+    fn restore(self) -> Option<Document> {
+        let d = self;
+        let on_disk = d.path.as_ref().and_then(|p| std::fs::read(p).ok());
+        let decoded = on_disk.map(crate::editor::encoding::detect_and_decode);
+        let mut doc = match (d.path, decoded, d.backup) {
+            (Some(path), Some(decoded), backup) => {
+                let text = backup.unwrap_or_else(|| decoded.text.clone());
+                let mut doc = Document::restored(Some(path), 0, decoded.text, text);
+                doc.encoding = decoded.encoding;
+                doc.bom = decoded.bom;
+                Some(doc)
+            }
+            (Some(path), None, Some(backup)) => Some(Document::restored(Some(path), 0, String::new(), backup)),
+            (Some(_), None, None) => None,
+            (None, _, backup) => {
+                Some(Document::restored(None, d.untitled_index, String::new(), backup.unwrap_or_default()))
+            }
+        }?;
+        doc.tab_group = d.group;
+        // Changed meanwhile by another program, it may be shorter.
+        let cursor = d.cursor.min(doc.buffer.len_chars());
+        if cursor > 0 {
+            doc.buffer.set_single(crate::editor::buffer::Selection::cursor(cursor));
+            doc.reveal = true;
+        }
+        Some(doc)
+    }
+}
+
+/// An empty, never-saved untitled tab is not worth restoring.
+fn worth_keeping(doc: &Document) -> bool {
+    doc.path.is_some() || doc.buffer.len_chars() > 0
 }
 
 fn session_path() -> Option<PathBuf> {
@@ -267,7 +286,8 @@ mod tests {
         let back: Session = serde_json::from_str(&json).unwrap();
         assert_eq!(back, session);
 
-        let restored = back.restore_docs();
+        let (restored, front) = back.restore_docs();
+        assert_eq!(front, 1);
         assert_eq!(restored.len(), 3);
         assert!(!restored[0].is_dirty());
         assert_eq!(restored[1].text(), "on disk + edits");
@@ -275,6 +295,21 @@ mod tests {
         assert_eq!(restored[2].text(), "scratch");
         assert_eq!(restored[2].untitled_index(), 3);
         assert_eq!((restored[0].tab_group, restored[2].tab_group), (None, Some(2)));
+
+        // Tabs that aren't kept, or whose file is gone, don't move another one to the front.
+        let empty = |n| Document::untitled(n);
+        let named = |n: &str| {
+            let path = dir.join(n);
+            std::fs::write(&path, n).unwrap();
+            Document::open(&path).unwrap()
+        };
+        let docs = vec![empty(1), named("1"), named("2"), named("3"), named("4")];
+        let session = Session::capture(None, &docs, 3, true);
+        std::fs::remove_file(dir.join("1")).unwrap();
+        let (restored, front) = session.restore_docs();
+        assert_eq!((restored.len(), restored[front].text().as_str()), (3, "3"));
+        let session = Session::capture(None, &[named("5"), named("6"), empty(1)], 2, true);
+        assert_eq!(session.restore_docs().1, 1);
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -319,8 +354,8 @@ mod tests {
                 },
             ],
         };
-        let docs = session.restore_docs();
-        assert_eq!(docs.len(), 1);
+        let (docs, front) = session.restore_docs();
+        assert_eq!((docs.len(), front), (1, 0));
         assert_eq!(docs[0].text(), "keep me");
         assert_eq!(docs[0].cursor(), (1, 6), "the cursor is where it was");
     }

@@ -33,6 +33,9 @@ impl CodeApp {
     }
 
     pub(crate) fn pump_auto_save(&mut self, ctx: &egui::Context) {
+        if self.measures_typing() {
+            return;
+        }
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         let active = self.docs.get(self.active).map(|d| d.uid);
         let left_window = std::mem::replace(&mut self.auto_save.window_focused, focused) && !focused;

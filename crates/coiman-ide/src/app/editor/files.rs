@@ -1,5 +1,6 @@
 //! Documents and files: open/save/close, hot exit, external changes and syntax sync.
 
+use crate::app::editor::restoring::Restoring;
 use crate::buffer::Indent;
 use crate::document::Document;
 use crate::session::{self, Session};
@@ -108,9 +109,9 @@ impl CodeApp {
         self.layout.saved = saved.layout.clone();
         self.terminals_to_restore = Some(saved.terminals.clone());
         self.sheet_pinned = saved.layout.side_pinned;
-        self.pending_active = saved.active;
         self.tab_groups.list = saved.tab_groups.clone();
-        self.pending_docs = saved.restore_docs().into();
+        let (docs, front) = saved.restore_docs();
+        self.pending_docs = Restoring::new(docs, front);
     }
 
     /// Brings the saved tabs back a few per frame, so one slow file can't stall startup.
@@ -121,15 +122,15 @@ impl CodeApp {
         let restoring = !self.pending_docs.is_empty();
         let mut opened = 0usize;
         while opened < 3
-            && let Some(doc) = self.pending_docs.pop_front()
+            && let Some((doc, at, front)) = self.pending_docs.next()
         {
             self.untitled_counter = self.untitled_counter.max(doc.untitled_index());
-            self.add_doc(doc);
+            if front {
+                self.add_doc(doc);
+            } else {
+                self.insert_doc(doc, at);
+            }
             opened += 1;
-        }
-        if self.pending_docs.is_empty() && self.pending_active > 0 {
-            self.active = self.pending_active.min(self.docs.len().saturating_sub(1));
-            self.pending_active = 0;
         }
         if restoring && self.pending_docs.is_empty() {
             self.tidy_tab_groups();
@@ -138,6 +139,13 @@ impl CodeApp {
 
     /// Writes the session if it changed. Returns false if writing failed.
     pub(crate) fn save_session(&mut self) -> bool {
+        if self.measures_typing() {
+            return true;
+        }
+        // Closed right after the start: the tabs that aren't back yet belong to it too.
+        while !self.pending_docs.is_empty() {
+            self.pump_session();
+        }
         self.flush_activity();
         let mut session =
             Session::capture(self.explorer.root.as_deref(), &self.docs, self.active, self.settings.files.hot_exit);
@@ -235,15 +243,24 @@ impl CodeApp {
         }
     }
 
-    pub(crate) fn add_doc(&mut self, mut doc: Document) {
+    pub(crate) fn add_doc(&mut self, doc: Document) {
+        self.insert_doc(doc, self.docs.len());
+        self.active = self.docs.len() - 1;
+    }
+
+    /// Puts a tab at a place, and leaves the one in front that is.
+    fn insert_doc(&mut self, mut doc: Document, at: usize) {
         self.apply_file_rules(&mut doc);
         doc.buffer.read_only = doc.path.as_deref().is_some_and(coiman_core::language::lsp::convert::is_virtual_path);
         // Focus the editor when the tab is first shown, so typing goes straight into it.
         doc.request_focus = true;
         doc.uid = self.next_uid;
         self.next_uid += 1;
-        self.docs.push(doc);
-        self.active = self.docs.len() - 1;
+        let at = at.min(self.docs.len());
+        if at <= self.active && !self.docs.is_empty() {
+            self.active += 1;
+        }
+        self.docs.insert(at, doc);
     }
 
     pub(crate) fn active_doc(&mut self) -> Option<&mut Document> {
@@ -800,7 +817,7 @@ impl CodeApp {
     /// Files that other apps gave, once last time's tabs are back (they'd come in front).
     pub(crate) fn hear_from_outside(&mut self) {
         use crate::hooks::News;
-        if !self.pending_docs.is_empty() || self.pending_active > 0 {
+        if !self.pending_docs.is_empty() {
             return;
         }
         for news in crate::hooks::take_news() {
