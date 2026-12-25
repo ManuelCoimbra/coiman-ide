@@ -12,6 +12,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   one character. Signs such as ▶ and ⚠ stay plain, unless the text asks for the emoji.
 - **Insert Emoji or Flag**, a command: finds any emoji or country's flag by its name in English or Portuguese and
   puts it in the file. Tab changes the skin tone, which is remembered, and the ones used last come first.
+  It's in the Edit menu and on Ctrl+Shift+I. In Markdown and plain text, `:rock` offers them as you type.
 - **Flags in color**: those of all countries in code, the terminal, previews and the rest of the app. Outside
   code and the terminal also those of the US states and many regions; in code, the hidden characters that make
   them stay marked. The language list in Settings shows a flag beside each language.

@@ -86,6 +86,7 @@ const DEFAULTS: &[(&str, Command, bool)] = &[
     ("shift+alt+up", Command::CopyLinesUp, true),
     ("shift+alt+down", Command::CopyLinesDown, true),
     ("ctrl+shift+k", Command::DeleteLines, true),
+    ("ctrl+shift+i", Command::InsertEmoji, true),
     ("ctrl+]", Command::IndentLines, true),
     ("ctrl+[", Command::OutdentLines, true),
     ("shift+tab", Command::OutdentLines, true),

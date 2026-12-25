@@ -874,13 +874,16 @@ mod tests {
         j.begin(0, None);
         std::fs::remove_file(d.p("bin/b")).unwrap();
         drop(j);
-        let found = d.found();
-        let out = found
-            .iter()
-            .find(|s| matches!(s.plan, Plan::Delete { permanent: true, .. }))
-            .unwrap()
-            .clone()
-            .put_back(&d.bin());
+        // The first note may be there while another test's program still holds this one.
+        let for_good = |s: &Stopped| matches!(s.plan, Plan::Delete { permanent: true, .. });
+        let found = (0..250).find_map(|_| {
+            let found = d.found().into_iter().find(for_good);
+            if found.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            found
+        });
+        let out = found.unwrap().put_back(&d.bin());
         assert!(out.failed[0].contains("for good"), "{:?}", out.failed);
     }
 

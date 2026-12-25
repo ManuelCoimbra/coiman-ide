@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
 use coiman_core::editor::buffer::minimal_edits;
+use coiman_core::editor::emoji_names;
 use coiman_core::language::html_complete;
 use coiman_core::language::lsp::servers::{self, Found, Installer, Launch, ServerKind};
 use coiman_core::language::lsp::status::{Health, ServerStatus};
@@ -286,6 +287,9 @@ const SERVER_UNUSED_SHORT: f64 = 10.0;
 /// Seconds between looks for a server that was missing: it may have been installed since, in the
 /// terminal.
 const LOOK_AGAIN: f64 = 10.0;
+
+/// How many emojis a colon in prose offers.
+const EMOJIS_OFFERED: usize = 40;
 
 /// Text written to be read, not run: words aren't suggested while typing it (Ctrl+Space still
 /// offers them).
@@ -2025,6 +2029,59 @@ impl CodeApp {
         true
     }
 
+    /// Shows emojis and flags when a text asks for one with a colon, as `:rock` does. Returns
+    /// whether it did. Only in prose: in code, a colon starts too many other things.
+    fn emoji_completion(&mut self) -> bool {
+        let Some(doc) = self.docs.get(self.active).filter(|d| is_prose(d) && !d.buffer.read_only) else { return false };
+        let head = doc.buffer.primary().head;
+        let line_start = doc.buffer.line_start(doc.buffer.char_to_line(head));
+        let before = doc.buffer.slice_string(line_start, head);
+        let Some((colon, name)) = emoji_names::asked_by_colon(&before) else { return false };
+        let start = line_start + colon;
+        let typed = doc.buffer.slice_string(start, head);
+        let choices = emoji_names::Choices::load();
+        let entries: Vec<CompletionEntry> = choices
+            .search(&name)
+            .into_iter()
+            .take(EMOJIS_OFFERED)
+            .enumerate()
+            .map(|(i, named)| {
+                let emoji = named.spelled(&choices.tone);
+                let label = format!("{emoji}  {}", named.name());
+                let item = lt::CompletionItem {
+                    label: label.clone(),
+                    // The search has put them in order already.
+                    sort_text: Some(format!("{i:03}")),
+                    filter_text: Some(typed.clone()),
+                    insert_text: Some(emoji),
+                    ..Default::default()
+                };
+                CompletionEntry { label, detail: String::new(), item, resolved: true, companion: true }
+            })
+            .collect();
+        if entries.is_empty() {
+            return false;
+        }
+        self.lsp.completion = Some(Completion {
+            uid: doc.uid,
+            start,
+            entries,
+            shown: Vec::new(),
+            selected: 0,
+            incomplete: true,
+            waiting: false,
+            filtered_for: (u64::MAX, 0),
+            scroll_to_selected: true,
+            docs_asked: None,
+            selected_label: None,
+            requested: None,
+            triggered: false,
+            resolved: HashMap::new(),
+        });
+        self.refilter_completion();
+        true
+    }
+
     /// Opens, updates or closes completion after the user typed `typed`.
     fn completion_after_typing(&mut self, typed: &str, focused: bool) {
         if !self.settings.lsp.completion && !self.settings.lsp.completion_trigger_characters {
@@ -2044,6 +2101,9 @@ impl CodeApp {
             } else {
                 self.refilter_completion();
             }
+            return;
+        }
+        if focused && !typed.is_empty() && self.settings.lsp.completion && self.emoji_completion() {
             return;
         }
         // HTML, Vue and Svelte with no server get tags, attributes and values from here.
@@ -2843,7 +2903,11 @@ impl CodeApp {
                                 let p = ui.painter();
                                 let ring = font.size * 1.15;
                                 let at = rect.left_center() + egui::vec2(4.0 + ring / 2.0, 0.0);
+                                // An emoji is its own picture.
+                                let pictured = e.item.filter_text.as_deref().is_some_and(|t| t.starts_with(':'))
+                                    && e.item.kind.is_none();
                                 match lsp_ui::completion_color(&e.item) {
+                                    _ if pictured => {}
                                     Some(swatch) => {
                                         p.circle_filled(at, ring * 0.46, swatch);
                                     }
@@ -2856,7 +2920,7 @@ impl CodeApp {
                                 }
                                 let label_color =
                                     if deprecated { theme::colors().text_dim } else { theme::colors().text };
-                                let label_pos = egui::pos2(rect.left() + 24.0, y);
+                                let label_pos = egui::pos2(rect.left() + if pictured { 4.0 } else { 24.0 }, y);
                                 p.text(label_pos, egui::Align2::LEFT_CENTER, &e.label, font.clone(), label_color);
                                 if deprecated {
                                     let width =
@@ -3490,6 +3554,36 @@ mod tests {
         app.accept_completion_with_commit(Some(".".to_owned()));
         assert_eq!(app.docs[0].text(), "console.");
         assert_eq!(app.docs[0].buffer.primary().head, 8);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_colon_in_prose_offers_emojis() {
+        let ctx = egui::Context::default();
+        let root = std::env::temp_dir().join(format!("coiman-colon-emoji-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut app = CodeApp::new(None, &ctx);
+        let typed = |app: &mut CodeApp, name: &str, text: &str| {
+            let path = root.join(name);
+            std::fs::write(&path, text).unwrap();
+            app.docs.clear();
+            app.docs.push(Document::open(&path).unwrap());
+            app.active = 0;
+            app.lsp.completion = None;
+            app.docs[0].buffer.set_single(crate::buffer::Selection::cursor(text.chars().count()));
+            app.completion_after_typing(&text[text.len() - 1..], true);
+            app.lsp.completion.is_some()
+        };
+        assert!(typed(&mut app, "a.md", "Olá :rocke"));
+        app.accept_completion();
+        assert_eq!(app.docs[0].buffer.rope().to_string(), "Olá 🚀");
+        assert!(typed(&mut app, "a.txt", ":portugal"));
+        app.accept_completion();
+        assert_eq!(app.docs[0].buffer.rope().to_string(), "🇵🇹");
+        assert!(!typed(&mut app, "a.txt", "see:rocke"));
+        assert!(!typed(&mut app, "a.txt", ":qqqq"));
+        assert!(!typed(&mut app, "a.zzz", " :rocke"), "not in code");
         let _ = std::fs::remove_dir_all(&root);
     }
 

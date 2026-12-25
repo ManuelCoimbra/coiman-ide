@@ -606,6 +606,7 @@ impl CodeApp {
                 ui.separator();
                 item(ui, t!("Toggle Line Comment"), Command::ToggleLineComment);
                 item(ui, t!("Insert Snippet..."), Command::InsertSnippet);
+                item(ui, t!("Insert Emoji or Flag"), Command::InsertEmoji);
                 ui.separator();
                 item(ui, t!("Rename Symbol"), Command::RenameSymbol);
                 item(ui, t!("Quick Fix..."), Command::QuickFix);

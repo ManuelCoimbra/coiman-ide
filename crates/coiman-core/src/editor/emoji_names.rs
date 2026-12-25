@@ -69,6 +69,10 @@ impl Named {
         } else {
             0
         };
+        // A name that is on screen goes before one in the other language.
+        if plain(self.name()).starts_with(whole) {
+            score += 10;
+        }
         for term in terms {
             score += if self.code.eq_ignore_ascii_case(term) {
                 30
@@ -190,6 +194,18 @@ impl Choices {
     }
 }
 
+/// The start of what `before`, a line up to the cursor, asks for with a colon, as in `:rock` or
+/// `:thumbs_up`, in characters, and the name in it. The colon starts a word and two letters follow.
+pub fn asked_by_colon(before: &str) -> Option<(usize, String)> {
+    let (rest, name) = before.rsplit_once(':')?;
+    let starts_word = rest.chars().next_back().is_none_or(|c| c.is_whitespace() || "([{\"'*_".contains(c));
+    let mut letters = name.chars();
+    let fits = letters.next().is_some_and(char::is_alphabetic)
+        && letters.next().is_some_and(|c| c.is_alphanumeric() || c == '_')
+        && letters.all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+    (starts_word && fits).then(|| (rest.chars().count(), name.replace(['_', '-'], " ")))
+}
+
 fn path() -> Option<PathBuf> {
     crate::settings::config_dir().map(|d| d.join("emojis.json"))
 }
@@ -218,8 +234,21 @@ mod tests {
         ] {
             assert_eq!(first(&choices, query), text, "{query}");
         }
+        let names: Vec<_> = choices.search("bra").iter().take(2).map(|n| n.name()).collect();
+        assert_eq!(names, ["brain", "Brazil"], "before braço, whose name isn't shown");
         assert!(choices.search("qqqq").is_empty());
         assert!(choices.search("scotland").is_empty(), "the editor marks what regions' flags are made of");
+    }
+
+    #[test]
+    fn a_colon_asks_for_a_name() {
+        let asked = |before: &str| asked_by_colon(before).map(|(at, name)| format!("{at} {name}"));
+        assert_eq!(asked("Olá :foguete").as_deref(), Some("4 foguete"));
+        assert_eq!(asked(":thumbs_up").as_deref(), Some("0 thumbs up"));
+        assert_eq!(asked("(:gt").as_deref(), Some("1 gt"));
+        for none in ["", ":", ":r", "see:rocket", "std::ro", "at 10:30", " :30", ": rocket", ":rocket launch", ":-)"] {
+            assert_eq!(asked(none), None, "{none}");
+        }
     }
 
     #[test]
