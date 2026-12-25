@@ -76,6 +76,7 @@ fn git(dir: &Path, args: &[&str]) {
 
 #[test]
 fn status_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-status-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

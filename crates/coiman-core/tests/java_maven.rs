@@ -118,6 +118,7 @@ fn copy(from: &Path, to: &Path) {
 
 #[test]
 fn java_maven_project() {
+    alone!();
     // A copy outside any Git repository, as a project downloaded on its own.
     let ws = std::env::temp_dir().join(format!("coiman-java-maven-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
@@ -240,6 +241,7 @@ fn java_maven_project() {
 /// A folder with nothing any of them reads: each says so, rather than an empty panel.
 #[test]
 fn nothing_to_read() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-nothing-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(&ws).unwrap();

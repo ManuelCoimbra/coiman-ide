@@ -124,6 +124,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 
 #[test]
 fn apidocs_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-apidocs-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

@@ -157,6 +157,7 @@ const PLAY: &str = "- name: Web servers
 
 #[test]
 fn infra_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-infra-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

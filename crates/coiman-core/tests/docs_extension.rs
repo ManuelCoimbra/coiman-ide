@@ -73,6 +73,7 @@ fn git(dir: &Path, date: &str, args: &[&str]) {
 
 #[test]
 fn docs_extension() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-docs-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(ws.join("docs")).unwrap();

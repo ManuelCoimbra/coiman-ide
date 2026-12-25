@@ -130,6 +130,7 @@ fn calls(dir: &Path) -> String {
 
 #[test]
 fn docker_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-docker-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

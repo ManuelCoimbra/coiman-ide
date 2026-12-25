@@ -98,6 +98,7 @@ fn submit(host: &PluginHost, form: &str, button: &str, values: &[(&str, &str)]) 
 
 #[test]
 fn git_tools_extension() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-gittools-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(&ws).unwrap();

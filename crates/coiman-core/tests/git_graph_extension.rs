@@ -134,6 +134,7 @@ fn pair(k: &str, v: &str) -> (String, String) {
 
 #[test]
 fn git_graph_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-gitgraph-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("repo");

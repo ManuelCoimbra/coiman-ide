@@ -29,6 +29,7 @@ fn wait(host: &PluginHost, want: impl Fn(&Update) -> bool) -> Update {
 
 #[test]
 fn routines_extension() {
+    alone!();
     let root = std::env::temp_dir().join(format!("coiman-routines-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let ws = root.join("ws");

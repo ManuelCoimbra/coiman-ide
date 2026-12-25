@@ -91,6 +91,7 @@ fn load(ws: &Path) -> PluginHost {
 
 #[test]
 fn architecture_extension() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-archext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     let w = |p: &str, t: &str| {

@@ -118,6 +118,7 @@ fn fake_psql(dir: &Path) {
 
 #[test]
 fn sql_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-sql-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

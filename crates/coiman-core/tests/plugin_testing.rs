@@ -7,6 +7,7 @@ use coiman_core::extensions::plugin::testing;
 
 #[test]
 fn the_runner_passes_and_fails_as_it_should() {
+    alone!();
     let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/examples/word-count");
     let outcomes = testing::run(&example).expect("tests.toml runs");
     assert_eq!(outcomes.len(), 2);
@@ -37,6 +38,7 @@ fn the_runner_passes_and_fails_as_it_should() {
 
 #[test]
 fn calls_are_timed() {
+    alone!();
     use coiman_core::extensions::plugin::{PluginHost, Update, registry};
     let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/examples/word-count");
     let pkg = registry::read_folder(&example).unwrap();

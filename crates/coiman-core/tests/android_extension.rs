@@ -122,6 +122,7 @@ exit /b 0\r\n";
 
 #[test]
 fn android_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-android-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let (bin, root) = (tmp.join("bin"), tmp.join("project"));

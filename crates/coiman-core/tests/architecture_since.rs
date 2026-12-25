@@ -60,6 +60,7 @@ fn git(dir: &Path, args: &[&str]) {
 
 #[test]
 fn architecture_changes_since() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-arch-since-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(ws.join("src")).unwrap();

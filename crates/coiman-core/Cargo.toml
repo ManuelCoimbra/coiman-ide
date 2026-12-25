@@ -2,6 +2,8 @@
 name = "coiman-core"
 version = "0.11.1"
 edition = "2024"
+# The files in tests/ are one program (tests/main.rs), not one each.
+autotests = false
 
 [dependencies]
 alacritty_terminal = "0.26.0"
@@ -86,6 +88,10 @@ windows = { version = "0.62.2", features = ["Win32_Globalization", "Win32_System
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
 
 [[bench]]
 name = "editor"

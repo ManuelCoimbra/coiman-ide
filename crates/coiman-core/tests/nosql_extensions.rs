@@ -118,6 +118,7 @@ fn load(host: &PluginHost, folder: &str, programs: &[&str]) {
 
 #[test]
 fn redis_and_mongodb_extensions() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-nosql-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

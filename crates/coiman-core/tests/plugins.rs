@@ -52,6 +52,7 @@ fn message(host: &PluginHost, op: &str) -> String {
 
 #[test]
 fn host_api_permissions_sandbox_and_limits() {
+    alone!();
     let root = std::env::temp_dir().join(format!("coiman-plugin-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("ws/src")).unwrap();
@@ -136,6 +137,7 @@ fn host_api_permissions_sandbox_and_limits() {
 
 #[test]
 fn rejects_modules_that_are_not_plugins() {
+    alone!();
     let host = PluginHost::start(|| {}).unwrap();
     let (manifest, _) = fixture();
     host.load(manifest, b"\0asm\x01\0\0\0".to_vec(), BTreeSet::new());

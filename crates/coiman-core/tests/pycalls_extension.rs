@@ -67,6 +67,7 @@ fn document(path: &str) -> Document {
 
 #[test]
 fn pycalls_extension() {
+    alone!();
     if Command::new("python").arg("--version").output().is_err() {
         eprintln!("python isn't on PATH: skipped");
         return;

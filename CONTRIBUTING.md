@@ -47,6 +47,14 @@ It removes old copies of this workspace's crates and the incremental caches, kee
 dependencies built, so the next build only recompiles our crates. `-All` removes everything
 (`cargo clean`). Either way `target/release/coiman-ide.exe` is kept.
 
+Two things keep it smaller from the start:
+
+- Test the whole workspace (`cargo test --workspace`), with a name to run only some tests. With
+  `-p coiman-core` alone, some libraries are built with fewer features, and then everything that uses
+  them is built a second time, beside the first.
+- The tests in `crates/coiman-core/tests/` are one program. Each file for itself would be another
+  100 MB with a copy of the core in it.
+
 ## Where code goes
 
 - Anything that works without a window goes in `crates/coiman-core`, with unit tests. The app
@@ -60,7 +68,8 @@ dependencies built, so the next build only recompiles our crates. `-All` removes
 - Plugins are rebuilt with `scripts/build-plugins.ps1`, and their `plugin.wasm` is committed.
   An extension's own tests run in its folder
   (`cargo test --lib`, with `CARGO_TARGET_DIR=../../../target/plugins`); its tests in the real
-  plugin host are in `crates/coiman-core/tests/`.
+  plugin host are in `crates/coiman-core/tests/`: a new file is listed in `main.rs` there, and each
+  test starts with `alone!();`, which gives it a process of its own.
 - A feature that connects anywhere does it through a program on the computer and only when the
   user asks, saying first what it contacts (see [PRIVACY.md](PRIVACY.md)).
 

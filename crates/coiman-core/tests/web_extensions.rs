@@ -158,6 +158,7 @@ fn server(n: usize) -> (u16, std::sync::mpsc::Receiver<String>) {
 
 #[test]
 fn web_extensions() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-web-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

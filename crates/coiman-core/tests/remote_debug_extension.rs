@@ -96,6 +96,7 @@ fn fakes(dir: &Path) {
 
 #[test]
 fn remote_debug_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-rdebug-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

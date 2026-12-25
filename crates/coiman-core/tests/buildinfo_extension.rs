@@ -170,6 +170,7 @@ fn calls(bin: &Path) -> String {
 
 #[test]
 fn buildinfo_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-buildinfo-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

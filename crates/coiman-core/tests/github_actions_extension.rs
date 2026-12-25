@@ -126,6 +126,7 @@ fn fake_gh(dir: &Path) {
 
 #[test]
 fn github_actions_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-actions-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

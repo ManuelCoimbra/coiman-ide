@@ -128,6 +128,7 @@ const SIZES: &str = "#![no_std]\n\
 
 #[test]
 fn binary_size_extension() {
+    alone!();
     let root = std::env::temp_dir().join(format!("coiman-binsize-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let release = root.join("target").join("release");
@@ -277,6 +278,7 @@ fn firmware(root: &Path) -> bool {
 #[test]
 #[ignore]
 fn binary_size_of_a_large_program() {
+    alone!();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     assert!(root.join("target/release/coiman-ide.exe").exists(), "build it first");
     let host = PluginHost::start(|| {}).unwrap();
@@ -291,6 +293,7 @@ fn binary_size_of_a_large_program() {
 
 #[test]
 fn serial_monitor_extension() {
+    alone!();
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
     use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_TYPE_BYTE, PIPE_WAIT};
@@ -401,6 +404,7 @@ fn serial_monitor_extension() {
 
 #[test]
 fn serial_needs_its_permission() {
+    alone!();
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/extensions/serial-monitor");
     let pkg = registry::read_folder(&dir).expect("the extension is built");
     assert!(pkg.manifest.permissions.contains(&Permission::Serial));

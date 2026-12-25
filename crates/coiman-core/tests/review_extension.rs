@@ -101,6 +101,7 @@ fn document(path: &str, text: &str, line: u32) -> Document {
 
 #[test]
 fn review_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-review-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

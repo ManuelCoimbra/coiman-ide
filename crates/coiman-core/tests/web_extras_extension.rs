@@ -391,6 +391,7 @@ fn document(path: &str, text: &str, line: u32) -> Document {
 
 #[test]
 fn web_extras_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-web-extras-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

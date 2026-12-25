@@ -149,6 +149,7 @@ fn run_real_vim(vim: &Path, dir: &Path, n: usize, case: &Case) -> Result<String,
 
 #[test]
 fn vim_golden() {
+    alone!();
     let all = cases(include_str!("golden/vim.txt"));
     assert!(all.len() > 40, "cases parsed: {}", all.len());
     let mut failures = Vec::new();
@@ -187,6 +188,7 @@ fn vim_golden() {
 
 #[test]
 fn helix_golden() {
+    alone!();
     let all = cases(include_str!("golden/helix.txt"));
     assert!(all.len() > 15);
     let mut failures = Vec::new();

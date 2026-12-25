@@ -84,6 +84,7 @@ fn text(blocks: &[Block]) -> String {
 
 #[test]
 fn code_health_extension() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-healthext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     let w = |p: &str, t: &str| {

@@ -187,6 +187,7 @@ fn have_python() -> bool {
 
 #[test]
 fn data_viewers_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-data-viewers-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

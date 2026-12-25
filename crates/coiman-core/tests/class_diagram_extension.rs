@@ -37,6 +37,7 @@ fn graph(host: &PluginHost, messages: &mut Vec<String>) -> Graph {
 
 #[test]
 fn class_diagram_extension() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-classdiag-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     std::fs::create_dir_all(ws.join("src/shop")).unwrap();

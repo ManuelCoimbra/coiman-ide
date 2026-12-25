@@ -131,6 +131,7 @@ fn start(folder: &Path) -> Test {
 
 #[test]
 fn convert_extension() {
+    alone!();
     let folder = std::env::temp_dir().join(format!("coiman convert ext {}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("src/org/x")).unwrap();

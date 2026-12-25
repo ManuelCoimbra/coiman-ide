@@ -102,6 +102,7 @@ const WGSL: &str = "struct Coiman { time: f32, resolution: vec2f, mouse: vec4f }
 
 #[test]
 fn shaders_extension() {
+    alone!();
     let root = std::env::temp_dir().join(format!("coiman-shaders-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();

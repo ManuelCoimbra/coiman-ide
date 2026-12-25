@@ -94,6 +94,7 @@ fi
 
 #[test]
 fn scripts_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-scripts-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

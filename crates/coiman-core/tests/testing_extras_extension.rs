@@ -168,6 +168,7 @@ const STRYKER: &str = r#"{"schemaVersion":"1","files":{"web.js":{"source":"","mu
 
 #[test]
 fn testing_extras_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-testing-extras-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

@@ -12,6 +12,7 @@ use coiman_core::launch::testing;
 
 #[test]
 fn a_fetched_maven_is_called_by_its_path() {
+    alone!();
     let base = std::env::temp_dir().join(format!("coiman-fetched-maven-{}", std::process::id()));
     let bin = base.join("coiman-ide/tools/maven/apache-maven-3.9.16/bin");
     std::fs::create_dir_all(&bin).unwrap();

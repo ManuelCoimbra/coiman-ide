@@ -50,6 +50,7 @@ fn line(terminal: u64, typed: &str, dir: &std::path::Path) -> TerminalLine {
 
 #[test]
 fn terminal_commands_extension() {
+    alone!();
     let root = std::env::temp_dir().join(format!("coiman-termext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let ws = root.join("ws");

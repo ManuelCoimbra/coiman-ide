@@ -71,6 +71,7 @@ fn tag_of(panel: &str, name: &str) -> String {
 
 #[test]
 fn snapshots_extension() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-snapshots-ext-{}", std::process::id()));
     let other = std::env::temp_dir().join(format!("coiman-snapshots-other-{}", std::process::id()));
     for d in [&ws, &other] {

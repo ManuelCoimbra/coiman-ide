@@ -116,6 +116,7 @@ fn pick(host: &PluginHost, text: &str) {
 
 #[test]
 fn sql_compare_and_migrations() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-sql-cmp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let ws = tmp.join("project");

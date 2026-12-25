@@ -113,6 +113,7 @@ fn calls(dir: &Path) -> String {
 
 #[test]
 fn remote_extension() {
+    alone!();
     let tmp = std::env::temp_dir().join(format!("coiman-remote-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let bin = tmp.join("bin");

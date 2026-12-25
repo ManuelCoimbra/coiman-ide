@@ -55,6 +55,7 @@ fn load(ws: &Path) -> PluginHost {
 
 #[test]
 fn build_graph() {
+    alone!();
     let ws = std::env::temp_dir().join(format!("coiman-arch-build-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ws);
     let w = |p: &str, t: &str| {
