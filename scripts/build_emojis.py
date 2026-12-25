@@ -22,16 +22,17 @@ def main(picker, licenses):
     source = Path(picker).read_text("utf-8")
     bases = re.search(r'^const TONE_BASES = "(.*)";$', source, re.M)[1]
     items = json.loads(source.split("const ITEMS = ")[1].rstrip().rstrip(";").replace(",\n]", "\n]"))
-    lines = ["Emojis and flags of countries, in Unicode's order, with their names in English and Portuguese.",
-             "Written by scripts/build_emojis.py: text, 1 if it comes in skin tones, code, names, words to search for.",
+    lines = ["Emojis and flags of countries, in Unicode's order, with their names in English, Portuguese and Brazilian Portuguese.",
+             "Written by scripts/build_emojis.py: text, 1 if it comes in skin tones, code, names (the Brazilian one if it is another), words to search for.",
              "", *Path(licenses).read_text("utf-8").split("follow.\n", 1)[1].strip().split("\n")]
     out = [f"# {line}".rstrip() for line in lines]
     out.append(f"tones\t{bases}")
-    for text, name, group, code, portuguese, more, *extra in items:
+    for text, name, group, code, portuguese, more, *rest in items:
         if group == "Regions" or any(0xE0000 <= ord(c) for c in text):
             continue
-        words = re.findall(r"[^\s,:()]+", plain(f"{name} {code} {portuguese} {more}"))
-        out.append("\t".join([text, "1" if extra == [1] else "", code, name, portuguese, " ".join(dict.fromkeys(words))]))
+        toned, brazilian = rest[:1] == [1], rest[1] if len(rest) > 1 else ""
+        words = re.findall(r"[^\s,:()]+", plain(f"{name} {code} {portuguese} {brazilian} {more}"))
+        out.append("\t".join([text, "1" if toned else "", code, name, portuguese, brazilian, " ".join(dict.fromkeys(words))]))
     OUT.write_text("\n".join(out) + "\n", "utf-8", newline="\n")
     print(sum(not line.startswith("#") for line in out) - 1, "entries,", OUT.stat().st_size, "bytes")
 

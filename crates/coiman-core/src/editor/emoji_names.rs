@@ -23,7 +23,10 @@ pub struct Named {
     /// A country's code.
     pub code: &'static str,
     english: &'static str,
+    /// As in Portugal.
     portuguese: &'static str,
+    /// As in Brazil, if that is another name.
+    brazilian: &'static str,
     /// What to find it by, in lower case and without accents.
     words: &'static str,
 }
@@ -31,11 +34,16 @@ pub struct Named {
 impl Named {
     /// Its name, in the interface's language if there is one.
     pub fn name(&self) -> &'static str {
-        if crate::i18n::language().starts_with("pt") && !self.portuguese.is_empty() {
-            self.portuguese
-        } else {
-            self.english
-        }
+        self.name_in(crate::i18n::language())
+    }
+
+    fn name_in(&self, language: &str) -> &'static str {
+        let named = match language {
+            "pt-BR" if !self.brazilian.is_empty() => self.brazilian,
+            l if l.starts_with("pt") => self.portuguese,
+            _ => self.english,
+        };
+        if named.is_empty() { self.english } else { named }
     }
 
     /// The text to insert, in `tone`.
@@ -61,7 +69,7 @@ impl Named {
 
     /// How well it fits what was typed: `whole`, and its words. None when it doesn't.
     fn fit(&self, whole: &str, terms: &[&str]) -> Option<u32> {
-        let names = [plain(self.english), plain(self.portuguese)];
+        let names = [plain(self.english), plain(self.portuguese), plain(self.brazilian)];
         let mut score = if names.iter().any(|n| n == whole) {
             50
         } else if names.iter().any(|n| n.starts_with(whole)) {
@@ -103,8 +111,8 @@ fn table() -> &'static Table {
         for line in TABLE.lines().filter(|l| !l.starts_with('#')) {
             match line.split('\t').collect::<Vec<_>>()[..] {
                 ["tones", bases] => table.tone_bases = bases,
-                [text, toned, code, english, portuguese, words] => {
-                    table.all.push(Named { text, toned: toned == "1", code, english, portuguese, words });
+                [text, toned, code, english, portuguese, brazilian, words] => {
+                    table.all.push(Named { text, toned: toned == "1", code, english, portuguese, brazilian, words });
                 }
                 _ => {}
             }
@@ -224,6 +232,9 @@ mod tests {
         for (query, text) in [
             ("rocket", "🚀"),
             ("foguete", "🚀"),
+            ("foguetão", "🚀"),
+            ("polônia", "🇵🇱"),
+            ("polónia", "🇵🇱"),
             ("Guatemala", "🇬🇹"),
             ("gt", "🇬🇹"),
             ("japão", "🇯🇵"),
@@ -238,6 +249,16 @@ mod tests {
         assert_eq!(names, ["brain", "Brazil"], "before braço, whose name isn't shown");
         assert!(choices.search("qqqq").is_empty());
         assert!(choices.search("scotland").is_empty(), "the editor marks what regions' flags are made of");
+    }
+
+    #[test]
+    fn portugal_and_brazil_have_their_own_names() {
+        let names = |query: &str| {
+            let found = Choices::default().search(query)[0];
+            ["pt-PT", "pt-BR", "es"].map(|language| found.name_in(language))
+        };
+        assert_eq!(names("vn"), ["Vietname", "Vietnã", "Vietnam"]);
+        assert_eq!(names("jp"), ["Japão", "Japão", "Japan"]);
     }
 
     #[test]
