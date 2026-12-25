@@ -200,10 +200,15 @@ struct Node {
 
 /// More than this many elements is a typo, and expanding it would hang the UI.
 const MAX_NODES: usize = 2000;
+/// Nor is anything longer (in bytes) or nested deeper than this an abbreviation. Each level needs
+/// some of the stack, and a line of code can end with thousands of brackets.
+const MAX_LENGTH: usize = 10_000;
+const MAX_DEPTH: usize = 100;
 
 struct Parser {
     chars: Vec<char>,
     at: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -324,8 +329,14 @@ impl Parser {
         Some(node)
     }
 
+    fn deeper(&mut self) -> Option<()> {
+        self.depth += 1;
+        (self.depth <= MAX_DEPTH).then_some(())
+    }
+
     /// Siblings, each with what's nested under it, up to a `)` or a climb out.
     fn list(&mut self) -> Option<Vec<Node>> {
+        self.deeper()?;
         // A stack of open levels: the last one is being added to.
         let mut levels: Vec<Vec<Node>> = vec![Vec::new()];
         levels[0].push(self.element()?);
@@ -338,11 +349,13 @@ impl Parser {
                 }
                 Some('>') => {
                     self.at += 1;
+                    self.deeper()?;
                     levels.push(vec![self.element()?]);
                 }
                 Some('^') => {
                     while self.eat('^') {
                         if levels.len() > 1 {
+                            self.depth -= 1;
                             let done = levels.pop()?;
                             levels.last_mut()?.last_mut()?.children.extend(done);
                         }
@@ -353,6 +366,7 @@ impl Parser {
                 _ => break,
             }
         }
+        self.depth -= levels.len();
         while levels.len() > 1 {
             let done = levels.pop()?;
             levels.last_mut()?.last_mut()?.children.extend(done);
@@ -362,7 +376,7 @@ impl Parser {
 }
 
 fn parse(abbreviation: &str) -> Option<Vec<Node>> {
-    let mut parser = Parser { chars: abbreviation.chars().collect(), at: 0 };
+    let mut parser = Parser { chars: abbreviation.chars().collect(), at: 0, depth: 0 };
     let nodes = parser.list()?;
     (parser.at == parser.chars.len()).then_some(nodes)
 }
@@ -521,6 +535,9 @@ fn all_known(nodes: &[Node], syntax: Syntax) -> bool {
 fn expand_markup(abbreviation: &str, syntax: Syntax) -> Option<String> {
     if abbreviation == "!" || abbreviation == "html:5" {
         return (syntax == Syntax::Html).then(|| PAGE.to_owned());
+    }
+    if abbreviation.len() > MAX_LENGTH {
+        return None;
     }
     let nodes = parse(abbreviation)?;
     if !all_known(&nodes, syntax) {
@@ -841,6 +858,25 @@ mod tests {
         }
         assert_eq!(expand_markup("div*999999", Syntax::Html), None, "too many");
         assert!(expand_markup("my-card.x", Syntax::Html).is_some());
+    }
+
+    #[test]
+    fn nesting_has_a_limit() {
+        let groups = |n: usize| format!("{}b{}", "(".repeat(n), ")".repeat(n));
+        let nested = |n: usize| vec!["div"; n].join(">");
+        // On as much stack as the main thread has on Windows.
+        let run = move || {
+            assert!(expand(&groups(99), Syntax::Html, true).is_some());
+            assert!(expand(&nested(100), Syntax::Html, true).is_some());
+            for deep in [groups(100), nested(101), format!("{}>(b>b)", nested(98)), groups(100_000), nested(100_000)] {
+                assert_eq!(expand(&deep, Syntax::Html, true), None);
+            }
+            // Side by side, or after climbing out, isn't deeper.
+            assert!(expand(&format!("{}+(b)+(b)", groups(99)), Syntax::Html, true).is_some());
+            assert!(expand(&vec!["ul>li>b^^p"; 40].join("+"), Syntax::Html, true).is_some());
+            assert_eq!(expand(&format!("p{{{}}}", "$".repeat(70_000)), Syntax::Html, true), None);
+        };
+        std::thread::Builder::new().stack_size(1 << 20).spawn(run).unwrap().join().unwrap();
     }
 
     #[test]

@@ -18,6 +18,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   more keys before.
 - **Vim mode: `di{` over several lines** deletes whole lines, `aw` leaves the indentation, `da"` takes the space before the quotes if
   there is none after them, and the cursor is where Vim has it after pasting text of several lines.
+- **Emmet: Tab after a line with thousands of brackets no longer ends Coiman.** An abbreviation has at most 10,000 bytes and 100 levels
+  now.
 
 ## [0.11.2] - 2026-12-25
 

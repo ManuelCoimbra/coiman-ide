@@ -83,7 +83,7 @@ Only after the pilot is approved may new candidates be evaluated. EditorConfig i
 
 Each new component requires a record covering scope, interfaces, tests, metrics, risks and ownership.
 
-The first one is Vim mode, as a trial that Coiman does not use: DEC-016.
+The first one is Vim mode, as a trial that Coiman does not use: DEC-016. The second is Emmet, also as a trial, called from Rust: DEC-017.
 
 ## Phase 6. Build integration
 

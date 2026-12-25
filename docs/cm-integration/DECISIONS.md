@@ -228,6 +228,45 @@ It answers how much of the code of an editor can move to CM as it is, and what i
 ### References
 [experiments/cm-buffer](../../experiments/cm-buffer/README.md)
 
+## DEC-017. Emmet in CM, as a trial
+
+- Status: Approved
+- Date: 2026-12-25
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+Vim mode (DEC-016) cannot be used by Coiman while the buffer is in Rust, because it asks for something at every step. The owner chose the first of the
+[candidates](CANDIDATES.md): Emmet gets its text once and gives a small answer.
+
+### Decision
+Emmet is written in CM as a trial, in `experiments/cm-emmet`, and called from Rust. Coiman keeps `emmet.rs`, and nothing of the product
+depends on CM.
+
+- Scope: all of `crates/coiman-core/src/editor/emmet.rs`.
+- Interfaces: one function with the parameters and the result of `expand`. A panic in CM comes back as an error.
+- Tests: the same texts for both, compared as a whole.
+- Metrics: the time for a call, also in large files, the memory, and the time to build after a change.
+- Risks: a second Emmet has to follow changes of the first. `cm-version` and the tests tell when it no longer fits.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+Tables of CSV (`data/table.rs`), the next in the list: a better test of speed, but Coiman reads them piece by piece, so more to connect.
+
+### Rationale
+It shows the whole way of a component that Coiman could use: CM code, C, Rust, and one call.
+
+### Consequences
+- Both do the same in every case compared, and a call costs 2 to 4 times as long as in Rust: microseconds
+  ([results](../../experiments/cm-emmet/README.md)).
+- It found that Tab after thousands of brackets ended Coiman. Fixed in Rust, and in CM the same way.
+- It found that CM's `find_last` was slow in large texts, and that constant tables make the C code slow to build.
+- To use it, Coiman would need a CM compiler for its build, or the C code in its repository, and tests on Windows, macOS and
+  Android. That is another decision.
+
+### References
+[experiments/cm-emmet](../../experiments/cm-emmet/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -256,3 +295,4 @@ It answers how much of the code of an editor can move to CM as it is, and what i
 | 2026-12-24 | Added DEC-015, approved: what follows from the buffer in CM |
 | 2026-12-25 | Added DEC-016, approved: Vim mode in CM as a trial |
 | 2026-12-25 | Added [CANDIDATES.md](CANDIDATES.md), what could be ported next |
+| 2026-12-25 | Added DEC-017, approved: Emmet in CM as a trial |
