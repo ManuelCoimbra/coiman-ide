@@ -846,7 +846,7 @@ Delete Duplicate Lines, Reverse Lines, Transform to Uppercase/Lowercase/Title Ca
 
 - **Vim**: normal, insert, visual (`v`, `V`) and command-line modes; counts; motions
   (`h j k l w b e W B E 0 ^ $ gg G f F t T ; , % { } n N * #`); operators `d c y > < g~ gu gU`
-  with motions, doubled (`dd`, `cc`, `>>`…) and text objects (`iw aw i( a" i{`…); `x X s S r ~
+  with motions, doubled (`dd`, `cc`, `>>`…) and text objects (`iw aw i( a" i{`…), which also select in visual mode; `x X s S r ~
   J p P o O i a I A D C Y`; registers (`"a`–`"z`, `"0`, `"+` to the clipboard); `.` repeat;
   `u` / `Ctrl+R` undo whole changes; `/ ?` search; `:w`, `:q`, `:q!`, `:wq`, `:x`, `:<line>`,
   `:s/a/b/g`, `:%s/a/b/g`.

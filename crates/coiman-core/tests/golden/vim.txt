@@ -347,3 +347,232 @@ aba|b
 |a a a
 --- :s/a/b/g<CR>
 |b b b
+
+=== viw selects the word
+foo b|ar baz
+--- viwd
+foo | baz
+
+=== vaw takes the blanks after it
+foo b|ar baz
+--- vawd
+foo |baz
+
+=== viw goes on with a second iw
+one t|wo three four
+--- viwiwiwd
+one | four
+
+=== v2aw selects two words
+one t|wo three four
+--- v2awd
+one |four
+
+=== iw goes back from a selection to the left
+one two th|ree
+--- vhhiwd
+one two|ee
+
+=== aw leaves the indentation
+x
+  |a
+y
+--- vawd
+x
+ | 
+y
+
+=== vi( selects inside the brackets
+f(a, |b) c
+--- vi(d
+f(|) c
+
+=== va( selects the brackets too
+f(a, |b) c
+--- va(d
+f| c
+
+=== vi( again selects the next larger pair
+f(a, (b|c)) d
+--- vi(i(d
+f(|) d
+
+=== v2i( selects two pairs
+f(a, (b|c)) d
+--- v2i(d
+f(|) d
+
+=== vi{ of several lines leaves the brackets' lines
+f {
+  |a
+  b
+}
+x
+--- vi{d
+f {
+|}
+x
+
+=== di{ of several lines deletes whole lines
+f {
+  |a
+  b
+}
+x
+--- di{
+f {
+|}
+x
+
+=== ci{ of several lines leaves one
+f {
+  |a
+  b
+}
+x
+--- ci{X<Esc>
+f {
+|X
+}
+x
+
+=== di{ keeps the last bracket's indentation
+f {
+  |a
+  }
+x
+--- di{
+f {
+  |}
+x
+
+=== yi{ copies whole lines
+f {
+  |a
+  }
+x
+--- yi{P
+f {
+  |a
+  a
+  }
+x
+
+=== vi" selects inside the quotes
+say "h|i you" x
+--- vi"d
+say "|" x
+
+=== va" selects the quotes and the blank
+say "h|i you" x
+--- va"d
+say |x
+
+=== da" at the end takes the blank before
+say "h|i"
+--- da"
+sa|y
+
+=== V with iw selects chars
+a b|c d
+x
+--- Viwd
+a | d
+x
+
+=== p over a selection keeps what it replaced
+|one two three
+--- yiwwviwp$p
+one one threetw|o
+
+=== P over a selection keeps the register
+|one two three
+--- yiwwviwP$p
+one one threeon|e
+
+=== p over a selection takes a named register
+|one two three
+--- "ayiwwyiwwviw"ap
+one two on|e
+
+=== 3p over a selection
+|one two three
+--- yiwwviw3p
+one oneoneon|e three
+
+=== p of a line over chars
+|one
+two x
+three
+--- yyjviwp
+one
+
+|one
+ x
+three
+
+=== p of chars over lines
+|one two
+x y
+z
+--- yiwjVpp
+one two
+one
+|x y
+z
+
+=== p over lines keeps the lines
+|one
+two
+three
+--- yyjVpp
+one
+one
+|two
+three
+
+=== p over the last line
+|one
+two
+three
+--- yyjjVpp
+one
+two
+one
+|three
+
+=== p of several lines of chars
+|ab
+cd
+ef
+--- vjyjj0vp
+ab
+cd
+|ab
+cf
+
+=== a large count of a motion stops at the end
+one t|wo
+three
+--- 99999999999w
+one two
+thre|e
+
+=== a large count undoes everything
+|abc
+--- x<sync>x<sync>99999999999u
+|abc
+
+=== a count of n goes around
+a1| a2 a3 a4
+a5
+--- /a<CR>7n
+a1 a2 a3 |a4
+a5
+
+=== a count of N goes around
+a1| a2 a3 a4
+a5
+--- /a<CR>8N
+a1 a2 a3 |a4
+a5

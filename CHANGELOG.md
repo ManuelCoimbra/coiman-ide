@@ -5,6 +5,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vim mode: text objects select while selecting.** `viw`, `vi(`, `va"` and the others only moved the cursor. A second one
+  selects more, as does a count.
+- **Vim mode: `p` over a selection keeps the text it replaced**, for the next `p`. It was lost. `P` keeps the register as it is,
+  and lines over characters, or the other way around, go in as in Vim.
+- **Vim mode: a very large count no longer ends Coiman.** `99999999999p` asked for more memory than there is. It says that the
+  text would be too long now, and moving, undoing or searching stops when there is nothing more to do.
+- **Vim and Helix mode: pasting lines in a file with Windows line endings** wrote broken ones (`\r\r\n`).
+- **Vim mode: `di{` over several lines** deletes whole lines, `aw` leaves the indentation, `da"` takes the space before the quotes if
+  there is none after them, and the cursor is where Vim has it after pasting text of several lines.
+
 ## [0.11.2] - 2026-12-25
 
 ### Fixed

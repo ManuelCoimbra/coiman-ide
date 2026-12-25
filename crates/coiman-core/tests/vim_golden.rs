@@ -206,3 +206,65 @@ fn helix_golden() {
     }
     assert!(failures.is_empty(), "{} failure(s):\n\n{}", failures.len(), failures.join("\n\n"));
 }
+
+fn vim_text(flavor: Flavor, text: &str, keys: &str) -> (String, String) {
+    let case = Case { name: String::new(), input: text.into(), keys: keys.into(), expected: String::new() };
+    let (text, cursor) = split_cursor(&case.input);
+    let mut buf = Buffer::new(&text);
+    buf.set_single(Selection::cursor(cursor));
+    let mut vim = Vim::new(flavor);
+    vim.autoindent = false;
+    vim.reset(&mut buf);
+    for key in parse_keys(&case.keys) {
+        vim.handle(&mut buf, key);
+    }
+    (buf.text(), vim.status())
+}
+
+/// A count far too large must neither take all memory nor all time.
+#[test]
+fn large_counts() {
+    alone!();
+    let text = "|one two\nthree four\n";
+    let same = text.replace('|', "");
+    let big = "99999999999";
+    for (flavor, keys) in [
+        (Flavor::Vim, format!("yiw{big}p")),
+        (Flavor::Vim, format!("yy{big}P")),
+        (Flavor::Vim, format!("yiwviw{big}p")),
+        (Flavor::Vim, format!("{big}iabc<Esc>")),
+        (Flavor::Vim, format!("yiw{big}{big}{big}p")),
+        (Flavor::Helix, format!("wy{big}p")),
+    ] {
+        let (got, status) = vim_text(flavor, text, &keys);
+        assert!(status.contains("too long"), "{keys}: {status}");
+        let once = if keys.contains("iabc") { format!("abc{same}") } else { same.clone() };
+        assert_eq!(got, once, "{keys}");
+    }
+    for keys in [
+        "w", "b", "e", "W", "}", "{", "l", "h", "j", "k", "fo", ";", "n", "*", "%", "x", "dw", "dd", "J", "~", "u",
+        "<C-r>", ">>", "G", "gg", ".",
+    ] {
+        vim_text(Flavor::Vim, text, &format!("xu/o<CR>gg{big}{keys}"));
+        vim_text(Flavor::Vim, text, &format!("v{big}{keys}<Esc>"));
+        vim_text(Flavor::Helix, text, &format!("{big}{keys}"));
+    }
+    vim_text(Flavor::Vim, text, &format!("{big}d{big}w"));
+    vim_text(Flavor::Vim, text, &format!(":{big}{big}<CR>"));
+}
+
+/// Copied lines keep the line endings of the file they go to.
+#[test]
+fn pasting_with_windows_line_endings() {
+    alone!();
+    for (keys, want) in [
+        ("yyp", "one\r\none\r\ntwo\r\n"),
+        ("yyP", "one\r\none\r\ntwo\r\n"),
+        ("yyjp", "one\r\ntwo\r\none\r\n"),
+        ("yyjVp", "one\r\none\r\n"),
+        ("vjyP", "one\r\ntone\r\ntwo\r\n"),
+        ("jddp", "one\r\ntwo\r\n"),
+    ] {
+        assert_eq!(vim_text(Flavor::Vim, "|one\r\ntwo\r\n", keys).0, want, "{keys}");
+    }
+}

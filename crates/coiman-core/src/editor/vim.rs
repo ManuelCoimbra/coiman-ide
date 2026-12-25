@@ -175,6 +175,8 @@ enum Action {
     /// `r{c}`
     Replace(char),
     Ctrl(char),
+    /// `iw`, `a(`… in visual mode.
+    Select(bool, char),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -188,6 +190,23 @@ enum Parsed {
     More,
     Invalid,
     Done(Cmd),
+}
+
+/// The largest count, as in Vim.
+const MAX_COUNT: usize = 99_999_999;
+/// The most text (in bytes) and keys that a count may repeat: `99999999p` must not take all memory.
+const MAX_REPEATED: usize = 10_000_000;
+const MAX_REPEATED_KEYS: usize = 100_000;
+const TOO_LONG: &str = "The text would be too long";
+
+/// A count with one more digit.
+fn with_digit(count: Option<usize>, digit: u32) -> usize {
+    (count.unwrap_or(0) * 10 + digit as usize).min(MAX_COUNT)
+}
+
+/// `n` times the text, or `None` if that's too much.
+fn repeated(text: &str, n: usize) -> Option<String> {
+    (n <= 1 || text.len().saturating_mul(n) <= MAX_REPEATED).then(|| text.repeat(n))
 }
 
 // ----- text helpers ------------------------------------------------------------------
@@ -536,7 +555,7 @@ impl Vim {
             while let Some(Key::Char(c)) = keys.get(*i) {
                 match c.to_digit(10) {
                     Some(d) if d > 0 || n.is_some() => {
-                        n = Some(n.unwrap_or(0) * 10 + d as usize);
+                        n = Some(with_digit(n, d));
                         *i += 1;
                     }
                     _ => break,
@@ -621,7 +640,7 @@ impl Vim {
                 (_, k) => k == key,
             };
             if doubled {
-                let total = count.unwrap_or(1) * count2.unwrap_or(1);
+                let total = (count.unwrap_or(1) * count2.unwrap_or(1)).min(MAX_COUNT);
                 return Parsed::Done(Cmd { register, count: Some(total), action: Action::Operate(op, Target::Lines) });
             }
             if let Key::Char(a @ ('i' | 'a')) = k2 {
@@ -642,6 +661,13 @@ impl Vim {
             Err(true) => return Parsed::More,
             Err(false) => return Parsed::Invalid,
             Ok(None) => {}
+        }
+        if visual && let Key::Char(a @ ('i' | 'a')) = key {
+            return match next(&mut i) {
+                Some(Key::Char(o)) => done(Action::Select(a == 'a', o)),
+                Some(_) => Parsed::Invalid,
+                None => Parsed::More,
+            };
         }
         match key {
             Key::Char('r') => match next(&mut i) {
@@ -672,8 +698,9 @@ impl Vim {
         let is_change = match cmd.action {
             Action::Operate(Op::Yank, _) | Action::Move(_) => false,
             Action::Operate(..) | Action::Replace(_) => true,
-            Action::Simple(c) => "xXpPJ~iaIAoODCsS".contains(c),
-            Action::Ctrl(_) => false,
+            // `o` in visual mode only goes to the other end.
+            Action::Simple(c) => "xXpPJ~DCsS".contains(c) || !visual && "iaIAoO".contains(c),
+            Action::Ctrl(_) | Action::Select(..) => false,
         };
         if is_change && !self.replaying {
             self.recording = Some(keys);
@@ -734,21 +761,33 @@ impl Vim {
             Motion::WordStart(big) => {
                 let mut q = p;
                 for _ in 0..count {
-                    q = word_forward(buf, q, big);
+                    let to = word_forward(buf, q, big);
+                    if to == q {
+                        break;
+                    }
+                    q = to;
                 }
                 (q, Kind::Exclusive)
             }
             Motion::WordBack(big) => {
                 let mut q = p;
                 for _ in 0..count {
-                    q = word_back(buf, q, big);
+                    let to = word_back(buf, q, big);
+                    if to == q {
+                        break;
+                    }
+                    q = to;
                 }
                 (q, Kind::Exclusive)
             }
             Motion::WordEnd(big) => {
                 let mut q = p;
                 for _ in 0..count {
-                    q = word_end(buf, q, big);
+                    let to = word_end(buf, q, big);
+                    if to == q {
+                        break;
+                    }
+                    q = to;
                 }
                 (q, Kind::Inclusive)
             }
@@ -791,6 +830,7 @@ impl Vim {
             Motion::ParagraphForward | Motion::ParagraphBack => {
                 let mut l = line;
                 for _ in 0..count {
+                    let from = l;
                     let forward = motion == Motion::ParagraphForward;
                     // Skip blank lines, then go to the next blank line.
                     loop {
@@ -813,6 +853,9 @@ impl Vim {
                         }
                         l = next;
                     }
+                    if l == from {
+                        break;
+                    }
                 }
                 let pos = if is_empty_line(buf, l) {
                     buf.line_start(l)
@@ -825,11 +868,7 @@ impl Vim {
             }
             Motion::SearchNext(reverse) => {
                 let (pat, forward) = self.last_search.clone()?;
-                let mut q = p;
-                for _ in 0..count {
-                    q = search(buf, &pat, q, forward != reverse)?;
-                }
-                (q, Kind::Exclusive)
+                (search(buf, &pat, p, forward != reverse, count)?, Kind::Exclusive)
             }
         })
     }
@@ -868,12 +907,8 @@ impl Vim {
                     }
                 }
             }
-            Action::Ctrl('r') => {
-                for _ in 0..n {
-                    self.redo(buf);
-                }
-            }
-            Action::Ctrl(_) => {}
+            Action::Ctrl('r') => while_some(n, || self.redo(buf)),
+            Action::Ctrl(_) | Action::Select(..) => {}
             Action::Simple(c) => self.simple(buf, c, n, cmd.count, reg),
         }
     }
@@ -907,10 +942,7 @@ impl Vim {
             }
             'p' | 'P' => self.put(buf, c == 'p', n, reg),
             'J' => {
-                let lines = n.max(2) - 1;
-                for _ in 0..lines {
-                    self.join(buf, line);
-                }
+                while_some(n.max(2) - 1, || self.join(buf, line));
             }
             '~' => {
                 let e = (p + n).min(buf.line_end(line));
@@ -920,11 +952,7 @@ impl Vim {
                     self.head = e.min(last_col(buf, line));
                 }
             }
-            'u' => {
-                for _ in 0..n {
-                    self.undo(buf);
-                }
-            }
+            'u' => while_some(n, || self.undo(buf)),
             '.' => self.repeat(buf, count),
             'i' => self.start_insert(buf, p, n),
             'a' => {
@@ -963,7 +991,7 @@ impl Vim {
                 if let Some((s, e)) = buf.word_at(p) {
                     let word = buf.slice_string(s, e);
                     self.last_search = Some((word.clone(), c == '*'));
-                    if let Some(q) = search(buf, &word, if c == '*' { p } else { s }, c == '*') {
+                    if let Some(q) = search(buf, &word, if c == '*' { p } else { s }, c == '*', 1) {
                         self.head = q;
                     }
                 }
@@ -988,9 +1016,18 @@ impl Vim {
                 let last = (line + n - 1).min(last_line(buf));
                 Some((buf.line_start(line), next_line_start(buf, last), true))
             }
-            Target::Object(around, obj) => text_object(buf, p, around, obj).map(|(s, e)| (s, e, false)),
+            Target::Object(around, obj) => {
+                let (s, e) = text_object(buf, p, around, obj)?;
+                let (first, last) = (line_of(buf, s), line_of(buf, e));
+                if last == first || buf.line_start(last) != e {
+                    return Some((s, e, false));
+                }
+                // Up to the start of a line (`di{` over several): whole lines, or up to the end of the one before.
+                let whole = s <= first_non_blank(buf, first);
+                Some(if whole { (buf.line_start(first), e, true) } else { (s, buf.line_end(last - 1), false) })
+            }
             Target::Motion(m, count2) => {
-                let total = n * count2.unwrap_or(1);
+                let total = (n * count2.unwrap_or(1)).min(MAX_COUNT);
                 // `cw` on a word changes to its end, like `ce`.
                 let m = match m {
                     Motion::WordStart(big) if op == Op::Change && class(ch(buf, p), big) != 0 => Motion::WordEnd(big),
@@ -1168,9 +1205,11 @@ impl Vim {
         }
         let p = self.head;
         let line = line_of(buf, p);
-        let text = r.text.repeat(n);
+        let Some(text) = repeated(&with_ending(&r.text, buf.line_ending), n) else {
+            self.message = Some(TOO_LONG.into());
+            return;
+        };
         if r.linewise {
-            let text = text.replace('\n', buf.line_ending);
             let (at, insert) = if after {
                 let at = next_line_start(buf, line);
                 if at >= buf.len_chars() && !buf.rope().chars_at(at.saturating_sub(1)).next().is_some_and(|c| c == '\n')
@@ -1190,14 +1229,53 @@ impl Vim {
         } else {
             let at = if after && buf.line_end(line) > buf.line_start(line) { p + 1 } else { p };
             let count = text.chars().count();
+            let several = text.contains('\n');
             buf.apply_edits(vec![(at, at, text)]);
-            self.head = at + count - 1;
+            // Several lines: at the start of them.
+            self.head = if several { at } else { at + count - 1 };
         }
     }
 
-    fn join(&mut self, buf: &mut Buffer, line: usize) {
-        if line >= last_line(buf) {
+    /// `p` or `P` over a selection: the register takes its place.
+    #[allow(clippy::too_many_arguments)]
+    fn put_over(&mut self, buf: &mut Buffer, s: usize, e: usize, linewise: bool, c: char, n: usize, reg: Option<char>) {
+        let nl = buf.line_ending;
+        let r = self.registers.get(&reg.map_or('"', |c| c.to_ascii_lowercase())).cloned().unwrap_or_default();
+        let mut old = buf.slice_string(s, e);
+        let mut text = with_ending(&r.text, nl);
+        if linewise && !r.linewise && !text.is_empty() {
+            text.push_str(nl);
+        }
+        let Some(mut text) = repeated(&text, n) else {
+            self.message = Some(TOO_LONG.into());
+            self.head = s;
             return;
+        };
+        let count = text.chars().count();
+        let several = text.contains('\n');
+        if linewise && !old.ends_with('\n') {
+            // The last line, which didn't end.
+            text.truncate(text.len() - if text.ends_with(nl) { nl.len() } else { 0 });
+            old.push('\n');
+        } else if !linewise && r.linewise {
+            text.insert_str(0, nl);
+        }
+        buf.apply_edits(vec![(s, e, text)]);
+        self.head = match (linewise, r.linewise) {
+            (true, _) => first_non_blank(buf, line_of(buf, s).min(last_line(buf))),
+            (false, true) => first_non_blank(buf, line_of(buf, s) + 1),
+            (false, false) if several => s,
+            (false, false) => s + count.saturating_sub(1),
+        };
+        if c == 'p' {
+            self.registers.insert('"', Register { text: old, linewise });
+        }
+    }
+
+    /// Joins a line with the next one; `false` if there is none.
+    fn join(&mut self, buf: &mut Buffer, line: usize) -> bool {
+        if line >= last_line(buf) {
+            return false;
         }
         let e = buf.line_end(line);
         let next = buf.line_start(line + 1);
@@ -1208,6 +1286,7 @@ impl Vim {
         let sep = if rest.is_empty() || rest.starts_with(')') || this_ends_blank { "" } else { " " };
         buf.apply_edits(vec![(e, next + ws, sep.to_owned())]);
         self.head = e;
+        true
     }
 
     fn start_insert(&mut self, buf: &mut Buffer, at: usize, count: usize) {
@@ -1232,10 +1311,21 @@ impl Vim {
     fn leave_insert(&mut self, buf: &mut Buffer) {
         // `3ihi<Esc>` types the text two more times.
         let keys = std::mem::take(&mut self.insert_keys);
-        for _ in 1..self.insert_count {
-            for k in &keys {
-                type_key(buf, *k, self.autoindent);
+        let more = self.insert_count.saturating_sub(1);
+        let text: Option<String> = keys.iter().map(|k| if let Key::Char(c) = k { Some(*c) } else { None }).collect();
+        let too_long = match text {
+            _ if more == 0 || keys.is_empty() => false,
+            Some(text) => repeated(&text, more).map(|t| buf.insert(&t)).is_none(),
+            None if keys.len().saturating_mul(more) > MAX_REPEATED_KEYS => true,
+            None => {
+                for k in keys.iter().cycle().take(keys.len() * more) {
+                    type_key(buf, *k, self.autoindent);
+                }
+                false
             }
+        };
+        if too_long {
+            self.message = Some(TOO_LONG.into());
         }
         self.insert_count = 1;
         if let Some(r) = &mut self.recording {
@@ -1307,9 +1397,7 @@ impl Vim {
                 'J' => {
                     self.mode = Mode::Normal;
                     let (l1, l2) = (line_of(buf, s), line_of(buf, e));
-                    for _ in 0..(l2 - l1).max(1) {
-                        self.join(buf, l1);
-                    }
+                    while_some((l2 - l1).max(1), || self.join(buf, l1));
                 }
                 '~' | 'u' | 'U' => {
                     self.mode = Mode::Normal;
@@ -1323,10 +1411,7 @@ impl Vim {
                 }
                 'p' | 'P' => {
                     self.mode = Mode::Normal;
-                    let r = self.registers.get(&'"').cloned().unwrap_or_default();
-                    buf.apply_edits(vec![(rs, re, r.text.clone())]);
-                    self.registers.insert('"', Register { text: buf.slice_string(rs, rs), linewise: false });
-                    self.head = rs + r.text.chars().count().saturating_sub(1);
+                    self.put_over(buf, rs, re, linewise, c, n, cmd.register);
                 }
                 ':' => {
                     self.mode = Mode::Command;
@@ -1334,6 +1419,12 @@ impl Vim {
                 }
                 _ => {}
             },
+            Action::Select(around, obj) => {
+                if let Some((anchor, head)) = select_object(buf, self.anchor, self.head, around, obj, n) {
+                    self.mode = Mode::Visual;
+                    (self.anchor, self.head) = (anchor, head);
+                }
+            }
             Action::Ctrl(_) => {}
         }
     }
@@ -1348,32 +1439,33 @@ impl Vim {
         }
     }
 
-    fn undo(&mut self, buf: &mut Buffer) {
+    /// `false` if there was nothing to undo.
+    fn undo(&mut self, buf: &mut Buffer) -> bool {
         self.check_branch(buf);
-        match self.undo_groups.pop() {
+        let done = match self.undo_groups.pop() {
             Some((before, after)) => {
                 while buf.undo_depth() > before && buf.undo() {}
                 self.redo_groups.push((before, after));
+                true
             }
-            None => {
-                buf.undo();
-            }
-        }
+            None => buf.undo(),
+        };
         self.head = clamp_normal(buf, buf.primary().start());
+        done
     }
 
-    fn redo(&mut self, buf: &mut Buffer) {
+    fn redo(&mut self, buf: &mut Buffer) -> bool {
         self.check_branch(buf);
-        match self.redo_groups.pop() {
+        let done = match self.redo_groups.pop() {
             Some((before, after)) => {
                 while buf.undo_depth() < after && buf.redo() {}
                 self.undo_groups.push((before, after));
+                true
             }
-            None => {
-                buf.redo();
-            }
-        }
+            None => buf.redo(),
+        };
         self.head = clamp_normal(buf, buf.primary().start());
+        done
     }
 
     fn repeat(&mut self, buf: &mut Buffer, count: Option<usize>) {
@@ -1437,7 +1529,7 @@ impl Vim {
                 body.to_owned()
             };
             self.last_search = Some((pat.clone(), forward));
-            match search(buf, &pat, self.head, forward) {
+            match search(buf, &pat, self.head, forward, 1) {
                 Some(q) => self.head = q,
                 None => self.message = Some(format!("Pattern not found: {pat}")),
             }
@@ -1451,7 +1543,7 @@ impl Vim {
             "wq" | "x" => self.effects.push(Effect::SaveQuit),
             "noh" | "nohlsearch" | "" => {}
             c if c.chars().all(|c| c.is_ascii_digit()) => {
-                let l = c.parse::<usize>().unwrap_or(1).saturating_sub(1).min(last_line(buf));
+                let l = c.parse::<usize>().unwrap_or(usize::MAX).saturating_sub(1).min(last_line(buf));
                 self.head = first_non_blank(buf, l);
             }
             c if c.starts_with("s/") || c.starts_with("%s/") => {
@@ -1500,7 +1592,7 @@ impl Vim {
         while let Some(Key::Char(c)) = keys.get(i) {
             match c.to_digit(10) {
                 Some(d) if d > 0 || count.is_some() => {
-                    count = Some(count.unwrap_or(0) * 10 + d as usize);
+                    count = Some(with_digit(count, d));
                     i += 1;
                 }
                 _ => break,
@@ -1541,7 +1633,7 @@ impl Vim {
             Key::Char(c @ ('w' | 'W' | 'e' | 'E' | 'b' | 'B')) => {
                 let big = c.is_ascii_uppercase();
                 for _ in 0..n {
-                    let h = self.head;
+                    let (from, h) = (self.anchor, self.head);
                     match c.to_ascii_lowercase() {
                         'w' | 'e' => {
                             // Start after a word boundary, select up to the next word (w) or word end (e).
@@ -1569,6 +1661,9 @@ impl Vim {
                             }
                             self.head = back;
                         }
+                    }
+                    if (self.anchor, self.head) == (from, h) {
+                        break;
                     }
                 }
                 self.goal = None;
@@ -1613,13 +1708,16 @@ impl Vim {
             }
             Key::Char(c @ ('p' | 'P')) => {
                 let r = self.registers.get(&'"').cloned().unwrap_or_default();
-                if !r.text.is_empty() {
-                    let at = if c == 'p' { (e + 1).min(len) } else { s };
-                    let count = r.text.chars().count();
-                    buf.apply_edits(vec![(at, at, r.text.repeat(n))]);
-                    self.anchor = at;
-                    self.head = at + count * n - 1;
-                    change = true;
+                match repeated(&with_ending(&r.text, buf.line_ending), n) {
+                    None => self.message = Some(TOO_LONG.into()),
+                    Some(text) if text.is_empty() => {}
+                    Some(text) => {
+                        let at = if c == 'p' { (e + 1).min(len) } else { s };
+                        self.anchor = at;
+                        self.head = at + text.chars().count() - 1;
+                        buf.apply_edits(vec![(at, at, text)]);
+                        change = true;
+                    }
                 }
             }
             Key::Char(c @ ('i' | 'a' | 'I' | 'A')) => {
@@ -1676,9 +1774,7 @@ impl Vim {
             }
             Key::Char('J') => {
                 let (l1, l2) = (line_of(buf, s), line_of(buf, e));
-                for _ in 0..(l2 - l1).max(1) {
-                    self.join(buf, l1);
-                }
+                while_some((l2 - l1).max(1), || self.join(buf, l1));
                 self.anchor = self.head;
                 change = true;
             }
@@ -1718,7 +1814,7 @@ impl Vim {
             }
             Key::Char(c @ ('n' | 'N')) => {
                 if let Some((pat, forward)) = self.last_search.clone()
-                    && let Some(q) = search(buf, &pat, self.head, forward == (c == 'n'))
+                    && let Some(q) = search(buf, &pat, self.head, forward == (c == 'n'), n)
                 {
                     self.anchor = q;
                     self.head = q + pat.chars().count() - 1;
@@ -1746,6 +1842,20 @@ impl Vim {
 }
 
 // ----- shared helpers ------------------------------------------------------------------
+
+/// Does it `n` times, or until it says that there's nothing more to do.
+fn while_some(n: usize, mut step: impl FnMut() -> bool) {
+    for _ in 0..n {
+        if !step() {
+            break;
+        }
+    }
+}
+
+/// A register's text with the line endings of the file it goes to.
+fn with_ending(text: &str, ending: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', ending)
+}
 
 fn self_count_given(n: usize) -> bool {
     n > 0
@@ -1793,22 +1903,31 @@ fn find_in_line(b: &Buffer, p: usize, kind: char, c: char, count: usize, repeat:
     })
 }
 
-/// Next (or previous) occurrence of `pat` from `p`, wrapping around.
-fn search(b: &Buffer, pat: &str, p: usize, forward: bool) -> Option<usize> {
-    if pat.is_empty() {
-        return None;
-    }
+/// The `count`th next (or previous) occurrence of `pat` from `p`, wrapping around.
+fn search(b: &Buffer, pat: &str, p: usize, forward: bool, count: usize) -> Option<usize> {
     let text = b.text();
-    let byte = |c: usize| text.char_indices().nth(c).map_or(text.len(), |(i, _)| i);
-    let to_char = |i: usize| text[..i].chars().count();
-    let from = byte(p);
-    let found = if forward {
-        let start = text[from..].chars().next().map_or(from, |c| from + c.len_utf8());
-        text[start.min(text.len())..].find(pat).map(|i| start + i).or_else(|| text.find(pat))
+    let step = pat.chars().next()?.len_utf8();
+    let from = b.rope().char_to_byte(p);
+    let after = text[from..].chars().next().map_or(from, |c| from + c.len_utf8());
+    let found = if count <= 1 {
+        if forward {
+            text[after..].find(pat).map(|i| after + i).or_else(|| text.find(pat))
+        } else {
+            text[..from].rfind(pat).or_else(|| text.rfind(pat))
+        }
     } else {
-        text[..from].rfind(pat).or_else(|| text.rfind(pat))
+        // All of them, once: a large count goes around many times.
+        let mut all = Vec::new();
+        let mut at = 0;
+        while let Some(i) = text[at..].find(pat) {
+            all.push(at + i);
+            at += i + step;
+        }
+        let n = all.len();
+        let before = all.partition_point(|&i| if forward { i < after } else { i + pat.len() <= from });
+        (n > 0).then(|| all[if forward { (before + count - 1) % n } else { (before + n - 1 - (count - 1) % n) % n }])
     };
-    found.map(to_char)
+    found.map(|i| b.rope().byte_to_char(i))
 }
 
 /// `iw`, `aw`, `iW`, `aW`, quotes, and brackets (`(` `)` `b`, `[` `]`, `{` `}` `B`, `<` `>`).
@@ -1817,40 +1936,8 @@ fn text_object(b: &Buffer, p: usize, around: bool, obj: char) -> Option<(usize, 
     let (ls, le) = (b.line_start(line), b.line_end(line));
     match obj {
         'w' | 'W' => {
-            let big = obj == 'W';
-            if le == ls {
-                return None;
-            }
-            let c = class(ch(b, p), big);
-            let same = |x: usize| class(ch(b, x), big) == c;
-            let mut s = p;
-            while s > ls && same(s - 1) {
-                s -= 1;
-            }
-            let mut e = p + 1;
-            while e < le && same(e) {
-                e += 1;
-            }
-            if around {
-                if c != 0 && e < le && class(ch(b, e), big) == 0 {
-                    while e < le && class(ch(b, e), big) == 0 {
-                        e += 1;
-                    }
-                } else if c != 0 {
-                    while s > ls && class(ch(b, s - 1), big) == 0 {
-                        s -= 1;
-                    }
-                } else {
-                    // On blanks: the blanks plus the following word.
-                    if e < le {
-                        let c2 = class(ch(b, e), big);
-                        while e < le && class(ch(b, e), big) == c2 {
-                            e += 1;
-                        }
-                    }
-                }
-            }
-            Some((s, e))
+            let (s, e) = words(b, p, p, around, obj == 'W', 1)?;
+            Some((s, e + 1))
         }
         '"' | '\'' | '`' => {
             let quotes: Vec<usize> =
@@ -1864,55 +1951,177 @@ fn text_object(b: &Buffer, p: usize, around: bool, obj: char) -> Option<(usize, 
                 .or_else(|| quotes.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0], c[1])).find(|&(a, _)| a > p))?;
             let (a, z) = pair;
             if around {
-                let mut e = z + 1;
+                let (mut s, mut e) = (a, z + 1);
                 while e < le && matches!(ch(b, e), ' ' | '\t') {
                     e += 1;
                 }
-                Some((a, e))
+                // Without blanks after it, those before it.
+                while e == z + 1 && s > ls && matches!(ch(b, s - 1), ' ' | '\t') {
+                    s -= 1;
+                }
+                Some((s, e))
             } else {
                 Some((a + 1, z))
             }
         }
         _ => {
-            let (open, close) = match obj {
-                '(' | ')' | 'b' => ('(', ')'),
-                '[' | ']' => ('[', ']'),
-                '{' | '}' | 'B' => ('{', '}'),
-                '<' | '>' => ('<', '>'),
-                _ => return None,
-            };
-            // Walk back to the unmatched opening bracket, then forward to its partner.
-            let mut depth = 0;
-            let mut q = p;
-            let start = loop {
-                let c = ch(b, q);
-                if c == close && q != p {
-                    depth += 1;
-                } else if c == open {
-                    if depth == 0 {
-                        break q;
-                    }
-                    depth -= 1;
-                }
-                if q == 0 {
+            let pair = bracket_pair(b, start_in(b, p, obj), brackets_of(obj)?, false)?;
+            Some(if around { (pair.0, pair.1 + 1) } else { inside(b, pair) })
+        }
+    }
+}
+
+/// What `iw`, `aw`, `iW` and `aW` make of a selection: from one char the word (or the blanks) at it,
+/// and for more, or a larger count, one after the other in the direction of `head`. Only in the line
+/// of `head`. Both ends are inclusive.
+fn words(b: &Buffer, anchor: usize, head: usize, around: bool, big: bool, count: usize) -> Option<(usize, usize)> {
+    let line = line_of(b, head);
+    let (ls, le) = (b.line_start(line), b.line_end(line));
+    if head >= le {
+        return None;
+    }
+    let blank = |x: usize| class(ch(b, x), big) == 0;
+    // The last char of the run that `x` is in.
+    let run = |mut x: usize, back: bool| {
+        let c = class(ch(b, x), big);
+        while if back { x > ls } else { x + 1 < le } {
+            let next = if back { x - 1 } else { x + 1 };
+            if class(ch(b, next), big) != c {
+                break;
+            }
+            x = next;
+        }
+        x
+    };
+    let one = anchor == head;
+    let back = head < anchor;
+    let mut start = if one { run(head, true) } else { anchor };
+    // The next thing to take starts here.
+    let mut at = Some(if one { start } else { head });
+    let step = |x: usize| if back { x.checked_sub(1).filter(|&x| x >= ls) } else { Some(x + 1).filter(|&x| x < le) };
+    if !one {
+        at = step(head);
+    }
+    let mut end = head;
+    for _ in 0..count {
+        let Some(x) = at else { break };
+        end = run(x, back);
+        // Around: blanks with the word after them, or a word with the blanks after it.
+        if around && let Some(next) = step(end).filter(|&next| blank(x) || blank(next)) {
+            end = run(next, back);
+        }
+        at = step(end);
+    }
+    // A word without blanks after it takes those before it, but not the line's indentation.
+    if one && around && !blank(head) && !blank(end) {
+        let first = (ls..start).rev().find(|&x| !blank(x));
+        start = first.map_or(start, |x| x + 1);
+    }
+    Some((start, end))
+}
+
+fn brackets_of(obj: char) -> Option<(char, char)> {
+    match obj {
+        '(' | ')' | 'b' => Some(('(', ')')),
+        '[' | ']' => Some(('[', ']')),
+        '{' | '}' | 'B' => Some(('{', '}')),
+        '<' | '>' => Some(('<', '>')),
+        _ => None,
+    }
+}
+
+/// Where to look for the brackets around `p`: for `{`, one after the indentation counts too.
+fn start_in(b: &Buffer, p: usize, obj: char) -> usize {
+    let first = first_non_blank(b, line_of(b, p));
+    if matches!(obj, '{' | '}' | 'B') { p.max(first) } else { p }
+}
+
+/// The brackets around `p`, or with `outside` those around the bracket or selection that starts at `p`.
+fn bracket_pair(b: &Buffer, p: usize, (open, close): (char, char), outside: bool) -> Option<(usize, usize)> {
+    // Walk back to the unmatched opening bracket, then forward to its partner.
+    let mut depth = 0;
+    let mut q = if outside { p.checked_sub(1)? } else { p };
+    let start = loop {
+        let c = ch(b, q);
+        if c == close && q != p {
+            depth += 1;
+        } else if c == open {
+            if depth == 0 {
+                break q;
+            }
+            depth -= 1;
+        }
+        q = q.checked_sub(1)?;
+    };
+    let mut depth = 0;
+    let end = (start + 1..b.len_chars()).find(|&x| {
+        let c = ch(b, x);
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            if depth == 0 {
+                return true;
+            }
+            depth -= 1;
+        }
+        false
+    })?;
+    Some((start, end))
+}
+
+/// What's between two brackets. Of several lines it is whole ones: neither the line break after the
+/// first bracket, nor the indentation of the last.
+fn inside(b: &Buffer, (open, close): (usize, usize)) -> (usize, usize) {
+    let (first, last) = (line_of(b, open), line_of(b, close));
+    let start = if last > first && b.line_end(first) == open + 1 { b.line_start(first + 1) } else { open + 1 };
+    let line = b.line_start(last);
+    let alone = last > first && (line..close).all(|p| matches!(ch(b, p), ' ' | '\t'));
+    (start, if alone { line } else { close })
+}
+
+/// What `iw`, `a(`… select in visual mode, where `anchor` and `head` are selected: the object at the
+/// cursor, or with more than a char selected, one more or the next larger one. Both ends are inclusive.
+fn select_object(
+    b: &Buffer,
+    anchor: usize,
+    head: usize,
+    around: bool,
+    obj: char,
+    count: usize,
+) -> Option<(usize, usize)> {
+    let one = anchor == head;
+    let (s, e) = (anchor.min(head), anchor.max(head));
+    match obj {
+        'w' | 'W' => words(b, anchor, head, around, obj == 'W', count),
+        '"' | '\'' | '`' => {
+            let (qs, qe) = text_object(b, head, around, obj)?;
+            // The same again, or a count, takes the quotes too.
+            if !around && (count > 1 || !one && (s, e + 1) == (qs, qe)) {
+                return Some((qs - 1, qe));
+            }
+            (qe > qs).then(|| (qs, qe - 1))
+        }
+        _ => {
+            let brackets = brackets_of(obj)?;
+            let p = if one { start_in(b, head, obj) } else { s };
+            let mut pair = bracket_pair(b, p, brackets, !one)?;
+            for _ in 1..count {
+                pair = bracket_pair(b, pair.0, brackets, true)?;
+            }
+            if around {
+                return Some(pair);
+            }
+            loop {
+                let (is, ie) = inside(b, pair);
+                if ie <= is {
                     return None;
                 }
-                q -= 1;
-            };
-            let mut depth = 0;
-            let end = (start + 1..b.len_chars()).find(|&x| {
-                let c = ch(b, x);
-                if c == open {
-                    depth += 1;
-                } else if c == close {
-                    if depth == 0 {
-                        return true;
-                    }
-                    depth -= 1;
+                // What is selected already: the next larger one.
+                if one || is < s || ie - 1 > e {
+                    return Some((is, ie - 1));
                 }
-                false
-            })?;
-            Some(if around { (start, end + 1) } else { (start + 1, end) })
+                pair = bracket_pair(b, pair.0, brackets, true)?;
+            }
         }
     }
 }
