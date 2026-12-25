@@ -5,15 +5,13 @@ installing it has an updater outside the program: the system's package manager, 
 Scoop, a store, or AppImageUpdate. This page is for the maintainer: what a release does on its
 own, and the one-time setup each channel needs.
 
-## Before the first release with emojis
+## The license of the emojis
 
 `assets/fonts/FlagsRevampPictures.ttf` holds emojis traced from Google's Noto 3D pictures. Google's
 [repository](https://github.com/googlefonts/noto-emoji) has them under the SIL Open Font License, as the rest of the
 font is, so a release may include them (checked in December 2026).
 
-That license asks to go with every copy, and the packages don't have it yet. `assets/fonts/FlagsRevamp-OFL.txt` belongs
-beside the license of the English dictionary, which `release.yml`, `packaging/linux/stage.sh`,
-`packaging/macos/build-app.sh` and `scripts/android-apk.ps1` copy.
+That license asks to go with every copy: the packages have it, from `assets/fonts/FlagsRevamp-OFL.txt`.
 
 ## What a release does
 

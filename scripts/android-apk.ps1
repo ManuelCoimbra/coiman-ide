@@ -67,11 +67,12 @@ if (Test-Path $bootstrap) {
     & py (Join-Path $PSScriptRoot 'android_repo.py') zip $bootstrap
     if ($LASTEXITCODE) { throw 'the bootstrap could not be pointed at Coiman''s packages' }
 }
-# Coiman's licence, and the one of the English dictionary built in: it asks to go with every copy.
+# Coiman's licence, and those of the English dictionary and the emoji font built in: they ask to go with every copy.
 $licenses = Join-Path $assets 'licenses'
 New-Item -ItemType Directory -Force $licenses | Out-Null
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'coiman-ide.txt')
 Copy-Item (Join-Path $root 'crates\coiman-core\assets\dictionaries\en_US-LICENSE.txt') (Join-Path $licenses 'en_US-dictionary.txt')
+Copy-Item (Join-Path $root 'assets\fonts\FlagsRevamp-OFL.txt') (Join-Path $licenses 'FlagsRevamp-font.txt')
 $android = Join-Path $platform.FullName 'android.jar'
 $java = Join-Path $work 'java'
 Remove-Item -Recurse -Force $java -ErrorAction SilentlyContinue

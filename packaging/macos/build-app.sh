@@ -29,6 +29,8 @@ for size in 16 32 128 256 512; do
 done
 # The English dictionary built in: its licence asks to go with every copy.
 cp "$root/crates/coiman-core/assets/dictionaries/en_US-LICENSE.txt" "$app/Contents/Resources/en_US-dictionary-LICENSE.txt"
+# The font of emojis and flags built in: so does its licence.
+cp "$root/assets/fonts/FlagsRevamp-OFL.txt" "$app/Contents/Resources/FlagsRevamp-font-LICENSE.txt"
 iconutil -c icns "$set_dir" -o "$app/Contents/Resources/coiman.icns"
 
 codesign --force --deep --sign - "$app"

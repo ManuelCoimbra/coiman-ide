@@ -56,6 +56,8 @@ jobs:
           Copy-Item target/release/coiman-ide.exe, README.md, LICENSE, CHANGELOG.md, PRIVACY.md $dir
           # The English dictionary built in: its licence asks to go with every copy.
           Copy-Item crates/coiman-core/assets/dictionaries/en_US-LICENSE.txt "$dir/en_US-dictionary-LICENSE.txt"
+          # The font of emojis and flags built in: so does its licence.
+          Copy-Item assets/fonts/FlagsRevamp-OFL.txt "$dir/FlagsRevamp-font-LICENSE.txt"
           # The page preview in the editor, and the web engine's loader it needs.
           Copy-Item target/release/coiman-preview.exe, packaging/windows/webview2/x64/WebView2Loader.dll $dir
           Copy-Item packaging/windows/webview2/NOTICE.txt "$dir/WebView2Loader-NOTICE.txt"
