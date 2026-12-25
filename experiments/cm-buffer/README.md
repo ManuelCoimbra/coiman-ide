@@ -23,7 +23,7 @@ Coiman does not use it. It is measured inside CM, and called from Rust
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository (0.24.0 is `6775ace`). Tested on Linux x64 only.
+repository (0.24.1 is `4d7add2`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                    # the first time also builds coiman-core, some minutes
@@ -74,21 +74,21 @@ is still a part of it.
 
 ## Vim mode
 
-`vim.rs` has 1,942 lines without its tests, and the CM code 1,496 without them. It is all of it: normal, insert and visual mode, counts, operators with
+`vim.rs` has 2,151 lines without its tests, and the CM code 1,692 without them. It is all of it: normal, insert and visual mode, counts, operators with
 motions and text objects, registers, `.`, search, the command line, and Helix.
 
 **The same.** After every step the text, cursor, mode, status bar, undo steps and what the editor must do are the same:
 
 - 2,000 random scripts, about 300,000 steps, in Vim and Helix mode, with and without indentation: keys, and between them clicks,
-  edits, undo and jumps in the undo tree. Ten more sets (`SEED=1` to `10`) were tried once, 3 million steps.
-- The 77 cases that Coiman's own tests compare, those for Vim with Vim itself.
+  edits, undo and jumps in the undo tree. More sets, with other values of `SEED`, were tried too.
+- The 109 cases that Coiman's own tests compare, those for Vim with Vim itself.
 - Capital and small letters of all characters, and how wide each one is.
 - 15 mistakes were put into the CM code on purpose, one at a time, and the tests found each of them.
 
 **Not the same.** Enter in insert mode with indentation on, when `.` or a count types it again: Coiman uses `insert_newline`, which knows
 about comments and brackets, and here the line above is copied. What a user types, the editor types itself in both.
 
-**Speed.** Microseconds for all keys of a row together, median of five runs taken in turns, 100,000 lines, CM 0.24.0. The target for a key is 4,000.
+**Speed.** Microseconds for all keys of a row together, median of five runs taken in turns, 100,000 lines, CM 0.24.0, before the fixes below. The target for a key is 4,000.
 
 | Keys | CM | Rust | CM / Rust |
 |---|---|---|---|
@@ -113,12 +113,17 @@ no comparison of the languages; it is what one waits for today, and what one wou
 
 **What was found on the way**
 
-- In CM: `cm check` said that an import is never used, although it gave a type its methods. Fixed in the CM repository after 0.24.0;
-  with 0.24.0 this trial shows that warning once, for `import undo_tree`.
-- In Coiman, compared with Vim itself. The CM code does the same as Coiman, so that they can be compared:
-  - `viw`, `vi(` and the like select no word or bracket: in visual mode the `i` does nothing.
-  - `p` over a selection empties the register, where Vim keeps the text that was replaced.
-  - A count such as `99999999999p` asks for more memory than there is, which ends Coiman.
+- In CM:
+  - `cm check` said that an import is never used, although it gave a type its methods. Right since 0.24.1.
+  - `"".repeat(n)` took memory for each time, even for no text, so a large count could end the program. `vim.cm` goes around it, and CM's repository
+    has it right after 0.24.1.
+- In Coiman, compared with Vim itself. All of it is fixed in `vim.rs`, and here the same way:
+  - `viw`, `vi(` and the like selected nothing.
+  - `p` over a selection emptied the register, where Vim keeps the text that was replaced.
+  - A count such as `99999999999p` asked for more memory than there is, which ended Coiman.
+  - Pasting lines in a file with Windows line ends wrote `\r\r\n`.
+- Still different from Vim, in both: `.` after a change of a selection does not do it again, word objects stay in their line, and between two quoted texts
+  `i"` takes the next one, not the gap.
 
 **What it does not show.** Coiman keeps its buffer in Rust (DEC-015), and this Vim mode works on the buffer in CM. To use one without the other, each question
 about the text would be a call into Rust. That was not tried.

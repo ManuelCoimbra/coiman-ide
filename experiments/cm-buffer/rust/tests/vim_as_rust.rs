@@ -16,13 +16,14 @@ const VIM: &str = r#"
     guw >j <lt>j x X s S D C Y p P p P J ~ u u u U <C-r> <C-r> . . . i a I A o O v V v V "add "ap "Ayw "+yy "*yw
     "_dd "0p "byiw "bP rx ré r<CR> 3r- : / ? * # /a<CR> ?word<CR> /<CR> ?<CR> /nothing<CR> :w<CR> :q<CR> :q!<CR>
     :wq<CR> :x<CR> :noh<CR> :3<CR> :0<CR> :999<CR> :s/a/bb/<CR> :%s/a/é/g<CR> :%s/word/a/<CR> :s/x<CR> :what<CR>
-    :<Space>w<Space><CR> 2 3 9 10 <Esc> <Esc> <Esc> <Tab> Q <C-x> é
+    :<Space>w<Space><CR> v v V iw aw iW aW i( a( ib i{ a{ iB i[ a< i" a" a' iw aw i( a( p P 2iw 2a( vi( va{ viwp yiwviwP
+    yyviwp vjyVp :99999999999999999999<CR> 2 3 9 10 99999999999 99999999999 <Esc> <Esc> <Esc> <Tab> Q <C-x> é
 "#;
 
 const HELIX: &str = r#"
     h l j k <Left> <Right> <Up> <Down> w W e E b B w e b x x % ; v v <Esc> <Esc> d c y p P p i a I A o O u u u U U
     r ra ré r<Esc> ~ > <lt> J g gg ge gh gl gs gz g<Esc> fa ta Fa T<Space> f / ? : /a<CR> ?word<CR> /nothing<CR>
-    :w<CR> :2<CR> :%s/a/bb/g<CR> n N 2 3 10 <CR> <Tab> Q .
+    :w<CR> :2<CR> :%s/a/bb/g<CR> n N 2 3 10 99999999999 <CR> <Tab> Q .
 "#;
 
 const INSERT: &str = r#"
@@ -165,7 +166,7 @@ fn golden_cases() {
             cases += 1;
         }
     }
-    assert!(cases >= 77, "{cases} cases");
+    assert!(cases >= 109, "{cases} cases");
     let mut runner = Runner::default();
     let want: Vec<String> = steps.iter().map(|s| runner.step(s)).collect();
     same("golden", &steps, &want);

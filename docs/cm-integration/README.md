@@ -15,6 +15,7 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 | [INTEGRATION_PROTOCOL.md](INTEGRATION_PROTOCOL.md) | Proposed communication protocol and contracts |
 | [TESTING_STRATEGY.md](TESTING_STRATEGY.md) | Testing, equivalence and continuous integration |
 | [BASELINE.md](BASELINE.md) | What Coiman costs without CM, measured on Linux |
+| [CANDIDATES.md](CANDIDATES.md) | Components that could follow, with their sizes |
 | [COMPARISON.md](COMPARISON.md) | The search in Rust and in CM, compared |
 
 ## Current status
@@ -36,4 +37,4 @@ Do not treat protocol examples as an existing implementation. Do not add CM to t
 
 ## Where it stands
 
-The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo, is written and measured, in CM alone and called from Rust (DEC-015). Both stages were tried on Linux x64 only. Vim mode followed as a further component (Phase 5, DEC-016), in CM alone. Nothing more is chosen: each needs a decision of its own. Keep the existing Rust implementation unchanged.
+The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo, is written and measured, in CM alone and called from Rust (DEC-015). Both stages were tried on Linux x64 only. Vim mode followed as a further component (Phase 5, DEC-016), in CM alone. Nothing more is chosen: each needs a decision of its own, and [CANDIDATES.md](CANDIDATES.md) lists what there is. Keep the existing Rust implementation unchanged.

@@ -5,7 +5,7 @@
 import buffer.{Buffer, Selection}
 import vim_text.{
     ch, kind_of, clamp_normal, find_in_line, first_non_blank, is_empty_line, last_col, last_line, leading_blanks, line_of,
-    lower, next_line_start, replace_first, search, swap_case, text_object, trimmed, trimmed_start, upper, word_back, word_end,
+    lower, next_line_start, replace_first, search, select_object, swap_case, text_object, trimmed, trimmed_start, upper, word_back, word_end,
     word_forward,
 }
 
@@ -49,7 +49,11 @@ enum Target {
     Object(Bool, String)
 }
 
-enum Action { Move(Motion), Operate(Op, Target), Simple(String), Replace(String), Ctrl(String) }
+enum Action {
+    Move(Motion), Operate(Op, Target), Simple(String), Replace(String), Ctrl(String)
+    // `iw`, `a(` and the like in visual mode.
+    Select(Bool, String)
+}
 
 struct Cmd { register: Option<String>, count: Option<Int>, action: Action }
 
@@ -61,6 +65,12 @@ enum Read { Is(Motion), Other, Wrong, Unfinished }
 // To the end of the line, however long the lines are.
 const LINE_END = 9223372036854775807
 const ESC = "\u{1b}"
+// The largest count, as in Vim.
+const MAX_COUNT = 99999999
+// The most text, in bytes, and keys that a count may repeat: `99999999p` must not take all memory.
+const MAX_REPEATED = 10000000
+const MAX_REPEATED_KEYS = 100000
+const TOO_LONG = "The text would be too long"
 
 // `dw`, `ihi<Esc>`, `<C-r>`, `<CR>`, `<BS>`, `<lt>`.
 pub fn parse_keys(text: String) -> Press[] {
@@ -102,6 +112,16 @@ fn digit(c: String) -> Option<Int> {
     if byte >= b'0' && byte <= b'9' { Some(byte - b'0') } else { None }
 }
 
+// A count with one more digit.
+fn with_digit(count: Option<Int>, d: Int) -> Int { least(count.unwrap_or(0) * 10 + d, MAX_COUNT) }
+
+// The text `n` times, or None if that is too much.
+fn repeated(text: String, n: Int) -> Option<String> {
+    // `repeat` of CM 0.24.1 takes memory for each time, also for no text.
+    if text.is_empty() { return Some(text) }
+    if n <= 1 || text.len() * n <= MAX_REPEATED { Some(text.repeat(n)) } else { None }
+}
+
 struct Reader { keys: Press[], at: Int }
 
 impl Reader {
@@ -114,7 +134,7 @@ impl Reader {
     fn count(var self) -> Option<Int> {
         var n: Option<Int> = None
         while let Some(Char(c)) = self.keys.get(self.at) && let Some(d) = digit(c) && (d > 0 || n.is_some()) {
-            n = Some(n.unwrap_or(0) * 10 + d)
+            n = Some(with_digit(n, d))
             self.at += 1
         }
         n
@@ -206,7 +226,7 @@ fn parse(keys: Press[], visual: Bool) -> Parsed {
             _ => false
         }
         if doubled {
-            let total = count.unwrap_or(1) * count2.unwrap_or(1)
+            let total = least(count.unwrap_or(1) * count2.unwrap_or(1), MAX_COUNT)
             return Parsed.Done(Cmd { register, count: Some(total), action: Action.Operate(op, Target.Lines) })
         }
         if let Char(a) = second && (a == "i" || a == "a") {
@@ -227,6 +247,13 @@ fn parse(keys: Press[], visual: Bool) -> Parsed {
         Unfinished => return Parsed.More
         Wrong => return Parsed.Invalid
         Other => {}
+    }
+    if visual && let Char(a) = key && (a == "i" || a == "a") {
+        return match r.next() {
+            Some(Char(object)) => done(Action.Select(a == "a", object))
+            Some(_) => Parsed.Invalid
+            None => Parsed.More
+        }
     }
     match key {
         Char("r") => match r.next() {
@@ -412,8 +439,9 @@ impl Vim {
         let is_change = match cmd.action {
             Operate(op, _) => op != Op.Yank
             Replace(_) => true
-            Simple(c) => "xXpPJ~iaIAoODCsS".contains(c)
-            Move(_) | Ctrl(_) => false
+            // `o` in visual mode only goes to the other end.
+            Simple(c) => "xXpPJ~DCsS".contains(c) || (!visual && "iaIAoO".contains(c))
+            Move(_) | Ctrl(_) | Select(_, _) => false
         }
         if is_change {
             if !self.replaying { self.recording = Some(keys) }
@@ -446,21 +474,9 @@ impl Vim {
                 let end = last_col(buf, wanted)
                 (if goal == LINE_END { end } else { least(buf.pos_at_visual_col(wanted, goal), end) }, Reach.Linewise)
             }
-            WordStart(big) => {
-                var q = p
-                for _ in 0..count { q = word_forward(buf, q, big) }
-                (q, Reach.Exclusive)
-            }
-            WordBack(big) => {
-                var q = p
-                for _ in 0..count { q = word_back(buf, q, big) }
-                (q, Reach.Exclusive)
-            }
-            WordEnd(big) => {
-                var q = p
-                for _ in 0..count { q = word_end(buf, q, big) }
-                (q, Reach.Inclusive)
-            }
+            WordStart(big) => (until_same(p, count, |q| word_forward(buf, q, big)), Reach.Exclusive)
+            WordBack(big) => (until_same(p, count, |q| word_back(buf, q, big)), Reach.Exclusive)
+            WordEnd(big) => (until_same(p, count, |q| word_end(buf, q, big)), Reach.Inclusive)
             LineStart => (buf.line_start(line), Reach.Exclusive)
             FirstNonBlank => (first_non_blank(buf, line), Reach.Exclusive)
             LineEnd => {
@@ -489,16 +505,13 @@ impl Vim {
             }
             ParagraphForward | ParagraphBack => {
                 let forward = motion == Motion.ParagraphForward
-                var l = line
-                for _ in 0..count { l = blank_line(buf, l, if forward { 1 } else { -1 }) }
+                let l = until_same(line, count, |l| blank_line(buf, l, if forward { 1 } else { -1 }))
                 let to_end = forward && !is_empty_line(buf, l)
                 (if to_end { last_col(buf, l) } else { buf.line_start(l) }, Reach.Exclusive)
             }
             SearchNext(reverse) => {
                 let (pattern, forward) = self.last_search?
-                var q = p
-                for _ in 0..count { q = search(buf, pattern, q, forward != reverse)? }
-                (q, Reach.Exclusive)
+                (search(buf, pattern, p, forward != reverse, count)?, Reach.Exclusive)
             }
         }
         Some((to, reach))
@@ -541,8 +554,8 @@ impl Vim {
                     self.head = p + n - 1
                 }
             }
-            Ctrl("r") => for _ in 0..n { self.redo(var buf) }
-            Ctrl(_) => {}
+            Ctrl("r") => for _ in 0..n { if !self.redo(var buf) { break } }
+            Ctrl(_) | Select(_, _) => {}
             Simple(c) => self.simple(var buf, c, n, cmd.count, cmd.register)
         }
     }
@@ -570,7 +583,7 @@ impl Vim {
             "Y" => self.operate_on(var buf, Op.Yank, Target.Lines, Some(n), register)
             "S" => self.operate_on(var buf, Op.Change, Target.Lines, Some(n), register)
             "p" | "P" => self.put(var buf, c == "p", n, register)
-            "J" => for _ in 0..most(n, 2) - 1 { self.join(var buf, line) }
+            "J" => for _ in 0..most(n, 2) - 1 { if !self.join(var buf, line) { break } }
             "~" => {
                 let e = least(p + n, buf.line_end(line))
                 if e > p {
@@ -578,7 +591,7 @@ impl Vim {
                     self.head = least(e, last_col(buf, line))
                 }
             }
-            "u" => for _ in 0..n { self.undo(var buf) }
+            "u" => for _ in 0..n { if !self.undo(var buf) { break } }
             "." => self.repeat(var buf, count)
             "i" => self.start_insert(var buf, p, n)
             "a" => self.start_insert(var buf, if is_empty_line(buf, line) { p } else { p + 1 }, n)
@@ -609,7 +622,7 @@ impl Vim {
                 let word = buf.rope.slice(s, e)
                 let forward = c == "*"
                 self.last_search = Some((word, forward))
-                if let Some(q) = search(buf, word, if forward { p } else { s }, forward) { self.head = q }
+                if let Some(q) = search(buf, word, if forward { p } else { s }, forward, 1) { self.head = q }
             }
             _ => {}
         }
@@ -623,11 +636,15 @@ impl Vim {
             Lines => return Some((buf.line_start(line), next_line_start(buf, least(line + n - 1, last_line(buf))), true))
             Object(around, object) => {
                 let (s, e) = text_object(buf, p, around, object)?
-                return Some((s, e, false))
+                let (first, last) = (line_of(buf, s), line_of(buf, e))
+                if last == first || buf.line_start(last) != e { return Some((s, e, false)) }
+                // Up to the start of a line (`di{` over several): whole lines, or up to the end of the one before.
+                let whole = s <= first_non_blank(buf, first)
+                return Some(if whole { (buf.line_start(first), e, true) } else { (s, buf.line_end(last - 1), false) })
             }
             To(motion, count2) => (motion, count2)
         }
-        var total = n * count2.unwrap_or(1)
+        var total = least(n * count2.unwrap_or(1), MAX_COUNT)
         var motion = given
         // `cw` in a word is `ce`.
         if op == Op.Change && let WordStart(big) = given && kind_of(ch(buf, p), big) != 0 { motion = Motion.WordEnd(big) }
@@ -749,15 +766,19 @@ impl Vim {
         if register.text.is_empty() { return }
         let p = self.head
         let line = line_of(buf, p)
-        let text = register.text.repeat(n)
+        let ending = buf.line_ending
+        let Some(text) = repeated(with_ending(register.text, ending), n) else {
+            self.message = Some(TOO_LONG)
+            return
+        }
         if !register.linewise {
             let at = if after && !is_empty_line(buf, line) { p + 1 } else { p }
             buf.apply_edits([(at, at, text)])
-            self.head = at + text.char_count() - 1
+            // Several lines: at the start of them.
+            self.head = if text.contains("\n") { at } else { at + text.char_count() - 1 }
             return
         }
-        let ending = buf.line_ending
-        var lines = text.replace("\n", ending)
+        var lines = text
         var at = buf.line_start(line)
         if after {
             at = next_line_start(buf, line)
@@ -768,14 +789,49 @@ impl Vim {
         self.head = first_non_blank(buf, least(if after { line + 1 } else { line }, last_line(buf)))
     }
 
-    fn join(var self, var buf: Buffer, line: Int) {
-        if line >= last_line(buf) { return }
+    // `p` or `P` over a selection: the register takes its place.
+    fn put_over(var self, var buf: Buffer, s: Int, e: Int, linewise: Bool, c: String, n: Int, name: Option<String>) {
+        let ending = buf.line_ending
+        let register = self.register(lower_ascii(name.unwrap_or("\"")))
+        var old = buf.rope.slice(s, e)
+        var text = with_ending(register.text, ending)
+        if linewise && !register.linewise && !text.is_empty() { text += ending }
+        let Some(all) = repeated(text, n) else {
+            self.message = Some(TOO_LONG)
+            self.head = s
+            return
+        }
+        text = all
+        if linewise && !old.ends_with("\n") {
+            // The last line, which did not end.
+            text = text.strip_suffix(ending).unwrap_or(text)
+            old += "\n"
+        } else if !linewise && register.linewise {
+            text = ending + text
+        }
+        buf.apply_edits([(s, e, text)])
+        self.head = if linewise {
+            first_non_blank(buf, least(line_of(buf, s), last_line(buf)))
+        } else if register.linewise {
+            first_non_blank(buf, line_of(buf, s) + 1)
+        } else if all.contains("\n") {
+            s
+        } else {
+            s + most(all.char_count() - 1, 0)
+        }
+        if c == "p" { self.registers.insert("\"", Register { text: old, linewise }) }
+    }
+
+    // A line and the next one, or false if there is none.
+    fn join(var self, var buf: Buffer, line: Int) -> Bool {
+        if line >= last_line(buf) { return false }
         let e = buf.line_end(line)
         let rest = trimmed_start(buf.line_text(line + 1))
         let ends_blank = e == buf.line_start(line) || ch(buf, e - 1) == " " || ch(buf, e - 1) == "\t"
         let between = if rest.is_empty() || rest.starts_with(")") || ends_blank { "" } else { " " }
         buf.apply_edits([(e, buf.line_start(line + 1) + leading_blanks(buf, line + 1).len(), between)])
         self.head = e
+        true
     }
 
     fn start_insert(var self, var buf: Buffer, at: Int, count: Int) {
@@ -797,7 +853,8 @@ impl Vim {
 
     fn leave_insert(var self, var buf: Buffer) {
         // `3ihi<Esc>` types it two more times.
-        for _ in 1..self.insert_count { for key in self.insert_keys { type_key(var buf, key, self.autoindent) } }
+        let more = self.insert_count - 1
+        if more > 0 && !self.insert_keys.is_empty() && !self.type_again(var buf, more) { self.message = Some(TOO_LONG) }
         self.insert_keys = []
         self.insert_count = 1
         self.record(Press.Esc)
@@ -807,6 +864,21 @@ impl Vim {
         self.goal = None
         if self.flavor == Flavor.Helix { self.anchor = self.head }
         self.finish_change(buf)
+    }
+
+    // The keys of insert mode again, or false if that is too much.
+    fn type_again(self, var buf: Buffer, more: Int) -> Bool {
+        var text = ""
+        var plain = true
+        for key in self.insert_keys { if let Char(c) = key { text += c } else { plain = false } }
+        if plain {
+            let Some(all) = repeated(text, more) else { return false }
+            buf.insert(all)
+            return true
+        }
+        if self.insert_keys.len() * more > MAX_REPEATED_KEYS { return false }
+        for _ in 0..more { for key in self.insert_keys { type_key(var buf, key, self.autoindent) } }
+        true
     }
 
     fn run_visual(var self, var buf: Buffer, cmd: Cmd) {
@@ -827,6 +899,13 @@ impl Vim {
                 self.head = start
             }
             Ctrl(_) => {}
+            Select(around, object) => {
+                if let Some((anchor, head)) = select_object(buf, self.anchor, self.head, around, object, cmd.count.unwrap_or(1)) {
+                    self.mode = Mode.Visual
+                    self.anchor = anchor
+                    self.head = head
+                }
+            }
             Simple(c) => match c {
                 "o" => {
                     let anchor = self.anchor
@@ -860,11 +939,7 @@ impl Vim {
                 }
                 "p" | "P" => {
                     self.mode = Mode.Normal
-                    let text = self.register("\"").text
-                    buf.apply_edits([(start, end, text)])
-                    // As in Rust: Vim would keep the text that was replaced.
-                    self.registers.insert("\"", Register { text: "", linewise: false })
-                    self.head = start + most(text.char_count() - 1, 0)
+                    self.put_over(var buf, start, end, linewise, c, cmd.count.unwrap_or(1), cmd.register)
                 }
                 ":" => {
                     self.mode = Mode.Command
@@ -878,7 +953,7 @@ impl Vim {
     // The lines from that of `s` to that of `e`, or with the next one.
     fn join_lines(var self, var buf: Buffer, s: Int, e: Int) {
         let first = line_of(buf, s)
-        for _ in 0..most(line_of(buf, e) - first, 1) { self.join(var buf, first) }
+        for _ in 0..most(line_of(buf, e) - first, 1) { if !self.join(var buf, first) { break } }
     }
 
     fn check_branch(var self, buf: Buffer) {
@@ -888,28 +963,33 @@ impl Vim {
         self.redo_groups = []
     }
 
-    fn undo(var self, var buf: Buffer) {
+    // Gives false if there was nothing to undo.
+    fn undo(var self, var buf: Buffer) -> Bool {
         self.check_branch(buf)
+        var done = true
         if self.undo_groups.is_empty() {
-            buf.undo()
+            done = buf.undo()
         } else {
             let (before, after) = self.undo_groups.pop()
             while buf.undo_depth() > before && buf.undo() {}
             self.redo_groups.push((before, after))
         }
         self.head = clamp_normal(buf, buf.main_selection().start())
+        done
     }
 
-    fn redo(var self, var buf: Buffer) {
+    fn redo(var self, var buf: Buffer) -> Bool {
         self.check_branch(buf)
+        var done = true
         if self.redo_groups.is_empty() {
-            buf.redo()
+            done = buf.redo()
         } else {
             let (before, after) = self.redo_groups.pop()
             while buf.undo_depth() < after && buf.redo() {}
             self.undo_groups.push((before, after))
         }
         self.head = clamp_normal(buf, buf.main_selection().start())
+        done
     }
 
     // `.`: the keys of the last change again. A new count takes the place of its own.
@@ -967,7 +1047,7 @@ impl Vim {
             let last = self.last_search.map(|s| s.0).unwrap_or("")
             let pattern = if body.is_empty() { last } else { body }
             self.last_search = Some((pattern, kind == "/"))
-            if let Some(q) = search(buf, pattern, self.head, kind == "/") {
+            if let Some(q) = search(buf, pattern, self.head, kind == "/", 1) {
                 self.head = q
             } else {
                 self.message = Some("Pattern not found: {pattern}")
@@ -983,7 +1063,7 @@ impl Vim {
             "noh" | "nohlsearch" | "" => {}
             _ => {
                 if cmd.chars().all(|c| digit(c).is_some()) {
-                    self.head = first_non_blank(buf, least(most(cmd.to_int().unwrap_or(1) - 1, 0), last_line(buf)))
+                    self.head = first_non_blank(buf, least(most(cmd.to_int().unwrap_or(LINE_END) - 1, 0), last_line(buf)))
                 } else if cmd.starts_with("s/") || cmd.starts_with("%s/") {
                     self.change_depth = Some(buf.undo_depth())
                     if !self.substitute(var buf, cmd) { self.message = Some("Pattern not found") }
@@ -1085,7 +1165,11 @@ impl Vim {
                 self.go(least(buf.pos_at_visual_col(wanted, goal), last_col(buf, wanted)))
             }
             "w" | "W" | "e" | "E" | "b" | "B" => {
-                for _ in 0..n { self.helix_word(buf, c.to_lower(), c != c.to_lower()) }
+                for _ in 0..n {
+                    let before = (self.anchor, self.head)
+                    self.helix_word(buf, c.to_lower(), c != c.to_lower())
+                    if (self.anchor, self.head) == before { break }
+                }
                 self.goal = None
             }
             "x" => {
@@ -1117,12 +1201,15 @@ impl Vim {
             }
             "y" => self.set_register(None, buf.rope.slice(s, end), false, true)
             "p" | "P" => {
-                let text = self.register("\"").text
+                let Some(text) = repeated(with_ending(self.register("\"").text, buf.line_ending), n) else {
+                    self.message = Some(TOO_LONG)
+                    return false
+                }
                 if text.is_empty() { return false }
                 let at = if c == "p" { end } else { s }
-                buf.apply_edits([(at, at, text.repeat(n))])
+                buf.apply_edits([(at, at, text)])
                 self.anchor = at
-                self.head = at + text.char_count() * n - 1
+                self.head = at + text.char_count() - 1
                 return true
             }
             "i" | "a" | "I" | "A" => {
@@ -1194,7 +1281,7 @@ impl Vim {
                 self.cmdline = c
             }
             "n" | "N" => {
-                if let Some((pattern, forward)) = self.last_search && let Some(q) = search(buf, pattern, self.head, forward == (c == "n")) {
+                if let Some((pattern, forward)) = self.last_search && let Some(q) = search(buf, pattern, self.head, forward == (c == "n"), n) {
                     self.anchor = q
                     self.head = q + pattern.char_count() - 1
                 }
@@ -1219,6 +1306,20 @@ impl Vim {
         if self.mode != Mode.Select { self.anchor = start }
     }
 }
+
+// Does it `count` times, or until nothing changes.
+fn until_same(from: Int, count: Int, step: fn(Int) -> Int) -> Int {
+    var q = from
+    for _ in 0..count {
+        let to = step(q)
+        if to == q { break }
+        q = to
+    }
+    q
+}
+
+// A text with the line ends of the file it goes to.
+fn with_ending(text: String, ending: String) -> String { text.replace("\r\n", "\n").replace("\n", ending) }
 
 fn reach_of(kind: String) -> Reach { if kind == "f" || kind == "t" { Reach.Inclusive } else { Reach.Exclusive } }
 

@@ -127,14 +127,21 @@ pub fn find_in_line(b: Buffer, p: Int, kind: String, c: String, count: Int, repe
     }
 }
 
-// Where the text is next, or was last, and else from the other end.
-pub fn search(b: Buffer, pattern: String, p: Int, forward: Bool) -> Option<Int> {
+// Where the text is next, or was last, and else from the other end; or the `count`th from here, around the ends.
+pub fn search(b: Buffer, pattern: String, p: Int, forward: Bool, count: Int) -> Option<Int> {
     if pattern.is_empty() { return None }
     let text = b.text()
     let from = b.rope.char_to_byte(p)
+    let start = if from < text.len() { from + b.rope.char(p).len() } else { from }
     var found: Option<Int> = None
-    if forward {
-        let start = if from < text.len() { from + b.rope.char(p).len() } else { from }
+    if count > 1 {
+        // All of them, once: a large count goes around many times.
+        let all = every(text, pattern)
+        let n = all.len()
+        if n == 0 { return None }
+        let before = all.filter(|i| if forward { i < start } else { i + pattern.len() <= from }).len()
+        found = Some(all[if forward { (before + count - 1) % n } else { (before + n - 1 - (count - 1) % n) % n }])
+    } else if forward {
         found = text.slice(start, text.len()).find(pattern).map(|i| start + i)
         if found.is_none() { found = text.find(pattern) }
     } else {
@@ -144,39 +151,97 @@ pub fn search(b: Buffer, pattern: String, p: Int, forward: Bool) -> Option<Int> 
     found.map(|i| b.rope.byte_to_char(i))
 }
 
+// Every place of the pattern, also those that overlap.
+fn every(text: String, pattern: String) -> Int[] {
+    var all: Int[] = []
+    for i in 0..text.len() - pattern.len() + 1 {
+        var same = 0
+        while same < pattern.len() && text.byte_at(i + same) == pattern.byte_at(same) { same += 1 }
+        if same == pattern.len() { all.push(i) }
+    }
+    all
+}
+
 // `iw`, `aw`, `iW`, `aW`, quotes and brackets.
 pub fn text_object(b: Buffer, p: Int, around: Bool, object: String) -> Option<(Int, Int)> {
     match object {
-        "w" | "W" => word_object(b, p, around, object == "W")
+        "w" | "W" => {
+            let (s, e) = words(b, p, p, around, object == "W", 1)?
+            Some((s, e + 1))
+        }
         "\"" | "'" | "`" => quoted(b, p, around, object)
-        "(" | ")" | "b" => bracketed(b, p, around, "(", ")")
-        "[" | "]" => bracketed(b, p, around, "[", "]")
-        "\{" | "\}" | "B" => bracketed(b, p, around, "\{", "\}")
-        "<" | ">" => bracketed(b, p, around, "<", ">")
-        _ => None
+        _ => {
+            let (open, close) = bracket_pair(b, start_in(b, p, object), brackets_of(object)?, false)?
+            Some(if around { (open, close + 1) } else { inside(b, open, close) })
+        }
     }
 }
 
-fn word_object(b: Buffer, p: Int, around: Bool, big: Bool) -> Option<(Int, Int)> {
-    let line = line_of(b, p)
-    let (start, end) = (b.line_start(line), b.line_end(line))
-    if start == end { return None }
-    let back = |from: Int, kind: Int| {
-        var s = from
-        while s > start && kind_of(ch(b, s - 1), big) == kind { s -= 1 }
-        s
+// What `iw`, `a(` and the like select in visual mode, where `anchor` to `head` is selected: the object at the cursor,
+// or with more than a character selected, one more or the next larger one. Both ends are part of it.
+pub fn select_object(b: Buffer, anchor: Int, head: Int, around: Bool, object: String, count: Int) -> Option<(Int, Int)> {
+    let one = anchor == head
+    let (s, e) = (least(anchor, head), most(anchor, head))
+    match object {
+        "w" | "W" => return words(b, anchor, head, around, object == "W", count)
+        "\"" | "'" | "`" => {
+            let (start, end) = quoted(b, head, around, object)?
+            // The same again, or a count, takes the quotes too.
+            if !around && (count > 1 || (!one && s == start && e + 1 == end)) { return Some((start - 1, end)) }
+            return if end > start { Some((start, end - 1)) } else { None }
+        }
+        _ => {}
     }
-    let on = |from: Int, kind: Int| {
-        var e = from
-        while e < end && kind_of(ch(b, e), big) == kind { e += 1 }
-        e
+    let brackets = brackets_of(object)?
+    var pair = bracket_pair(b, if one { start_in(b, head, object) } else { s }, brackets, !one)?
+    for _ in 1..count { pair = bracket_pair(b, pair.0, brackets, true)? }
+    if around { return Some(pair) }
+    loop {
+        let (start, end) = inside(b, pair.0, pair.1)
+        if end <= start { return None }
+        // What is selected already: the next larger one.
+        if one || start < s || end - 1 > e { return Some((start, end - 1)) }
+        pair = bracket_pair(b, pair.0, brackets, true)?
     }
-    let kind = kind_of(ch(b, p), big)
-    let (s, e) = (back(p, kind), on(p + 1, kind))
-    if !around { return Some((s, e)) }
-    // Blanks go with the word after them. A word goes with the blanks after it, or else with those before it.
-    if kind == 0 { return Some((s, if e < end { on(e, kind_of(ch(b, e), big)) } else { e })) }
-    if e < end && kind_of(ch(b, e), big) == 0 { Some((s, on(e, 0))) } else { Some((back(s, 0), e)) }
+}
+
+// What `iw`, `aw`, `iW` and `aW` make of a selection: from one character the word (or the blanks) at it, and for more, or a
+// larger count, one after the other in the direction of `head`. Only in the line of `head`. Both ends are part of it.
+fn words(b: Buffer, anchor: Int, head: Int, around: Bool, big: Bool, count: Int) -> Option<(Int, Int)> {
+    let line = line_of(b, head)
+    let (first, end) = (b.line_start(line), b.line_end(line))
+    if head >= end { return None }
+    let blank = |x: Int| kind_of(ch(b, x), big) == 0
+    let next_to = |x: Int, back: Bool| if back { x - 1 } else { x + 1 }
+    let in_line = |x: Int| x >= first && x < end
+    // The last character of the run that `from` is in.
+    let run = |from: Int, back: Bool| {
+        let kind = kind_of(ch(b, from), big)
+        var x = from
+        while in_line(next_to(x, back)) && kind_of(ch(b, next_to(x, back)), big) == kind { x = next_to(x, back) }
+        x
+    }
+    let one = anchor == head
+    let back = head < anchor
+    var start = if one { run(head, true) } else { anchor }
+    // The next thing to take starts here.
+    var at = if one { start } else { next_to(head, back) }
+    var to = head
+    for _ in 0..count {
+        if !in_line(at) { break }
+        to = run(at, back)
+        // Around: blanks with the word after them, or a word with the blanks after it.
+        let next = next_to(to, back)
+        if around && in_line(next) && (blank(at) || blank(next)) { to = run(next, back) }
+        at = next_to(to, back)
+    }
+    // A word without blanks after it takes those before it, but not the line's indentation.
+    if one && around && !blank(head) && !blank(to) {
+        var x = start
+        while x > first && blank(x - 1) { x -= 1 }
+        if x > first { start = x }
+    }
+    Some((start, to))
 }
 
 fn quoted(b: Buffer, p: Int, around: Bool, quote: String) -> Option<(Int, Int)> {
@@ -196,27 +261,57 @@ fn quoted(b: Buffer, p: Int, around: Bool, quote: String) -> Option<(Int, Int)> 
         }
         if !around { return Some((open + 1, x)) }
         var e = x + 1
-        while e < end && (ch(b, e) == " " || ch(b, e) == "\t") { e += 1 }
+        while e < end && space(ch(b, e)) { e += 1 }
+        // Without blanks after it, those before it.
+        while e == x + 1 && open > start && space(ch(b, open - 1)) { open -= 1 }
         return Some((open, e))
     }
     None
 }
 
-fn bracketed(b: Buffer, p: Int, around: Bool, open: String, close: String) -> Option<(Int, Int)> {
+fn space(c: String) -> Bool { c == " " || c == "\t" }
+
+fn brackets_of(object: String) -> Option<(String, String)> {
+    match object {
+        "(" | ")" | "b" => Some(("(", ")"))
+        "[" | "]" => Some(("[", "]"))
+        "\{" | "\}" | "B" => Some(("\{", "\}"))
+        "<" | ">" => Some(("<", ">"))
+        _ => None
+    }
+}
+
+// Where to look for the brackets around `p`: for `{`, one after the indentation counts too.
+fn start_in(b: Buffer, p: Int, object: String) -> Int {
+    if object == "\{" || object == "\}" || object == "B" { most(p, first_non_blank(b, line_of(b, p))) } else { p }
+}
+
+// The brackets around `p`, or with `outside` those around the bracket or selection that starts at `p`.
+fn bracket_pair(b: Buffer, p: Int, brackets: (String, String), outside: Bool) -> Option<(Int, Int)> {
+    let (open, close) = brackets
     var depth = 0
-    var start = p
+    var start = if outside { p - 1 } else { p }
     loop {
+        if start < 0 { return None }
         let c = ch(b, start)
         if c == close && start != p { depth += 1 }
         if c == open {
             if depth == 0 { break }
             depth -= 1
         }
-        if start == 0 { return None }
         start -= 1
     }
     let end = b.rope.partner_after(start, open.byte_at(0), close.byte_at(0), b.len_chars())?
-    if around { Some((start, end + 1)) } else { Some((start + 1, end)) }
+    Some((start, end))
+}
+
+// What is between two brackets. Of several lines it is whole ones: neither the line end after the first bracket, nor the
+// indentation of the last.
+fn inside(b: Buffer, open: Int, close: Int) -> (Int, Int) {
+    let (first, last) = (line_of(b, open), line_of(b, close))
+    let start = if last > first && b.line_end(first) == open + 1 { b.line_start(first + 1) } else { open + 1 }
+    let alone = last > first && b.line_start(last) + leading_blanks(b, last).len() == close
+    (start, if alone { b.line_start(last) } else { close })
 }
 
 fn least(a: Int, b: Int) -> Int { if a < b { a } else { b } }

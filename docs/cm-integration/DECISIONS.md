@@ -214,7 +214,7 @@ rules for each language.
 It answers how much of the code of an editor can move to CM as it is, and what is missing in CM for that.
 
 ### Consequences
-- All of it could be written in CM 0.24.0 without a change of the language, and behaves as Coiman's in every step compared
+- All of it could be written in CM 0.24 without a change of the language, and behaves as Coiman's in every step compared
   ([results](../../experiments/cm-buffer/README.md#vim-mode)).
 - A key that moves or edits takes 2 to 6 times as long as in Rust, and still less than a hundredth of the target. Searching 100,000 lines takes up to 3 ms, half of what Rust
   needs.
@@ -222,6 +222,8 @@ It answers how much of the code of an editor can move to CM as it is, and what i
   uses about 60 crates directly, among them for syntax trees, the terminal, WebAssembly, spelling and the whole interface (`egui`). Those need C libraries that CM can call, or
   code in CM. This trial says nothing about them.
 - A decision to use any of it in Coiman is another one, and needs tests on Windows, macOS and Android first.
+
+- Coiman's own Vim mode got better by it: the comparison with Vim itself found mistakes that are fixed in Rust now, and in CM the same way.
 
 ### References
 [experiments/cm-buffer](../../experiments/cm-buffer/README.md)
@@ -253,3 +255,4 @@ It answers how much of the code of an editor can move to CM as it is, and what i
 | 2026-12-24 | Added DEC-014, approved: the outcome of the first stage |
 | 2026-12-24 | Added DEC-015, approved: what follows from the buffer in CM |
 | 2026-12-25 | Added DEC-016, approved: Vim mode in CM as a trial |
+| 2026-12-25 | Added [CANDIDATES.md](CANDIDATES.md), what could be ported next |
