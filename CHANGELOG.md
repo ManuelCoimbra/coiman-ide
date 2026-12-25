@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-25
+
 ### Fixed
 
 - **What you type right after the start goes into the right file.** While last time's tabs came back, each
