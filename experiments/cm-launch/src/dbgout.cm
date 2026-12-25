@@ -1,0 +1,400 @@
+// Print debugging, as in `crates/coiman-core/src/launch/dbgout.rs`: reads what Rust's `dbg!` printed, and takes the calls back out.
+
+// One value printed by `dbg!`.
+pub struct Entry {
+    // As the compiler wrote it, usually relative to the workspace.
+    pub file: String,
+    // From 1.
+    pub line: Int,
+    // From 1; 0 if the output has none (old compilers).
+    pub column: Int,
+    // Empty for a bare `dbg!()`.
+    pub expr: String,
+    // It can span lines.
+    pub value: String,
+}
+
+// Lines a value may take before it is cut off.
+const VALUE_LIMIT = 5000
+
+// Finds `dbg!` output in lines of text, one at a time.
+pub struct Values {
+    // The entry whose value may go on, and the lines of it so far.
+    open: Option<Entry>,
+    lines: String[],
+    done: Entry[],
+}
+
+// Whether the byte at `i` is there and one of `bytes`.
+fn one_of(text: String, i: Int, bytes: String) -> Bool {
+    if i < 0 || i >= text.len() { return false }
+    let b = text.byte_at(i)
+    for k in 0..bytes.len() { if bytes.byte_at(k) == b { return true } }
+    false
+}
+
+impl Values {
+    pub fn new() -> Values { Values { open: None, lines: [], done: [] } }
+
+    // Whether the next line may go on with a value.
+    pub fn in_value(self) -> Bool { self.open.is_some() }
+
+    fn close(var self, entry: Entry) {
+        var whole = entry
+        whole.value = self.lines.join("\n")
+        self.done.push(whole)
+        self.open = None
+        self.lines = []
+    }
+
+    pub fn feed(var self, line: String) {
+        if let Some(entry) = self.open {
+            let closes = one_of(line, 0, "\}])")
+            if closes || one_of(line, 0, " \t") {
+                self.lines.push(line)
+                // The first line is not counted.
+                if closes || self.lines.len() > VALUE_LIMIT { self.close(entry) }
+                return
+            }
+            // Something else printed: the value ends here.
+            self.close(entry)
+        }
+        let Some(entry) = parse_line(line) else { return }
+        if one_of(entry.value, entry.value.len() - 1, "\{[(") {
+            self.lines = [entry.value]
+            self.open = Some(entry)
+        } else {
+            self.done.push(entry)
+        }
+    }
+
+    // Everything found, in the order it was printed.
+    pub fn finish(self) -> Entry[] {
+        var all = self
+        if let Some(entry) = all.open { all.close(entry) }
+        all.done
+    }
+}
+
+// A number as Rust reads one without a sign: it can have a `+`.
+fn number(text: String) -> Option<Int> {
+    let digits = text.strip_prefix("+").unwrap_or(text)
+    for i in 0..digits.len() { if digits.byte_at(i) < b'0' || digits.byte_at(i) > b'9' { return None } }
+    digits.to_int()
+}
+
+// `[src/main.rs:3:5] x = 1`, or `[src/main.rs:3:5]` for a bare `dbg!()`.
+fn parse_line(line: String) -> Option<Entry> {
+    let inside = line.strip_prefix("[")?
+    let at = inside.find(".rs:")? + 3
+    let (place, rest) = inside.slice(at + 1, inside.len()).split_once("]")?
+    let (line_no, column) = match place.split_once(":") {
+        Some((l, c)) => (number(l)?, number(c)?)
+        None => (number(place)?, 0)
+    }
+    let (expr, value) = match rest.strip_prefix(" ") {
+        Some(printed) => split_expression(printed)?
+        None => if rest.is_empty() { ("", "") } else { return None }
+    }
+    Some(Entry { file: inside.slice(0, at), line: line_no, column, expr, value })
+}
+
+// Splits at the first ` = ` outside brackets and texts: the expression may hold one, like `{ let a = 1; a }`.
+fn split_expression(text: String) -> Option<(String, String)> {
+    var (depth, in_string, escaped) = (0, false, false)
+    for i in 0..text.len() {
+        let b = text.byte_at(i)
+        if in_string {
+            if escaped { escaped = false } else if b == b'\\' { escaped = true } else if b == b'"' { in_string = false }
+            continue
+        }
+        match b {
+            b'"' => in_string = true
+            b'(' | b'[' | b'{' => depth += 1
+            b')' | b']' | b'}' => depth -= 1
+            b' ' if depth == 0 && text.slice(i, text.len()).starts_with(" = ") => return Some((text.slice(0, i), text.slice(i + 3, text.len())))
+            _ => {}
+        }
+    }
+    None
+}
+
+// ---- taking the calls out ----
+
+// A replacement of what is from `start` to `end`.
+pub struct Edit { pub start: Int, pub end: Int, pub text: String }
+
+// What it takes to take the `dbg!` calls out of a text: the edits do not overlap and are in order.
+pub struct Removal {
+    pub edits: Edit[],
+    // Calls left alone: they hold comments, are not well formed, or are too deep.
+    pub skipped: Int,
+}
+
+// Calls in calls in calls.
+const MAX_DEPTH = 100
+
+// Plans removing `dbg!`, keeping what the calls evaluate: `dbg!(f(x))` becomes `f(x)`. A statement that only prints a variable,
+// `dbg!(x);`, goes entirely. The places are in characters.
+pub fn remove(text: String) -> Removal {
+    var removal = Removal { edits: [], skipped: 0 }
+    if !text.contains("dbg") { return removal }
+    walk(text, 0, text.len(), 0, var removal)
+    // From bytes to characters.
+    var (bytes, chars) = (0, 0)
+    for i in 0..removal.edits.len() {
+        let (start, end) = (removal.edits[i].start, removal.edits[i].end)
+        chars += text.slice(bytes, start).char_count()
+        removal.edits[i].start = chars
+        chars += text.slice(start, end).char_count()
+        removal.edits[i].end = chars
+        bytes = end
+    }
+    removal
+}
+
+enum Token { Space, Comment, Literal, Word, Other }
+
+impl Equal for Token {}
+
+// How many bytes the character has that starts with `b`.
+fn size(b: Int) -> Int { if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 } }
+
+fn is_blank(c: String, i: Int) -> Bool {
+    let b = c.byte_at(i)
+    if b < 0x80 { b == b' ' || (b >= 9 && b <= 13) } else { c.slice(i, i + size(b)).is_whitespace() }
+}
+
+fn in_word(c: String, i: Int) -> Bool {
+    let b = c.byte_at(i)
+    if b >= 0x80 {
+        let one = c.slice(i, i + size(b))
+        return one.is_letter() || one.is_digit()
+    }
+    (b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') || (b >= b'0' && b <= b'9') || b == b'_'
+}
+
+// The token at `i`, and where it ends. Texts, characters and comments are whole tokens, so what is inside them is never taken for
+// code.
+fn token(c: String, i: Int, end: Int) -> (Token, Int) {
+    let at = |n: Int| if n < end { c.byte_at(n) } else { 0 }
+    let first = c.byte_at(i)
+    if is_blank(c, i) { return (Token.Space, i + size(first)) }
+    if first == b'/' && at(i + 1) == b'/' {
+        var j = i
+        while j < end && c.byte_at(j) != b'\n' { j += 1 }
+        return (Token.Comment, j)
+    }
+    if first == b'/' && at(i + 1) == b'*' {
+        var (j, depth) = (i + 2, 1)
+        while j < end && depth > 0 {
+            if c.byte_at(j) == b'/' && at(j + 1) == b'*' {
+                depth += 1
+                j += 2
+            } else if c.byte_at(j) == b'*' && at(j + 1) == b'/' {
+                depth -= 1
+                j += 2
+            } else {
+                j += 1
+            }
+        }
+        return (Token.Comment, j)
+    }
+    if first == b'"' { return (Token.Literal, quoted(c, i, end, b'"')) }
+    if first == b'\'' {
+        if at(i + 1) == b'\\' { return (Token.Literal, quoted(c, i, end, b'\'')) }
+        if i + 1 < end {
+            let close = i + 1 + size(c.byte_at(i + 1))
+            if at(close) == b'\'' { return (Token.Literal, close + 1) }
+        }
+        // A lifetime.
+        return (Token.Other, i + 1)
+    }
+    if in_word(c, i) {
+        var j = i
+        while j < end && in_word(c, j) { j += size(c.byte_at(j)) }
+        let word = c.slice(i, j)
+        if (word == "b" || word == "c") && at(j) == b'"' { return (Token.Literal, quoted(c, j, end, b'"')) }
+        if word == "r" || word == "br" || word == "cr" {
+            var k = j
+            while at(k) == b'#' { k += 1 }
+            if at(k) == b'"' {
+                let close = "\"" + "#".repeat(k - j)
+                let found = c.slice(k + 1, end).find(close)
+                return (Token.Literal, if let Some(n) = found { k + 1 + n + close.len() } else { end })
+            }
+        }
+        return (Token.Word, j)
+    }
+    (Token.Other, i + size(first))
+}
+
+// Where a text or a character opened at `i` ends.
+fn quoted(c: String, i: Int, end: Int, quote: Int) -> Int {
+    var j = i + 1
+    while j < end {
+        let b = c.byte_at(j)
+        if b == quote { return j + 1 }
+        j += if b == b'\\' { 2 } else { 1 }
+    }
+    end
+}
+
+fn skip_space(c: String, from: Int, end: Int) -> Int {
+    var i = from
+    while i < end && is_blank(c, i) { i += size(c.byte_at(i)) }
+    i
+}
+
+// If a `dbg!` call starts at `i`, the index of its opening bracket.
+fn call_at(c: String, i: Int, end: Int) -> Option<Int> {
+    let starts = |at: Int, s: String| c.slice(at, end).starts_with(s)
+    var at = i
+    if starts(at, "::std::") { at += 7 } else if starts(at, "std::") { at += 5 }
+    if !starts(at, "dbg") { return None }
+    at += 3
+    if at < end && in_word(c, at) { return None }
+    let bang = skip_space(c, at, end)
+    if bang >= end || c.byte_at(bang) != b'!' { return None }
+    let open = skip_space(c, bang + 1, end)
+    if open < end && one_of(c, open, "([\{") { Some(open) } else { None }
+}
+
+// Where the call whose bracket opens at `open` closes, and its arguments without the empty one that a trailing comma leaves. `None`
+// if it cannot be taken out safely: it does not close, or a comment in it could swallow what follows.
+fn read_call(c: String, open: Int, end: Int) -> Option<(Int, (Int, Int)[])> {
+    var depth = 0
+    var args: (Int, Int)[] = []
+    var start = open + 1
+    var i = open + 1
+    while i < end {
+        let (kind, next) = token(c, i, end)
+        if kind == Token.Comment { return None }
+        if kind == Token.Other {
+            match c.byte_at(i) {
+                b'(' | b'[' | b'{' => depth += 1
+                b')' | b']' | b'}' => {
+                    if depth == 0 {
+                        args.push((start, i))
+                        return Some((i, args.filter(|a| skip_space(c, a.0, a.1) < a.1)))
+                    }
+                    depth -= 1
+                }
+                b',' if depth == 0 => {
+                    args.push((start, i))
+                    start = i + 1
+                }
+                _ => {}
+            }
+        }
+        i = next
+    }
+    None
+}
+
+// The text from `a` to `b` with any `dbg!` inside it taken out.
+fn cleaned(c: String, a: Int, b: Int, depth: Int, var removal: Removal) -> String {
+    var inner = Removal { edits: [], skipped: 0 }
+    walk(c, a, b, depth, var inner)
+    removal.skipped += inner.skipped
+    var out: String[] = []
+    var at = a
+    for e in inner.edits {
+        out.push(c.slice(at, e.start))
+        out.push(e.text)
+        at = e.end
+    }
+    out.push(c.slice(at, b))
+    trimmed(out.join(""))
+}
+
+fn trimmed(text: String) -> String {
+    let start = skip_space(text, 0, text.len())
+    var end = text.len()
+    while end > start {
+        var last = end - 1
+        while text.byte_at(last) & 0xC0 == 0x80 { last -= 1 }
+        if !is_blank(text, last) { break }
+        end = last
+    }
+    text.slice(start, end)
+}
+
+// Reading it again has no effect, so a statement of only this does nothing.
+fn only_reads(arg: String) -> Bool {
+    var i = 0
+    while i < arg.len() {
+        if !in_word(arg, i) && !is_blank(arg, i) && !one_of(arg, i, ".&:") { return false }
+        i += size(arg.byte_at(i))
+    }
+    true
+}
+
+fn walk(c: String, start: Int, end: Int, depth: Int, var removal: Removal) {
+    var i = start
+    // The last byte of code seen: tells a statement from part of an expression. -1 if there is none.
+    var prev = -1
+    while i < end {
+        let (kind, next) = token(c, i, end)
+        if kind == Token.Space || kind == Token.Comment {
+            i = next
+            continue
+        }
+        let may_call = kind == Token.Word || (kind == Token.Other && c.byte_at(i) == b':' && prev != b':')
+        let found = if may_call { call_at(c, i, end) } else { None }
+        let Some(open) = found else {
+            prev = c.byte_at(next - 1)
+            i = next
+            continue
+        }
+        let call = if depth < MAX_DEPTH { read_call(c, open, end) } else { None }
+        let Some((close, ranges)) = call else {
+            removal.skipped += 1
+            i = open + 1
+            prev = c.byte_at(open)
+            continue
+        }
+        var texts: String[] = []
+        for (a, b) in ranges { texts.push(cleaned(c, a, b, depth + 1, var removal)) }
+        let after = skip_space(c, close + 1, end)
+        let semicolon = after < end && c.byte_at(after) == b';'
+        let statement = semicolon && (prev == -1 || prev == b';' || prev == b'{' || prev == b'}')
+        if statement && texts.all(only_reads) {
+            let (from, to) = whole_statement(c, i, after + 1, end)
+            removal.edits.push(Edit { start: from, end: to, text: "" })
+            i = to
+            prev = b';'
+            continue
+        }
+        let text = if texts.is_empty() { "()" } else if texts.len() == 1 { texts[0] } else { "({texts.join(", ")})" }
+        removal.edits.push(Edit { start: i, end: close + 1, text })
+        i = close + 1
+        prev = b')'
+    }
+}
+
+// The span to delete for a statement: its whole line if nothing else is on it.
+fn whole_statement(c: String, from: Int, to: Int, end: Int) -> (Int, Int) {
+    var line_start = from
+    while one_of(c, line_start - 1, " \t") { line_start -= 1 }
+    var line_end = to
+    while line_end < end && one_of(c, line_end, " \t") { line_end += 1 }
+    if line_end < end && c.byte_at(line_end) == b'\r' { line_end += 1 }
+    let starts_line = line_start == 0 || c.byte_at(line_start - 1) == b'\n'
+    if starts_line && line_end < end && c.byte_at(line_end) == b'\n' { return (line_start, line_end + 1) }
+    if starts_line && line_end == end { (line_start, end) } else { (from, to) }
+}
+
+test "values" {
+    var values = Values.new()
+    for line in "hi\n[src/a.rs:3:5] v = [\n    1,\n]\n[a.rs:7] \{ let a = 1; a \} = \"p = q\"\n[a.rs:x] y = 1".lines() { values.feed(line) }
+    let found = values.finish()
+    assert(found.len() == 2 && found[0].value == "[\n    1,\n]" && found[0].column == 5)
+    assert(found[1].expr == "\{ let a = 1; a \}" && found[1].value == "\"p = q\"")
+}
+
+test "taking calls out" {
+    let r = remove("let é = dbg!(dbg!(x) + 1); f(dbg!(a, 'é'));\n  dbg!(y);\nlet s = \"dbg!(1)\"; dbg!(x // no\n);")
+    assert(r.edits.map(|e| e.text) == ["x + 1", "(a, 'é')", ""] && r.skipped == 1)
+    assert(r.edits[0].start == 8 && r.edits[0].end == 25)
+}

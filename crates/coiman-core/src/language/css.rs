@@ -145,11 +145,18 @@ fn split_list(chars: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
 }
 
 /// The most specific selector in a list.
-fn max_of_list(chars: &[char]) -> (u32, u32, u32) {
-    split_list(chars, 0, chars.len()).into_iter().map(|(a, b)| specificity_of(&chars[a..b])).max().unwrap_or((0, 0, 0))
+fn max_of_list(chars: &[char], depth: usize) -> (u32, u32, u32) {
+    if depth == MAX_DEPTH {
+        return (0, 0, 0);
+    }
+    let lists = split_list(chars, 0, chars.len());
+    lists.into_iter().map(|(a, b)| specificity_of(&chars[a..b], depth + 1)).max().unwrap_or((0, 0, 0))
 }
 
-fn specificity_of(sel: &[char]) -> (u32, u32, u32) {
+/// `:is()` in `:is()`. Deeper ones, which could use up the stack, count for nothing.
+const MAX_DEPTH: usize = 100;
+
+fn specificity_of(sel: &[char], depth: usize) -> (u32, u32, u32) {
     let (mut a, mut b, mut c) = (0, 0, 0);
     let mut add = |(x, y, z): (u32, u32, u32)| {
         a += x;
@@ -185,13 +192,13 @@ fn specificity_of(sel: &[char]) -> (u32, u32, u32) {
                     _ if element => add((0, 0, 1)),
                     "before" | "after" | "first-line" | "first-letter" => add((0, 0, 1)),
                     "where" => {}
-                    "is" | "not" | "has" | "matches" | "-webkit-any" | "-moz-any" => add(max_of_list(inner)),
+                    "is" | "not" | "has" | "matches" | "-webkit-any" | "-moz-any" => add(max_of_list(inner, depth)),
                     "nth-child" | "nth-last-child" => {
                         add((0, 1, 0));
                         let text: String = inner.iter().collect();
                         if let Some(at) = text.find(" of ") {
                             let of: Vec<char> = text[at + 4..].chars().collect();
-                            add(max_of_list(&of));
+                            add(max_of_list(&of, depth));
                         }
                     }
                     _ => add((0, 1, 0)),
@@ -211,7 +218,7 @@ fn specificity_of(sel: &[char]) -> (u32, u32, u32) {
 /// How specific a selector is: ids, then classes, then elements. A `&` counts
 /// for nothing, because what it stands for is in another rule.
 pub fn specificity(selector: &str) -> (u32, u32, u32) {
-    specificity_of(&selector.chars().collect::<Vec<_>>())
+    specificity_of(&selector.chars().collect::<Vec<_>>(), 0)
 }
 
 /// The selector of a list under char `pos`, in a rule's prelude.
@@ -429,14 +436,19 @@ fn rgb_to_hsl([r, g, b]: [f64; 3]) -> [f64; 3] {
     [h * 60.0, s, l]
 }
 
+/// A number as CSS writes one: not `inf` or `nan`, which Rust reads too.
+fn finite(token: &str) -> Option<f64> {
+    token.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
 /// A number, a percentage of `full`, or `none`.
 fn number(token: &str, full: f64) -> Option<f64> {
     if token.eq_ignore_ascii_case("none") {
         return Some(0.0);
     }
     match token.strip_suffix('%') {
-        Some(p) => p.parse::<f64>().ok().map(|v| v / 100.0 * full),
-        None => token.parse().ok(),
+        Some(p) => finite(p).map(|v| v / 100.0 * full),
+        None => finite(token),
     }
 }
 
@@ -445,18 +457,18 @@ fn hue(token: &str) -> Option<f64> {
         return Some(0.0);
     }
     if let Some(v) = token.strip_suffix("deg") {
-        return v.parse().ok();
+        return finite(v);
     }
     if let Some(v) = token.strip_suffix("grad") {
-        return v.parse::<f64>().ok().map(|g| g * 0.9);
+        return finite(v).map(|g| g * 0.9);
     }
     if let Some(v) = token.strip_suffix("rad") {
-        return v.parse::<f64>().ok().map(f64::to_degrees);
+        return finite(v).map(f64::to_degrees);
     }
     if let Some(v) = token.strip_suffix("turn") {
-        return v.parse::<f64>().ok().map(|t| t * 360.0);
+        return finite(v).map(|t| t * 360.0);
     }
-    token.parse().ok()
+    finite(token)
 }
 
 /// A function's arguments: three channels and an alpha.
@@ -560,7 +572,8 @@ fn named_colors_in(chars: &[char], base: usize, out: &mut Vec<FoundColor>) {
         if segment.kind != SegmentKind::Declaration || chars[segment.start] == '@' {
             continue;
         }
-        let property_end = ident_end(chars, segment.start);
+        // A `\` at the end would take the line end with it.
+        let property_end = ident_end(chars, segment.start).min(segment.end);
         let property: String = chars[segment.start..property_end].iter().collect::<String>().to_lowercase();
         if chars.get(property_end) != Some(&':') && !chars[property_end..segment.end].contains(&':') {
             continue;
@@ -1035,9 +1048,11 @@ pub fn font_names(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
             let leading = part.len() - part.trim_start().len();
             let name = part.trim().trim_end_matches(';').trim_end();
             let name = name.strip_suffix("!important").map_or(name, str::trim_end);
-            let quoted = name.starts_with(['"', '\'']) && name.len() >= 2;
-            let inner = if quoted { &name[1..name.len() - 1] } else { name };
-            let first = start + value[..offset + leading + usize::from(quoted)].chars().count();
+            // While it is typed, the closing quote isn't there yet.
+            let opened = name.strip_prefix('"').map(|rest| rest.strip_suffix('"').unwrap_or(rest));
+            let opened = opened.or_else(|| name.strip_prefix('\'').map(|rest| rest.strip_suffix('\'').unwrap_or(rest)));
+            let inner = opened.unwrap_or(name);
+            let first = start + value[..offset + leading + usize::from(opened.is_some())].chars().count();
             let families = parse_font_families(inner);
             if let [family] = families.as_slice() {
                 out.push((first, first + inner.chars().count(), family.clone()));
@@ -1459,6 +1474,34 @@ COLOR = 'rgb(1, 2, 3)'"
         assert!(names("a { color: var(--red); background: url(red.png); }").is_empty());
         assert!(names("<p>color: red</p>").is_empty(), "prose in a page");
         assert_eq!(names("<style>p { color: blue; }</style>").len(), 1);
+    }
+
+    #[test]
+    fn font_names_while_they_are_typed() {
+        let names = |text: &str| font_names("css", text).into_iter().map(|(a, b, f)| (b - a, f)).collect::<Vec<_>>();
+        assert_eq!(names("p { font-family: \"日本"), [(2, "日本".to_owned())]);
+        assert_eq!(names("p { font-family: 'Inter"), [(5, "Inter".to_owned())]);
+        assert_eq!(names("p { font-family: \""), []);
+    }
+
+    #[test]
+    fn survives_a_backslash_at_the_end_of_a_line() {
+        assert!(colors("a { \\\n").is_empty());
+        assert_eq!(colors("a { \\\n } b { color: red }").len(), 1);
+    }
+
+    #[test]
+    fn survives_very_deep_selectors() {
+        let deep = |n| ":is(".repeat(n) + ".a" + &")".repeat(n);
+        assert_eq!(specificity(&deep(100)), (0, 1, 0));
+        specificity(&deep(100_000));
+    }
+
+    #[test]
+    fn numbers_of_colors_are_finite() {
+        for text in ["rgb(nan 0 0)", "rgb(inf 0 0)", "hsl(1e999 0% 0%)", "rgb(0 0 0 / infinity)"] {
+            assert!(colors(text).is_empty(), "{text}");
+        }
     }
 
     #[test]

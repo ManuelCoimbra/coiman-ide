@@ -29,8 +29,8 @@ The interface, `coiman-ide`, is not part of this. It is built on `egui`, and wou
 |---|---|---|---|---|
 | 1 | Emmet, `editor/emmet.rs` | 776 | 10 | Done as a trial (DEC-017): [cm-emmet](../../experiments/cm-emmet/README.md). One function: an abbreviation in, a snippet out. The best first one that Coiman could really use |
 | 2 | Tables, `data/table.rs` | 303 | 13 | Done as a trial (DEC-018): [cm-table](../../experiments/cm-table/README.md). CSV of any size: a good test of speed with large files |
-| 3 | Stack traces, `launch/stacktrace.rs` | 430 | 13 | Uses regular expressions, and tests those of CM with real texts |
-| 4 | Debug output, `launch/dbgout.rs` | 403 | 11 | Lines in, entries out |
+| 3 | Stack traces, `launch/stacktrace.rs` | 430 | 13 | Done as a trial (DEC-019), without finding the files: [cm-launch](../../experiments/cm-launch/README.md). Uses regular expressions, and tests those of CM with real texts |
+| 4 | Debug output, `launch/dbgout.rs` | 403 | 11 | Done in the same trial. Lines in, entries out |
 | 5 | CSS colors, fonts and selectors, `language/css.rs` | 1,239 | 15 | The largest that needs nothing. Many small functions, so more to connect |
 | 6 | Simple syntax colors, `language/light_syntax.rs` and `component_syntax.rs` | 1,025 | 14 | Runs while typing, so the time for each call counts |
 | 7 | HTML help, `language/html_attributes.rs`, `html_complete.rs` and `editor/auto_tags.rs` | 1,086 | 11 | Mostly tables of names |

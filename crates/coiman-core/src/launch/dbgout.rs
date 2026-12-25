@@ -126,9 +126,12 @@ fn split_expression(text: &str) -> Option<(&str, &str)> {
 pub struct Removal {
     /// Replacements in character offsets, not overlapping, in order.
     pub edits: Vec<(usize, usize, String)>,
-    /// Calls left alone: they hold comments or aren't well formed.
+    /// Calls left alone: they hold comments, aren't well formed or are too deep.
     pub skipped: usize,
 }
+
+/// Calls in calls in calls. Deeper ones could use up the stack.
+const MAX_DEPTH: usize = 100;
 
 /// Plans removing `dbg!`, keeping what the calls evaluate: `dbg!(f(x))` becomes
 /// `f(x)`. A statement that only prints a variable, `dbg!(x);`, goes entirely.
@@ -136,7 +139,7 @@ pub fn remove(text: &str) -> Removal {
     let mut removal = Removal::default();
     if text.contains("dbg") {
         let chars: Vec<char> = text.chars().collect();
-        walk(&chars, 0, chars.len(), &mut removal);
+        walk(&chars, 0, chars.len(), 0, &mut removal);
     }
     removal
 }
@@ -308,9 +311,9 @@ fn read_call(c: &[char], open: usize, end: usize) -> Option<Call> {
 }
 
 /// The text of `a..b` with any `dbg!` inside it taken out.
-fn cleaned(c: &[char], a: usize, b: usize, removal: &mut Removal) -> String {
+fn cleaned(c: &[char], a: usize, b: usize, depth: usize, removal: &mut Removal) -> String {
     let mut inner = Removal::default();
-    walk(c, a, b, &mut inner);
+    walk(c, a, b, depth, &mut inner);
     removal.skipped += inner.skipped;
     let mut out = String::new();
     let mut at = a;
@@ -328,7 +331,7 @@ fn only_reads(arg: &str) -> bool {
     arg.chars().all(|ch| ch.is_alphanumeric() || ch.is_whitespace() || matches!(ch, '_' | '.' | '&' | ':'))
 }
 
-fn walk(c: &[char], start: usize, end: usize, removal: &mut Removal) {
+fn walk(c: &[char], start: usize, end: usize, depth: usize, removal: &mut Removal) {
     let mut i = start;
     // The last character of code seen: tells a statement from part of an expression.
     let mut prev: Option<char> = None;
@@ -343,13 +346,14 @@ fn walk(c: &[char], start: usize, end: usize, removal: &mut Removal) {
                 if let Some(open) =
                     (kind == Token::Word || c[i] == ':' && prev != Some(':')).then(|| call_at(c, i, end)).flatten()
                 {
-                    let Some(call) = read_call(c, open, end) else {
+                    let Some(call) = (depth < MAX_DEPTH).then(|| read_call(c, open, end)).flatten() else {
                         removal.skipped += 1;
                         i = open + 1;
                         prev = Some(c[open]);
                         continue;
                     };
-                    let args: Vec<String> = call.args.iter().map(|&(a, b)| cleaned(c, a, b, removal)).collect();
+                    let args: Vec<String> =
+                        call.args.iter().map(|&(a, b)| cleaned(c, a, b, depth + 1, removal)).collect();
                     let after = skip_space(c, call.close + 1, end);
                     let semicolon = after < end && c[after] == ';';
                     let statement = semicolon && matches!(prev, None | Some(';' | '{' | '}'));
@@ -521,6 +525,14 @@ mod tests {
         assert_eq!((plan.edits.len(), plan.skipped), (0, 1));
         let open = remove("let y = dbg!(x;");
         assert_eq!((open.edits.len(), open.skipped), (0, 1));
+    }
+
+    #[test]
+    fn leaves_the_deepest_of_very_deep_calls() {
+        let calls = |n| "dbg!(".repeat(n) + "f()" + &")".repeat(n);
+        assert_eq!(removed(&calls(100)), "f()");
+        assert_eq!(removed(&calls(103)), calls(3));
+        assert_eq!(remove(&calls(5_000)).edits.len(), 1);
     }
 
     #[test]

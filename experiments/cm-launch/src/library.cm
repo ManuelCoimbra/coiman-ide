@@ -1,0 +1,45 @@
+// Stack traces and `dbg!` as a library: what Rust calls. `rust/src/lib.rs` has the other side.
+
+import dbgout.{Removal, Values}
+import dbgout
+import stacktrace
+
+// The language, symbol, file, folder hint, line and column of a frame, or nothing at all.
+@export("C")
+fn trace_frame(line: String) -> Option<String>[] {
+    let Some(f) = stacktrace.parse_frame(line) else { return [] }
+    [Some(f.language), f.symbol, Some(f.file), f.folder_hint, Some(String(f.line)), f.column.map(|c| String(c))]
+}
+
+@export("C")
+fn trace_repair(text: String, repaired: *Int) -> String[] {
+    let (lines, count) = stacktrace.repair(text)
+    repaired.write([count])
+    lines
+}
+
+@export("C")
+fn values_new() -> Values { Values.new() }
+
+@export("C")
+fn values_feed(var values: Values, line: String) { values.feed(line) }
+
+@export("C")
+fn values_open(values: Values) -> Bool { values.in_value() }
+
+// Five texts for each value: file, line, column, expression and value.
+@export("C")
+fn values_found(values: Values) -> String[] { values.finish().flat_map(|e| [e.file, String(e.line), String(e.column), e.expr, e.value]) }
+
+@export("C")
+fn dbg_remove(text: String) -> Removal { dbgout.remove(text) }
+
+@export("C")
+fn removal_skipped(r: Removal) -> Int { r.skipped }
+
+// Two numbers for each edit: where it starts and ends.
+@export("C")
+fn removal_places(r: Removal) -> Int[] { r.edits.flat_map(|e| [e.start, e.end]) }
+
+@export("C")
+fn removal_texts(r: Removal) -> String[] { r.edits.map(|e| e.text) }

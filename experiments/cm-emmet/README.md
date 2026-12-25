@@ -15,7 +15,7 @@ it is: the text before the cursor goes in, and a snippet comes out. Coiman does 
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository (0.24.1 is `4d7add2`). Tested on Linux x64 only.
+repository (0.24.4 is `0aa0e1a`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                                              # the first time also builds coiman-core, some minutes
@@ -38,10 +38,10 @@ stack. So did 65,536 `$` in a row. In Rust and in CM an abbreviation now has at 
 
 ## Speed
 
-Microseconds for one call, median of five. "Fixed" is CM with a faster `find_last`, which came out of this trial and is in no
-version yet.
+Microseconds for one call, median of five. The faster `find_last` of CM 0.24.2 came
+out of this trial.
 
-| | CM 0.24.1 | CM, fixed | Rust | Fixed / Rust |
+| | CM 0.24.1 | CM 0.24.2 | Rust | 0.24.2 / Rust |
 |---|---|---|---|---|
 | `p`, nothing before it | 1.1 | 1.1 | 0.4 | 2.5 |
 | `ul#nav>li.item$*5>a{Item $}` | 18 | 17 | 5.0 | 3.4 |
@@ -60,12 +60,12 @@ Coiman's target for a key is 4,000 µs. In a file of ordinary size nobody could 
 |---|---|
 | `cm check`, all of the CM code | 0.02 |
 | CM to C | 0.02 |
-| C to machine code, optimized (`clang -O2`) | 4.9 |
+| C to machine code, optimized (`clang -O2`) | 1.9 |
 
 `cargo check` of `coiman-core` after a change of `emmet.rs` takes 3 s, and an optimized build of it with this trial 56 s. That
 crate has 56,000 lines and Emmet about 800, so this compares how long one waits, not the compilers.
-Half of the 4.9 s goes into the tables of names: CM makes them with code at the start of the program. As plain data they would cost next to
-nothing, which is something to improve in CM.
+The last step took 4.9 s with CM 0.24.1, which made the tables of names with code at the start of the program. Since 0.24.3 they are
+plain data.
 
 ## Limits
 

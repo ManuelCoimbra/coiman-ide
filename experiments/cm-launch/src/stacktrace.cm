@@ -1,0 +1,236 @@
+// Stack traces from a log, a ticket or a chat, as in `crates/coiman-core/src/launch/stacktrace.rs`: puts back what wrapping and
+// logging did to them, and finds the frames of many languages. Where the files are is not here.
+
+import std.regex.{Match, Regex}
+
+// One place in a trace.
+pub struct Frame {
+    pub language: String,
+    pub symbol: Option<String>,
+    // The file as the trace names it.
+    pub file: String,
+    // Folders the trace implies but does not name, like a Java package's.
+    pub folder_hint: Option<String>,
+    // From 1.
+    pub line: Int,
+    pub column: Option<Int>,
+}
+
+const LANGUAGES = [
+    ("java", "Java"), ("kt", "Kotlin"), ("kts", "Kotlin"), ("scala", "Scala"), ("groovy", "Groovy"), ("clj", "Clojure"), ("cs", "C#"),
+    ("fs", "F#"), ("vb", "Visual Basic"), ("py", "Python"), ("js", "JavaScript"), ("mjs", "JavaScript"), ("cjs", "JavaScript"),
+    ("jsx", "JavaScript"), ("ts", "TypeScript"), ("tsx", "TypeScript"), ("vue", "Vue"), ("rs", "Rust"), ("go", "Go"), ("c", "C"), ("h", "C"),
+    ("cc", "C++"), ("cpp", "C++"), ("cxx", "C++"), ("hpp", "C++"), ("m", "Objective-C"), ("mm", "Objective-C"), ("swift", "Swift"),
+    ("dart", "Dart"), ("php", "PHP"), ("rb", "Ruby"), ("rake", "Ruby"), ("erb", "Ruby"), ("ex", "Elixir"), ("exs", "Elixir"), ("erl", "Erlang"),
+    ("lua", "Lua"), ("pl", "Perl"), ("zig", "Zig"), ("gd", "GDScript"),
+]
+
+// at com.foo.Bar.baz(Bar.java:12) ~[app.jar:1.0]
+const JAVA = Regex.new(r"^\s*at\s+([\w.$<>/@-]+)\(([^():]+\.\w+):(\d+)\)").unwrap()
+// at Ns.Type.Method(Int32 a) in C:\src\File.cs:line 12
+const CSHARP = Regex.new(r"^\s*(?:at|à|bei|en)\s+(.+?)\s+(?:in|dans|à|en)\s+(.+?):(?:line|Zeile|ligne|línea)\s+(\d+)").unwrap()
+// File "app/x.py", line 3, in main
+const PYTHON = Regex.new(r"""^\s*File "(.+?)", line (\d+)(?:, in (.+))?""").unwrap()
+// #0 0x4004f4 in main /src/a.cpp:12:3
+const SANITIZER = Regex.new(r"^\s*#\d+\s+0x[0-9a-fA-F]+\s+in\s+(.+?)\s+(\S+\.\w+):(\d+)(?::(\d+))?").unwrap()
+// #1 0x0000 in f (x=1) at a.cpp:12, #1 f at a.cpp:12
+const GDB = Regex.new(r"^\s*#\d+\s+(?:0x[0-9a-fA-F]+\s+in\s+)?(.+?)\s+at\s+(\S+\.\w+):(\d+)").unwrap()
+// #0 /var/www/a.php(12): f()
+const PHP = Regex.new(r"^\s*#\d+\s+(.+?\.\w+)\((\d+)\):\s*(.*)$").unwrap()
+// #0 main (package:app/main.dart:3:4)
+const DART = Regex.new(r"^\s*#\d+\s+(.+?)\s+\((.+?\.\w+):(\d+)(?::(\d+))?\)$").unwrap()
+// from a.rb:3:in 'f'
+const RUBY = Regex.new(r"^\s*(?:from\s+)?(.+?\.(?:rb|rake|erb)):(\d+):in\s+[`'](.+?)['`]?$").unwrap()
+// (app 1.0) lib/x.ex:12: M.f/1
+const ELIXIR = Regex.new(r"^\s*(?:\(.+?\)\s+)?(\S+\.exs?):(\d+):\s*(.+)$").unwrap()
+// /src/a.go:12 +0x1d
+const GO = Regex.new(r"^\s*(\S.*\.go):(\d+)(?:\s+\+0x[0-9a-fA-F]+)?\s*$").unwrap()
+// thread 'main' panicked at src/main.rs:2:5:
+const PANIC = Regex.new(r"panicked at\s+(.+?\.rs):(\d+):(\d+)").unwrap()
+// at async f (/app/x.js:1:2), at /app/x.js:1:2, at ./src/main.rs:3:5
+const AT = Regex.new(r"^\s*at\s+(?:async\s+)?(?:(.+?)\s+\()?((?:file:/+)?(?:[A-Za-z]:)?[^():]+\.\w+):(\d+)(?::(\d+))?\)?\s*$").unwrap()
+// Anything else naming a source file and a line.
+const PLAIN = Regex.new(r"(?:^|[\s(])((?:[A-Za-z]:)?[\w./\\-]+\.(\w{1,6})):(\d+)(?::(\d+))?\b").unwrap()
+
+// The language of a file, by its ending.
+fn language_of(file: String) -> Option<String> {
+    let ending = file.slice(file.find_last(".").map(|i| i + 1).unwrap_or(0), file.len()).to_lower()
+    Some(LANGUAGES.find(|l| l.0 == ending)?.1)
+}
+
+// The folders of a Java-like symbol: `java.base/com.foo.Bar$In.run` is `com/foo`.
+fn package_folder(symbol: String) -> Option<String> {
+    let parts = symbol.slice(symbol.find_last("/").map(|i| i + 1).unwrap_or(0), symbol.len()).split(".")
+    if parts.len() > 2 { Some(parts.slice(0, parts.len() - 2).join("/")) } else { None }
+}
+
+// A group as a number of 32 bits. `\d` also takes digits that are not 0 to 9, which are none here.
+fn number(m: Match, group: Int) -> Option<Int> {
+    let text = m.groups[group]?
+    var n = 0
+    for i in 0..text.len() {
+        let b = text.byte_at(i)
+        if b < b'0' || b > b'9' { return None }
+        n = n * 10 + b - b'0'
+        if n > 4294967295 { return None }
+    }
+    Some(n)
+}
+
+// Without the blanks around it, those of all scripts.
+fn trimmed(text: String) -> String { trimmed_end(trimmed_start(text)) }
+
+fn trimmed_start(text: String) -> String {
+    var start = 0
+    while start < text.len() {
+        var end = start + 1
+        while end < text.len() && text.byte_at(end) & 0xC0 == 0x80 { end += 1 }
+        if !text.slice(start, end).is_whitespace() { break }
+        start = end
+    }
+    text.slice(start, text.len())
+}
+
+fn trimmed_end(text: String) -> String {
+    var end = text.len()
+    while end > 0 {
+        var start = end - 1
+        while start > 0 && text.byte_at(start) & 0xC0 == 0x80 { start -= 1 }
+        if !text.slice(start, end).is_whitespace() { break }
+        end = start
+    }
+    text.slice(0, end)
+}
+
+// The frame a line of a trace names, if any.
+pub fn parse_frame(line: String) -> Option<Frame> {
+    let text = trimmed_end(line)
+    let group = |m: Match, n: Int| m.groups[n].unwrap_or("")
+    let frame = |language: String, symbol: Option<String>, file: String, line: Option<Int>, column: Option<Int>| -> Option<Frame> {
+        let named = symbol.map(trimmed)
+        Some(Frame { language, symbol: if named == Some("") { None } else { named }, file: trimmed(file), folder_hint: None, line: line?, column })
+    }
+    if let Some(m) = JAVA.find(text) {
+        let (symbol, file) = (group(m, 1), group(m, 2))
+        var found = frame(language_of(file).unwrap_or("Java"), Some(symbol), file, number(m, 3), None)?
+        found.folder_hint = package_folder(symbol)
+        return Some(found)
+    }
+    if let Some(m) = CSHARP.find(text) { return frame(language_of(group(m, 2)).unwrap_or("C#"), m.groups[1], group(m, 2), number(m, 3), None) }
+    if let Some(m) = PYTHON.find(text) { return frame("Python", m.groups[3], group(m, 1), number(m, 2), None) }
+    if let Some(m) = SANITIZER.find(text) {
+        return frame(language_of(group(m, 2)).unwrap_or("C++"), m.groups[1], group(m, 2), number(m, 3), number(m, 4))
+    }
+    if let Some(m) = GDB.find(text) { return frame(language_of(group(m, 2)).unwrap_or("C++"), m.groups[1], group(m, 2), number(m, 3), None) }
+    if let Some(m) = PHP.find(text) { return frame("PHP", m.groups[3], group(m, 1), number(m, 2), None) }
+    if let Some(m) = DART.find(text) {
+        let file = match group(m, 2).strip_prefix("package:") {
+            Some(rest) => if let Some((_, inner)) = rest.split_once("/") { "lib/" + inner } else { rest }
+            None => group(m, 2)
+        }
+        return frame(language_of(file).unwrap_or("Dart"), m.groups[1], file, number(m, 3), number(m, 4))
+    }
+    if let Some(m) = RUBY.find(text) { return frame("Ruby", m.groups[3], group(m, 1), number(m, 2), None) }
+    if let Some(m) = ELIXIR.find(text) { return frame("Elixir", m.groups[3], group(m, 1), number(m, 2), None) }
+    if let Some(m) = GO.find(text) { return frame("Go", None, group(m, 1), number(m, 2), None) }
+    if let Some(m) = PANIC.find(text) { return frame("Rust", None, group(m, 1), number(m, 2), number(m, 3)) }
+    if let Some(m) = AT.find(text) {
+        let file = group(m, 2)
+        let bare = match file.strip_prefix("file:///") {
+            // file:///C:/x on Windows, file:///x elsewhere.
+            Some(rest) => if rest.len() > 1 && rest.byte_at(1) == b':' { rest } else { "/" + rest }
+            None => file
+        }
+        return frame(language_of(bare).unwrap_or("JavaScript"), m.groups[1], bare, number(m, 3), number(m, 4))
+    }
+    let m = PLAIN.find(text)?
+    frame(language_of(group(m, 1))?, None, group(m, 1), number(m, 3), number(m, 4))
+}
+
+const ANSI = Regex.new(r"\x1b\[[0-9;]*[A-Za-z]").unwrap()
+const QUOTE = Regex.new(r"^(?:>\s?)+").unwrap()
+const STAMP = Regex.new(r"^\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s*(?:\[[^\]]*\]\s*)?(?:(?:TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|SEVERE)\b:?\s*)?(?:\[[^\]]*\]\s*)?").unwrap()
+
+// Takes off what logging adds before each line, and quoting and colors.
+fn strip_decoration(line: String) -> String { STAMP.replace(QUOTE.replace(ANSI.replace(line, ""), ""), "") }
+
+const LINE_WORD = Regex.new(r":(?:line|Zeile|ligne|línea)\s+\d+").unwrap()
+
+fn count(text: String, part: String) -> Int { text.split(part).len() - 1 }
+
+// Whether a line is a frame cut short by wrapping, which the next line finishes. If so, whether a space belongs between them.
+fn cut_short(line: String, after: String) -> Option<Bool> {
+    let text = trimmed(line)
+    let next = trimmed(after)
+    if next.is_empty() { return None }
+    if text.starts_with("at ") {
+        let csharp_path = text.contains(" in ") && !LINE_WORD.matches(text)
+        if count(text, "(") > count(text, ")") || csharp_path { return Some(false) }
+        // The file was pushed onto the next line whole.
+        if next.starts_with("(") && !text.contains("(") { return Some(false) }
+    }
+    if text.starts_with("File \"") {
+        if count(text, "\"") == 1 { return Some(false) }
+        if text.ends_with(",") || text.ends_with(", in") || text.ends_with(", line") { return Some(true) }
+    }
+    None
+}
+
+const ESCAPED = Regex.new(r"\\n\s*(?:\\t)?\s*(?:at |File )").unwrap()
+const BREAKS = Regex.new(r"\s+at\s+[\w.$<>/@-]+\(").unwrap()
+
+// Puts a trace back as it was printed. Gives its lines, and how many changed beyond the decoration that every line loses.
+pub fn repair(trace: String) -> (String[], Int) {
+    var repaired = 0
+    var text = trace.replace("\r\n", "\n")
+    // Escaped inside a JSON log line.
+    if ESCAPED.matches(text) {
+        repaired += 1
+        text = text.replace(r"\r\n", "\n").replace(r"\n", "\n").replace(r"\t", "\t").replace("\\\"", "\"")
+    }
+    var lines: String[] = []
+    for raw in text.lines() {
+        let line = strip_decoration(raw)
+        // A trace flattened onto one line: a new frame at each ` at x(`.
+        let starts = BREAKS.find_all(line)
+        var from = 0
+        if starts.len() >= 2 {
+            repaired += starts.len()
+            for m in starts {
+                lines.push(line.slice(from, m.start))
+                from = m.start
+            }
+        }
+        lines.push(line.slice(from, line.len()))
+    }
+    var out: String[] = []
+    var joined = 0
+    for line in lines {
+        let glue = if joined < 4 && !out.is_empty() { cut_short(out[out.len() - 1], line) } else { None }
+        if let Some(space) = glue {
+            let last = trimmed_end(out.pop())
+            out.push(last + (if space { " " } else { "" }) + trimmed(line))
+            joined += 1
+            repaired += 1
+        } else {
+            out.push(line)
+            joined = 0
+        }
+    }
+    (out, repaired)
+}
+
+test "frames" {
+    let java = parse_frame("\tat com.foo.Bar$Inner.baz(Bar.java:12) ~[app.jar:1.0]").unwrap()
+    assert(java.language == "Java" && java.file == "Bar.java" && java.line == 12 && java.folder_hint == Some("com/foo"))
+    let js = parse_frame("    at async run (/app/src/x.js:10:5)").unwrap()
+    assert(js.symbol == Some("run") && js.column == Some(5))
+    assert(parse_frame("    at file:///C:/app/z.mjs:4:1").unwrap().file == "C:/app/z.mjs")
+    assert(parse_frame("version 1.2:3").is_none())
+    assert(parse_frame("a.zig:99999999999").is_none())
+}
+
+test "wrapped lines" {
+    let (lines, n) = repair("at com.foo.Bar.baz(Bar.ja\nva:12)\n> 2026-10-31 12:00:00,123 ERROR [main] boom")
+    assert(lines == ["at com.foo.Bar.baz(Bar.java:12)", "boom"] && n == 1)
+}

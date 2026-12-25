@@ -14,7 +14,7 @@ with large files, and with a component that has many functions instead of one. C
 ## Run it
 
 It needs Rust, a C compiler and CM in the version that [cm-version](cm-version) names, built from that version in the CM
-repository (0.24.3 is `c7a281e`). Tested on Linux x64 only.
+repository (0.24.4 is `0aa0e1a`). Tested on Linux x64 only.
 
 ```sh
 CM=/path/to/cm sh test.sh                                              # the first time also builds coiman-core, some minutes
@@ -30,13 +30,11 @@ Records, cells and their places, the columns' widths, the guess of a header and 
   `SEED=2 cargo test` tries others.
 - For files that are longer than the part that widths are taken from, and with tables that go to another thread.
 
-One difference is known. CM 0.24.3 writes a Greek capital sigma at the end of a word as `σ` instead of `ς` if a letter without upper and lower case
-follows, as in `ΑΣ日`. That can change a filter or an order. It is fixed in CM's repository in `2c20379`, and in no version yet.
-
 ## What it found
 
 - **In Coiman:** the filter found nothing if it had a quote in it, because a quote in a cell is written twice in the file. Fixed in Rust, and in CM the same way.
-- **In CM:** the sigma above.
+- **In CM:** a Greek capital sigma at the end of a word became `σ` instead of `ς` in lower case if a letter without upper and lower case follows, as in
+  `ΑΣ日`. Fixed in 0.24.4.
 
 ## Speed
 

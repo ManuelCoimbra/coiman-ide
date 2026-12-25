@@ -22,9 +22,8 @@ impl Random {
     }
 }
 
-/// Without a Greek capital sigma at the end of a word: CM 0.24.3 writes a few of them otherwise in lower case.
-const FILTERS: [&str; 13] =
-    ["", "a", " A ", "é", "É", "\"", "say \"h", "\"\"", "1", "-", ",", "\u{a0}x\u{2003}", "none"];
+const FILTERS: [&str; 14] =
+    ["", "a", " A ", "é", "É", "\"", "say \"h", "\"\"", "1", "-", ",", "\u{a0}x\u{2003}", "ΑΣ", "none"];
 
 /// Everything that both can tell about a file.
 fn same(text: &str, delimiter: u8) {
@@ -103,7 +102,7 @@ fn random_texts() {
         " ",
         "\u{a0}",
         "\u{2003}",
-        "Σ1",
+        "ΑΣ",
         "İ",
         "say \"\"hi\"\"",
         "x,y\n",

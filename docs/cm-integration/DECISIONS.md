@@ -304,6 +304,44 @@ It shows what CM costs when there is much to do, and how a value of CM lives in 
 ### References
 [experiments/cm-table](../../experiments/cm-table/README.md)
 
+## DEC-019. Stack traces and `dbg!` in CM, as a trial
+
+- Status: Approved
+- Date: 2026-12-25
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The next two of the [candidates](CANDIDATES.md) are small and belong together. Traces need regular expressions, which no trial had used from Rust.
+
+### Decision
+What reads text in `launch/stacktrace.rs`, and all of `launch/dbgout.rs`, is written in CM as a trial, in `experiments/cm-launch`, and called from
+Rust. Coiman keeps its own, and nothing of the product depends on CM.
+
+- Scope: repairing traces, finding frames, reading the values of `dbg!`, and taking its calls out. Which file a frame means stays in Rust.
+- Interfaces: Coiman's functions.
+- Tests: the same texts for both, every result compared.
+- Metrics: the time for one trace and for long logs, and the time to build.
+- Risks: as for DEC-017.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+CSS (`language/css.rs`): three times as large.
+
+### Rationale
+It tests CM's regular expressions with patterns that somebody else needed.
+
+### Consequences
+- All 17 patterns work in CM as they are, with the same result for each text tried.
+- For one trace CM is faster, because its patterns are ready sooner. For long logs it takes 2 to 6 times as long
+  ([results](../../experiments/cm-launch/README.md)).
+- It found one way to crash Coiman, and made small closures in CM faster.
+- CM's regular expressions cost each optimized build 3 s in the C compiler. A program with several components in CM has them once only if they are one
+  library.
+
+### References
+[experiments/cm-launch](../../experiments/cm-launch/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -334,3 +372,4 @@ It shows what CM costs when there is much to do, and how a value of CM lives in 
 | 2026-12-25 | Added [CANDIDATES.md](CANDIDATES.md), what could be ported next |
 | 2026-12-25 | Added DEC-017, approved: Emmet in CM as a trial |
 | 2026-12-25 | Added DEC-018, approved: CSV tables in CM as a trial |
+| 2026-12-25 | Added DEC-019, approved: stack traces and `dbg!` in CM as a trial |

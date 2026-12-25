@@ -25,7 +25,8 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 - The second stage works on Linux: [experiments/cm-buffer](../../experiments/cm-buffer/README.md). DEC-015 says what follows from it: Coiman keeps its buffer in Rust, and CM gets functions that Rust can call. CM has them since 0.19.13, and the buffer was called from Rust and measured.
 - Vim mode is written in CM too, as a trial that Coiman does not use (DEC-016): [its results](../../experiments/cm-buffer/README.md#vim-mode).
 - Emmet is written in CM and called from Rust, as a trial that Coiman does not use (DEC-017): [experiments/cm-emmet](../../experiments/cm-emmet/README.md).
-- So is the table of CSV files (DEC-018): [experiments/cm-table](../../experiments/cm-table/README.md).
+- So are the table of CSV files (DEC-018), [experiments/cm-table](../../experiments/cm-table/README.md), and stack traces with the output of
+  `dbg!` (DEC-019), [experiments/cm-launch](../../experiments/cm-launch/README.md).
 - The current Coiman architecture remains based on a Cargo workspace.
 - Logic that does not depend on the graphical interface belongs in `crates/coiman-core`.
 - The Rust search and replace engine is located at `crates/coiman-core/src/editor/find.rs`.
@@ -39,4 +40,4 @@ Do not treat protocol examples as an existing implementation. Do not add CM to t
 
 ## Where it stands
 
-The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo, is written and measured, in CM alone and called from Rust (DEC-015). Both stages were tried on Linux x64 only. Three further components followed (Phase 5): Vim mode in CM alone (DEC-016), and Emmet (DEC-017) and CSV tables (DEC-018), called from Rust. Nothing more is chosen: each needs a decision of its own, and [CANDIDATES.md](CANDIDATES.md) lists what there is. Keep the existing Rust implementation unchanged.
+The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo, is written and measured, in CM alone and called from Rust (DEC-015). Both stages were tried on Linux x64 only. Four further components followed (Phase 5): Vim mode in CM alone (DEC-016), and Emmet (DEC-017), CSV tables (DEC-018) and stack traces (DEC-019), called from Rust. Nothing more is chosen: each needs a decision of its own, and [CANDIDATES.md](CANDIDATES.md) lists what there is. Keep the existing Rust implementation unchanged.

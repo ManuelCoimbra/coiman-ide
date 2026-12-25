@@ -21,9 +21,10 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`cm-buffer/`](cm-buffer/README.md) | The second stage: the text buffer and undo, called from Rust; and Vim mode, in CM alone |
 | [`cm-emmet/`](cm-emmet/README.md) | Emmet, called from Rust (DEC-017) |
 | [`cm-table/`](cm-table/README.md) | The table of CSV files, called from Rust (DEC-018) |
+| [`cm-launch/`](cm-launch/README.md) | Stack traces and the output of `dbg!`, called from Rust (DEC-019) |
 | [`cm-extensions/`](cm-extensions/README.md) | No stage of the pilot: runs Coiman's extensions from CM, through the C interface of wasmtime |
 
-Both stages are done. DEC-014 and DEC-015 say what follows from them, DEC-016 is about Vim mode, DEC-017 about Emmet, and DEC-018 about CSV tables.
+Both stages are done. DEC-014 and DEC-015 say what follows from them, DEC-016 is about Vim mode, DEC-017 about Emmet, DEC-018 about CSV tables, and DEC-019 about stack traces.
 
 ## Recommended structure
 
