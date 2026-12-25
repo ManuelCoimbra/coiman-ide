@@ -1,0 +1,57 @@
+// Tables as a library: what Rust calls. `rust/src/lib.rs` has the other side.
+
+import table.{Field, Table}
+import table
+
+@export("C")
+fn table_parse(text: String, delimiter: Int) -> Table { Table.parse(text, delimiter) }
+
+@export("C")
+fn table_records(t: Table) -> Int { t.records() }
+
+@export("C")
+fn table_columns(t: Table) -> Int { t.columns }
+
+@export("C")
+fn table_uneven(t: Table) -> Int { t.uneven }
+
+@export("C")
+fn table_unclosed_quote(t: Table) -> Bool { t.unclosed_quote }
+
+@export("C")
+fn table_line_of(t: Table, record: Int) -> Option<Int> { t.line_of(record) }
+
+@export("C")
+fn table_cells(t: Table, record: Int) -> String[] { t.cells(record) }
+
+// Whether there is such a cell. `place` gets where it starts and ends.
+@export("C")
+fn table_cell_range(t: Table, record: Int, column: Int, place: *Int) -> Bool {
+    let Some((start, end)) = t.cell_range(record, column) else { return false }
+    place.write([start, end])
+    true
+}
+
+@export("C")
+fn table_first_row_is_header(t: Table) -> Bool { t.first_row_is_header() }
+
+@export("C")
+fn table_column_widths(t: Table) -> Int[] { t.column_widths() }
+
+// Not sorted if `column` is -1.
+@export("C")
+fn table_view(t: Table, first: Int, filter: String, column: Int, descending: Bool) -> UInt32[] {
+    t.view(first, filter, if column < 0 { None } else { Some((column, descending)) })
+}
+
+@export("C")
+fn table_detect_delimiter(text: String, extension: String) -> Int { table.detect_delimiter(text, extension) }
+
+@export("C")
+fn table_quote_cell(value: String, delimiter: Int) -> String { table.quote_cell(value, delimiter) }
+
+@export("C")
+fn table_colored_fields(text: String, delimiter: Int) -> Field[][] { table.colored_fields(text, delimiter) }
+
+@export("C")
+fn table_field_ranges(line: String, delimiter: Int) -> Field[] { table.field_ranges(line, delimiter) }

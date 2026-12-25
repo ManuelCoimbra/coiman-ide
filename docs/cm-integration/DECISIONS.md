@@ -267,6 +267,43 @@ It shows the whole way of a component that Coiman could use: CM code, C, Rust, a
 ### References
 [experiments/cm-emmet](../../experiments/cm-emmet/README.md)
 
+## DEC-018. CSV tables in CM, as a trial
+
+- Status: Approved
+- Date: 2026-12-25
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+Emmet (DEC-017) works on short texts through one function. The next of the [candidates](CANDIDATES.md) reads files of any size and is asked for
+its cells while a table is on the screen.
+
+### Decision
+The table reader is written in CM as a trial, in `experiments/cm-table`, and called from Rust. Coiman keeps `table.rs`, and nothing of the
+product depends on CM.
+
+- Scope: `crates/coiman-core/src/data/table.rs`, without the names of delimiters and of file types.
+- Interfaces: the functions of Coiman's, with a table that stays in CM and that Rust only has a pointer to.
+- Tests: the same files for both, every result compared.
+- Metrics: the time with a million rows, the memory, and the time to build.
+- Risks: as for DEC-017.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+Stack traces (`launch/stacktrace.rs`): they test CM's regular expressions, but say little about speed.
+
+### Rationale
+It shows what CM costs when there is much to do, and how a value of CM lives in a Rust program.
+
+### Consequences
+- A million rows are read in 61 ms, against 43 ms in Rust, and sorted in half a second, about twice as long as in Rust
+  ([results](../../experiments/cm-table/README.md)). For the 50 rows on the screen both need a hundredth of a millisecond.
+- It found that Coiman's filter never matched text with a quote in it, and a mistake with a Greek letter in CM. Both are fixed.
+- Text is copied on its way to CM. An interface should give a large text once and not for each question.
+
+### References
+[experiments/cm-table](../../experiments/cm-table/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -296,3 +333,4 @@ It shows the whole way of a component that Coiman could use: CM code, C, Rust, a
 | 2026-12-25 | Added DEC-016, approved: Vim mode in CM as a trial |
 | 2026-12-25 | Added [CANDIDATES.md](CANDIDATES.md), what could be ported next |
 | 2026-12-25 | Added DEC-017, approved: Emmet in CM as a trial |
+| 2026-12-25 | Added DEC-018, approved: CSV tables in CM as a trial |

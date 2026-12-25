@@ -1,0 +1,322 @@
+// CSV and TSV as a table, as in `crates/coiman-core/src/data/table.rs`: a record's place in the text is kept, and its cells are
+// read when they are needed.
+
+// Records looked at for column widths, at each end.
+const WIDTH_SAMPLE = 1000
+
+// Fields on a line, outside quotes.
+fn count_on_line(line: String, delimiter: Int) -> Int {
+    var quoted = false
+    var count = 0
+    for i in 0..line.len() {
+        let b = line.byte_at(i)
+        if b == b'"' { quoted = !quoted } else if b == delimiter && !quoted { count += 1 }
+    }
+    count
+}
+
+// The first lines that are not blank, at most 50.
+fn first_lines(text: String) -> String[] {
+    var found: String[] = []
+    var at = 0
+    while at < text.len() && found.len() < 50 {
+        let end = at + text.slice(at, text.len()).find("\n").unwrap_or(text.len() - at)
+        let line = text.slice(at, end)
+        if !trimmed(line).is_empty() { found.push(line) }
+        at = end + 1
+    }
+    found
+}
+
+// The delimiter that splits the first lines most evenly, as a byte.
+pub fn detect_delimiter(text: String, extension: String) -> Int {
+    if extension == "tsv" || extension == "tab" { return b'\t' }
+    let lines = first_lines(text)
+    if lines.is_empty() { return b',' }
+    var best = (b',', 0, 0)
+    for d in [b',', b';', b'\t', b'|'] {
+        let counts = lines.map(|l| count_on_line(l, d))
+        let first = counts[0]
+        if first == 0 { continue }
+        let same = counts.filter(|c| c == first).len()
+        if same > best.1 || (same == best.1 && first >= best.2) { best = (d, same, first) }
+    }
+    best.0
+}
+
+// The text without the blanks around it, those of all scripts.
+fn trimmed(text: String) -> String {
+    let plain = |b: Int| b > b' ' && b < 0x7F
+    if text.is_empty() || (plain(text.byte_at(0)) && plain(text.byte_at(text.len() - 1))) { return text }
+    let chars = text.chars()
+    var (start, end) = (0, chars.len())
+    while start < end && chars[start].is_whitespace() { start += 1 }
+    while start < end && chars[end - 1].is_whitespace() { end -= 1 }
+    chars.slice(start, end).join("")
+}
+
+// The number that a text is, as Rust reads it: `to_float` also takes `0x1F` and what `strtod` calls a NaN.
+fn number(text: String) -> Option<Float> {
+    for i in 0..text.len() {
+        let b = text.byte_at(i)
+        if !((b >= b'0' && b <= b'9') || b == b'.' || b == b'-' || b == b'+' || b == b'e' || b == b'E') { return None }
+    }
+    text.to_float()
+}
+
+// Those numbers, and the words that Rust also takes for one.
+fn reads_as_number(text: String) -> Bool {
+    if number(text).is_some() { return true }
+    let word = text.strip_prefix("-").unwrap_or(text.strip_prefix("+").unwrap_or(text))
+    word.len() <= 8 && ["inf", "infinity", "nan"].contains(word.to_lower())
+}
+
+// A CSV file's records.
+pub struct Table {
+    text: String,
+    delimiter: Int,
+    // Where each record starts and ends, in bytes.
+    starts: Int[],
+    ends: Int[],
+    // The line each record starts on, from 0.
+    lines: UInt32[],
+    // The most fields in a record.
+    pub columns: Int,
+    // Records with a different number of fields than the first.
+    pub uneven: Int,
+    // The text ends inside a quote, so the last record may have swallowed others.
+    pub unclosed_quote: Bool,
+}
+
+// How a cell sorts: numbers by value, before words, with empty cells last.
+enum SortKey { Number(Float), Word(String), Empty }
+
+impl Table {
+    pub fn parse(text: String, delimiter: Int) -> Table {
+        var t = Table { text, delimiter, starts: [], ends: [], lines: [], columns: 0, uneven: 0, unclosed_quote: false }
+        var expected = 0
+        var (start, line, start_line, fields, quoted) = (0, 0, 0, 1, false)
+        for at in 0..text.len() + 1 {
+            let last = at == text.len()
+            let b = if last { b'\n' } else { text.byte_at(at) }
+            if b == b'"' {
+                quoted = !quoted
+            } else if b == b'\n' {
+                line += 1
+                if quoted && !last { continue }
+                let end = if at > start && text.byte_at(at - 1) == b'\r' { at - 1 } else { at }
+                if end > start {
+                    t.starts.push(start)
+                    t.ends.push(end)
+                    t.lines.push(UInt32(start_line))
+                    if fields > t.columns { t.columns = fields }
+                    if expected == 0 { expected = fields } else if fields != expected { t.uneven += 1 }
+                }
+                start = at + 1
+                start_line = line
+                fields = 1
+            } else if b == delimiter && !quoted {
+                fields += 1
+            }
+        }
+        t.unclosed_quote = quoted
+        t
+    }
+
+    // All records, the first row included.
+    pub fn records(self) -> Int { self.starts.len() }
+
+    pub fn line_of(self, record: Int) -> Option<Int> { self.lines.get(record).map(|l| Int(l)) }
+
+    fn record(self, index: Int) -> String { self.text.slice(self.starts[index], self.ends[index]) }
+
+    // A record's fields, unquoted.
+    pub fn cells(self, record: Int) -> String[] {
+        if record < 0 || record >= self.records() { return [] }
+        split_record(self.record(record), self.delimiter)
+    }
+
+    // Where a cell is in the text, in bytes, quotes included.
+    pub fn cell_range(self, record: Int, column: Int) -> Option<(Int, Int)> {
+        if record < 0 || record >= self.records() { return None }
+        let end = self.ends[record]
+        var (start, quoted, field) = (self.starts[record], false, 0)
+        for at in start..end {
+            let b = self.text.byte_at(at)
+            if b == b'"' {
+                quoted = !quoted
+            } else if b == self.delimiter && !quoted {
+                if field == column { return Some((start, at)) }
+                field += 1
+                start = at + 1
+            }
+        }
+        if field == column { Some((start, end)) } else { None }
+    }
+
+    // Whether the first record reads as column names: none of it is a number, and there is something for it to name.
+    pub fn first_row_is_header(self) -> Bool {
+        self.records() > 1 && self.cells(0).all(|c| !c.is_empty() && !reads_as_number(trimmed(c)))
+    }
+
+    // Widths in characters that suit each column, from the first records and the last: numbers and ids tend to grow down a file.
+    pub fn column_widths(self) -> Int[] {
+        var widths: Int[] = []
+        for _ in 0..self.columns { widths.push(4) }
+        let head = if self.records() < WIDTH_SAMPLE { self.records() } else { WIDTH_SAMPLE }
+        let tail = if self.records() - WIDTH_SAMPLE > head { self.records() - WIDTH_SAMPLE } else { head }
+        for record in 0..self.records() {
+            if record >= head && record < tail { continue }
+            for (i, cell) in self.cells(record).indexed() {
+                let count = cell.char_count()
+                let width = if count > 40 { 40 } else { count }
+                if width > widths[i] { widths[i] = width }
+            }
+        }
+        widths
+    }
+
+    // The records to show, in order: those from `first` on that have `filter` in a cell, ignoring case, and sorted by a column if
+    // asked, which can be descending.
+    pub fn view(self, first: Int, filter: String, sort: Option<(Int, Bool)>) -> UInt32[] {
+        let needle = trimmed(filter).to_lower()
+        // A quote in a cell is written twice, so the text of the record says nothing then.
+        let direct = !needle.contains("\"")
+        var kept: UInt32[] = []
+        for r in first..self.records() {
+            let shown = needle.is_empty() || ((!direct || self.record(r).to_lower().contains(needle)) && self.cells(r).any(|c| c.to_lower().contains(needle)))
+            if shown { kept.push(UInt32(r)) }
+        }
+        let Some((column, descending)) = sort else { return kept }
+        var keyed = kept.map(|r| (sort_key(self.cells(Int(r)).get(column).unwrap_or("")), r))
+        keyed.sort_by(|a, b| comes_before(a.0, b.0, descending))
+        keyed.map(|k| k.1)
+    }
+}
+
+// Beyond it is only infinity.
+const LARGEST = 1.7976931348623157e308
+
+fn sort_key(cell: String) -> SortKey {
+    let text = trimmed(cell)
+    if text.is_empty() { return SortKey.Empty }
+    match number(text) {
+        Some(n) if n >= -LARGEST && n <= LARGEST => SortKey.Number(n)
+        _ => SortKey.Word(text.to_lower())
+    }
+}
+
+fn comes_before(a: SortKey, b: SortKey, descending: Bool) -> Bool {
+    match (a, b) {
+        // Wherever the sort goes, gaps stay at the end.
+        (Empty, _) => false
+        (_, Empty) => true
+        (Number(x), Number(y)) => if descending { less(y, x) } else { less(x, y) }
+        (Number(_), Word(_)) => !descending
+        (Word(_), Number(_)) => descending
+        (Word(x), Word(y)) => if descending { y < x } else { x < y }
+    }
+}
+
+// With -0 before 0.
+fn less(x: Float, y: Float) -> Bool { x < y || (x == 0.0 && y == 0.0 && 1.0 / x < 1.0 / y) }
+
+// A record's fields: quotes group, and a doubled quote is a quote.
+fn split_record(record: String, delimiter: Int) -> String[] {
+    var out: String[] = []
+    // What the cell has so far, without what is from `start` on.
+    var cell = ""
+    var (start, quoted, i) = (0, false, 0)
+    while i < record.len() {
+        let b = record.byte_at(i)
+        if b == b'"' {
+            // The second one of two stays.
+            let twice = quoted && i + 1 < record.len() && record.byte_at(i + 1) == b'"'
+            if i > start { cell += record.slice(start, i) }
+            start = i + 1
+            if twice { i += 1 } else { quoted = !quoted }
+        } else if b == delimiter && !quoted {
+            out.push(if cell.is_empty() { record.slice(start, i) } else { cell + record.slice(start, i) })
+            cell = ""
+            start = i + 1
+        }
+        i += 1
+    }
+    out.push(if cell.is_empty() { record.slice(start, i) } else { cell + record.slice(start, i) })
+    out
+}
+
+// A value as it is written in a cell: quoted if it has to be.
+pub fn quote_cell(value: String, delimiter: Int) -> String {
+    for i in 0..value.len() {
+        let b = value.byte_at(i)
+        if b == delimiter || b == b'"' || b == b'\n' || b == b'\r' { return "\"" + value.replace("\"", "\"\"") + "\"" }
+    }
+    value
+}
+
+// A field on a line, for coloring: where it is in characters, without its delimiter, and its column.
+@repr(C)
+pub struct Field { pub start: Int, pub end: Int, pub column: Int }
+
+// The fields of a line that starts in the column `column`, in a quote if `quoted`, which is changed to what is so at its end.
+fn fields_of(line: String, delimiter: Int, column: Int, var quoted: Bool) -> Field[] {
+    var fields: Field[] = []
+    var (start, at) = (0, 0)
+    for i in 0..line.len() {
+        let b = line.byte_at(i)
+        // Not the first byte of a character.
+        if b & 0xC0 == 0x80 { continue }
+        if b == b'"' {
+            quoted = !quoted
+        } else if b == delimiter && !quoted {
+            fields.push(Field { start, end: at, column: column + fields.len() })
+            start = at + 1
+        }
+        at += 1
+    }
+    fields.push(Field { start, end: at, column: column + fields.len() })
+    fields
+}
+
+// Each line's fields. It follows a quoted cell across lines, so what comes after it keeps its column.
+pub fn colored_fields(text: String, delimiter: Int) -> Field[][] {
+    var (quoted, column) = (false, 0)
+    var out: Field[][] = []
+    for line in text.lines() {
+        let fields = fields_of(line, delimiter, column, var quoted)
+        column = if quoted { column + fields.len() - 1 } else { 0 }
+        out.push(fields)
+    }
+    out
+}
+
+// The fields on one line.
+pub fn field_ranges(line: String, delimiter: Int) -> Field[] {
+    var quoted = false
+    fields_of(line, delimiter, 0, var quoted)
+}
+
+test "records, cells and their places" {
+    let text = "a,\"b,c\",\"say \"\"hi\"\"\"\r\n\"two\nlines\",x\n\nz,z,z"
+    let t = Table.parse(text, b',')
+    assert(t.records() == 3 && t.columns == 3 && t.uneven == 1 && !t.unclosed_quote)
+    assert(t.cells(0) == ["a", "b,c", "say \"hi\""] && t.cells(1) == ["two\nlines", "x"] && t.cells(9) == [])
+    assert(t.line_of(2) == Some(4))
+    let (start, end) = t.cell_range(0, 1).unwrap()
+    assert(text.slice(start, end) == "\"b,c\"")
+    assert(Table.parse("a,\"b\nc,d\n", b',').unclosed_quote)
+}
+
+test "filtering and sorting" {
+    let t = Table.parse("h\n10\n9\n\"\"\nabc\n-1\n\"say \"\"hi\"\"\"\n", b',')
+    assert(t.view(1, "", Some((0, false))).map(|r| Int(r)) == [5, 2, 1, 4, 6, 3])
+    assert(t.view(1, "", Some((0, true))).map(|r| Int(r)) == [6, 4, 1, 2, 5, 3])
+    assert(t.view(0, " Say \"H", None).map(|r| Int(r)) == [6])
+}
+
+test "delimiters" {
+    assert(detect_delimiter("a;b;c\n1,5;2,5;3\n", "csv") == b';')
+    assert(detect_delimiter("just words\n", "csv") == b',')
+    assert(quote_cell("say \"x\"", b';') == "\"say \"\"x\"\"\"")
+}

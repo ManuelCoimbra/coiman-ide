@@ -20,6 +20,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   there is none after them, and the cursor is where Vim has it after pasting text of several lines.
 - **Emmet: Tab after a line with thousands of brackets no longer ends Coiman.** An abbreviation has at most 10,000 bytes and 100 levels
   now.
+- **Table view: a filter with a quote in it finds something.** In the file a quote in a cell is written twice, which the filter did not expect.
 
 ## [0.11.2] - 2026-12-25
 

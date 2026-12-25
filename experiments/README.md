@@ -20,9 +20,10 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`cm-find/`](cm-find/README.md) | The first stage of the pilot (DEC-013): the search of `crates/coiman-core/src/editor/find.rs`, in a process of its own |
 | [`cm-buffer/`](cm-buffer/README.md) | The second stage: the text buffer and undo, called from Rust; and Vim mode, in CM alone |
 | [`cm-emmet/`](cm-emmet/README.md) | Emmet, called from Rust (DEC-017) |
+| [`cm-table/`](cm-table/README.md) | The table of CSV files, called from Rust (DEC-018) |
 | [`cm-extensions/`](cm-extensions/README.md) | No stage of the pilot: runs Coiman's extensions from CM, through the C interface of wasmtime |
 
-Both stages are done. DEC-014 and DEC-015 say what follows from them, DEC-016 is about Vim mode, and DEC-017 about Emmet.
+Both stages are done. DEC-014 and DEC-015 say what follows from them, DEC-016 is about Vim mode, DEC-017 about Emmet, and DEC-018 about CSV tables.
 
 ## Recommended structure
 

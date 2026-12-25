@@ -171,11 +171,13 @@ impl Table {
     /// cell, ignoring case, and sorted by a column if asked.
     pub fn view(&self, first: usize, filter: &str, sort: Option<(usize, bool)>) -> Vec<u32> {
         let needle = filter.trim().to_lowercase();
+        // A quote in a cell is written twice, so the record's text says nothing then.
+        let direct = !needle.contains('"');
         let mut kept: Vec<u32> = (first..self.records())
             .filter(|r| {
                 needle.is_empty() || {
                     let (a, b) = self.ranges[*r];
-                    self.text[a..b].to_lowercase().contains(&needle)
+                    (!direct || self.text[a..b].to_lowercase().contains(&needle))
                         && self.cells(*r).iter().any(|c| c.to_lowercase().contains(&needle))
                 }
             })
@@ -393,6 +395,10 @@ mod tests {
         assert_eq!(t.view(1, "none", None), Vec::<u32>::new());
         // A delimiter isn't a value.
         assert_eq!(t.view(1, "e,1", None), Vec::<u32>::new());
+        // A quote in a cell is written twice.
+        let t = table("h\n\"say \"\"hi\"\" now\"\nhi\n");
+        assert_eq!(t.view(1, "say \"HI", None), [1]);
+        assert_eq!(t.view(1, "\"\"", None), Vec::<u32>::new());
     }
 
     #[test]
