@@ -45,6 +45,10 @@ See docs/RIGHT-TO-LEFT.md.
 Another, in `src/text/font_face.rs` (`rasterize_color_glyph`): a color glyph wider than two letters,
 as the flag of Qatar is, has room for its whole width. It was cut off on the right.
 
+A third, in `src/text/emoji.rs` and `src/text/family.rs`: emojis are taken from a font with colors, even if one
+without is before it, and signs that have an emoji form (▶, ⚠, ❤) from one without, unless U+FE0F or a skin tone
+follows. The lists are those of Unicode 17.
+
 ## oxc_data_structures 0.156.0
 
 A part of oxc, which turns TSX into JavaScript for React Preview. License: MIT, as the original

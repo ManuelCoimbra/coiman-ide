@@ -9,6 +9,7 @@ pub mod document;
 pub mod edit_ops;
 pub mod editorconfig;
 pub mod emmet;
+pub mod emoji;
 pub mod encoding;
 pub mod find;
 pub mod generate;

@@ -2,6 +2,7 @@ use alloc::collections::BTreeMap;
 
 use crate::text::{
     FontFamily,
+    emoji::Look,
     face_store::{FaceStore, FontFaceKey},
     font_provider::FontProviders,
 };
@@ -31,6 +32,10 @@ pub(crate) struct Family {
     /// Location-independent (fallback choice depends only on charmap support,
     /// not on variation coordinates).
     face_cache: ahash::HashMap<char, FontFaceKey>,
+
+    /// Coiman: the same for characters with an emoji form, by how they are to look.
+    /// `None` where no face of that kind has the character.
+    emoji_cache: ahash::HashMap<(char, Look), Option<FontFaceKey>>,
 
     /// Lazily calculated: every supported char, and the names of the faces that have it.
     characters: Option<BTreeMap<char, Vec<String>>>,
@@ -69,6 +74,7 @@ impl Family {
             name: name.clone(),
             chain,
             face_cache: Default::default(),
+            emoji_cache: Default::default(),
             characters: None,
         }
     }
@@ -114,6 +120,21 @@ impl Family {
         let Some(base_char) = cluster.chars().next() else {
             return self.notdef_face();
         };
+        // Coiman: emojis come from a font with colors, whatever fonts are before it, and signs
+        // that are only sometimes emojis from one without.
+        if !base_char.is_ascii() || cluster.len() > 1 {
+            let look = Look::of(cluster);
+            if look != Look::Other {
+                let chain = &self.chain;
+                let found = *self
+                    .emoji_cache
+                    .entry((base_char, look))
+                    .or_insert_with(|| Self::find_look_in(chain, base_char, look, faces));
+                if let Some(font_key) = found {
+                    return font_key;
+                }
+            }
+        }
         if let Some(font_key) = self.face_cache.get(&base_char) {
             return *font_key;
         }
@@ -163,6 +184,7 @@ impl Family {
         let key = providers.discover(faces, &self.name, cluster)?;
         if !self.chain.contains(&key) {
             self.chain.push(key);
+            self.emoji_cache.clear();
             self.characters = None;
         }
         Some(key)
@@ -185,6 +207,20 @@ impl Family {
             faces
                 .get_mut(key)
                 .is_some_and(|face| face.glyph_id_resolution(c).is_some())
+        })
+    }
+
+    /// Coiman: the first of `chain` that has `c`, among those with or without colored glyphs.
+    fn find_look_in(
+        chain: &[FontFaceKey],
+        c: char,
+        look: Look,
+        faces: &mut FaceStore,
+    ) -> Option<FontFaceKey> {
+        chain.iter().copied().find(|&key| {
+            faces.get_mut(key).is_some_and(|face| {
+                face.is_colored() == (look == Look::Emoji) && face.glyph_id_resolution(c).is_some()
+            })
         })
     }
 

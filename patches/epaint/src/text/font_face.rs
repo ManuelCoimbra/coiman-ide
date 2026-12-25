@@ -638,6 +638,14 @@ impl FontFace {
         &self.font.borrow_dependent().skrifa
     }
 
+    /// Coiman: whether the font has colored glyphs.
+    pub(crate) fn is_colored(&self) -> bool {
+        core::cfg_select! {
+            feature = "color_fonts" => { self.font.borrow_dependent().has_color_glyphs }
+            _ => { false }
+        }
+    }
+
     pub(crate) fn tweak(&self) -> &FontTweak {
         &self.tweak
     }

@@ -5,6 +5,12 @@ installing it has an updater outside the program: the system's package manager, 
 Scoop, a store, or AppImageUpdate. This page is for the maintainer: what a release does on its
 own, and the one-time setup each channel needs.
 
+## Before the first release with emojis
+
+`assets/fonts/FlagsRevampPictures.ttf` holds emojis traced from Google's Noto 3D pictures. Whether their license
+allows that isn't settled. Until it is, a release needs the font without them, `FlagsRevampOnly.ttf` of Flags Revamp:
+put it in that file's place, and the emojis are black and white again.
+
 ## What a release does
 
 Pushing a tag such as `v0.7.0` runs three workflows.

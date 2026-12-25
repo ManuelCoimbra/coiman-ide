@@ -1,6 +1,7 @@
 //! Everything related to text, fonts, text layout, cursors etc.
 
 pub mod cursor;
+mod emoji;
 mod face_store;
 mod family;
 mod font_data;

@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use coiman_core::editor::emoji;
 use coiman_core::launch::dbgout::{Entry, Parser};
 use coiman_core::terminal::paste;
 use coiman_core::terminal::pty::alacritty_terminal::grid::{Dimensions, Scroll};
@@ -1641,6 +1642,34 @@ fn indexed(i: u8) -> Color32 {
     }
 }
 
+/// An emoji or a flag on the grid, of one character or several.
+struct Picture {
+    line: i32,
+    col: usize,
+    cells: usize,
+    text: String,
+    color: Color32,
+}
+
+impl Picture {
+    /// Whether `c`, in the next cell, is a part of it: what follows a joiner, a skin tone, or
+    /// a flag's second letter.
+    fn goes_on_with(&self, c: char) -> bool {
+        !c.is_ascii() && emoji::picture_len(self.text.chars().chain([c])) == self.text.chars().count() + 1
+    }
+
+    fn is_at(&self, (line, col): (i32, usize)) -> bool {
+        self.line == line && (self.col..self.col + self.cells).contains(&col)
+    }
+}
+
+/// Whether the cell with `c`, and `marks` that take no cell, starts a picture.
+fn is_picture(c: char, marks: &[char], wide: bool) -> bool {
+    emoji::is_flag_letter(c)
+        || (emoji::is_emoji(c) && (wide || marks.contains(&'\u{FE0F}')))
+        || (c.is_ascii() && marks.contains(&'\u{20E3}'))
+}
+
 fn paint(
     ui: &mut egui::Ui,
     session: &Session,
@@ -1672,17 +1701,22 @@ fn paint(
         painter.galley(pos, galley, color);
     };
 
-    // Two letters make a flag, drawn in the cells of both.
-    let draw_flag = |flag: String, pos: Pos2, color: Color32| {
+    // Emojis and flags, a picture of one character or more, in two cells. `free` is whether the
+    // cell after it is: programs often count one for a sign such as a heart.
+    let draw_picture = |picture: &Picture, free: bool| {
+        let cells = if free { 2 } else { picture.cells.min(2) };
         let galley = ui.fonts_mut(|f| {
-            let (font, _) = crate::ui::editor_view::fit_flag(&flag, font, grid.char_w * 2.0, f);
-            f.layout_no_wrap(flag, font, color)
+            let (font, _) = crate::ui::editor_view::fit_picture(&picture.text, font, grid.char_w * cells as f32, f);
+            f.layout_no_wrap(picture.text.clone(), font, picture.color)
         });
         let down = (grid.row_h - galley.size().y) / 2.0;
-        painter.galley(pos + Vec2::new(0.0, down), galley, color);
+        painter.galley(cell_pos(picture.line, picture.col) + Vec2::new(0.0, down), galley, picture.color);
     };
-    // A flag's first letter, waiting for the second: line, column, letter and color.
-    let mut flag_start: Option<(i32, usize, char, Color32)> = None;
+    // The one being read, which the next cells may add to.
+    let mut picture: Option<Picture> = None;
+    // The one that the cursor is on.
+    let mut under_cursor: Option<Picture> = None;
+    let cursor_at = (content.cursor.point.line.0, content.cursor.point.column.0);
 
     // Runs of same-styled ASCII text are drawn together; other characters
     // (wide, symbols) are placed one by one so the grid never drifts.
@@ -1741,17 +1775,25 @@ fn paint(
         if !continues || !plain {
             flush(&mut run, &mut run_start);
         }
-        let flag_letter = crate::ui::editor_view::is_flag_letter(c);
-        if let Some((line, col, first, color)) = flag_start.take() {
-            let first_pos = cell_pos(line, col);
-            if flag_letter && line == point.line.0 && col + 1 == point.column.0 {
-                draw_flag([first, c].iter().collect(), first_pos, color);
+        let marks = cell.zerowidth().unwrap_or_default();
+        let width = if wide { 2 } else { 1 };
+        if let Some(mut before) = picture.take() {
+            let next = before.line == point.line.0 && before.col + before.cells == point.column.0;
+            if next && before.goes_on_with(c) {
+                before.text.push(c);
+                before.text.extend(marks);
+                before.cells += width;
+                picture = Some(before);
                 continue;
             }
-            draw_text(first.to_string(), first_pos, color, false);
+            draw_picture(&before, next && matches!(c, ' ' | '\0'));
+            if before.is_at(cursor_at) {
+                under_cursor = Some(before);
+            }
         }
-        if flag_letter {
-            flag_start = Some((point.line.0, point.column.0, c, fg));
+        if is_picture(c, marks, wide) {
+            let text = std::iter::once(c).chain(marks.iter().copied()).collect();
+            picture = Some(Picture { line: point.line.0, col: point.column.0, cells: width, text, color: fg });
             continue;
         }
         if c == ' ' || c == '\0' {
@@ -1767,8 +1809,11 @@ fn paint(
         }
     }
     flush(&mut run, &mut run_start);
-    if let Some((line, col, first, color)) = flag_start {
-        draw_text(first.to_string(), cell_pos(line, col), color, false);
+    if let Some(last) = picture {
+        draw_picture(&last, false);
+        if last.is_at(cursor_at) {
+            under_cursor = Some(last);
+        }
     }
 
     // Cursor.
@@ -1789,7 +1834,9 @@ fn paint(
                 (CursorShape::Block, true) => {
                     painter.rect_filled(cell, 0.0, color);
                     let c = term.grid()[cursor.point].c;
-                    if c != ' ' && c != '\0' {
+                    if let Some(picture) = &under_cursor {
+                        draw_picture(picture, false);
+                    } else if c != ' ' && c != '\0' {
                         draw_text(c.to_string(), pos, pal.editor_bg, false);
                     }
                 }
@@ -1974,5 +2021,27 @@ mod tests {
         assert_eq!(indexed(16), Color32::from_rgb(0, 0, 0));
         assert_eq!(indexed(231), Color32::from_rgb(255, 255, 255));
         assert_eq!(indexed(232), Color32::from_rgb(8, 8, 8));
+    }
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// The cells of a line make pictures the way the text does.
+    #[test]
+    fn cells_join_into_pictures() {
+        let picture = |text: &str| Picture { line: 0, col: 0, cells: 2, text: text.to_owned(), color: Color32::WHITE };
+        for (text, next) in [("👍", '🏽'), ("👩\u{200D}", '🚀'), ("👩🏽\u{200D}", '🚀'), ("🇵", '🇹')]
+        {
+            assert!(picture(text).goes_on_with(next), "{text} {next}");
+        }
+        for (text, next) in [("👍", '👍'), ("🇵🇹", '🇧'), ("👩\u{200D}", 'x'), ("👍", '日'), ("👍", ' ')]
+        {
+            assert!(!picture(text).goes_on_with(next), "{text} {next}");
+        }
+        assert!(is_picture('😀', &[], true) && is_picture('❤', &['\u{FE0F}'], false) && is_picture('🇵', &[], false));
+        assert!(is_picture('1', &['\u{FE0F}', '\u{20E3}'], false));
+        assert!(!is_picture('❤', &[], false) && !is_picture('日', &[], true) && !is_picture('1', &[], false));
     }
 }

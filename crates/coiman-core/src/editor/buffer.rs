@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::editor::auto_tags::{self, TagMode};
 use crate::editor::edit_ops::{Edit, Sel};
+use crate::editor::emoji::{Columns, picture_around, picture_len};
 use crate::editor::indent_rules::{self, IndentRules};
 use tree_sitter::{InputEdit, Point};
 
@@ -307,16 +308,7 @@ impl Buffer {
     pub fn pos_at_visual_col(&self, line: usize, vcol: usize) -> usize {
         let start = self.line_start(line);
         let end = self.line_end(line);
-        let mut col = 0;
-        for (i, c) in self.rope.slice(start..end).chars().enumerate() {
-            let w = char_width(c, col);
-            if vcol < col + w {
-                // Inside a wide char (tab): snap to whichever side is nearer.
-                return start + i + usize::from(w > 1 && (vcol - col) * 2 >= w);
-            }
-            col += w;
-        }
-        end
+        start + index_at_col(self.rope.slice(start..end), vcol)
     }
 
     pub fn selected_texts(&self) -> Vec<String> {
@@ -455,8 +447,8 @@ impl Buffer {
                 return (if forward { s.end() } else { s.start() }, None);
             }
             let pos = match (forward, word) {
-                (true, false) => (s.head + 1).min(b.len_chars()),
-                (false, false) => s.head.saturating_sub(1),
+                (true, false) => b.char_after(s.head),
+                (false, false) => b.char_before(s.head),
                 (true, true) => b.next_word_boundary(s.head),
                 (false, true) => b.prev_word_boundary(s.head),
             };
@@ -495,6 +487,18 @@ impl Buffer {
 
     pub fn move_doc_edge(&mut self, end: bool, extend: bool) {
         self.move_heads(extend, |b, _| (if end { b.len_chars() } else { 0 }, None));
+    }
+
+    /// The position after the character at `pos`. An emoji of several characters is one.
+    fn char_after(&self, pos: usize) -> usize {
+        let next = (pos + 1).min(self.len_chars());
+        picture_around(self.rope.slice(..), next).map_or(next, |(_, end)| end)
+    }
+
+    /// The position before the character that ends at `pos`.
+    fn char_before(&self, pos: usize) -> usize {
+        let previous = pos.saturating_sub(1);
+        picture_around(self.rope.slice(..), previous).map_or(previous, |(start, _)| start)
     }
 
     /// Moves left past a `\r` that belongs to a CRLF so the cursor never sits between them.
@@ -1407,7 +1411,8 @@ impl Buffer {
                         return Some(Change { start, end: s.head, text: String::new(), cursor_offset: None });
                     }
                 }
-                let start = if word { self.prev_word_boundary(s.head) } else { self.skip_cr(s.head - 1, false) };
+                let start =
+                    if word { self.prev_word_boundary(s.head) } else { self.skip_cr(self.char_before(s.head), false) };
                 Some(Change { start, end: s.head, text: String::new(), cursor_offset: None })
             })
             .collect();
@@ -1426,7 +1431,8 @@ impl Buffer {
                 if s.head >= len {
                     return None;
                 }
-                let end = if word { self.next_word_boundary(s.head) } else { self.skip_cr(s.head + 1, true) };
+                let end =
+                    if word { self.next_word_boundary(s.head) } else { self.skip_cr(self.char_after(s.head), true) };
                 Some(Change { start: s.head, end, text: String::new(), cursor_offset: None })
             })
             .collect();
@@ -1598,8 +1604,32 @@ pub fn char_width(c: char, col: usize) -> usize {
     }
 }
 
+/// The character of `line` closest to column `vcol`, or its end.
+pub fn index_at_col(line: ropey::RopeSlice<'_>, vcol: usize) -> usize {
+    let mut columns = Columns::default();
+    let mut chars = line.chars().enumerate();
+    while let Some((i, c)) = chars.next() {
+        let col = columns.col;
+        // An emoji of several characters is one, as wide as all of them.
+        let len = if c.is_ascii() && !matches!(c, '0'..='9' | '#' | '*') { 1 } else { picture_len(line.chars_at(i)) };
+        let mut w = columns.add(c);
+        for (_, more) in chars.by_ref().take(len - 1) {
+            w += columns.add(more);
+        }
+        if vcol < col + w {
+            // Inside a wide char (tab): snap to whichever side is nearer.
+            return i + if w > 1 && (vcol - col) * 2 >= w { len } else { 0 };
+        }
+    }
+    line.len_chars()
+}
+
 pub fn visual_width(chars: impl Iterator<Item = char>) -> usize {
-    chars.fold(0, |col, c| col + char_width(c, col))
+    let mut columns = Columns::default();
+    chars.for_each(|c| {
+        columns.add(c);
+    });
+    columns.col
 }
 
 /// What differs between two texts, line by line, as edits in chars. A server's own edits
@@ -1850,6 +1880,31 @@ mod tests {
         assert_ne!(b.version(), saved);
         b.undo();
         assert_eq!(b.version(), saved);
+    }
+
+    /// The cursor steps over an emoji of several characters, and Backspace deletes it whole.
+    #[test]
+    fn an_emoji_is_one_character() {
+        for text in ["👩🏽\u{200D}🚀", "👍🏽", "❤\u{FE0F}", "🇵🇹", "1\u{FE0F}\u{20E3}"] {
+            let len = text.chars().count();
+            let mut b = Buffer::new(&format!("a{text}{text}b"));
+            let mut stops = Vec::new();
+            for _ in 0..4 {
+                b.move_horizontal(true, false, false);
+                stops.push(b.primary().head);
+            }
+            assert_eq!(stops, [1, 1 + len, 1 + 2 * len, 2 + 2 * len], "{text}");
+            b.move_horizontal(false, false, false);
+            b.move_horizontal(false, false, false);
+            assert_eq!(b.primary().head, 1 + len, "{text}");
+            // Clicks land beside it.
+            let clicks: Vec<_> = (0..=6).map(|col| b.pos_at_visual_col(0, col)).collect();
+            assert_eq!(clicks, [0, 1, 1 + len, 1 + len, 1 + 2 * len, 1 + 2 * len, 2 + 2 * len], "{text}");
+            b.delete_backward(false);
+            assert_eq!(b.text(), format!("a{text}b"));
+            b.delete_forward(false);
+            assert_eq!(b.text(), "ab");
+        }
     }
 
     #[test]

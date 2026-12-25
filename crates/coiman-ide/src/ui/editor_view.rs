@@ -5,12 +5,13 @@
 use egui::text::LayoutJob;
 use egui::{Color32, Event, EventFilter, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, TextFormat, Vec2};
 
-use crate::buffer::{Buffer, Selection, char_width, tab_width, visual_width};
+use crate::buffer::{Buffer, Selection, index_at_col, tab_width, visual_width};
 use crate::document::Document;
 use crate::ui::bidi_row::{self, BidiRow};
 use crate::ui::theme;
 use crate::ui::touch::{self, Gesture};
 use crate::ui::touch_handles::{self, End, Handles, Spot};
+use coiman_core::editor::emoji::{Columns, picture_len};
 use coiman_core::editor::macros::{self, Press, Recorder, Step};
 
 pub(crate) const SCROLLBAR: f32 = 12.0;
@@ -521,14 +522,15 @@ struct Row {
 fn wrap_segments(line: &str, cols: usize) -> Vec<usize> {
     let mut starts = vec![0];
     let hang = hang(line.chars(), cols);
-    let mut col = 0;
+    let mut columns = Columns::default();
     let mut seg_start = 0;
     let mut last_space: Option<usize> = None;
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        let w = char_width(chars[i], col);
-        if col + w > cols && i > seg_start {
+        let before = columns;
+        columns.add(chars[i]);
+        if columns.col > cols && i > seg_start && !Columns::continues(before, chars[i]) {
             let brk = match last_space {
                 Some(s) if s + 1 > seg_start && s + 1 < i + 1 => s + 1,
                 _ => i,
@@ -536,13 +538,12 @@ fn wrap_segments(line: &str, cols: usize) -> Vec<usize> {
             starts.push(brk);
             seg_start = brk;
             last_space = None;
-            col = hang + visual_width(chars[seg_start..i].iter().copied());
+            columns = Columns::at(hang + visual_width(chars[seg_start..i].iter().copied()));
             continue;
         }
         if chars[i] == ' ' {
             last_space = Some(i);
         }
-        col += w;
         i += 1;
     }
     starts
@@ -1714,17 +1715,7 @@ fn move_by_rows(b: &mut Buffer, rows: Option<&RowMap>, by: isize, extend: bool) 
                 // A wrapped row's end is the next row's start: stop just before it.
                 let end = if last { end } else { end.saturating_sub(1).max(start) };
                 let goal = goal.saturating_sub(row_hang(b, start, wrap));
-                let mut col = 0;
-                let mut at = end;
-                for (i, c) in b.rope().slice(start..end).chars().enumerate() {
-                    let w = char_width(c, col);
-                    if goal < col + w {
-                        at = start + i + usize::from(w > 1 && (goal - col) * 2 >= w);
-                        break;
-                    }
-                    col += w;
-                }
-                at
+                start + index_at_col(b.rope().slice(start..end), goal)
             };
             Selection { anchor: if extend { s.anchor } else { head }, head, goal: Some(goal) }
         })
@@ -2541,12 +2532,11 @@ fn bidi_row_of(
         return None;
     }
     let line_start = doc.buffer.line_start(row.line);
-    let mut col = visual_width(doc.buffer.rope().slice(line_start..row.start).chars());
+    let mut columns = Columns::at(visual_width(doc.buffer.rope().slice(line_start..row.start).chars()));
     let mut chars = Vec::with_capacity(row.end - row.start);
     for c in text.chars() {
-        let w = char_width(c, col);
+        let w = columns.add(c);
         chars.push((c, if c == '\t' { w } else { 1 }));
-        col += w;
     }
     let job = row_job(doc, view, row, m, None, ligatures);
     let galley = ui.fonts_mut(|f| {
@@ -2707,6 +2697,34 @@ fn fit_to_cells(mut job: LayoutJob, char_w: f32, gap: f32, fonts: &mut egui::epa
         let mut chars = job.text[start..end].char_indices().peekable();
         while let Some((offset, c)) = chars.next() {
             let at = start + offset;
+            // An emoji, or the letters of a flag: one picture, no wider than its cells.
+            let rest = &job.text[at..end];
+            let len = if c.is_ascii() && !rest[1..].starts_with(['\u{FE0F}', '\u{20E3}']) {
+                1
+            } else {
+                picture_len(rest.chars())
+            };
+            let cells = if len > 1 || (!c.is_ascii() && coiman_core::editor::emoji::is_emoji(c)) {
+                visual_width(rest.chars().take(len))
+            } else {
+                0
+            };
+            if cells == 2 {
+                for _ in 1..len {
+                    chars.next();
+                }
+                push(from..at, section.format.clone(), &mut leading);
+                from = at + rest.chars().take(len).map(char::len_utf8).sum::<usize>();
+                if at > 0 {
+                    leading += gap;
+                }
+                let room = cells as f32 * char_w - gap;
+                let (font_id, width) = fit_picture(&job.text[at..from], &section.format.font_id, room, fonts);
+                let format = TextFormat { extra_letter_spacing: 0.0, font_id, ..section.format.clone() };
+                push(at..from, format, &mut leading);
+                leading = room - width;
+                continue;
+            }
             let cells = if c.is_ascii() { 1 } else { crate::buffer::char_width(c, 0) };
             if is_shaped_script(c) || (cells == 0 && run.is_some()) {
                 let (run_start, run_cells) = run.get_or_insert((at, 0));
@@ -2737,23 +2755,6 @@ fn fit_to_cells(mut job: LayoutJob, char_w: f32, gap: f32, fonts: &mut egui::epa
             if c.is_ascii() || cells == 0 {
                 continue;
             }
-            // Two letters make a flag, which takes the cells of both.
-            if is_flag_letter(c)
-                && let Some((_, second)) = chars.next_if(|&(_, n)| is_flag_letter(n))
-            {
-                push(from..at, section.format.clone(), &mut leading);
-                from = at + c.len_utf8() + second.len_utf8();
-                if at > 0 {
-                    leading += gap;
-                }
-                let room = (cells + crate::buffer::char_width(second, 0)) as f32 * char_w - gap;
-                let flag = &job.text[at..from];
-                let (font_id, width) = fit_flag(flag, &section.format.font_id, room, fonts);
-                let format = TextFormat { extra_letter_spacing: 0.0, font_id, ..section.format.clone() };
-                push(at..from, format, &mut leading);
-                leading = room - width;
-                continue;
-            }
             let advance = if matches!(c as u32, 0x2600..=0x27BF | 0x1F000..) {
                 // Emoji are drawn at another size than the font tells.
                 let font = section.format.font_id.clone();
@@ -2777,19 +2778,14 @@ fn fit_to_cells(mut job: LayoutJob, char_w: f32, gap: f32, fonts: &mut egui::epa
     LayoutJob { sections, ..job }
 }
 
-/// Whether `c` is one of the letters that make a country's flag, two by two.
-pub(crate) fn is_flag_letter(c: char) -> bool {
-    ('\u{1F1E6}'..='\u{1F1FF}').contains(&c)
-}
-
-/// The font size at which `flag` is no wider than `room`, and its width then.
-pub(crate) fn fit_flag(
-    flag: &str,
+/// The font size at which `picture`, an emoji or a flag, is no wider than `room`, and its width then.
+pub(crate) fn fit_picture(
+    picture: &str,
     font: &FontId,
     room: f32,
     fonts: &mut egui::epaint::text::FontsView<'_>,
 ) -> (FontId, f32) {
-    let mut width = |font: &FontId| fonts.layout_no_wrap(flag.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let mut width = |font: &FontId| fonts.layout_no_wrap(picture.to_owned(), font.clone(), Color32::WHITE).size().x;
     let full = width(font);
     if full <= room {
         return (font.clone(), full);
@@ -2853,8 +2849,8 @@ fn row_job(
     let mut apart = false;
 
     // Visual column of the row start (tab stops are relative to the line start).
-    let mut col = visual_width(chars[..seg_a].iter().copied());
-    let width = col + visual_width(chars[seg_a..seg_b].iter().copied());
+    let mut columns = Columns::at(visual_width(chars[..seg_a].iter().copied()));
+    let width = columns.col + visual_width(chars[seg_a..seg_b].iter().copied());
     view.max_cols_seen = view.max_cols_seen.max(width);
 
     // (end char index within line, color, look) runs.
@@ -2925,7 +2921,7 @@ fn row_job(
         // Pieces of one color, cut where a ligature mustn't join.
         let mut piece = String::with_capacity(stop - idx);
         for (i, &c) in (idx..stop).zip(&chars[idx..stop]) {
-            let w = char_width(c, col);
+            let w = columns.add(c);
             if breaks.binary_search(&i).is_ok() {
                 if !piece.is_empty() {
                     append_piece(&mut job, &piece, format(color), apart);
@@ -2940,7 +2936,6 @@ fn row_job(
             } else {
                 piece.push(c);
             }
-            col += w;
         }
         append_piece(&mut job, &piece, format(color), apart);
         apart = false;
@@ -3153,7 +3148,7 @@ mod spacing_tests {
             ui.fonts_mut(|f| {
                 for gap in [0.0, 2.5] {
                     let char_w = f.glyph_width(&font, '0') + gap;
-                    for text in ["let x = 1;", "😀😀 = abc", "a😀b😀c", "→x→y", "a🇵🇹b🇶🇦c", "🇧🇷 = x"]
+                    for text in ["let x = 1;", "😀😀 = abc", "a😀b😀c", "a👍🏽b", "1#2", "→x→y", "a🇵🇹b🇶🇦c", "🇧🇷 = x"]
                     {
                         let mut job = LayoutJob::default();
                         // In two colors, as code is: the second starts mid-word.
@@ -3165,13 +3160,13 @@ mod spacing_tests {
                         let latin = |c: char| c.is_ascii_alphanumeric();
                         let drawn: Vec<_> =
                             galley.rows[0].glyphs.iter().filter(|g| latin(g.chr)).map(|g| (g.chr, g.pos.x)).collect();
-                        let mut col = 0;
+                        let mut columns = Columns::default();
                         let mut meant = Vec::new();
                         for c in text.chars() {
                             if latin(c) {
-                                meant.push((c, col as f32 * char_w));
+                                meant.push((c, columns.col as f32 * char_w));
                             }
-                            col += char_width(c, col);
+                            columns.add(c);
                         }
                         assert_eq!(drawn.len(), meant.len(), "{text}");
                         for ((c, at), (_, cell)) in drawn.into_iter().zip(meant) {
@@ -3184,16 +3179,75 @@ mod spacing_tests {
         out.textures_delta.clear();
     }
 
+    /// egui with its own fonts and that of emojis and flags.
+    fn with_pictures() -> egui::Context {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("pictures".to_owned(), crate::app::picture_font());
+        for names in fonts.families.values_mut() {
+            names.insert(1, "pictures".to_owned());
+        }
+        ctx.set_fonts(fonts);
+        ctx
+    }
+
+    /// An emoji of several characters is one picture in two cells, and signs that code and
+    /// Coiman's own buttons have stay signs.
+    #[test]
+    fn an_emoji_is_one_picture() {
+        let ctx = with_pictures();
+        let font = FontId::monospace(14.0);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.fonts_mut(|f| {
+                for gap in [0.0, 2.5] {
+                    let char_w = f.glyph_width(&font, '0') + gap;
+                    for text in [
+                        "😀",
+                        "👍🏽",
+                        "👩\u{200D}🚀",
+                        "👩🏽\u{200D}🚀",
+                        "❤\u{FE0F}",
+                        "❤\u{FE0F}\u{200D}🔥",
+                        "1\u{FE0F}\u{20E3}",
+                        "🇵🇹",
+                        "👩🏻\u{200D}❤\u{FE0F}\u{200D}👨🏿",
+                        "😮\u{200D}💨",
+                        "🏳\u{FE0F}\u{200D}🌈",
+                        "©\u{FE0F}",
+                        "⚡",
+                    ] {
+                        let job = format!("a{text}{text}b");
+                        let job = LayoutJob::simple_singleline(job, font.clone(), Color32::WHITE);
+                        let job = fit_to_cells(job, char_w, gap, f);
+                        let galley = f.layout_job(job);
+                        let drawn: Vec<_> = galley.rows[0].glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).collect();
+                        assert_eq!(drawn.len(), 4, "{text} twice between two letters");
+                        for (glyph, cell) in drawn.iter().zip([0.0, 1.0, 3.0, 5.0]) {
+                            assert!(
+                                (glyph.pos.x - cell * char_w).abs() < 1.0,
+                                "{text}: {} at {}",
+                                glyph.chr,
+                                glyph.pos.x
+                            );
+                        }
+                        assert!(drawn[1].uv_rect.size.x <= 2.0 * char_w + 1.0, "{text} is too wide");
+                        assert!(drawn[1].is_color, "{text} has no colors");
+                    }
+                }
+                for sign in ["▶", "⚠", "❤", "✔", "ℹ", "↩", "⏭", "©"] {
+                    let galley = f.layout_no_wrap(sign.to_owned(), FontId::proportional(14.0), Color32::WHITE);
+                    let glyph = &galley.rows[0].glyphs[0];
+                    assert!(!glyph.uv_rect.is_nothing() && !glyph.is_color, "{sign}");
+                }
+            });
+        });
+        out.textures_delta.clear();
+    }
+
     /// The two letters of a flag are one picture, in the cells of both.
     #[test]
     fn a_flag_is_one_picture() {
-        let ctx = egui::Context::default();
-        let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert("flags".to_owned(), crate::app::flag_font());
-        for names in fonts.families.values_mut() {
-            names.insert(1, "flags".to_owned());
-        }
-        ctx.set_fonts(fonts);
+        let ctx = with_pictures();
         let font = FontId::monospace(14.0);
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.fonts_mut(|f| {

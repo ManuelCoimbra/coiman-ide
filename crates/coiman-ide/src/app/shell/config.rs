@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 use crate::app::CodeApp;
 use coiman_core::settings::Scope;
 
-/// The flags of countries and regions, in color: Flags Revamp without its text
+/// Emojis and the flags of countries and regions, in color: Flags Revamp without its text
 /// (assets/fonts/FlagsRevamp-OFL.txt is its license).
-pub(crate) fn flag_font() -> std::sync::Arc<egui::FontData> {
+pub(crate) fn picture_font() -> std::sync::Arc<egui::FontData> {
     static FONT: std::sync::OnceLock<std::sync::Arc<egui::FontData>> = std::sync::OnceLock::new();
-    let bytes = include_bytes!("../../../../../assets/fonts/FlagsRevampOnly.ttf");
+    let bytes = include_bytes!("../../../../../assets/fonts/FlagsRevampPictures.ttf");
     FONT.get_or_init(|| std::sync::Arc::new(egui::FontData::from_static(bytes))).clone()
 }
 
@@ -207,7 +207,7 @@ impl CodeApp {
 
     pub(crate) fn install_fonts(&self, ctx: &egui::Context) {
         const EDITOR: &str = "editor font";
-        const FLAGS: &str = "flags";
+        const PICTURES: &str = "emojis and flags";
         let mut fonts = egui::FontDefinitions::default();
         crate::ui::ligatures::set_off(&self.settings.editor.font_ligatures_off);
         if let Some(font) = &self.editor_font {
@@ -215,11 +215,11 @@ impl CodeApp {
             // The built-in fonts stay behind it for characters it lacks.
             fonts.families.entry(egui::FontFamily::Monospace).or_default().insert(0, EDITOR.to_owned());
         }
-        // Before the built-in emoji fonts, which have only the letters that flags are made of.
-        fonts.font_data.insert(FLAGS.to_owned(), flag_font());
+        // Before the built-in emoji fonts, which are black and white, and stay for signs such as ▶.
+        fonts.font_data.insert(PICTURES.to_owned(), picture_font());
         for names in fonts.families.values_mut() {
             let at = names.iter().position(|n| n.contains("moji")).unwrap_or(names.len());
-            names.insert(at, FLAGS.to_owned());
+            names.insert(at, PICTURES.to_owned());
         }
         // Last, for what neither the code font nor the built-in ones have. In Chinese, the Chinese
         // font comes before the Japanese one.
