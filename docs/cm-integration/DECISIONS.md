@@ -516,8 +516,7 @@ All that runs after a key in a style sheet of 9,000 lines takes 12 ms, and 10 ms
 - The C code grows from 8,800 to 18,700 lines, and what it adds to the program from 130 to 325 KB.
 - Found on the way: Rust counted characters from the start of the file for each `style="…"` and `fontFamily`. That is repaired: 18 ms became 3 ms in a page
   with 1,000 of them, and 30 ms became 2 ms in a script with 4,000.
-- ARM's C compilers make one step of `a * b + c`, which gave colors other last digits there. `build.rs` turns that off. CM itself does not yet do so
-  for its programs.
+- ARM's C compilers make one step of `a * b + c`, which gave colors other last digits there. Since CM 0.24.8 the C of CM forbids it.
 - On Windows, a sine and a cosine at once have other last digits than each alone, and Rust uses that. The difference is in about the 16th digit, and the
   test allows it there.
 

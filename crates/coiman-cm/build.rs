@@ -6,9 +6,6 @@ fn main() {
     let mut build = cc::Build::new();
     // Always optimized. With 3, what GCC makes of the loops over a text takes a third less time than with 2.
     build.file("generated/coiman.c").std("c11").opt_level(3).warnings(false).flag_if_supported("-w");
-    // ARM's compilers would else make one step of `a * b + c`, which rounds once and not twice: colors would have other last
-    // digits there than on other computers, and than in Rust.
-    build.flag_if_supported("-ffp-contract=off");
     let target = |what: &str| std::env::var(format!("CARGO_CFG_TARGET_{what}")).unwrap_or_default();
     if target("FAMILY").contains("unix") {
         // With it, a call that CM gave up frees its memory. CM can't do that on Windows, where that memory stays in use.
