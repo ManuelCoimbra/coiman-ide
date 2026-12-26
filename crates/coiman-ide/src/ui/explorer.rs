@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::SystemTime;
 
@@ -216,6 +217,25 @@ pub fn row_named(rows: &[RowInfo], from: Option<usize>, typed: &str, same_row_ok
     })
 }
 
+/// See `Explorer::known`.
+#[derive(Default)]
+struct Known {
+    folders: HashMap<PathBuf, FolderFacts>,
+    nested: HashMap<PathBuf, Rc<HashMap<String, String>>>,
+    /// What `compact` was then.
+    compact: bool,
+}
+
+/// A folder's row without what a click changes: the last folder it stands for, its label
+/// and how it is marked.
+#[derive(Clone)]
+struct FolderFacts {
+    end: PathBuf,
+    label: String,
+    kind: FolderKind,
+    module: bool,
+}
+
 #[derive(Default)]
 pub struct Explorer {
     /// Chosen in a context menu, for the app to carry out.
@@ -229,6 +249,9 @@ pub struct Explorer {
     /// What files are, cleared on refresh.
     roles: HashMap<PathBuf, FileRole>,
     reads_left: u32,
+    /// What folders are and which files go under which, worked out once for what is listed
+    /// and not for every frame. Forgotten when a folder is read again.
+    known: Known,
     /// Show a chain of packages holding only each other as one row.
     pub compact: bool,
     /// Show a file's tests, styles and what's built from it under it.
@@ -311,6 +334,7 @@ struct FolderLook {
 impl Explorer {
     pub fn set_root(&mut self, root: PathBuf) {
         self.cache.clear();
+        self.known = Known::default();
         self.stale.clear();
         self.pending.clear();
         self.generation += 1;
@@ -327,6 +351,7 @@ impl Explorer {
     /// arrives, so nothing flickers.
     pub fn refresh(&mut self) {
         self.stale.extend(self.cache.keys().cloned());
+        self.known = Known::default();
         self.roles.clear();
         self.manifest = None;
         self.index_stale = true;
@@ -338,6 +363,7 @@ impl Explorer {
             self.sort = order;
             self.generation += 1;
             self.pending.clear();
+            self.known = Known::default();
             self.stale.extend(self.cache.keys().cloned());
         }
     }
@@ -355,6 +381,7 @@ impl Explorer {
             self.pending.remove(&dir);
             if generation == self.generation {
                 self.stale.remove(&dir);
+                self.known = Known::default();
                 self.cache.insert(dir.clone(), entries);
                 self.watch_pending.push(dir);
             }
@@ -667,7 +694,7 @@ impl Explorer {
             self.expanded.insert(folder.to_path_buf());
         }
         if let (Some(dir), Some(name)) = (file.parent(), file.file_name()) {
-            let top = self.nested_in(dir).remove(name.to_string_lossy().as_ref());
+            let top = self.nested_in(dir).get(name.to_string_lossy().as_ref()).cloned();
             self.expanded.extend(top.map(|top| dir.join(top)));
         }
         self.scroll_to = Some(file.to_path_buf());
@@ -808,9 +835,32 @@ impl Explorer {
         }
     }
 
+    /// Whether all that was just asked for is listed, so that what follows from it can be kept.
+    fn all_listed(&self) -> bool {
+        self.reader.is_some() && self.pending.is_empty()
+    }
+
     /// A folder's row: how far down it reaches when packages are compact, what to call it
     /// and how it looks.
     fn folder_row(&mut self, folder: &Path, name: &str) -> (PathBuf, String, FolderLook) {
+        if self.known.compact != self.compact {
+            self.known = Known { compact: self.compact, ..Known::default() };
+        }
+        let facts = match self.known.folders.get(folder) {
+            Some(facts) => facts.clone(),
+            None => {
+                let facts = self.folder_facts(folder, name);
+                if self.all_listed() {
+                    self.known.folders.insert(folder.to_path_buf(), facts.clone());
+                }
+                facts
+            }
+        };
+        let expanded = self.expanded.contains(&facts.end);
+        (facts.end, facts.label, FolderLook { expanded, root: false, kind: facts.kind, module: facts.module })
+    }
+
+    fn folder_facts(&mut self, folder: &Path, name: &str) -> FolderFacts {
         let (mut end, mut label) = (folder.to_path_buf(), name.to_owned());
         let root = self.root.clone().unwrap_or_default();
         let relative_of = |path: &Path| path.strip_prefix(&root).unwrap_or(path).to_string_lossy().into_owned();
@@ -830,18 +880,24 @@ impl Explorer {
             end = path;
             label = format!("{label}.{name}");
         }
-        let expanded = self.expanded.contains(&end);
-        (end, label, FolderLook { expanded, root: false, kind, module })
+        FolderFacts { end, label, kind, module }
     }
 
     /// Which files of a folder go under which.
-    fn nested_in(&mut self, dir: &Path) -> HashMap<String, String> {
+    fn nested_in(&mut self, dir: &Path) -> Rc<HashMap<String, String>> {
         if !self.nest {
-            return HashMap::new();
+            return Rc::default();
+        }
+        if let Some(nested) = self.known.nested.get(dir) {
+            return nested.clone();
         }
         let entries = self.listing(dir);
         let names: Vec<&str> = entries.iter().filter(|e| !e.is_dir).map(|e| e.name.as_str()).collect();
-        project_tree::nested_files(&names)
+        let nested = Rc::new(project_tree::nested_files(&names));
+        if self.all_listed() {
+            self.known.nested.insert(dir.to_path_buf(), nested.clone());
+        }
+        nested
     }
 
     fn children_of(&mut self, dir: &Path) -> Vec<(String, bool)> {
@@ -1548,6 +1604,46 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(explorer.listing(&dir).len(), 3);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rows_follow_what_changes_in_a_folder() {
+        let dir = std::env::temp_dir().join(format!("coiman_explorer_known_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let main = dir.join("src/main");
+        std::fs::create_dir_all(main.join("java/org/demo")).unwrap();
+        std::fs::write(dir.join("src/a.ts"), "").unwrap();
+        std::fs::write(dir.join("src/a.test.ts"), "").unwrap();
+        let mut explorer = Explorer { reader: Some(Reader::start(egui::Context::default())), ..Default::default() };
+        (explorer.root, explorer.compact, explorer.nest) = (Some(dir.clone()), true, true);
+        /// Draws until everything is read that the rows need.
+        fn settled(explorer: &mut Explorer, src: &Path) -> (String, FolderKind, bool, usize) {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                explorer.take_listings();
+                let (_, label, look) = explorer.folder_row(&src.join("main/java/org"), "org");
+                let (_, _, folder) = explorer.folder_row(&src.join("main"), "main");
+                let nested = explorer.nested_in(src).len();
+                if explorer.all_listed() || std::time::Instant::now() > deadline {
+                    assert!(explorer.known.folders.len() == 2 && explorer.known.nested.len() == 1);
+                    return (label, look.kind, folder.module, nested);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        let src = dir.join("src");
+        assert_eq!(settled(&mut explorer, &src), ("org.demo".to_owned(), FolderKind::Package, false, 1));
+        // The setting changes the rows at once.
+        explorer.compact = false;
+        assert_eq!(settled(&mut explorer, &src).0, "org");
+        explorer.compact = true;
+        // And so does what appears in a folder, once it is read again.
+        std::fs::create_dir(main.join("java/org/other")).unwrap();
+        std::fs::write(main.join("pom.xml"), "").unwrap();
+        std::fs::write(src.join("a.spec.ts"), "").unwrap();
+        explorer.refresh();
+        assert_eq!(settled(&mut explorer, &src), ("org".to_owned(), FolderKind::Package, true, 2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

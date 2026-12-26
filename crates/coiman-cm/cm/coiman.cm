@@ -12,6 +12,11 @@ import html_tags
 import stacktrace
 import table.{Field, Table}
 import table
+import tree_files.{ClassKind, Role}
+import tree_files
+import tree_folders.{FolderKind}
+import tree_folders
+import tree_templates
 
 // What takes the place of the abbreviation that `before` ends with, and at `length` how many characters it replaces. `syntax` is
 // 0 for HTML, 1 for JSX and 2 for CSS.
@@ -240,3 +245,76 @@ fn coiman_html_suggest(vue: Bool, before: String, back: *Int) -> String[] {
     }
     out
 }
+
+// ---- Project tree ----
+
+const FOLDER_KINDS = [
+    FolderKind.Plain, FolderKind.Package, FolderKind.Excluded, FolderKind.Source, FolderKind.Resources, FolderKind.Test, FolderKind.TestResources,
+]
+const CLASS_KINDS = [
+    ClassKind.Class, ClassKind.Struct, ClassKind.Abstract, ClassKind.Interface, ClassKind.Enum, ClassKind.Record, ClassKind.Annotation,
+    ClassKind.Object, ClassKind.Trait, ClassKind.Component, ClassKind.Hook, ClassKind.Page, ClassKind.Route, ClassKind.CssModule,
+]
+
+@export("C")
+fn coiman_tree_is_test_folder(name: String) -> Bool { tree_folders.is_test_folder(name) }
+
+@export("C")
+fn coiman_tree_is_module_file(name: String) -> Bool { tree_folders.is_module_file(name) }
+
+@export("C")
+fn coiman_tree_is_root_package(path: String) -> Bool { tree_folders.is_root_package(path) }
+
+@export("C")
+fn coiman_tree_is_test_file(path: String) -> Bool { tree_folders.is_test_file(path) }
+
+// `is_folder` has a 1 for each of `names` that is a folder. The kind is its place in the list above.
+@export("C")
+fn coiman_tree_folder_kind(path: String, names: String[], is_folder: Int[], beside_manifest: Bool) -> Int {
+    let kind = tree_folders.folder_kind(path, names.indexed().map(|n| (n.1, is_folder[n.0] == 1)), beside_manifest)
+    FOLDER_KINDS.position(|k| k == kind).unwrap()
+}
+
+// The place of the type in the list above, or 255, and 256 more if a program starts there, and 512 more if it is a test.
+fn role_number(role: Role) -> Int {
+    let kind = match role.declares {
+        Some(kind) => CLASS_KINDS.position(|k| k == kind).unwrap()
+        None => 255
+    }
+    kind + (if role.runs { 256 } else { 0 }) + (if role.is_test { 512 } else { 0 })
+}
+
+@export("C")
+fn coiman_tree_role_of_name(path: String) -> Int { role_number(tree_files.role_of_name(path)) }
+
+@export("C")
+fn coiman_tree_role(path: String, stem: String, extension: String, text: String, starts: Bool) -> Int { role_number(tree_files.role_of(path, stem, extension, text, starts)) }
+
+// `kind` is -1 if it is no page.
+@export("C")
+fn coiman_tree_web_page(path: String, kind: *Int) -> Option<String> {
+    let Some(page) = tree_files.web_page(path) else {
+        kind.write([-1])
+        return None
+    }
+    kind.write([CLASS_KINDS.position(|k| k == page.kind).unwrap()])
+    page.address
+}
+
+// Two texts for each: the file, and the one above it.
+@export("C")
+fn coiman_tree_nested_files(names: String[]) -> String[] { tree_files.nested_files(names) }
+
+@export("C")
+fn coiman_tree_hides_extension(name: String) -> Bool { tree_files.hides_extension(name) }
+
+@export("C")
+fn coiman_tree_project_badge(name: String, color: *Int) -> String {
+    let (letters, value) = tree_files.project_badge(name)
+    color.write([value])
+    letters
+}
+
+// The text of a new file of the kind that `project_tree.rs` calls `label`.
+@export("C")
+fn coiman_tree_template_text(label: String, stem: String, folder: String) -> String { tree_templates.of(label).text(stem, folder) }

@@ -1,7 +1,9 @@
 # cm-tree
 
 What the folders and files of a project are, written in CM and called from Rust ([DEC-021](../../docs/cm-integration/DECISIONS.md)): sources, tests, build
-output, the type that a file declares, pages of web frameworks, files that belong under others, and new files. Coiman does not use it.
+output, the type that a file declares, pages of web frameworks, files that belong under others, and new files.
+**Coiman uses it now** ([DEC-027](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|

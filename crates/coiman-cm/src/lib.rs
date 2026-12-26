@@ -77,6 +77,18 @@ unsafe extern "C" {
         cursor: *mut i64,
     ) -> OptionText;
     fn coiman_html_suggest(vue: bool, before: Text, back: *mut i64) -> List<Text>;
+    fn coiman_tree_is_test_folder(name: Text) -> bool;
+    fn coiman_tree_is_module_file(name: Text) -> bool;
+    fn coiman_tree_is_root_package(path: Text) -> bool;
+    fn coiman_tree_is_test_file(path: Text) -> bool;
+    fn coiman_tree_folder_kind(path: Text, names: List<Text>, is_folder: List<i64>, beside_manifest: bool) -> i64;
+    fn coiman_tree_role_of_name(path: Text) -> i64;
+    fn coiman_tree_role(path: Text, stem: Text, extension: Text, text: Text, starts: bool) -> i64;
+    fn coiman_tree_web_page(path: Text, kind: *mut i64) -> OptionText;
+    fn coiman_tree_nested_files(names: List<Text>) -> List<Text>;
+    fn coiman_tree_hides_extension(name: Text) -> bool;
+    fn coiman_tree_project_badge(name: Text, color: *mut i64) -> Text;
+    fn coiman_tree_template_text(label: Text, stem: Text, folder: Text) -> Text;
     #[allow(non_snake_case)]
     fn Table_free(t: *mut Handle);
     fn coiman_list_UInt32_free(list: List<u32>);
@@ -504,6 +516,96 @@ pub fn html_suggest(vue: bool, before: &str) -> Result<Option<(usize, Vec<HtmlSu
         items.push((label, insert, detail, kind.parse().map_err(|_| format!("no kind is {kind}"))?));
     }
     Ok(Some((back as usize, items)))
+}
+
+/// A list for CM, which copies it. It must not outlive `items`.
+fn list<T>(items: &[T]) -> List<T> {
+    List { ptr: items.as_ptr(), len: items.len() as i64, owner: std::ptr::null_mut() }
+}
+
+pub fn tree_is_test_folder(name: &str) -> Result<bool, String> {
+    call(|| unsafe { coiman_tree_is_test_folder(given(name)) })
+}
+
+pub fn tree_is_module_file(name: &str) -> Result<bool, String> {
+    call(|| unsafe { coiman_tree_is_module_file(given(name)) })
+}
+
+pub fn tree_is_root_package(path: &str) -> Result<bool, String> {
+    call(|| unsafe { coiman_tree_is_root_package(given(path)) })
+}
+
+pub fn tree_is_test_file(path: &str) -> Result<bool, String> {
+    call(|| unsafe { coiman_tree_is_test_file(given(path)) })
+}
+
+pub fn tree_hides_extension(name: &str) -> Result<bool, String> {
+    call(|| unsafe { coiman_tree_hides_extension(given(name)) })
+}
+
+/// The place of the folder's kind in `FOLDER_KINDS` of `cm/coiman.cm`. `children` says of each whether it is a folder.
+pub fn tree_folder_kind(path: &str, children: &[(&str, bool)], beside_manifest: bool) -> Result<usize, String> {
+    let names: Vec<Text> = children.iter().map(|c| given(c.0)).collect();
+    let folders: Vec<i64> = children.iter().map(|c| i64::from(c.1)).collect();
+    let kind = call(|| unsafe { coiman_tree_folder_kind(given(path), list(&names), list(&folders), beside_manifest) })?;
+    Ok(kind as usize)
+}
+
+/// What a file is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeRole {
+    /// The place in `CLASS_KINDS` of `cm/coiman.cm`.
+    pub class: Option<usize>,
+    pub runs: bool,
+    pub test: bool,
+}
+
+impl TreeRole {
+    fn of(number: i64) -> Self {
+        let class = (number & 255) as usize;
+        Self { class: (class != 255).then_some(class), runs: number & 256 != 0, test: number & 512 != 0 }
+    }
+}
+
+/// By its path alone.
+pub fn tree_role_of_name(path: &str) -> Result<TreeRole, String> {
+    call(|| unsafe { coiman_tree_role_of_name(given(path)) }).map(TreeRole::of)
+}
+
+/// By its path and text. `starts` says whether a program starts in the text.
+pub fn tree_role(path: &str, stem: &str, extension: &str, text: &str, starts: bool) -> Result<TreeRole, String> {
+    call(|| unsafe { coiman_tree_role(given(path), given(stem), given(extension), given(text), starts) })
+        .map(TreeRole::of)
+}
+
+/// The place of its kind in `CLASS_KINDS`, and its address if that takes no values.
+pub fn tree_web_page(path: &str) -> Result<Option<(usize, Option<String>)>, String> {
+    let mut kind = -1;
+    let found = call(|| unsafe { coiman_tree_web_page(given(path), &mut kind) })?;
+    let address = found.some.then(|| taken(found.value));
+    Ok((kind >= 0).then_some((kind as usize, address)))
+}
+
+/// Of each file that belongs under another: its name, and that of the other.
+pub fn tree_nested_files(names: &[&str]) -> Result<Vec<(String, String)>, String> {
+    let names: Vec<Text> = names.iter().map(|n| given(n)).collect();
+    let mut found = texts(|| unsafe { coiman_tree_nested_files(list(&names)) })?.into_iter();
+    let mut pairs = Vec::new();
+    while let (Some(name), Some(top)) = (found.next(), found.next()) {
+        pairs.push((name, top));
+    }
+    Ok(pairs)
+}
+
+/// The letters and the color.
+pub fn tree_project_badge(name: &str) -> Result<(String, [u8; 3]), String> {
+    let mut color = 0;
+    let letters = call(|| unsafe { coiman_tree_project_badge(given(name), &mut color) })?;
+    Ok((taken(letters), [(color >> 16) as u8, (color >> 8) as u8, color as u8]))
+}
+
+pub fn tree_template_text(label: &str, stem: &str, folder: &str) -> Result<String, String> {
+    call(|| unsafe { coiman_tree_template_text(given(label), given(stem), given(folder)) }).map(taken)
 }
 
 #[cfg(test)]

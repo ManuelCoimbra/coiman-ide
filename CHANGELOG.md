@@ -14,6 +14,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **And stack traces**: putting wrapped ones back together, and finding their frames.
 - **And the help for HTML, XML, JSX and Vue**: end tags, `=""`, suggestions, and the partner of a tag. Moving the cursor in long files is faster, as the
   file is only read when the cursor is in a tag.
+- **And the rules of the project tree**: what folders and files are, which files go under which, and new files. Drawing the tree of a large folder takes
+  less, as this is worked out once and not for every frame.
 
 ### Fixed
 

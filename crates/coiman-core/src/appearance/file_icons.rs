@@ -699,6 +699,17 @@ pub fn is_code(extension: &str) -> bool {
 /// Whether a file holds tests, going by what test tools themselves look for. `path` is
 /// best relative to the project: a folder above it called `test` says nothing.
 pub fn is_test_file(path: &str) -> bool {
+    let in_rust = || is_test_file_in_rust(path);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust("The project tree", coiman_cm::tree_is_test_file(path), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// `is_test_file`, without CM.
+pub fn is_test_file_in_rust(path: &str) -> bool {
     let name = file_name(path);
     let Some((stem, extension)) = name.rsplit_once('.') else { return false };
     let extension = extension.to_lowercase();
@@ -719,7 +730,7 @@ pub fn is_test_file(path: &str) -> bool {
         stem.ends_with("Test") || stem.ends_with("Tests") || after_test.is_some_and(char::is_uppercase)
     };
     let folders = path[..path.len() - name.len()].split(['/', '\\']);
-    by_name || by_class || folders.into_iter().any(crate::project::project_tree::is_test_folder)
+    by_name || by_class || folders.into_iter().any(crate::project::project_tree::is_test_folder_in_rust)
 }
 
 #[cfg(test)]

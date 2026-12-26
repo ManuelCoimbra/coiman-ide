@@ -2,7 +2,7 @@
 
 The components of Coiman that are written in [CM](https://github.com/ManuelCoimbra/cm-language). So far Emmet
 ([DEC-022](../../docs/cm-integration/DECISIONS.md)), the colors, fonts and selectors of CSS (DEC-023),
-CSV tables (DEC-024), stack traces (DEC-025), and the help for HTML (DEC-026).
+CSV tables (DEC-024), stack traces (DEC-025), the help for HTML (DEC-026), and the rules of the project tree (DEC-027).
 
 | Path | Contents |
 |---|---|
@@ -15,6 +15,8 @@ CSV tables (DEC-024), stack traces (DEC-025), and the help for HTML (DEC-026).
 | `cm/html_tags.cm` | End tags, quotes, and the partner of a tag, with tests |
 | `cm/html_complete.cm`, `cm/html_names.cm` | Suggestions in HTML and Vue, with tests |
 | `cm/html_text.cm` | Small steps on texts for both |
+| `cm/tree_folders.cm`, `cm/tree_files.cm` | What folders and files are, with tests |
+| `cm/tree_templates.cm` | The texts of new files, with tests |
 | `cm/stacktrace.cm` | Repairing stack traces and finding their frames, with tests |
 | `generated/coiman.c` | The C that CM makes of them. Not edited by hand |
 | `cm-version` | The CM it was made with |
@@ -25,7 +27,8 @@ Building Coiman needs no CM. The C is compiled like the grammars of tree-sitter,
 ## To change something
 
 1. Change `cm/`, and the version in Rust the same way: `editor/emmet.rs`, `language/css.rs`, `data/table.rs`, `launch/stacktrace.rs`,
-   `editor/auto_tags.rs`, `language/html_complete.rs` or `language/html_attributes.rs` in `crates/coiman-core/src`.
+   `editor/auto_tags.rs`, `language/html_complete.rs`, `language/html_attributes.rs`,
+   `project/project_tree.rs` or `appearance/file_icons.rs` in `crates/coiman-core/src`.
 2. Build CM in the version of `cm-version`, from its repository.
 3. Run this. It also checks the format of the CM code and runs its tests:
 
@@ -84,7 +87,15 @@ Milliseconds for HTML: `cargo run --release -p coiman-core --example html_speed`
 | `</` after 64 KB, the most that is looked at | 0.8 | 0.15 |
 | Suggest attributes | 0.036 | 0.021 |
 
-Coiman's target for a key is 4 ms. The C code adds about 760 KB to the program and about 12 seconds to a build from nothing.
+Milliseconds for the project tree: `cargo run --release -p coiman-core --example tree_speed`.
+
+| | CM | Rust |
+|---|---|---|
+| What a file of 200 lines is | 0.012 | 0.022 |
+| What a file of 3,500 lines is | 0.42 | 0.65 |
+| What belongs under what, 3,000 files | 2.4 | 1.0 |
+
+Coiman's target for a key is 4 ms. The C code adds about 850 KB to the program and about 13 seconds to a build from nothing.
 
 In a library CM counts references for several threads, which costs about 5 ns each. In code that runs for every character, use `c.text` and the
 like where they are, and do not give them a name of their own with `let`.

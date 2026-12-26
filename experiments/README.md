@@ -25,7 +25,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`cm-css/`](cm-css/README.md) | The colors, fonts and selectors of CSS, called from Rust (DEC-020). Coiman uses it now, from `crates/coiman-cm` (DEC-023) |
 | [`cm-colors/`](cm-colors/README.md) | Colors for languages without a grammar, called from Rust (DEC-021) |
 | [`cm-html/`](cm-html/README.md) | Tags typed for you and suggestions in HTML and Vue, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-026) |
-| [`cm-tree/`](cm-tree/README.md) | What the folders and files of a project are, called from Rust (DEC-021) |
+| [`cm-tree/`](cm-tree/README.md) | What the folders and files of a project are, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-027) |
 | [`cm-extensions/`](cm-extensions/README.md) | No stage of the pilot: runs Coiman's extensions from CM, through the C interface of wasmtime |
 
 Both stages are done. DEC-014 and DEC-015 say what follows from them, DEC-016 is about Vim mode, DEC-017 about Emmet, DEC-018 about CSV tables, DEC-019 about stack traces, DEC-020 about CSS, and DEC-021 about colors, HTML and the project tree.

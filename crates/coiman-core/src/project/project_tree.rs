@@ -30,9 +30,8 @@ impl FolderKind {
     }
 }
 
-/// Java and Kotlin keep a test source set in `src/test`, and Kotlin Multiplatform and
-/// Android in `src/commonTest`, `src/androidTest`; C# keeps a project in `App.Tests`.
-pub fn is_test_folder(name: &str) -> bool {
+/// `is_test_folder`, without CM.
+pub fn is_test_folder_in_rust(name: &str) -> bool {
     const NAMES: &[&str] =
         &["test", "tests", "__tests__", "__mocks__", "spec", "specs", "testing", "e2e", "cypress", "playwright"];
     let lower = name.to_lowercase();
@@ -50,8 +49,8 @@ fn is_test_data(name: &str) -> bool {
     NAMES.contains(&name.to_lowercase().as_str())
 }
 
-/// Files that make the folder holding them a project or module of its own.
-pub fn is_module_file(name: &str) -> bool {
+/// `is_module_file`, without CM.
+pub fn is_module_file_in_rust(name: &str) -> bool {
     const NAMES: &[&str] = &[
         "cargo.toml",
         "pom.xml",
@@ -105,16 +104,15 @@ fn language_root(parts: &[&str]) -> Option<usize> {
     })
 }
 
-/// Whether this folder is a package of such a root, whose chains read as `org.example`.
-pub fn is_root_package(relative: &str) -> bool {
+/// `is_root_package`, without CM.
+pub fn is_root_package_in_rust(relative: &str) -> bool {
     let parts: Vec<&str> = relative.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     language_root(&parts).is_some_and(|at| at + 1 < parts.len())
 }
 
-/// A folder's kind, knowing whether a `package.json` sits beside it: then these names say
-/// more than they would elsewhere.
-pub fn folder_kind_beside(relative: &str, children: &[(&str, bool)], beside_manifest: bool) -> FolderKind {
-    let kind = folder_kind(relative, children);
+/// `folder_kind_beside`, without CM.
+pub fn folder_kind_beside_in_rust(relative: &str, children: &[(&str, bool)], beside_manifest: bool) -> FolderKind {
+    let kind = folder_kind_in_rust(relative, children);
     if kind != FolderKind::Plain || !beside_manifest {
         return kind;
     }
@@ -126,9 +124,8 @@ pub fn folder_kind_beside(relative: &str, children: &[(&str, bool)], beside_mani
     }
 }
 
-/// A folder's kind. `relative` is its path in the project, with either kind of slash;
-/// `children` names what's in it, and whether each is a folder.
-pub fn folder_kind(relative: &str, children: &[(&str, bool)]) -> FolderKind {
+/// `folder_kind`, without CM.
+pub fn folder_kind_in_rust(relative: &str, children: &[(&str, bool)]) -> FolderKind {
     let parts: Vec<&str> = relative.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     let Some((&name, above)) = parts.split_last() else { return FolderKind::Plain };
     let lower = name.to_lowercase();
@@ -139,7 +136,7 @@ pub fn folder_kind(relative: &str, children: &[(&str, bool)]) -> FolderKind {
         return FolderKind::Excluded;
     }
     if let Some(at) = language_root(&parts) {
-        return match (at + 1 == parts.len(), is_test_folder(parts[at - 1])) {
+        return match (at + 1 == parts.len(), is_test_folder_in_rust(parts[at - 1])) {
             (false, _) => FolderKind::Package,
             (true, true) => FolderKind::Test,
             (true, false) => FolderKind::Source,
@@ -147,7 +144,7 @@ pub fn folder_kind(relative: &str, children: &[(&str, bool)]) -> FolderKind {
     }
     let python_package = children.iter().any(|(child, dir)| !dir && *child == "__init__.py");
     // Only the root is marked; what's under it reads as usual, as in those IDEs.
-    if above.iter().any(|p| is_test_folder(p)) {
+    if above.iter().any(|p| is_test_folder_in_rust(p)) {
         return if is_test_data(name) {
             FolderKind::TestResources
         } else if python_package {
@@ -159,7 +156,7 @@ pub fn folder_kind(relative: &str, children: &[(&str, bool)]) -> FolderKind {
     if lower != "resources" && is_test_data(name) {
         return FolderKind::TestResources;
     }
-    if is_test_folder(name) || only_tests(relative, children) {
+    if is_test_folder_in_rust(name) || only_tests(relative, children) {
         return FolderKind::Test;
     }
     if lower == "resources" {
@@ -168,7 +165,7 @@ pub fn folder_kind(relative: &str, children: &[(&str, bool)]) -> FolderKind {
     if python_package {
         return FolderKind::Package;
     }
-    let splits_main = children.iter().any(|(child, dir)| *dir && (*child == "main" || is_test_folder(child)));
+    let splits_main = children.iter().any(|(child, dir)| *dir && (*child == "main" || is_test_folder_in_rust(child)));
     if (lower == "src" && !splits_main) || (lower == "lib" && above.is_empty()) {
         return FolderKind::Source;
     }
@@ -208,29 +205,38 @@ pub struct FileRole {
 }
 
 impl FileRole {
-    /// What the path alone says.
-    pub fn of_name(relative: &str) -> Self {
-        let page = web_page(relative);
-        let test = crate::appearance::file_icons::is_test_file(relative);
-        Self { class: web_kind(relative), runs: !test && page.is_some_and(|p| p.1.is_some()), test }
-    }
-
-    /// What the path and the text say.
-    pub fn of(relative: &str, source: &str) -> Self {
+    fn stem_and_extension(relative: &str) -> (String, String) {
         let path = Path::new(relative);
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let test = crate::appearance::file_icons::is_test_file(relative) || has_test_marks(&extension, source);
+        (stem, extension)
+    }
+
+    /// `of_name`, without CM.
+    pub fn of_name_in_rust(relative: &str) -> Self {
+        let page = web_page_in_rust(relative);
+        let test = crate::appearance::file_icons::is_test_file_in_rust(relative);
+        Self { class: web_kind(relative), runs: !test && page.is_some_and(|p| p.1.is_some()), test }
+    }
+
+    /// `of`, without CM.
+    pub fn of_in_rust(relative: &str, source: &str) -> Self {
+        let starts = !crate::launch::run::program_lines(Path::new(relative), source).is_empty();
+        Self::knowing(relative, source, starts)
+    }
+
+    /// `of_in_rust`, once it is known whether a program starts there.
+    pub fn knowing(relative: &str, source: &str, starts: bool) -> Self {
+        let (stem, extension) = Self::stem_and_extension(relative);
+        let test = crate::appearance::file_icons::is_test_file_in_rust(relative) || has_test_marks(&extension, source);
         let class = web_kind(relative).or_else(|| class_kind(&extension, &stem, source));
-        let starts = !crate::launch::run::program_lines(path, source).is_empty();
-        let served = web_page(relative).is_some_and(|p| p.1.is_some());
+        let served = web_page_in_rust(relative).is_some_and(|p| p.1.is_some());
         Self { class, runs: !test && (starts || served), test }
     }
 }
 
-/// What a web framework makes of a file by where it is, and the address it's served at,
-/// unless that takes values to fill in. Next and Nuxt `app/` and `pages/`, SvelteKit `routes/`.
-pub fn web_page(relative: &str) -> Option<(ClassKind, Option<String>)> {
+/// `web_page`, without CM.
+pub fn web_page_in_rust(relative: &str) -> Option<(ClassKind, Option<String>)> {
     let parts: Vec<&str> = relative.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     let (&file, above) = parts.split_last()?;
     let (stem, extension) = file.rsplit_once('.')?;
@@ -258,7 +264,7 @@ pub fn web_page(relative: &str) -> Option<(ClassKind, Option<String>)> {
 
 /// What a file is on the web, from its path alone.
 fn web_kind(relative: &str) -> Option<ClassKind> {
-    if let Some((kind, _)) = web_page(relative) {
+    if let Some((kind, _)) = web_page_in_rust(relative) {
         return Some(kind);
     }
     let name = relative.rsplit(['/', '\\']).next().unwrap_or(relative);
@@ -274,9 +280,8 @@ fn web_kind(relative: &str) -> Option<ClassKind> {
     }
 }
 
-/// Files that belong under another of the same folder, as (file, the one above it): what's
-/// built from it, its tests, its styles.
-pub fn nested_files(names: &[&str]) -> std::collections::HashMap<String, String> {
+/// `nested_files`, without CM.
+pub fn nested_files_in_rust(names: &[&str]) -> std::collections::HashMap<String, String> {
     const VIEWS: &[&str] = &["tsx", "jsx", "vue", "svelte", "ts", "js", "html"];
     // Looked up for every candidate: a set, so a folder of thousands stays quick.
     let present: std::collections::HashSet<&str> = names.iter().copied().collect();
@@ -449,15 +454,14 @@ fn class_kind(extension: &str, stem: &str, source: &str) -> Option<ClassKind> {
     None
 }
 
-/// Whether a file goes by its type's name alone, as it does in these languages.
-pub fn hides_extension(name: &str) -> bool {
+/// `hides_extension`, without CM.
+pub fn hides_extension_in_rust(name: &str) -> bool {
     let extension = name.rsplit_once('.').map_or("", |n| n.1);
     matches!(extension, "java" | "kt" | "scala" | "groovy" | "cs")
 }
 
-/// A project's initials and color, always the same for the same name, so that windows can
-/// be told apart.
-pub fn project_badge(name: &str) -> (String, [u8; 3]) {
+/// `project_badge`, without CM.
+pub fn project_badge_in_rust(name: &str) -> (String, [u8; 3]) {
     const COLORS: [[u8; 3]; 8] = [
         [0x4A, 0x7F, 0xD9],
         [0x2F, 0x9E, 0x8F],
@@ -596,8 +600,8 @@ impl Template {
         if typed.ends_with(&suffix) { typed.to_owned() } else { format!("{typed}{suffix}") }
     }
 
-    /// The new file's text. `relative_dir` is its folder in the project.
-    pub fn text(&self, stem: &str, relative_dir: &str) -> String {
+    /// `text`, without CM.
+    pub fn text_in_rust(&self, stem: &str, relative_dir: &str) -> String {
         let parts: Vec<&str> = relative_dir.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
         let package = language_root(&parts).map_or(String::new(), |at| parts[at + 1..].join("."));
         let line = if package.is_empty() { String::new() } else { format!("package {package};\n\n") };
@@ -613,8 +617,216 @@ fn only_tests(relative: &str, children: &[(&str, bool)]) -> bool {
         name.rsplit_once('.').is_some_and(|(_, extension)| crate::appearance::file_icons::is_code(extension))
     });
     let Some(first) = files.next() else { return false };
-    let is_test = |name: &str| crate::appearance::file_icons::is_test_file(&format!("{relative}/{name}"));
+    let is_test = |name: &str| crate::appearance::file_icons::is_test_file_in_rust(&format!("{relative}/{name}"));
     is_test(first) && files.all(is_test)
+}
+
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// What the app calls. With the feature `cm` it is the code in `crates/coiman-cm/cm/tree_*.cm`, and what is
+// above stands in if that fails. Where programs start stays in Rust, as that needs syntax trees, and so does
+// what New offers, apart from the texts.
+
+#[cfg(feature = "cm")]
+const NAME: &str = "The project tree";
+
+/// In the order of `FOLDER_KINDS` in `cm/coiman.cm`.
+#[cfg(feature = "cm")]
+const FOLDER_KINDS: [FolderKind; 7] = [
+    FolderKind::Plain,
+    FolderKind::Package,
+    FolderKind::Excluded,
+    FolderKind::Source,
+    FolderKind::Resources,
+    FolderKind::Test,
+    FolderKind::TestResources,
+];
+
+/// In the order of `CLASS_KINDS` there.
+#[cfg(feature = "cm")]
+const CLASS_KINDS: [ClassKind; 14] = [
+    ClassKind::Class,
+    ClassKind::Struct,
+    ClassKind::Abstract,
+    ClassKind::Interface,
+    ClassKind::Enum,
+    ClassKind::Record,
+    ClassKind::Annotation,
+    ClassKind::Object,
+    ClassKind::Trait,
+    ClassKind::Component,
+    ClassKind::Hook,
+    ClassKind::Page,
+    ClassKind::Route,
+    ClassKind::CssModule,
+];
+
+#[cfg(feature = "cm")]
+fn kind_at<T: Copy>(kinds: &[T], at: usize) -> Result<T, String> {
+    kinds.get(at).copied().ok_or_else(|| format!("no kind is {at}"))
+}
+
+#[cfg(feature = "cm")]
+impl TryFrom<coiman_cm::TreeRole> for FileRole {
+    type Error = String;
+
+    fn try_from(role: coiman_cm::TreeRole) -> Result<Self, String> {
+        let class = role.class.map(|at| kind_at(&CLASS_KINDS, at)).transpose()?;
+        Ok(Self { class, runs: role.runs, test: role.test })
+    }
+}
+
+/// Java and Kotlin keep a test source set in `src/test`, and Kotlin Multiplatform and
+/// Android in `src/commonTest`, `src/androidTest`; C# keeps a project in `App.Tests`.
+pub fn is_test_folder(name: &str) -> bool {
+    let in_rust = || is_test_folder_in_rust(name);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(NAME, coiman_cm::tree_is_test_folder(name), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Files that make the folder holding them a project or module of its own.
+pub fn is_module_file(name: &str) -> bool {
+    let in_rust = || is_module_file_in_rust(name);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(NAME, coiman_cm::tree_is_module_file(name), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Whether this folder is a package of such a root, whose chains read as `org.example`.
+pub fn is_root_package(relative: &str) -> bool {
+    let in_rust = || is_root_package_in_rust(relative);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(NAME, coiman_cm::tree_is_root_package(relative), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// A folder's kind. `relative` is its path in the project, with either kind of slash;
+/// `children` names what's in it, and whether each is a folder.
+pub fn folder_kind(relative: &str, children: &[(&str, bool)]) -> FolderKind {
+    folder_kind_beside(relative, children, false)
+}
+
+/// A folder's kind, knowing whether a `package.json` sits beside it: then these names say
+/// more than they would elsewhere.
+pub fn folder_kind_beside(relative: &str, children: &[(&str, bool)], beside_manifest: bool) -> FolderKind {
+    let in_rust = || folder_kind_beside_in_rust(relative, children, beside_manifest);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(
+            NAME,
+            coiman_cm::tree_folder_kind(relative, children, beside_manifest).and_then(|at| kind_at(&FOLDER_KINDS, at)),
+            in_rust,
+        )
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// What a web framework makes of a file by where it is, and the address it's served at,
+/// unless that takes values to fill in. Next and Nuxt `app/` and `pages/`, SvelteKit `routes/`.
+pub fn web_page(relative: &str) -> Option<(ClassKind, Option<String>)> {
+    let in_rust = || web_page_in_rust(relative);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(
+            NAME,
+            coiman_cm::tree_web_page(relative)
+                .and_then(|page| page.map(|(at, address)| Ok((kind_at(&CLASS_KINDS, at)?, address))).transpose()),
+            in_rust,
+        )
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Files that belong under another of the same folder, as (file, the one above it): what's
+/// built from it, its tests, its styles.
+pub fn nested_files(names: &[&str]) -> std::collections::HashMap<String, String> {
+    let in_rust = || nested_files_in_rust(names);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(
+            NAME,
+            coiman_cm::tree_nested_files(names).map(|pairs| pairs.into_iter().collect()),
+            in_rust,
+        )
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Whether a file goes by its type's name alone, as it does in these languages.
+pub fn hides_extension(name: &str) -> bool {
+    let in_rust = || hides_extension_in_rust(name);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(NAME, coiman_cm::tree_hides_extension(name), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// A project's initials and color, always the same for the same name, so that windows can
+/// be told apart.
+pub fn project_badge(name: &str) -> (String, [u8; 3]) {
+    let in_rust = || project_badge_in_rust(name);
+    #[cfg(feature = "cm")]
+    {
+        crate::in_cm::or_in_rust(NAME, coiman_cm::tree_project_badge(name), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+impl FileRole {
+    /// What the path alone says.
+    pub fn of_name(relative: &str) -> Self {
+        let in_rust = || Self::of_name_in_rust(relative);
+        #[cfg(feature = "cm")]
+        {
+            let role = coiman_cm::tree_role_of_name(relative).and_then(Self::try_from);
+            crate::in_cm::or_in_rust(NAME, role, in_rust)
+        }
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+
+    /// What the path and the text say.
+    pub fn of(relative: &str, source: &str) -> Self {
+        let starts = !crate::launch::run::program_lines(Path::new(relative), source).is_empty();
+        let in_rust = || Self::knowing(relative, source, starts);
+        #[cfg(feature = "cm")]
+        {
+            let (stem, extension) = Self::stem_and_extension(relative);
+            let role = coiman_cm::tree_role(relative, &stem, &extension, source, starts).and_then(Self::try_from);
+            crate::in_cm::or_in_rust(NAME, role, in_rust)
+        }
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+}
+
+impl Template {
+    /// The new file's text. `relative_dir` is its folder in the project.
+    pub fn text(&self, stem: &str, relative_dir: &str) -> String {
+        let in_rust = || self.text_in_rust(stem, relative_dir);
+        #[cfg(feature = "cm")]
+        {
+            crate::in_cm::or_in_rust(NAME, coiman_cm::tree_template_text(self.label, stem, relative_dir), in_rust)
+        }
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
 }
 
 #[cfg(test)]

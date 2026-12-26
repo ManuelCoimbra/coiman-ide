@@ -1,0 +1,73 @@
+// The texts of new files, which already say what a file of their language must, as in `crates/coiman-core/src/project/project_tree.rs`,
+// which has the names of the files too.
+
+import tree_folders.{language_root, parts_of}
+
+pub struct Template {
+    pub label: String,
+    pub extension: String,
+    // With {name}, {folder} and {package}, which is a whole line or nothing.
+    body: String,
+}
+
+const TEMPLATES = [
+    Template { label: "Java Class", extension: "java", body: "\{package\}public class \{name\} \{\n\}\n" },
+    Template { label: "Kotlin Class", extension: "kt", body: "\{package\}class \{name\} \{\n\}\n" },
+    Template { label: "Scala Class", extension: "scala", body: "\{package\}class \{name\} \{\n\}\n" },
+    Template { label: "Groovy Class", extension: "groovy", body: "\{package\}class \{name\} \{\n\}\n" },
+    Template { label: "C# Class", extension: "cs", body: "class \{name\}\n\{\n\}\n" },
+    Template { label: "Python File", extension: "py", body: "" },
+    Template { label: "Rust File", extension: "rs", body: "" },
+    Template { label: "Go File", extension: "go", body: "package \{folder\}\n" },
+    Template { label: "C File", extension: "c", body: "" },
+    Template { label: "C Header", extension: "h", body: "#pragma once\n" },
+    Template { label: "C++ File", extension: "cpp", body: "" },
+    Template { label: "C++ Header", extension: "hpp", body: "#pragma once\n" },
+    Template { label: "JavaScript File", extension: "js", body: "" },
+    Template { label: "TypeScript File", extension: "ts", body: "" },
+    Template { label: "HTML File", extension: "html", body: "<!doctype html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <title>\{name\}</title>\n</head>\n<body>\n</body>\n</html>\n" },
+    Template { label: "Stylesheet", extension: "css", body: "" },
+    Template { label: "PHP File", extension: "php", body: "<?php\n" },
+    Template { label: "Ruby File", extension: "rb", body: "" },
+    Template { label: "Swift File", extension: "swift", body: "" },
+    Template { label: "Dart File", extension: "dart", body: "" },
+    Template { label: "Lua File", extension: "lua", body: "" },
+    Template { label: "Zig File", extension: "zig", body: "" },
+    Template { label: "Elixir File", extension: "ex", body: "" },
+    Template { label: "Haskell File", extension: "hs", body: "module \{name\} where\n" },
+    Template { label: "Shell Script", extension: "sh", body: "#!/bin/sh\n" },
+    Template { label: "Markdown File", extension: "md", body: "" },
+    Template { label: "JSON File", extension: "json", body: "\{\}\n" },
+    Template { label: "YAML File", extension: "yaml", body: "" },
+    Template { label: "TOML File", extension: "toml", body: "" },
+    Template { label: "React Component", extension: "tsx", body: "export default function \{name\}() \{\n  return <div></div>;\n\}\n" },
+    Template { label: "Vue Component", extension: "vue", body: "<script setup lang=\"ts\">\n</script>\n\n<template>\n  <div></div>\n</template>\n" },
+    Template { label: "Svelte Component", extension: "svelte", body: "<script lang=\"ts\">\n</script>\n\n<div></div>\n" },
+    Template { label: "Astro Component", extension: "astro", body: "---\n---\n\n<div></div>\n" },
+    Template { label: "CSS Module", extension: "module.css", body: "" },
+    Template { label: "Vitest Test", extension: "test.ts", body: "import \{ describe, expect, it \} from 'vitest';\n\ndescribe('\{name\}', () => \{\n  it('works', () => \{\n    expect(true).toBe(true);\n  \});\n\});\n" },
+    Template { label: "Jest Test", extension: "test.ts", body: "describe('\{name\}', () => \{\n  it('works', () => \{\n    expect(true).toBe(true);\n  \});\n\});\n" },
+    Template { label: "package.json", extension: "json", body: "\{\n  \"name\": \"\{folder\}\",\n  \"version\": \"0.1.0\",\n  \"private\": true,\n  \"scripts\": \{\}\n\}\n" },
+]
+
+impl Template {
+    // The text of a new file in this folder of the project.
+    pub fn text(self, stem: String, folder: String) -> String {
+        let parts = parts_of(folder)
+        let package = match language_root(parts) {
+            Some(at) => parts.slice(at + 1, parts.len()).join(".")
+            None => ""
+        }
+        var line = if package.is_empty() { "" } else { "package {package};\n\n" }
+        // Only Java ends it with a semicolon.
+        if self.extension != "java" { line = line.replace(";", "") }
+        self.body.replace("\{package\}", line).replace("\{name\}", stem).replace("\{folder\}", parts.last().unwrap_or("main"))
+    }
+}
+
+pub fn of(label: String) -> Template { TEMPLATES.find(|t| t.label == label).unwrap() }
+
+test "new files" {
+    assert(of("Java Class").text("A", "src/main/java/org/demo") == "package org.demo;\n\npublic class A \{\n\}\n")
+    assert(of("Kotlin Class").text("A", "src\\main\\kotlin\\org") == "package org\n\nclass A \{\n\}\n" && of("Go File").text("a", "x/web") == "package web\n")
+}

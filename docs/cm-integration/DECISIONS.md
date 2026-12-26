@@ -690,6 +690,59 @@ What made the difference: tags are read one by one and only up to the partner, a
 | Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS | Not tried |
 
+## DEC-027. Coiman uses the rules of the project tree in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The sixth component: what a folder is, what a file is by its name and its text, which files go under which, the badge of a project and the texts of new
+files. The tree asks for these for what it draws, and reads up to 16 files a frame, 128 KB of each. In the trial (DEC-021) CM took four to six times as
+long as Rust for the text of a file.
+
+### Decision
+Coiman uses `cm/tree_folders.cm`, `cm/tree_files.cm` and `cm/tree_templates.cm` in `crates/coiman-cm`, with the same log and the same way back as DEC-022
+describes.
+
+- In CM: the functions of `project/project_tree.rs`, and `is_test_file` of `appearance/file_icons.rs`.
+- Only in Rust: whether a program starts in a file, which needs syntax trees for some languages and which CM is told; and the list of what New offers, which
+  the menu shows. CM has the texts, by the same labels. If a label is missing there, the text comes from Rust.
+- The app keeps the kind of a folder and what goes under what until a folder is read again. Before, with and without CM, both were worked out for every frame.
+- Tests: `crates/coiman-core/tests/tree_in_cm.rs`, in which both versions get the same names and texts, and a test of what the app keeps in
+  `ui/explorer.rs`.
+
+### Alternatives considered
+- One call to CM for a whole folder: not needed once the answers are kept.
+
+### Rationale
+In milliseconds, `cargo run --release -p coiman-core --example tree_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| The kind of a folder with 4 in it | 0.002 | 0.001 | 0.0002 |
+| What a file is, by its name | 0.005 | 0.002 | 0.0004 |
+| What a file of 200 lines is | 0.27 | 0.012 | 0.022 |
+| What a file of 3,500 lines is | | 0.42 | 0.65 |
+| The same, in a language with marks of tests | | 0.95 | 0.86 |
+| What belongs under what, 3,000 files | 3.5 to 5 | 2.4 | 1.0 |
+| The badge of a project | 0.0006 | 0.0004 | 0.0001 |
+
+What made the difference: only a line with a word that can declare a type is taken apart, and names of files are only put together until one is there.
+
+### Consequences
+- A change to `project/project_tree.rs`, or to what `file_icons.rs` calls a test or code, goes into both versions.
+- The C code grows from 39,000 to 43,500 lines, and what it adds to the program from 760 to 850 KB.
+- A folder with 3,000 files costs 1 ms less for each frame than before also without CM.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, checks of threads and memory by GCC, and a tree unfolded in the app with CM as it is and broken on purpose: the same pictures |
+| Windows x64 | The comparison, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -728,3 +781,4 @@ What made the difference: tags are read one by one and only up to the partner, a
 | 2026-12-26 | Added DEC-024, approved for the development branch: Coiman uses CSV tables in CM |
 | 2026-12-26 | Added DEC-025, approved for the development branch: Coiman uses stack traces in CM |
 | 2026-12-26 | Added DEC-026, approved for the development branch: Coiman uses the help for HTML in CM |
+| 2026-12-26 | Added DEC-027, approved for the development branch: Coiman uses the rules of the project tree in CM |

@@ -120,5 +120,9 @@ name = "table_speed"
 required-features = ["cm"]
 
 [[example]]
+name = "tree_speed"
+required-features = ["cm"]
+
+[[example]]
 name = "emmet_speed"
 required-features = ["cm"]

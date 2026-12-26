@@ -68,6 +68,8 @@ mod status_extension;
 mod table_in_cm;
 mod terminal_extension;
 mod testing_extras_extension;
+#[cfg(feature = "cm")]
+mod tree_in_cm;
 mod trust;
 mod vim_golden;
 mod web_extensions;
