@@ -1,0 +1,296 @@
+// The font families written in style sheets, pages and code, as in `crates/coiman-core/src/language/css.rs`.
+
+import css_sheet.{Chars, Kind, Segment, char_count, is_code, is_page, is_style_sheet, segments, style_blocks}
+
+// The families of a value, in the order in which a browser tries them.
+pub struct FontList {
+    pub start: Int,
+    pub end: Int,
+    pub families: String[],
+}
+
+pub struct FontName {
+    pub start: Int,
+    pub end: Int,
+    pub family: String,
+}
+
+// In order: quotes taken off, names of several words joined by single spaces, and `!important` and `var()` left out.
+pub fn parse_font_families(list: String) -> String[] {
+    let value = without_important(list.trim().trim_end(";").trim())
+    var families: String[] = []
+    var current = ""
+    var quote = ""
+    var from = 0
+    for i in 0..value.len() {
+        let c = value.byte_at(i)
+        if c != b'"' && c != b'\'' && c != b',' { continue }
+        let one = value.slice(i, i + 1)
+        if quote.is_empty() && c == b',' {
+            families.push(current + value.slice(from, i))
+            current = ""
+        } else if quote.is_empty() || quote == one {
+            current += value.slice(from, i)
+            quote = if quote.is_empty() { one } else { "" }
+        } else {
+            continue
+        }
+        from = i + 1
+    }
+    families.push(current + value.slice(from, value.len()))
+    families.map(|f| f.words().join(" ")).filter(|f| !f.is_empty() && !f.starts_with("var(") && !["\{", "\}", "$"].any(|c| f.contains(c)))
+}
+
+// Whether `parse_font_families` would give it back as it is: letters, digits and single spaces, as nearly all are.
+fn is_plain(name: String) -> Bool {
+    // As if a space were before it.
+    var before = 0x20
+    for i in 0..name.len() {
+        let c = name.byte_at(i)
+        let small = c | 0x20
+        if !(small >= b'a' && small <= b'z') && !(c >= b'0' && c <= b'9') && c != b'-' && (c != b' ' || before == b' ') { return false }
+        before = c
+    }
+    before != b' '
+}
+
+fn without_important(value: String) -> String { value.strip_suffix("!important").unwrap_or(value) }
+
+const SIZES = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large", "smaller", "larger", "math"]
+const UNITS = ["px", "pt", "em", "rem", "%", "ex", "ch", "vw", "vh", "vmin", "vmax", "cm", "mm", "in", "pc", "q"]
+
+// In `font: …` the families come after the size.
+fn is_font_size(token: String) -> Bool {
+    let size = token.split("/")[0]
+    if SIZES.contains(size) { return true }
+    if size.is_empty() { return false }
+    let first = size.byte_at(0)
+    ((first >= b'0' && first <= b'9') || first == b'.') && UNITS.any(|u| size.ends_with(u))
+}
+
+const NOT_FAMILIES = ["size", "weight", "style", "variant", "stretch", "feature", "display", "kerning", "synthesis"]
+
+// Where the first character that is white space, or is not, is from byte `from` on.
+fn next(text: String, from: Int, blank: Bool) -> Int {
+    var i = from
+    while i < text.len() {
+        var end = i + 1
+        while end < text.len() && text.byte_at(end) & 0xC0 == 0x80 { end += 1 }
+        if text.slice(i, end).is_whitespace() == blank { return i }
+        i = end
+    }
+    i
+}
+
+// The place after the word at byte `from` and the one character of white space behind it, as `split_inclusive` of Rust.
+fn after_word(text: String, from: Int) -> Int {
+    var i = next(text, from, true)
+    if i < text.len() {
+        i += 1
+        while i < text.len() && text.byte_at(i) & 0xC0 == 0x80 { i += 1 }
+    }
+    i
+}
+
+// Where the families of a value start, in bytes, if the property names a list of fonts: `font-family`, `font`, or a variable for
+// fonts such as `--font-body` or `$font-stack`.
+fn families_from(name: String, value: String) -> Option<Int> {
+    let property = name.to_lower()
+    if property == "font-family" { return Some(0) }
+    if ["--", "$", "@"].any(|p| property.starts_with(p)) && property.contains("font") && !NOT_FAMILIES.any(|w| property.contains(w)) { return Some(0) }
+    if property != "font" { return None }
+    // After the size and any `/line-height`.
+    var i = 0
+    while i < value.len() {
+        let end = after_word(value, i)
+        let token = value.slice(i, end).trim()
+        i = end
+        if !is_font_size(token) { continue }
+        if i < value.len() {
+            let after = after_word(value, i)
+            if value.slice(i, after).trim_start().starts_with("/") { i = after }
+        }
+        if i < value.len() && value.byte_at(i) == b'/' {
+            i = after_word(value, i + 1)
+        }
+        return Some(i)
+    }
+    None
+}
+
+// Whether `font` is in the name of a property. All others need no closer look.
+fn is_about_fonts(c: Chars, s: Segment) -> Bool {
+    for i in s.start..s.end - 3 {
+        let b = c.code(i)
+        if b == b':' { return false }
+        if b | 32 == b'f' && c.code(i + 1) | 32 == b'o' && c.code(i + 2) | 32 == b'n' && c.code(i + 3) | 32 == b't' { return true }
+    }
+    false
+}
+
+// What a declaration says about fonts: where its families start, and the text of them.
+fn families_in(c: Chars, s: Segment) -> Option<(Int, String)> {
+    if !is_about_fonts(c, s) { return None }
+    let (property, value) = c.slice(s.start, s.end).split_once(":")?
+    let skip = families_from(property.trim(), value)?
+    Some((s.start + char_count(property) + 1 + char_count(value.slice(0, skip)), value.slice(skip, value.len())))
+}
+
+// In declarations, the list of the one that holds `pos`.
+fn font_list_in(c: Chars, base: Int, pos: Int) -> Option<FontList> {
+    for s in segments(c) {
+        if s.kind != Kind.Declaration || pos - base < s.start || pos - base > s.end { continue }
+        let (start, value) = families_in(c, s)?
+        let families = parse_font_families(value)
+        return if families.is_empty() { None } else { Some(FontList { start: base + start, end: base + s.end, families: families }) }
+    }
+    None
+}
+
+// Every family in a file, with its place without the quotes: `font-family`, `font` and variables for fonts in style sheets,
+// pages and `style="…"`, and `fontFamily` in code.
+pub fn font_names(extension: String, text: String) -> FontName[] {
+    var lists: (Int, String)[] = []
+    let in_region = |c: Chars, base: Int| {
+        for s in segments(c) {
+            if s.kind != Kind.Declaration { continue }
+            if let Some((start, value)) = families_in(c, s) { lists.push((base + start, value)) }
+        }
+    }
+    if is_style_sheet(extension) {
+        in_region(Chars.new(text), 0)
+    } else if is_page(extension) {
+        let c = Chars.new(text)
+        for (start, end) in style_blocks(c) { in_region(c.part(start, end), start) }
+        var at = 0
+        // How many characters are before byte `at`.
+        var count = 0
+        while let Some(found) = text.slice(at, text.len()).find("style=") {
+            let quote_at = at + found + "style=".len()
+            count += char_count(text.slice(at, quote_at))
+            at = quote_at
+            let rest = text.slice(at, text.len())
+            if !rest.starts_with("\"") && !rest.starts_with("'") { continue }
+            let quote = rest.slice(0, 1)
+            let Some(length) = rest.slice(1, rest.len()).find(quote) else { break }
+            in_region(Chars.new(rest.slice(1, 1 + length)), count + 1)
+            count += char_count(rest.slice(0, 1 + length))
+            at += 1 + length
+        }
+    } else if is_code(extension) {
+        var at = 0
+        var count = 0
+        while let Some(found) = text.slice(at, text.len()).find("fontFamily") {
+            let key = at + found
+            count += char_count(text.slice(at, key))
+            let rest = text.slice(key, text.len())
+            let line = rest.slice(0, rest.find("\n").unwrap_or(rest.len()))
+            if let Some((open, close)) = quoted(line) { lists.push((count + char_count(line.slice(0, open)), line.slice(open, close))) }
+            count += char_count(line)
+            at = key + line.len()
+        }
+    }
+    var out: FontName[] = []
+    for (start, value) in lists {
+        // Each family between commas, without quotes or spaces around it.
+        var before = 0
+        for part in value.split(",") {
+            let trimmed = part.trim_start()
+            var name = trimmed.trim_end().trim_end(";").trim_end()
+            if let Some(rest) = name.strip_suffix("!important") { name = rest.trim_end() }
+            // While it is typed, the closing quote is not there yet.
+            var inner = name
+            for q in ["\"", "'"] {
+                if let Some(rest) = name.strip_prefix(q) { inner = rest.strip_suffix(q).unwrap_or(rest) }
+            }
+            let families = if is_plain(inner) { [inner] } else { parse_font_families(inner) }
+            if families.len() == 1 {
+                let opened = if inner.len() < name.len() { 1 } else { 0 }
+                let first = start + before + char_count(part) - char_count(trimmed) + opened
+                out.push(FontName { start: first, end: first + char_count(inner), family: families[0] })
+            }
+            before += char_count(part) + 1
+        }
+    }
+    out
+}
+
+// What is in the first quotes of a line: where it starts and ends, in bytes.
+fn quoted(line: String) -> Option<(Int, Int)> {
+    let open = first_quote(line)?
+    let length = line.slice(open + 1, line.len()).find(line.slice(open, open + 1))?
+    Some((open + 1, open + 1 + length))
+}
+
+fn first_quote(line: String) -> Option<Int> {
+    for i in 0..line.len() {
+        let c = line.byte_at(i)
+        if c == b'"' || c == b'\'' || c == b'`' { return Some(i) }
+    }
+    None
+}
+
+// The list at `pos`: of a declaration in a style sheet, a `<style>` or `style="…"`, or in code of a text that is a `fontFamily`.
+pub fn font_families_at(extension: String, text: String, pos: Int) -> Option<FontList> {
+    let c = Chars.new(text)
+    if pos > c.len() { return None }
+    if is_style_sheet(extension) { return font_list_in(c, 0, pos) }
+    if is_page(extension) {
+        for (start, end) in style_blocks(c) { if start <= pos && pos <= end { return font_list_in(c.part(start, end), start, pos) } }
+    } else if !is_code(extension) {
+        return None
+    }
+    var line_start = pos
+    while line_start > 0 && c.code(line_start - 1) != b'\n' { line_start -= 1 }
+    var line_end = line_start
+    while line_end < c.len() && c.code(line_end) != b'\n' { line_end += 1 }
+    let line = c.slice(line_start, line_end)
+    if is_page(extension) {
+        // The attribute that holds `pos`.
+        var from = 0
+        while let Some(found) = line.slice(from, line.len()).find("style=") {
+            let quote_at = from + found + "style=".len()
+            from = quote_at
+            let rest = line.slice(quote_at, line.len())
+            if !rest.starts_with("\"") && !rest.starts_with("'") { continue }
+            let body = rest.slice(1, rest.len())
+            let length = body.find(rest.slice(0, 1))?
+            let open = line_start + char_count(line.slice(0, quote_at + 1))
+            if open <= pos && pos <= open + char_count(body.slice(0, length)) {
+                return font_list_in(Chars.new(body.slice(0, length)), open, pos)
+            }
+            from = quote_at + 1
+        }
+        return None
+    }
+    // `fontFamily: '"Inter", sans-serif'`.
+    let key = line.find("fontFamily")?
+    let rest = line.slice(key, line.len())
+    let open = first_quote(rest)?
+    let close = rest.slice(open + 1, rest.len()).find_last(rest.slice(open, open + 1))? + open + 1
+    let start = line_start + char_count(line.slice(0, key + open + 1))
+    let end = line_start + char_count(line.slice(0, key + close))
+    let families = parse_font_families(rest.slice(open + 1, close))
+    if pos < start || pos > end || families.is_empty() { return None }
+    Some(FontList { start: start, end: end, families: families })
+}
+
+test "families of a value" {
+    assert(parse_font_families("\"Segoe UI\", Roboto, Helvetica   Neue,  sans-serif !important;") == ["Segoe UI", "Roboto", "Helvetica Neue", "sans-serif"])
+    let at = |extension: String, text: String| {
+        let (before, after) = text.split_once("|").unwrap()
+        font_families_at(extension, before + after, char_count(before)).map(|f| f.families.join("/"))
+    }
+    assert(at("css", "p \{ font: italic bold 12px/1.5 Geor|gia, serif \}") == Some("Georgia/serif"))
+    assert(at("scss", "$font-stack: Helvetica, s|ans-serif;") == Some("Helvetica/sans-serif"))
+    assert(at("html", "<p style=\"margin: 0; font-family: Cour|ier New, monospace\">x</p>") == Some("Courier New/monospace"))
+    assert(at("tsx", "const s = \{ fontFamily: '\"Inter\", sans-ser|if' \};") == Some("Inter/sans-serif"))
+    assert(at("css", "p \{ font-size: 1|2px \}").is_none())
+}
+
+test "families and their places" {
+    let names = |extension: String, text: String| font_names(extension, text).map(|f| "{text.slice_chars(f.start, f.end)}={f.family}").join(" ")
+    assert(names("css", "h1 \{ font: 2em/1 Georgia \} p \{ font-family: \"日本") == "Georgia=Georgia 日本=日本")
+    assert(names("vue", "<p style=\"font-family: 'Courier New'\">x</p>") == "Courier New=Courier New")
+    assert(names("tsx", "const s = \{ fontFamily: \"Inter, serif\" \};") == "Inter=Inter serif=serif")
+}

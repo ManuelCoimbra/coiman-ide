@@ -27,8 +27,9 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 - Emmet is written in CM and called from Rust, first as a trial (DEC-017): [experiments/cm-emmet](../../experiments/cm-emmet/README.md). It is the
   first component that Coiman uses (DEC-022): [crates/coiman-cm](../../crates/coiman-cm/README.md).
 - Written in CM as trials that Coiman does not use are the table of CSV files (DEC-018), [experiments/cm-table](../../experiments/cm-table/README.md), and stack traces with the output of
-  `dbg!` (DEC-019), [experiments/cm-launch](../../experiments/cm-launch/README.md). The largest so far is CSS (DEC-020),
-  [experiments/cm-css](../../experiments/cm-css/README.md). DEC-021 adds the simple colors, the help for HTML and the project tree.
+  `dbg!` (DEC-019), [experiments/cm-launch](../../experiments/cm-launch/README.md). DEC-021 adds the simple colors, the help for HTML and the project tree.
+- The largest so far is CSS, first as a trial (DEC-020), [experiments/cm-css](../../experiments/cm-css/README.md). It is the second component that Coiman
+  uses (DEC-023), after it was made faster.
 - The current Coiman architecture remains based on a Cargo workspace.
 - Logic that does not depend on the graphical interface belongs in `crates/coiman-core`.
 - The Rust search and replace engine is located at `crates/coiman-core/src/editor/find.rs`.
@@ -42,4 +43,4 @@ Do not treat protocol examples as an existing implementation. Do not add another
 
 ## Where it stands
 
-The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo, is written and measured, in CM alone and called from Rust (DEC-015). Both stages were tried on Linux x64 only. Eight further components followed (Phase 5): Vim mode in CM alone (DEC-016), and Emmet (DEC-017), CSV tables (DEC-018), stack traces (DEC-019), CSS (DEC-020), and simple colors, HTML help and the project tree (DEC-021), called from Rust. Coiman uses one of them, Emmet (Phase 6, DEC-022). Nothing more is chosen: each needs a decision of its own, and [CANDIDATES.md](CANDIDATES.md) lists what there is. Keep the existing Rust implementation of each.
+The baseline is collected, and `experiments/cm-find/` has the communication (Phase 1) and the search (Phase 2). The comparison (Phase 3) is done. The first stage is decided (Phase 4), as DEC-014. The second stage, the text buffer and undo, is written and measured, in CM alone and called from Rust (DEC-015). Both stages were tried on Linux x64 only. Eight further components followed (Phase 5): Vim mode in CM alone (DEC-016), and Emmet (DEC-017), CSV tables (DEC-018), stack traces (DEC-019), CSS (DEC-020), and simple colors, HTML help and the project tree (DEC-021), called from Rust. Coiman uses two of them, Emmet (Phase 6, DEC-022) and CSS (DEC-023). Nothing more is chosen: each needs a decision of its own, and [CANDIDATES.md](CANDIDATES.md) lists what there is. Keep the existing Rust implementation of each.

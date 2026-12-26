@@ -31,7 +31,7 @@ The interface, `coiman-ide`, is not part of this. It is built on `egui`, and wou
 | 2 | Tables, `data/table.rs` | 303 | 13 | Done as a trial (DEC-018): [cm-table](../../experiments/cm-table/README.md). CSV of any size: a good test of speed with large files |
 | 3 | Stack traces, `launch/stacktrace.rs` | 430 | 13 | Done as a trial (DEC-019), without finding the files: [cm-launch](../../experiments/cm-launch/README.md). Uses regular expressions, and tests those of CM with real texts |
 | 4 | Debug output, `launch/dbgout.rs` | 403 | 11 | Done in the same trial. Lines in, entries out |
-| 5 | CSS colors, fonts and selectors, `language/css.rs` | 1,239 | 15 | Done as a trial (DEC-020): [cm-css](../../experiments/cm-css/README.md). The largest that needs nothing, and the first with much calculating |
+| 5 | CSS colors, fonts and selectors, `language/css.rs` | 1,239 | 15 | In use (DEC-023): [coiman-cm](../../crates/coiman-cm/README.md). The largest that needs nothing, and the first with much calculating |
 | 6 | Simple syntax colors, `language/light_syntax.rs` and `component_syntax.rs` | 1,025 | 14 | Done as a trial (DEC-021): [cm-colors](../../experiments/cm-colors/README.md). Runs while typing, so the time for each call counts. `component_syntax.rs` is one long text for another library, so it stays |
 | 7 | HTML help, `language/html_attributes.rs`, `html_complete.rs` and `editor/auto_tags.rs` | 1,086 | 11 | Done as a trial (DEC-021): [cm-html](../../experiments/cm-html/README.md). Mostly tables of names |
 | 8 | The project tree's rules, `project/project_tree.rs` | 619 | 18 | Done as a trial (DEC-021): [cm-tree](../../experiments/cm-tree/README.md). Names in, kinds and labels out. Called for every file, often |

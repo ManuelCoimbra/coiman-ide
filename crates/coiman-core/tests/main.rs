@@ -31,6 +31,8 @@ mod buildinfo_extension;
 mod class_diagram_extension;
 mod code_health_extension;
 mod convert_extension;
+#[cfg(feature = "cm")]
+mod css_in_cm;
 mod data_viewers_extension;
 mod docker_extension;
 mod docs_extension;

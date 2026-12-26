@@ -33,9 +33,38 @@ typedef struct { const char *ptr; int64_t len; void *owner; } cm_text;
 #define cm_option_String_type
 typedef struct { bool some; cm_text value; } cm_option_String;
 #endif
+#ifndef cm_list_Float_type
+#define cm_list_Float_type
+typedef struct { const double *ptr; int64_t len; void *owner; } cm_list_Float;
+#endif
+#ifndef cm_list_Int_type
+#define cm_list_Int_type
+typedef struct { const int64_t *ptr; int64_t len; void *owner; } cm_list_Int;
+#endif
+#ifndef cm_list_String_type
+#define cm_list_String_type
+typedef struct { const cm_text *ptr; int64_t len; void *owner; } cm_list_String;
+#endif
 
 cm_option_String coiman_emmet_expand(cm_text before, int64_t syntax, bool on_tab, int64_t *length);
+cm_list_Float coiman_css_colors(cm_text text);
+cm_list_Float coiman_css_colors_for(cm_text extension, cm_text text);
+cm_list_Float coiman_css_color_at(cm_text text, int64_t pos);
+cm_list_Float coiman_css_counterpart(cm_text text, int64_t pos);
+cm_list_Int coiman_css_color_lines(cm_text text);
+cm_list_Int coiman_css_specificity(cm_text selector);
+cm_option_String coiman_css_selector(cm_text text, int64_t pos, bool page);
+cm_list_String coiman_css_families_at(cm_text extension, cm_text text, int64_t pos, int64_t *place);
+cm_text coiman_css_font_names(cm_text extension, cm_text text);
+cm_text coiman_css_write(double r, double g, double b, double alpha, int64_t format);
+int64_t coiman_css_gamut(double r, double g, double b);
+void coiman_css_oklch(double r, double g, double b, double *out);
+void coiman_css_from_oklch(double l, double c, double h, double *out);
+double coiman_css_contrast(double r, double g, double b, double alpha, double on_r, double on_g, double on_b);
 void coiman_text_free(cm_text text);
+void coiman_list_Float_free(cm_list_Float list);
+void coiman_list_Int_free(cm_list_Int list);
+void coiman_list_String_free(cm_list_String list);
 void coiman_catch_panics(void);
 cm_text coiman_take_panic(void);
 

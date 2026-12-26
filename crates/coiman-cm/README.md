@@ -1,12 +1,15 @@
 # coiman-cm
 
 The components of Coiman that are written in [CM](https://github.com/ManuelCoimbra/cm-language). So far Emmet
-([DEC-022](../../docs/cm-integration/DECISIONS.md)).
+([DEC-022](../../docs/cm-integration/DECISIONS.md)), and the colors, fonts and selectors of CSS (DEC-023).
 
 | Path | Contents |
 |---|---|
 | `cm/coiman.cm` | The functions that Rust calls |
 | `cm/emmet.cm` | Emmet, with tests |
+| `cm/css_sheet.cm` | Reading a style sheet, and how specific selectors are, with tests |
+| `cm/css_color.cm`, `cm/css_names.cm` | Colors, with tests |
+| `cm/css_fonts.cm` | Font families, with tests |
 | `generated/coiman.c` | The C that CM makes of them. Not edited by hand |
 | `cm-version` | The CM it was made with |
 | `build.rs`, `src/lib.rs` | Compiles the C, and gives Rust safe functions |
@@ -15,7 +18,7 @@ Building Coiman needs no CM. The C is compiled like the grammars of tree-sitter,
 
 ## To change something
 
-1. Change `cm/`, and the version in Rust in `crates/coiman-core/src/editor/emmet.rs` the same way.
+1. Change `cm/`, and the version in Rust the same way: `editor/emmet.rs` or `language/css.rs` in `crates/coiman-core/src`.
 2. Build CM in the version of `cm-version`, from its repository.
 3. Run this. It also checks the format of the CM code and runs its tests:
 
@@ -27,23 +30,30 @@ Building Coiman needs no CM. The C is compiled like the grammars of tree-sitter,
 
 ## If it fails
 
-A panic in the CM code ends only that call. Coiman writes it to its log and uses the version in Rust. A crash of the C code itself, or a full
-stack, would end Coiman: that is why the limits of Emmet are tested with a stack of 1 MB.
+A panic in the CM code ends only that call. Coiman writes it to its log, each only once, and uses the version in Rust. A crash of the C code itself, or a full
+stack, would end Coiman: that is why Emmet and `:is()` inside `:is()` have limits, which the tests go past.
 
 To build Coiman without CM, remove `"cm"` from `default` in `crates/coiman-core/Cargo.toml`.
 
 ## Speed and size
 
-Microseconds for one call on Linux x64 with CM 0.24.6: `cargo run --release -p coiman-core --example emmet_speed`.
+Microseconds for one call on Linux x64 with CM 0.24.7: `cargo run --release -p coiman-core --example emmet_speed`, and `css_speed`.
 
 | | CM | Rust |
 |---|---|---|
-| `ul#nav>li.item$*5>a{Item $}` | 23 | 7 |
-| `m10-20` in CSS | 1.5 | 0.4 |
-| `p` after 1,000 lines of HTML | 280 | 74 |
-| `p` after 100,000 lines of HTML (5.6 MB) | 28,000 | 8,100 |
+| Emmet, on Tab: `ul#nav>li.item$*5>a{Item $}` | 22 | 6 |
+| `m10-20` in CSS | 1.4 | 0.4 |
+| `p` after 1,000 lines of HTML | 240 | 90 |
+| `p` after 100,000 lines of HTML (5.6 MB) | 27,000 | 10,000 |
+| CSS, after each change: colors of a rule | 5 | 4 |
+| Colors of 9,000 lines of CSS | 4,300 | 3,200 |
+| Colors of 4,000 lines of Rust | 450 | 440 |
+| Font names of 9,000 lines of CSS | 2,700 | 2,500 |
 
-Coiman's target for a key is 4,000. The C code adds about 130 KB to the program and about 2 seconds to a build from nothing.
+Coiman's target for a key is 4,000. The C code adds about 325 KB to the program and about 6 seconds to a build from nothing.
+
+In a library CM counts references for several threads, which costs about 5 ns each. In code that runs for every character, use `c.text` and the
+like where they are, and do not give them a name of their own with `let`.
 
 ## To add a component
 

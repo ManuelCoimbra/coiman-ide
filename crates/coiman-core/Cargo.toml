@@ -104,5 +104,9 @@ name = "editor"
 harness = false
 
 [[example]]
+name = "css_speed"
+required-features = ["cm"]
+
+[[example]]
 name = "emmet_speed"
 required-features = ["cm"]

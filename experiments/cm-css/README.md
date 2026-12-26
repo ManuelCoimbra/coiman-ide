@@ -1,7 +1,9 @@
 # cm-css
 
 The colors, fonts and selectors of CSS, written in CM and called from Rust ([DEC-020](../../docs/cm-integration/DECISIONS.md)). It is the largest
-component of the trials, and asks how CM does with much calculating. Coiman does not use it.
+component of the trials, and asks how CM does with much calculating.
+**Coiman uses it now** ([DEC-023](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|

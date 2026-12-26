@@ -468,6 +468,66 @@ It is the smallest step that puts CM into the real product, and it can be taken 
 ### References
 [crates/coiman-cm](../../crates/coiman-cm/README.md), [experiments/cm-emmet](../../experiments/cm-emmet/README.md)
 
+## DEC-023. Coiman uses CSS in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+After Emmet (DEC-022), CSS is the second component. Emmet runs when Tab is pressed. The colors and font names of a file are looked for after every
+change of its text, and in the trial (DEC-020) CM took two to four times as long for them as Rust. So it had to become faster first.
+
+### Decision
+Coiman reads CSS with the CM code in `crates/coiman-cm`, in the way that DEC-022 describes: the same library, the same log and the same way back.
+
+- In CM: colors of all kinds of files, colors in the margin, the color at a place and the one it is seen against, writing a color, gamut, contrast
+  and `oklch`, selectors and how specific they are, and font names.
+- Only in Rust: `srgb8` and `readable_on`, which are asked for each color on each change, where the call would take longer than the work. And reading
+  declarations for Baseline (`segments`), which gives a list that only Rust uses.
+- Tests: `crates/coiman-core/tests/css_in_cm.rs`, in which both versions get the same texts and numbers.
+
+### Alternatives considered
+- Leaving what runs on every key in Rust: then little of it would be in use. It was planned for whatever stayed too slow.
+- Making the CM compiler better first: it was the code that asked for too much.
+
+### Rationale
+In microseconds, `cargo run --release -p coiman-core --example css_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| Colors of a rule | 7.4 | 5.1 | 3.9 |
+| Colors of 9,000 lines of CSS | 7,400 | 4,300 | 3,200 |
+| The same with accents | | 5,500 | 3,300 |
+| Colors of 4,000 lines of TypeScript | 5,400 | 2,000 | 1,700 |
+| Font names of 9,000 lines of CSS | 7,400 | 2,700 | 2,500 |
+| The selector in 9,000 lines | 2,100 | 760 | 1,100 |
+
+What made the difference: one byte for each character instead of two numbers of 8 bytes, a table of what each character can start or end, colors by name in
+a map, no copy of a text only to look at it, and `-O3`, with which GCC does what Clang does with `-O2`. References are counted for several threads
+in a library, so a copy of one costs more there than in a program of CM: the hot loops have none now.
+
+All that runs after a key in a style sheet of 9,000 lines takes 12 ms, and 10 ms in Rust. Both are over the target of 4 ms, which is kept up to about
+3,000 lines.
+
+### Consequences
+- A change to `language/css.rs` goes into both versions.
+- The C code grows from 8,800 to 18,700 lines, and what it adds to the program from 130 to 325 KB.
+- Found on the way: Rust counted characters from the start of the file for each `style="…"` and `fontFamily`. That is repaired: 18 ms became 3 ms in a page
+  with 1,000 of them, and 30 ms became 2 ms in a script with 4,000.
+- ARM's C compilers make one step of `a * b + c`, which gave colors other last digits there. `build.rs` turns that off. CM itself does not yet do so
+  for its programs.
+- On Windows, a sine and a cosine at once have other last digits than each alone, and Rust uses that. The difference is in about the 16th digit, and the
+  test allows it there.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, and the app with CM as it is and broken on purpose: the same picture |
+| Windows x64 | The comparison and a panic, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | A shorter comparison and a panic, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS, both processors | The C code compiles. Not linked or run |
+
 ## Template for new decisions
 
 ```markdown
@@ -502,3 +562,4 @@ It is the smallest step that puts CM into the real product, and it can be taken 
 | 2026-12-26 | Added DEC-020, approved: CSS in CM as a trial |
 | 2026-12-26 | Added DEC-021, approved: simple colors, HTML help and the project tree in CM as trials |
 | 2026-12-26 | Added DEC-022, approved for the development branch: Coiman uses Emmet in CM |
+| 2026-12-26 | Added DEC-023, approved for the development branch: Coiman uses CSS in CM |

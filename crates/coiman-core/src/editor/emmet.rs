@@ -766,24 +766,11 @@ pub fn expand(before: &str, syntax: Syntax, on_tab: bool) -> Option<Expansion> {
             Syntax::Css => coiman_cm::EmmetSyntax::Css,
         };
         let found = coiman_cm::emmet_expand(before, in_cm, on_tab);
-        or_in_rust(found.map(|f| f.map(|(length, body)| Expansion { length, body })), before, syntax, on_tab)
+        let found = found.map(|f| f.map(|(length, body)| Expansion { length, body }));
+        crate::in_cm::or_in_rust("Emmet", found, || expand_in_rust(before, syntax, on_tab))
     }
     #[cfg(not(feature = "cm"))]
     expand_in_rust(before, syntax, on_tab)
-}
-
-/// What CM found, or if it failed, what Rust finds.
-#[cfg(feature = "cm")]
-fn or_in_rust(
-    in_cm: Result<Option<Expansion>, String>,
-    before: &str,
-    syntax: Syntax,
-    on_tab: bool,
-) -> Option<Expansion> {
-    in_cm.unwrap_or_else(|why| {
-        crate::applog::warn(&format!("Emmet in CM failed, so the one in Rust is used: {why}"));
-        expand_in_rust(before, syntax, on_tab)
-    })
 }
 
 /// `expand`, without CM.
@@ -827,16 +814,6 @@ pub fn expand_in_rust(before: &str, syntax: Syntax, on_tab: bool) -> Option<Expa
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(feature = "cm")]
-    #[test]
-    fn rust_stands_in_when_cm_fails() {
-        let found = or_in_rust(Err("a panic".into()), "ul>li", Syntax::Html, true);
-        assert_eq!(found, expand("ul>li", Syntax::Html, true));
-        assert!(found.is_some());
-        // "Nothing here" is an answer, not a failure.
-        assert_eq!(or_in_rust(Ok(None), "ul>li", Syntax::Html, true), None);
-    }
 
     fn html(a: &str) -> String {
         let (text, _) = crate::language::lsp::convert::expand_snippet(&expand_markup(a, Syntax::Html).unwrap());

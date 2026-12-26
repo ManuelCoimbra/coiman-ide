@@ -218,14 +218,13 @@ fn specificity_of(sel: &[char], depth: usize) -> (u32, u32, u32) {
     (a, b, c)
 }
 
-/// How specific a selector is: ids, then classes, then elements. A `&` counts
-/// for nothing, because what it stands for is in another rule.
-pub fn specificity(selector: &str) -> (u32, u32, u32) {
+/// `specificity`, without CM.
+pub fn specificity_in_rust(selector: &str) -> (u32, u32, u32) {
     specificity_of(&selector.chars().collect::<Vec<_>>(), 0)
 }
 
-/// The selector of a list under char `pos`, in a rule's prelude.
-pub fn selector_at(text: &str, pos: usize) -> Option<String> {
+/// `selector_at`, without CM.
+pub fn selector_at_in_rust(text: &str, pos: usize) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     let segment = segments(&chars).into_iter().find(|s| s.start <= pos && pos <= s.end)?;
     if segment.kind != SegmentKind::Prelude || chars[segment.start] == '@' {
@@ -270,9 +269,9 @@ pub struct Color {
     pub format: Format,
 }
 
-/// The first color on each line of a text, as (0-based line, RGBA).
-pub fn color_lines(text: &str) -> Vec<(usize, [u8; 4])> {
-    let mut found = colors(text);
+/// `color_lines`, without CM.
+pub fn color_lines_in_rust(text: &str) -> Vec<(usize, [u8; 4])> {
+    let mut found = colors_in_rust(text);
     found.sort_by_key(|c| c.start);
     let mut out: Vec<(usize, [u8; 4])> = Vec::new();
     let (mut line, mut at) = (0, 0);
@@ -627,16 +626,16 @@ pub fn style_blocks(chars: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
-/// The selector under `pos` in a page's `<style>` block.
-pub fn selector_in_page(text: &str, pos: usize) -> Option<String> {
+/// `selector_in_page`, without CM.
+pub fn selector_in_page_in_rust(text: &str, pos: usize) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     let (start, end) = style_blocks(&chars).into_iter().find(|(a, b)| *a <= pos && pos <= *b)?;
     let block: String = chars[start..end].iter().collect();
-    selector_at(&block, pos - start)
+    selector_at_in_rust(&block, pos - start)
 }
 
-/// Every color written as a hex value, a function or, in a style sheet, a name.
-pub fn colors(text: &str) -> Vec<FoundColor> {
+/// `colors`, without CM.
+pub fn colors_in_rust(text: &str) -> Vec<FoundColor> {
     let mut found = written_colors(text);
     let chars: Vec<char> = text.chars().collect();
     if text.trim_start().starts_with('<') {
@@ -748,13 +747,10 @@ fn quotes_colors(extension: &str) -> bool {
 const COLOR_ATTRIBUTES: &[&str] =
     &["fill", "stroke", "color", "stop-color", "flood-color", "lighting-color", "bgcolor", "background"];
 
-/// Every color written in a file of this type, where it means a color: anything in a
-/// style sheet; in pages, `<style>`, `style="..."`, SVG color attributes and values
-/// written as colors; in code, hex values, color functions and names inside strings,
-/// and Flutter's `Color(0xAARRGGBB)`.
-pub fn colors_for(extension: &str, text: &str) -> Vec<FoundColor> {
+/// `colors_for`, without CM.
+pub fn colors_for_in_rust(extension: &str, text: &str) -> Vec<FoundColor> {
     if is_style_sheet(extension) {
-        return colors(text);
+        return colors_in_rust(text);
     }
     let chars: Vec<char> = text.chars().collect();
     let mut found = Vec::new();
@@ -992,10 +988,8 @@ fn font_list_in(chars: &[char], base: usize, pos: usize) -> Option<FontList> {
     None
 }
 
-/// Every family name written in a font list in the file, with its char offsets:
-/// `font-family`, `font` and font variables in style sheets, pages and `style="..."`,
-/// and `fontFamily` strings in code. Quotes are left out of the range.
-pub fn font_names(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
+/// `font_names`, without CM.
+pub fn font_names_in_rust(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
     let chars: Vec<char> = text.chars().collect();
     let mut lists = Vec::new();
     let mut in_region = |region: &[char], base: usize| {
@@ -1016,31 +1010,35 @@ pub fn font_names(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
         for (start, end) in style_blocks(&chars) {
             in_region(&chars[start..end], start);
         }
-        let mut at = 0;
+        // `count` is how many chars are before byte `at`: counting them from the start each
+        // time takes far too long in a long page.
+        let (mut at, mut count) = (0, 0);
         while let Some(found) = text[at..].find("style=").map(|i| at + i) {
             let quote_at = found + "style=".len();
-            let Some(quote) = text[quote_at..].chars().next().filter(|c| matches!(c, '"' | '\'')) else {
-                at = quote_at;
-                continue;
-            };
+            count += text[at..quote_at].chars().count();
+            at = quote_at;
+            let Some(quote) = text[quote_at..].chars().next().filter(|c| matches!(c, '"' | '\'')) else { continue };
             let Some(len) = text[quote_at + 1..].find(quote) else { break };
             let body: Vec<char> = text[quote_at + 1..quote_at + 1 + len].chars().collect();
-            in_region(&body, text[..quote_at + 1].chars().count());
+            in_region(&body, count + 1);
+            count += 1 + body.len();
             at = quote_at + 1 + len;
         }
     } else if quotes_colors(extension) {
-        let mut at = 0;
+        let (mut at, mut count) = (0, 0);
         while let Some(key) = text[at..].find("fontFamily").map(|i| at + i) {
+            count += text[at..key].chars().count();
             let rest = &text[key..];
             let line_end = rest.find('\n').unwrap_or(rest.len());
             let line = &rest[..line_end];
             if let Some(open) = line.find(['\'', '"', '`'])
                 && let Some(close) = line[open + 1..].find(line[open..].chars().next().unwrap_or('"'))
             {
-                let start = text[..key + open + 1].chars().count();
+                let start = count + line[..open + 1].chars().count();
                 lists.push((start, line[open + 1..open + 1 + close].to_owned()));
             }
-            at = key + line_end.max(1);
+            count += line.chars().count();
+            at = key + line_end;
         }
     }
     let mut out = Vec::new();
@@ -1066,10 +1064,8 @@ pub fn font_names(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
     out
 }
 
-/// The font list under char `pos`: a `font-family` or `font` declaration (or a font
-/// variable) in a style sheet, a page's `<style>` or `style="..."`, or in code a string
-/// that is a `fontFamily` value.
-pub fn font_families_at(extension: &str, text: &str, pos: usize) -> Option<FontList> {
+/// `font_families_at`, without CM.
+pub fn font_families_at_in_rust(extension: &str, text: &str, pos: usize) -> Option<FontList> {
     let chars: Vec<char> = text.chars().collect();
     if pos > chars.len() {
         return None;
@@ -1121,14 +1117,13 @@ pub fn font_families_at(extension: &str, text: &str, pos: usize) -> Option<FontL
     None
 }
 
-/// The color under char `pos`.
-pub fn color_at(text: &str, pos: usize) -> Option<FoundColor> {
-    colors(text).into_iter().find(|f| f.start <= pos && pos <= f.end)
+/// `color_at`, without CM.
+pub fn color_at_in_rust(text: &str, pos: usize) -> Option<FoundColor> {
+    colors_in_rust(text).into_iter().find(|f| f.start <= pos && pos <= f.end)
 }
 
-/// In the rule around `pos`, the color the one there is seen against: the
-/// background for a text color, the text color for a background.
-pub fn counterpart(text: &str, pos: usize) -> Option<Color> {
+/// `counterpart`, without CM.
+pub fn counterpart_in_rust(text: &str, pos: usize) -> Option<Color> {
     let chars: Vec<char> = text.chars().collect();
     let segments = segments(&chars);
     let here = segments.iter().position(|s| s.start <= pos && pos <= s.end)?;
@@ -1148,7 +1143,7 @@ pub fn counterpart(text: &str, pos: usize) -> Option<Color> {
     };
     let found = block(|i| i.checked_sub(1)).or_else(|| block(|i| Some(i + 1)))?;
     let value: String = chars[found.start..found.end].iter().collect();
-    colors(&value).first().map(|f| f.color)
+    colors_in_rust(&value).first().map(|f| f.color)
 }
 
 impl Color {
@@ -1163,7 +1158,8 @@ impl Color {
         [byte(self.rgb[0]), byte(self.rgb[1]), byte(self.rgb[2]), byte(self.alpha)]
     }
 
-    pub fn gamut(&self) -> Gamut {
+    /// `gamut`, without CM.
+    pub fn gamut_in_rust(&self) -> Gamut {
         const SLACK: f64 = 0.000_5;
         let fits = |v: &[f64; 3]| v.iter().all(|c| (-SLACK..=1.0 + SLACK).contains(c));
         if fits(&self.rgb) {
@@ -1173,12 +1169,13 @@ impl Color {
         if fits(&p3) { Gamut::DisplayP3 } else { Gamut::Wider }
     }
 
-    /// Lightness, chroma and hue.
-    pub fn oklch(&self) -> [f64; 3] {
+    /// `oklch`, without CM.
+    pub fn oklch_in_rust(&self) -> [f64; 3] {
         rect_to_polar(linear_to_oklab(to_linear(self.rgb)))
     }
 
-    pub fn from_oklch(lch: [f64; 3], alpha: f64, format: Format) -> Self {
+    /// `from_oklch`, without CM.
+    pub fn from_oklch_in_rust(lch: [f64; 3], alpha: f64, format: Format) -> Self {
         Self { rgb: from_linear(oklab_to_linear(polar_to_rect(lch))), alpha, format }
     }
 
@@ -1188,15 +1185,15 @@ impl Color {
         0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
-    /// WCAG's contrast ratio, 1 to 21, with this color laid over an opaque `background`.
-    pub fn contrast(&self, background: &Color) -> f64 {
+    /// `contrast`, without CM.
+    pub fn contrast_in_rust(&self, background: &Color) -> f64 {
         let over = |i: usize| self.rgb[i] * self.alpha + background.rgb[i] * (1.0 - self.alpha);
         let (a, b) = (Self::luminance([over(0), over(1), over(2)]), Self::luminance(background.rgb));
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
-    /// The color as CSS, in its format.
-    pub fn to_css(&self) -> String {
+    /// `to_css`, without CM.
+    pub fn to_css_in_rust(&self) -> String {
         let n = |v: f64, places: usize| {
             let text = format!("{v:.places$}");
             let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
@@ -1240,7 +1237,7 @@ impl Color {
                 format!("oklab({} {} {}{slash})", n(l, 4), n(x, 4), n(y, 4))
             }
             Format::Oklch => {
-                let [l, c, h] = self.oklch();
+                let [l, c, h] = self.oklch_in_rust();
                 format!("oklch({} {} {}{slash})", n(l, 4), n(c, 4), n(h, 2))
             }
             Format::DisplayP3 => {
@@ -1252,6 +1249,234 @@ impl Color {
                 format!("color(srgb {} {} {}{slash})", n(x, 4), n(y, 4), n(z, 4))
             }
         }
+    }
+}
+
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// What the editor calls. With the feature `cm` it is the code in `crates/coiman-cm/cm/css_*.cm`, and
+// what is above stands in if that fails. `srgb8` and `readable_on` are only in Rust: they are asked
+// for every color on every change, and calling CM for one would take longer than the work.
+
+/// All, in the order of `FORMATS` in `css_color.cm`.
+pub const FORMATS: [Format; 12] = [
+    Format::Hex,
+    Format::Rgb(true),
+    Format::Rgb(false),
+    Format::Hsl(true),
+    Format::Hsl(false),
+    Format::Hwb,
+    Format::Lab,
+    Format::Lch,
+    Format::Oklab,
+    Format::Oklch,
+    Format::DisplayP3,
+    Format::SrgbFunction,
+];
+
+#[cfg(feature = "cm")]
+impl From<&Color> for coiman_cm::CssColor {
+    fn from(color: &Color) -> Self {
+        let format = FORMATS.iter().position(|f| *f == color.format).unwrap_or_default();
+        Self { rgb: color.rgb, alpha: color.alpha, format }
+    }
+}
+
+#[cfg(feature = "cm")]
+impl From<coiman_cm::CssColor> for Color {
+    fn from(color: coiman_cm::CssColor) -> Self {
+        Self { rgb: color.rgb, alpha: color.alpha, format: FORMATS[color.format] }
+    }
+}
+
+#[cfg(feature = "cm")]
+impl From<coiman_cm::CssFound> for FoundColor {
+    fn from(found: coiman_cm::CssFound) -> Self {
+        Self { start: found.start, end: found.end, color: found.color.into() }
+    }
+}
+
+#[cfg(feature = "cm")]
+fn found_colors(found: Vec<coiman_cm::CssFound>) -> Vec<FoundColor> {
+    found.into_iter().map(FoundColor::from).collect()
+}
+
+/// How specific a selector is: ids, then classes, then elements. A `&` counts
+/// for nothing, because what it stands for is in another rule.
+pub fn specificity(selector: &str) -> (u32, u32, u32) {
+    let in_rust = || specificity_in_rust(selector);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("CSS selectors", coiman_cm::css_specificity(selector), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// The selector of a list under char `pos`, in a rule's prelude.
+pub fn selector_at(text: &str, pos: usize) -> Option<String> {
+    let in_rust = || selector_at_in_rust(text, pos);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("CSS selectors", coiman_cm::css_selector(text, pos, false), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// The selector under `pos` in a page's `<style>` block.
+pub fn selector_in_page(text: &str, pos: usize) -> Option<String> {
+    let in_rust = || selector_in_page_in_rust(text, pos);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("CSS selectors", coiman_cm::css_selector(text, pos, true), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Every color written as a hex value, a function or, in a style sheet, a name.
+pub fn colors(text: &str) -> Vec<FoundColor> {
+    let in_rust = || colors_in_rust(text);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("CSS colors", coiman_cm::css_colors(text).map(found_colors), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Every color written in a file of this type, where it means a color: anything in a
+/// style sheet; in pages, `<style>`, `style="..."`, SVG color attributes and values
+/// written as colors; in code, hex values, color functions and names inside strings,
+/// and Flutter's `Color(0xAARRGGBB)`.
+pub fn colors_for(extension: &str, text: &str) -> Vec<FoundColor> {
+    let in_rust = || colors_for_in_rust(extension, text);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust(
+        "CSS colors",
+        coiman_cm::css_colors_for(extension, text).map(found_colors),
+        in_rust,
+    );
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// The first color on each line of a text, as (0-based line, RGBA).
+pub fn color_lines(text: &str) -> Vec<(usize, [u8; 4])> {
+    let in_rust = || color_lines_in_rust(text);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("CSS colors", coiman_cm::css_color_lines(text), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// The color under char `pos`.
+pub fn color_at(text: &str, pos: usize) -> Option<FoundColor> {
+    let in_rust = || color_at_in_rust(text, pos);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust(
+        "CSS colors",
+        coiman_cm::css_color_at(text, pos).map(|f| f.map(FoundColor::from)),
+        in_rust,
+    );
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// In the rule around `pos`, the color the one there is seen against: the
+/// background for a text color, the text color for a background.
+pub fn counterpart(text: &str, pos: usize) -> Option<Color> {
+    let in_rust = || counterpart_in_rust(text, pos);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust(
+        "CSS colors",
+        coiman_cm::css_counterpart(text, pos).map(|c| c.map(Color::from)),
+        in_rust,
+    );
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// Every family name written in a font list in the file, with its char offsets:
+/// `font-family`, `font` and font variables in style sheets, pages and `style="..."`,
+/// and `fontFamily` strings in code. Quotes are left out of the range.
+pub fn font_names(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
+    let in_rust = || font_names_in_rust(extension, text);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("Font names", coiman_cm::css_font_names(extension, text), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// The font list under char `pos`: a `font-family` or `font` declaration (or a font
+/// variable) in a style sheet, a page's `<style>` or `style="..."`, or in code a string
+/// that is a `fontFamily` value.
+pub fn font_families_at(extension: &str, text: &str, pos: usize) -> Option<FontList> {
+    let in_rust = || font_families_at_in_rust(extension, text, pos);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust(
+        "Font names",
+        coiman_cm::css_families_at(extension, text, pos)
+            .map(|f| f.map(|(start, end, families)| FontList { start, end, families })),
+        in_rust,
+    );
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+impl Color {
+    /// The smallest gamut that holds it.
+    pub fn gamut(&self) -> Gamut {
+        let in_rust = || self.gamut_in_rust();
+        #[cfg(feature = "cm")]
+        return crate::in_cm::or_in_rust(
+            "CSS colors",
+            coiman_cm::css_gamut(self.rgb).map(|g| match g {
+                0 => Gamut::Srgb,
+                1 => Gamut::DisplayP3,
+                _ => Gamut::Wider,
+            }),
+            in_rust,
+        );
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+
+    /// Lightness, chroma and hue.
+    pub fn oklch(&self) -> [f64; 3] {
+        let in_rust = || self.oklch_in_rust();
+        #[cfg(feature = "cm")]
+        return crate::in_cm::or_in_rust("CSS colors", coiman_cm::css_oklch(self.rgb), in_rust);
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+
+    /// The color with this lightness, chroma and hue.
+    pub fn from_oklch(lch: [f64; 3], alpha: f64, format: Format) -> Self {
+        let in_rust = || Self::from_oklch_in_rust(lch, alpha, format);
+        #[cfg(feature = "cm")]
+        return crate::in_cm::or_in_rust(
+            "CSS colors",
+            coiman_cm::css_from_oklch(lch).map(|rgb| Self { rgb, alpha, format }),
+            in_rust,
+        );
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+
+    /// WCAG's contrast ratio, 1 to 21, with this color laid over an opaque `background`.
+    pub fn contrast(&self, background: &Color) -> f64 {
+        let in_rust = || self.contrast_in_rust(background);
+        #[cfg(feature = "cm")]
+        return crate::in_cm::or_in_rust(
+            "CSS colors",
+            coiman_cm::css_contrast(self.rgb, self.alpha, background.rgb),
+            in_rust,
+        );
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+
+    /// The color as CSS, in its format.
+    pub fn to_css(&self) -> String {
+        let in_rust = || self.to_css_in_rust();
+        #[cfg(feature = "cm")]
+        return crate::in_cm::or_in_rust("CSS colors", coiman_cm::css_write(self.into()), in_rust);
+        #[cfg(not(feature = "cm"))]
+        in_rust()
     }
 }
 

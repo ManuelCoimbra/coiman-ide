@@ -22,7 +22,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`cm-emmet/`](cm-emmet/README.md) | Emmet, called from Rust (DEC-017). Coiman uses it now, from `crates/coiman-cm` (DEC-022) |
 | [`cm-table/`](cm-table/README.md) | The table of CSV files, called from Rust (DEC-018) |
 | [`cm-launch/`](cm-launch/README.md) | Stack traces and the output of `dbg!`, called from Rust (DEC-019) |
-| [`cm-css/`](cm-css/README.md) | The colors, fonts and selectors of CSS, called from Rust (DEC-020) |
+| [`cm-css/`](cm-css/README.md) | The colors, fonts and selectors of CSS, called from Rust (DEC-020). Coiman uses it now, from `crates/coiman-cm` (DEC-023) |
 | [`cm-colors/`](cm-colors/README.md) | Colors for languages without a grammar, called from Rust (DEC-021) |
 | [`cm-html/`](cm-html/README.md) | Tags typed for you and suggestions in HTML and Vue, called from Rust (DEC-021) |
 | [`cm-tree/`](cm-tree/README.md) | What the folders and files of a project are, called from Rust (DEC-021) |

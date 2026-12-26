@@ -1,5 +1,9 @@
 // What Coiman calls of its components in CM. `src/lib.rs` has the other side.
 
+import css_color.{Color, FORMATS, Found, Gamut}
+import css_color
+import css_fonts
+import css_sheet
 import emmet.{Syntax, expand}
 
 // What takes the place of the abbreviation that `before` ends with, and at `length` how many characters it replaces. `syntax` is
@@ -9,4 +13,119 @@ fn coiman_emmet_expand(before: String, syntax: Int, on_tab: Bool, length: *Int) 
     let found = expand(before, [Syntax.Html, Syntax.Jsx, Syntax.Css][syntax], on_tab)?
     length.write([found.length])
     Some(found.body)
+}
+
+// ---- CSS ----
+
+// Five numbers: red, green, blue, alpha and the place of the format in `FORMATS`.
+fn add(c: Color, var out: Float[]) {
+    out.push(c.rgb.0)
+    out.push(c.rgb.1)
+    out.push(c.rgb.2)
+    out.push(c.alpha)
+    out.push(Float(FORMATS.index_of(c.format).unwrap()))
+}
+
+// Seven numbers for each: where it starts and ends, and the color.
+fn all(found: Found[]) -> Float[] {
+    var out: Float[] = []
+    for f in found {
+        out.push(Float(f.start))
+        out.push(Float(f.end))
+        add(f.color, var out)
+    }
+    out
+}
+
+@export("C")
+fn coiman_css_colors(text: String) -> Float[] { all(css_color.colors(text)) }
+
+@export("C")
+fn coiman_css_colors_for(extension: String, text: String) -> Float[] { all(css_color.colors_for(extension, text)) }
+
+// One or none.
+@export("C")
+fn coiman_css_color_at(text: String, pos: Int) -> Float[] {
+    let Some(f) = css_color.color_at(text, pos) else { return [] }
+    all([f])
+}
+
+// A color alone, or nothing.
+@export("C")
+fn coiman_css_counterpart(text: String, pos: Int) -> Float[] {
+    var out: Float[] = []
+    if let Some(c) = css_color.counterpart(text, pos) { add(c, var out) }
+    out
+}
+
+// Five numbers for each: the line and four bytes.
+@export("C")
+fn coiman_css_color_lines(text: String) -> Int[] {
+    css_color.color_lines(text).flat_map(|(line, bytes)| [line, bytes[0], bytes[1], bytes[2], bytes[3]])
+}
+
+// Ids, classes and elements.
+@export("C")
+fn coiman_css_specificity(selector: String) -> Int[] {
+    let s = css_sheet.specificity(selector)
+    [s.ids, s.classes, s.elements]
+}
+
+// `page` for the `<style>` of a page, else the text is a style sheet.
+@export("C")
+fn coiman_css_selector(text: String, pos: Int, page: Bool) -> Option<String> {
+    if page { css_sheet.selector_in_page(text, pos) } else { css_sheet.selector_at(text, pos) }
+}
+
+// The families at `pos`, and where their list starts and ends in the two numbers of `place`.
+@export("C")
+fn coiman_css_families_at(extension: String, text: String, pos: Int, place: *Int) -> String[] {
+    let Some(list) = css_fonts.font_families_at(extension, text, pos) else { return [] }
+    place.write([list.start, list.end])
+    list.families
+}
+
+// A line for each family: where it starts and ends, and its name.
+@export("C")
+fn coiman_css_font_names(extension: String, text: String) -> String {
+    var out = ""
+    for f in css_fonts.font_names(extension, text) { out += "{f.start} {f.end} {f.family}\n" }
+    out
+}
+
+fn made(r: Float, g: Float, b: Float, alpha: Float, format: Int) -> Color {
+    Color { rgb: (r, g, b), alpha: alpha, format: FORMATS[format] }
+}
+
+// A color as CSS, in its format.
+@export("C")
+fn coiman_css_write(r: Float, g: Float, b: Float, alpha: Float, format: Int) -> String { made(r, g, b, alpha, format).to_css() }
+
+// The smallest gamut that holds it: 0 for sRGB, 1 for Display P3, 2 for more.
+@export("C")
+fn coiman_css_gamut(r: Float, g: Float, b: Float) -> Int {
+    match made(r, g, b, 1.0, 0).gamut() {
+        Gamut.Srgb => 0
+        Gamut.DisplayP3 => 1
+        Gamut.Wider => 2
+    }
+}
+
+// Lightness, chroma and hue, in the three numbers of `out`.
+@export("C")
+fn coiman_css_oklch(r: Float, g: Float, b: Float, out: *Float) {
+    let (l, c, h) = made(r, g, b, 1.0, 0).oklch()
+    out.write([l, c, h])
+}
+
+@export("C")
+fn coiman_css_from_oklch(l: Float, c: Float, h: Float, out: *Float) {
+    let (r, g, b) = Color.from_oklch((l, c, h), 1.0, FORMATS[0]).rgb
+    out.write([r, g, b])
+}
+
+// Of a color on an opaque one.
+@export("C")
+fn coiman_css_contrast(r: Float, g: Float, b: Float, alpha: Float, on_r: Float, on_g: Float, on_b: Float) -> Float {
+    made(r, g, b, alpha, 0).contrast(made(on_r, on_g, on_b, 1.0, 0))
 }

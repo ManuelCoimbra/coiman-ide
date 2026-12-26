@@ -14,6 +14,14 @@ struct Text {
     owner: *mut c_void,
 }
 
+/// `cm_list_String`, `cm_list_Int` and `cm_list_Float` there.
+#[repr(C)]
+struct List<T> {
+    ptr: *const T,
+    len: i64,
+    owner: *mut c_void,
+}
+
 /// `cm_option_String` there.
 #[repr(C)]
 struct OptionText {
@@ -23,7 +31,24 @@ struct OptionText {
 
 unsafe extern "C" {
     fn coiman_emmet_expand(before: Text, syntax: i64, on_tab: bool, length: *mut i64) -> OptionText;
+    fn coiman_css_colors(text: Text) -> List<f64>;
+    fn coiman_css_colors_for(extension: Text, text: Text) -> List<f64>;
+    fn coiman_css_color_at(text: Text, pos: i64) -> List<f64>;
+    fn coiman_css_counterpart(text: Text, pos: i64) -> List<f64>;
+    fn coiman_css_color_lines(text: Text) -> List<i64>;
+    fn coiman_css_specificity(selector: Text) -> List<i64>;
+    fn coiman_css_selector(text: Text, pos: i64, page: bool) -> OptionText;
+    fn coiman_css_families_at(extension: Text, text: Text, pos: i64, place: *mut i64) -> List<Text>;
+    fn coiman_css_font_names(extension: Text, text: Text) -> Text;
+    fn coiman_css_write(r: f64, g: f64, b: f64, alpha: f64, format: i64) -> Text;
+    fn coiman_css_gamut(r: f64, g: f64, b: f64) -> i64;
+    fn coiman_css_oklch(r: f64, g: f64, b: f64, out: *mut f64);
+    fn coiman_css_from_oklch(l: f64, c: f64, h: f64, out: *mut f64);
+    fn coiman_css_contrast(r: f64, g: f64, b: f64, alpha: f64, on_r: f64, on_g: f64, on_b: f64) -> f64;
     fn coiman_text_free(text: Text);
+    fn coiman_list_String_free(list: List<Text>);
+    fn coiman_list_Int_free(list: List<i64>);
+    fn coiman_list_Float_free(list: List<f64>);
     fn coiman_catch_panics();
     fn coiman_take_panic() -> Text;
 }
@@ -32,18 +57,66 @@ fn given(text: &str) -> Text {
     Text { ptr: text.as_ptr(), len: text.len() as i64, owner: std::ptr::null_mut() }
 }
 
+/// A copy of text that CM made.
+///
+/// SAFETY: `text` is from CM, and not given back yet.
+unsafe fn copy(text: &Text) -> String {
+    if text.ptr.is_null() || text.len <= 0 {
+        return String::new();
+    }
+    // SAFETY: CM gives `len` bytes at `ptr`.
+    String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(text.ptr, text.len as usize) }).into_owned()
+}
+
 /// Copies text that CM made, and gives it back.
 fn taken(text: Text) -> String {
-    let copy = if text.ptr.is_null() || text.len <= 0 {
-        String::new()
-    } else {
-        // SAFETY: CM gives `len` bytes at `ptr`, which are there until `coiman_text_free`.
-        let bytes = unsafe { std::slice::from_raw_parts(text.ptr, text.len as usize) };
-        String::from_utf8_lossy(bytes).into_owned()
-    };
     // SAFETY: CM made it, and nothing uses it after this.
-    unsafe { coiman_text_free(text) };
-    copy
+    unsafe {
+        let copy = copy(&text);
+        coiman_text_free(text);
+        copy
+    }
+}
+
+/// The items of a list that CM made.
+///
+/// SAFETY: `list` is from CM, and not given back as long as the items are used.
+unsafe fn items<T>(list: &List<T>) -> &[T] {
+    if list.ptr.is_null() || list.len <= 0 {
+        return &[];
+    }
+    // SAFETY: CM gives `len` items at `ptr`.
+    unsafe { std::slice::from_raw_parts(list.ptr, list.len as usize) }
+}
+
+fn floats(f: impl FnOnce() -> List<f64>) -> Result<Vec<f64>, String> {
+    let list = call(f)?;
+    // SAFETY: CM made it, and nothing uses it after this.
+    unsafe {
+        let copy = items(&list).to_vec();
+        coiman_list_Float_free(list);
+        Ok(copy)
+    }
+}
+
+fn ints(f: impl FnOnce() -> List<i64>) -> Result<Vec<i64>, String> {
+    let list = call(f)?;
+    // SAFETY: as in `floats`.
+    unsafe {
+        let copy = items(&list).to_vec();
+        coiman_list_Int_free(list);
+        Ok(copy)
+    }
+}
+
+fn texts(f: impl FnOnce() -> List<Text>) -> Result<Vec<String>, String> {
+    let list = call(f)?;
+    // SAFETY: as in `floats`. The list gives back its texts too.
+    unsafe {
+        let copy = items(&list).iter().map(|text| copy(text)).collect();
+        coiman_list_String_free(list);
+        Ok(copy)
+    }
 }
 
 /// Calls CM. If the code there panics, the error is its message and the place in the CM code.
@@ -74,6 +147,122 @@ pub fn emmet_expand(before: &str, syntax: EmmetSyntax, on_tab: bool) -> Result<O
     let found = call(|| unsafe { coiman_emmet_expand(given(before), syntax as i64, on_tab, &mut length) })?;
     let body = taken(found.value);
     Ok(found.some.then_some((length as usize, body)))
+}
+
+/// A color, as `coiman_core::language::css::Color` has it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CssColor {
+    pub rgb: [f64; 3],
+    pub alpha: f64,
+    /// How it is written: its place in `FORMATS` of `cm/css_color.cm`.
+    pub format: usize,
+}
+
+/// A color in a text, with the characters where it starts and ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CssFound {
+    pub start: usize,
+    pub end: usize,
+    pub color: CssColor,
+}
+
+fn css_color(n: &[f64]) -> CssColor {
+    CssColor { rgb: [n[0], n[1], n[2]], alpha: n[3], format: n[4] as usize }
+}
+
+fn css_found(f: impl FnOnce() -> List<f64>) -> Result<Vec<CssFound>, String> {
+    let found = |n: &[f64]| CssFound { start: n[0] as usize, end: n[1] as usize, color: css_color(&n[2..]) };
+    Ok(floats(f)?.chunks_exact(7).map(found).collect())
+}
+
+// SAFETY, for all of these: CM copies the texts that it gets.
+
+/// Every color of a style sheet, or of a page.
+pub fn css_colors(text: &str) -> Result<Vec<CssFound>, String> {
+    css_found(|| unsafe { coiman_css_colors(given(text)) })
+}
+
+/// Every color in a file of this type, where it means one.
+pub fn css_colors_for(extension: &str, text: &str) -> Result<Vec<CssFound>, String> {
+    css_found(|| unsafe { coiman_css_colors_for(given(extension), given(text)) })
+}
+
+pub fn css_color_at(text: &str, pos: usize) -> Result<Option<CssFound>, String> {
+    Ok(css_found(|| unsafe { coiman_css_color_at(given(text), pos as i64) })?.pop())
+}
+
+/// What the color at `pos` is seen against.
+pub fn css_counterpart(text: &str, pos: usize) -> Result<Option<CssColor>, String> {
+    let n = floats(|| unsafe { coiman_css_counterpart(given(text), pos as i64) })?;
+    Ok((n.len() == 5).then(|| css_color(&n)))
+}
+
+/// The first color of each line that has one, as bytes.
+pub fn css_color_lines(text: &str) -> Result<Vec<(usize, [u8; 4])>, String> {
+    let n = ints(|| unsafe { coiman_css_color_lines(given(text)) })?;
+    Ok(n.chunks_exact(5).map(|n| (n[0] as usize, [n[1] as u8, n[2] as u8, n[3] as u8, n[4] as u8])).collect())
+}
+
+/// How many ids, classes and elements a selector has.
+pub fn css_specificity(selector: &str) -> Result<(u32, u32, u32), String> {
+    let n = ints(|| unsafe { coiman_css_specificity(given(selector)) })?;
+    Ok((n[0] as u32, n[1] as u32, n[2] as u32))
+}
+
+/// The selector at `pos`, in a style sheet or in a `<style>` of a page.
+pub fn css_selector(text: &str, pos: usize, page: bool) -> Result<Option<String>, String> {
+    let found = call(|| unsafe { coiman_css_selector(given(text), pos as i64, page) })?;
+    let selector = taken(found.value);
+    Ok(found.some.then_some(selector))
+}
+
+/// The font families of the list at `pos`, and where it starts and ends.
+pub fn css_families_at(extension: &str, text: &str, pos: usize) -> Result<Option<(usize, usize, Vec<String>)>, String> {
+    let mut place = [0_i64; 2];
+    let families =
+        texts(|| unsafe { coiman_css_families_at(given(extension), given(text), pos as i64, place.as_mut_ptr()) })?;
+    Ok((!families.is_empty()).then_some((place[0] as usize, place[1] as usize, families)))
+}
+
+/// Every font family in a file: where it starts and ends, and its name.
+pub fn css_font_names(extension: &str, text: &str) -> Result<Vec<(usize, usize, String)>, String> {
+    let found = taken(call(|| unsafe { coiman_css_font_names(given(extension), given(text)) })?);
+    let line = |line: &str| {
+        let mut parts = line.splitn(3, ' ');
+        Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.to_owned()))
+    };
+    // A name has no end of line in it: its words are joined with spaces.
+    found.split_terminator('\n').map(|l| line(l).ok_or_else(|| format!("CM wrote {l:?}"))).collect()
+}
+
+/// A color as CSS, in its format.
+pub fn css_write(color: CssColor) -> Result<String, String> {
+    let CssColor { rgb: [r, g, b], alpha, format } = color;
+    Ok(taken(call(|| unsafe { coiman_css_write(r, g, b, alpha, format as i64) })?))
+}
+
+/// The smallest gamut that holds a color: 0 for sRGB, 1 for Display P3, 2 for more.
+pub fn css_gamut([r, g, b]: [f64; 3]) -> Result<i64, String> {
+    call(|| unsafe { coiman_css_gamut(r, g, b) })
+}
+
+/// Lightness, chroma and hue.
+pub fn css_oklch([r, g, b]: [f64; 3]) -> Result<[f64; 3], String> {
+    let mut lch = [0.0; 3];
+    call(|| unsafe { coiman_css_oklch(r, g, b, lch.as_mut_ptr()) })?;
+    Ok(lch)
+}
+
+/// The channels in sRGB of a lightness, chroma and hue.
+pub fn css_from_oklch([l, c, h]: [f64; 3]) -> Result<[f64; 3], String> {
+    let mut rgb = [0.0; 3];
+    call(|| unsafe { coiman_css_from_oklch(l, c, h, rgb.as_mut_ptr()) })?;
+    Ok(rgb)
+}
+
+/// WCAG's contrast ratio of a color laid over an opaque one.
+pub fn css_contrast([r, g, b]: [f64; 3], alpha: f64, [on_r, on_g, on_b]: [f64; 3]) -> Result<f64, String> {
+    call(|| unsafe { coiman_css_contrast(r, g, b, alpha, on_r, on_g, on_b) })
 }
 
 #[cfg(test)]
