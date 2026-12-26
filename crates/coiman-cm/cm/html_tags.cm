@@ -1,0 +1,395 @@
+// Tags and quotes that Coiman types for you in markup, and the partner of a tag, as in
+// `crates/coiman-core/src/editor/auto_tags.rs`.
+
+import html_names.{VOID}
+import html_text.{ascii_lower, find_any_case, has_space, name_end, name_start, size, starts_with_letter, starts_with_one}
+
+// Html is also for its templates. In Xml every element needs its end. In Jsx a tag is only where an expression can start.
+pub enum Mode { Off, Html, Xml, Jsx }
+
+impl Equal for Mode {}
+
+const NAME = "-:_."
+
+// Where the name of a tag is.
+struct Tag {
+    start: Int,
+    end: Int,
+    close: Bool,
+    self_closing: Bool,
+}
+
+// Reads tags one after the other, without comments, CDATA, declarations, and what is in `<script>` and `<style>`. Values in quotes
+// or braces are left out whole.
+struct Tags {
+    text: String,
+    bytes: UInt8[],
+    mode: Mode,
+    at: Int,
+}
+
+// Where `mark` ends after byte `from`, or the end of the text.
+fn past(text: String, from: Int, mark: String) -> Int {
+    match text.slice(from, text.len()).find(mark) {
+        Some(at) => from + at + mark.len()
+        None => text.len()
+    }
+}
+
+impl Tags {
+    fn next(var self) -> Option<Tag> {
+        let length = self.bytes.len()
+        var i = self.at
+        while i < length {
+            if self.bytes[i] != b'<' {
+                i += 1
+                continue
+            }
+            let after = if i + 1 < length { Int(self.bytes[i + 1]) } else { 0 }
+            if after == b'!' || after == b'?' {
+                let here = self.text.slice(i, length)
+                i = if here.starts_with("<!--") { past(self.text, i + 4, "-->") } else if here.starts_with("<![CDATA[") { past(self.text, i + 9, "]]>") } else { past(self.text, i + 2, ">") }
+                continue
+            }
+            let close = after == b'/'
+            let start = if close { i + 2 } else { i + 1 }
+            let end = name_end(self.text, start, NAME)
+            if end == start || !is_letter(self.text, start) {
+                i += 1
+                continue
+            }
+            let k = tag_end(self.bytes, end)
+            let self_closing = !close && self.bytes[k - 1] == b'/'
+            i = if k < length { k + 1 } else { k }
+            // What is in these goes to their end tag, which is a tag again.
+            if self.mode == Mode.Html && !close && !self_closing && (end - start == 5 || end - start == 6) {
+                let name = self.text.slice(start, end)
+                if is_raw(name) { i = find_any_case(self.text, i, "</" + ascii_lower(name)).unwrap_or(length) }
+            }
+            self.at = i
+            return Some(Tag { start, end, close, self_closing })
+        }
+        self.at = length
+        None
+    }
+}
+
+fn is_letter(text: String, i: Int) -> Bool {
+    let b = text.byte_at(i)
+    if b < 0x80 { (b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') } else { starts_with_letter(text.slice(i, i + size(text, i))) }
+}
+
+// Where the `>` of the tag is, or the end of the text.
+fn tag_end(bytes: UInt8[], from: Int) -> Int {
+    var (quote, braces) = (0, 0)
+    for k in from..bytes.len() {
+        let b = Int(bytes[k])
+        if quote != 0 {
+            if b == quote { quote = 0 }
+        } else if b >= b'a' && b <= b'z' {
+            continue
+        } else if (b == b'"' || b == b'\'') && braces == 0 {
+            quote = b
+        } else if b == b'{' {
+            braces += 1
+        } else if b == b'}' {
+            if braces > 0 { braces -= 1 }
+        } else if b == b'>' && braces == 0 {
+            return k
+        }
+    }
+    bytes.len()
+}
+
+// Whether the name of `t` is `name`, which is in lower case, if that counts.
+fn named(text: String, t: Tag, name: String, lower: Bool) -> Bool {
+    if !lower { return t.end - t.start == name.len() && text.slice(t.start, t.end) == name }
+    var same = t.end - t.start == name.len()
+    for i in t.start..t.end {
+        let b = text.byte_at(i)
+        // Other letters can change their length.
+        if b >= 0x80 { return text.slice(t.start, t.end).to_lower() == name }
+        if same && (if b >= b'A' && b <= b'Z' { b + 32 } else { b }) != name.byte_at(i - t.start) { same = false }
+    }
+    same
+}
+
+// The name of the tag at character `pos` and that of its partner, the opening one first: where each starts and ends, in
+// characters. A void element, or a tag that closes itself, has none.
+pub fn matching_tag(mode: Mode, text: String, pos: Int) -> Option<Int[]> {
+    if mode == Mode.Off { return None }
+    let bytes = text.bytes()
+    var here = 0
+    for _ in 0..pos {
+        if here == bytes.len() { return None }
+        here += 1
+        while here < bytes.len() && bytes[here] & 0xC0 == 0x80 { here += 1 }
+    }
+    var tags = Tags { text, bytes, mode, at: 0 }
+    var earlier: Tag[] = []
+    while let Some(tag) = tags.next() {
+        if tag.start > here { return None }
+        if here > tag.end {
+            earlier.push(tag)
+            continue
+        }
+        let written = text.slice(tag.start, tag.end)
+        let name = if mode == Mode.Xml { written } else { written.to_lower() }
+        if tag.self_closing || (!tag.close && mode != Mode.Xml && VOID.contains(name)) { return None }
+        var depth = 0
+        loop {
+            if tag.close && earlier.is_empty() { return None }
+            let found = if tag.close { Some(earlier.pop()) } else { tags.next() }
+            let Some(other) = found else { return None }
+            if other.self_closing || !named(text, other, name, mode != Mode.Xml) { continue }
+            if other.close == tag.close {
+                depth += 1
+            } else if depth > 0 {
+                depth -= 1
+            } else {
+                let (first, last) = if tag.close { (other, tag) } else { (tag, other) }
+                let a = text.slice(0, first.start).char_count()
+                let b = a + text.slice(first.start, first.end).char_count()
+                let c = b + text.slice(first.end, last.start).char_count()
+                return Some([a, b, c, c + text.slice(last.start, last.end).char_count()])
+            }
+        }
+    }
+    None
+}
+
+// What takes the place of a typed character, and after how many characters of it the cursor is.
+pub struct Typed {
+    pub text: String,
+    pub cursor: Int,
+}
+
+// How far a tag goes in a text that starts after its `<`: to its `>` at this byte; or to the end, where the cursor is in no value, in a
+// value that starts at this byte, or in braces or after a `}` without its `{`, so that it may be no tag at all.
+pub enum Reach {
+    Closed(Int),
+    Open,
+    Quoted(Int),
+    Braced,
+}
+
+// How far the tag goes that starts at byte `from`; the places are counted from there. A `>` in quotes or braces ends no tag:
+// `v-if="a > b"`, `onClick={() => go()}`.
+pub fn reach(bytes: UInt8[], from: Int) -> Reach {
+    var (quote, start, braces) = (0, 0, 0)
+    for i in from..bytes.len() {
+        let b = Int(bytes[i])
+        if quote != 0 {
+            if b == quote { quote = 0 }
+        } else if b >= b'a' && b <= b'z' {
+            continue
+        } else if (b == b'"' || b == b'\'') && braces == 0 {
+            quote = b
+            start = i + 1 - from
+        } else if b == b'{' {
+            braces += 1
+        } else if b == b'}' {
+            if braces == 0 { return Reach.Braced }
+            braces -= 1
+        } else if b == b'>' && braces == 0 {
+            return Reach.Closed(i - from)
+        }
+    }
+    if quote != 0 { Reach.Quoted(start) } else if braces > 0 { Reach.Braced } else { Reach.Open }
+}
+
+// Where what may be a tag starts, after its `<`, going back from `end`. One that is far from the end of the text is not looked at.
+pub fn tag_before(before: UInt8[], end: Int) -> Option<Int> {
+    const FAR = 20000
+    let from = if before.len() > FAR { before.len() - FAR } else { 0 }
+    var i = end - 1
+    while i >= from && before[i] != b'<' { i -= 1 }
+    if i >= from { Some(i + 1) } else { None }
+}
+
+// As many of them are looked at.
+pub const MOST = 100
+
+// Where the tag starts, after its `<`, that the cursor is in, in no value of it. A `<` in a value is nearer than its own.
+fn open_tag(before: String) -> Option<Int> {
+    let bytes = before.bytes()
+    var end = bytes.len()
+    for _ in 0..MOST {
+        let start = tag_before(bytes, end)?
+        match reach(bytes, start) {
+            Reach.Open => return Some(start)
+            Reach.Closed(_) => return None
+            _ => {}
+        }
+        end = start - 1
+    }
+    None
+}
+
+// Whether a `<` after this can start an element in JSX. After a name it is for a type, or compares.
+fn can_start(before: String) -> Bool {
+    let code = before.trim_end()
+    code.is_empty() || code.ends_with("return") || ["(", "=", ">", "\{", ",", "?", ":", "[", "&", "|"].any(|c| code.ends_with(c))
+}
+
+fn is_raw(name: String) -> Bool {
+    let lower = ascii_lower(name)
+    lower == "script" || lower == "style"
+}
+
+fn is_void(name: String) -> Bool { VOID.contains(ascii_lower(name)) }
+
+fn ends_with_name(text: String) -> Bool { name_start(text, "_$") < text.len() }
+
+// Whether the end is in the own text of an element of JSX, so that a `<` there belongs to a tag.
+fn in_jsx_text(before: String) -> Bool {
+    var i = before.len() - 1
+    while i >= 0 && !(before.byte_at(i) == b'>' || before.byte_at(i) == b'{' || before.byte_at(i) == b'}') { i -= 1 }
+    if i < 0 || before.byte_at(i) == b'{' { return false }
+    // Not the `>` of an arrow.
+    !before.slice(0, i + 1).ends_with("=>") && !open_elements(before, Mode.Jsx).is_empty()
+}
+
+// What starts so ends so, and has no tags.
+const SKIPPED = [("!--", "-->"), ("![CDATA[", "]]>"), ("!", ">"), ("?", ">")]
+
+// The elements that are open at the end, the outermost first.
+fn open_elements(before: String, mode: Mode) -> String[] {
+    var open: String[] = []
+    let bytes = before.bytes()
+    var i = 0
+    loop {
+        while i < bytes.len() && bytes[i] != b'<' { i += 1 }
+        if i >= bytes.len() { break }
+        i += 1
+        let next = if i < bytes.len() { Int(bytes[i]) } else { 0 }
+        let rest = before.slice(i, before.len())
+        if (next == b'!' || next == b'?') && let Some((start, end)) = SKIPPED.find(|s| rest.starts_with(s.0)) {
+            let Some(length) = rest.slice(start.len(), rest.len()).find(end) else { break }
+            i += start.len() + length + end.len()
+            continue
+        }
+        if next == b'/' {
+            let Some(length) = rest.find(">") else { break }
+            let wanted = rest.slice(1, length).trim()
+            var at = open.len() - 1
+            while at >= 0 && open[at] != wanted { at -= 1 }
+            if at >= 0 { open.truncate(at) }
+            i += length + 1
+            continue
+        }
+        let name = rest.slice(0, name_end(rest, 0, NAME))
+        // `a < b` compares, `i<n;` too, and in JSX `useState<string>` has a type.
+        if name.is_empty() {
+            if mode != Mode.Jsx || !rest.starts_with(">") { continue }
+        } else if !starts_with_letter(name) || !ends_name(rest, name.len()) {
+            continue
+        }
+        if mode == Mode.Jsx && ends_with_name(before.slice(0, i - 1)) { continue }
+        let Reach.Closed(length) = reach(bytes, i) else { break }
+        i += length + 1
+        if (length > 0 && bytes[i - 2] == b'/') || (mode == Mode.Html && is_void(name)) { continue }
+        open.push(name)
+        // What is in these is no markup.
+        if mode == Mode.Html && is_raw(name) {
+            let Some(end) = find_any_case(before, i, "</" + ascii_lower(name)) else { break }
+            open.pop()
+            i = end
+        }
+    }
+    open
+}
+
+// Whether the name of a tag can end at byte `i`.
+fn ends_name(text: String, i: Int) -> Bool {
+    if i == text.len() { return false }
+    let one = text.slice(i, i + size(text, i))
+    one == ">" || one == "/" || one.is_whitespace()
+}
+
+fn in_raw_text(before: String, mode: Mode) -> Bool {
+    if mode != Mode.Html { return false }
+    match open_elements(before, mode).last() {
+        Some(name) => is_raw(name)
+        None => false
+    }
+}
+
+// What typing `c` between `before` and `after` becomes, if more than `c`. With `quotes`, `=` gets `""`.
+pub fn on_type(mode: Mode, c: String, before: String, after: String, quotes: Bool) -> Option<Typed> {
+    if mode == Mode.Off { return None }
+    match c {
+        ">" => {
+            let start = open_tag(before)?
+            let body = before.slice(start, before.len())
+            if starts_with_one(body, "/!?") || body.ends_with("/") { return None }
+            let outside = before.slice(0, start - 1)
+            if mode == Mode.Jsx && !can_start(outside) && (ends_with_name(outside) || !in_jsx_text(outside)) { return None }
+            let name = body.slice(0, name_end(body, 0, NAME))
+            // A name ends at a space or at the end of the tag: `i<n;` is code.
+            let more = body.slice(name.len(), body.len())
+            if !more.is_empty() && more.trim_start().len() == more.len() { return None }
+            if in_raw_text(outside, mode) { return None }
+            if name.is_empty() {
+                // `<>` of JSX.
+                if mode != Mode.Jsx || !body.is_empty() { return None }
+            } else if !starts_with_letter(name) || (mode == Mode.Html && is_void(name)) {
+                return None
+            }
+            let end = "</{name}>"
+            if after.starts_with(end) { None } else { Some(Typed { text: ">" + end, cursor: 1 }) }
+        }
+        "/" => {
+            let outside = before.strip_suffix("<")?
+            if mode == Mode.Jsx && !can_start(outside) && !in_jsx_text(outside) { return None }
+            let name = open_elements(outside, mode).last()?
+            // A `>` that is there already is the one of this tag.
+            let text = if after.starts_with(">") { "/" + name } else { "/{name}>" }
+            Some(Typed { text: text, cursor: text.char_count() })
+        }
+        "=" if quotes && mode != Mode.Jsx => {
+            let body = before.slice(open_tag(before)?, before.len())
+            // After the name of an attribute, not of the tag.
+            let named = has_space(body) && name_start(body, NAME) < body.len()
+            if !named || starts_with_one(body, "/!?") || starts_with_one(after, "\"'") { return None }
+            Some(Typed { text: "=\"\"", cursor: 2 })
+        }
+        _ => None
+    }
+}
+
+// What is typed, with a `|` where the cursor is then.
+fn typed(mode: Mode, c: String, before: String, after: String) -> String {
+    match on_type(mode, c, before, after, true) {
+        Some(t) => t.text.slice_chars(0, t.cursor) + "|" + t.text.slice_chars(t.cursor, t.text.char_count())
+        None => ""
+    }
+}
+
+test "an end for a start" {
+    assert(typed(Mode.Html, ">", "<div class=\"a\"", "") == ">|</div>" && typed(Mode.Xml, ">", "<br", "") == ">|</br>")
+    for before in ["<br", "<img src=\"a\"", "<div/", "</div", "<!-- x", "<a title=\"x", "a ", "<script>for (i=0;i<n;i++) \{ a "] { assert(typed(Mode.Html, ">", before, "") == "") }
+    assert(typed(Mode.Html, ">", "<p", "</p>") == "")
+    assert(typed(Mode.Jsx, ">", "return <", "") == ">|</>" && typed(Mode.Jsx, ">", "const xs: Array<string", "") == "")
+}
+
+test "comparisons and arrows in values" {
+    assert(typed(Mode.Jsx, ">", "return <button onClick=\{() => go()\}", "") == ">|</button>" && typed(Mode.Jsx, ">", "return <A b=\{x < y\} c=\{x <y\}", "") == ">|</A>")
+    assert(typed(Mode.Jsx, "/", "return <div><Button onClick=\{() => go()\} /><", "") == "/div>|" && typed(Mode.Jsx, "/", "return <p>hello<", "") == "/p>|")
+    assert(typed(Mode.Html, "=", "<div v-if=\"a > b && a <c\" class", "") == "=\"|\"" && typed(Mode.Jsx, ">", "<p>\{xs.map((x) => x <b", "") == "")
+    assert(typed(Mode.Jsx, "/", "const [a] = useState<string>('');\nreturn <p></p>;\n<", "") == "" && typed(Mode.Jsx, "/", "if (a < b) \{ return <div><", "") == "/div>|")
+}
+
+test "a slash ends the innermost element" {
+    assert(typed(Mode.Html, "/", "<div><p>x<br><img src=\"a\"><", "") == "/p>|" && typed(Mode.Html, "/", "<div><", ">") == "/div|")
+    assert(typed(Mode.Html, "/", "<div><script>if (a<b) \{\}</script><", "") == "/div>|" && typed(Mode.Html, "/", "<p>done</p><", "") == "")
+    assert(typed(Mode.Html, "=", "<div class", "") == "=\"|\"" && typed(Mode.Html, "=", "<div", "") == "" && typed(Mode.Jsx, "=", "<div class", "") == "")
+}
+
+test "the partner of a tag" {
+    let html = "<div class=\"a>b\"><div>x</div><br><img/></DIV>"
+    assert(matching_tag(Mode.Html, html, 2) == Some([1, 4, 41, 44]) && matching_tag(Mode.Html, html, 42) == Some([1, 4, 41, 44]))
+    assert(matching_tag(Mode.Html, html, 19) == Some([18, 21, 25, 28]) && matching_tag(Mode.Html, html, 31).is_none())
+    let script = "<p>é<!-- </p> --><script>if (a < b) \{ x = '</p>' \}</script></p>"
+    assert(matching_tag(Mode.Html, script, 1).unwrap()[2] == 61)
+}

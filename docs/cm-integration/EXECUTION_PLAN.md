@@ -89,8 +89,8 @@ The first one is Vim mode, as a trial that Coiman does not use: DEC-016. The sec
 
 This phase starts only after an explicit decision. It includes CI, packaging, platform compatibility, installation documentation and a rollback plan.
 
-It has started with Emmet, on the development branch: [DEC-022](DECISIONS.md#dec-022-coiman-uses-emmet-in-cm). CSS, CSV tables and stack traces followed: [DEC-023](DECISIONS.md#dec-023-coiman-uses-css-in-cm), [DEC-024](DECISIONS.md#dec-024-coiman-uses-csv-tables-in-cm), [DEC-025](DECISIONS.md#dec-025-coiman-uses-stack-traces-in-cm). CI and packaging need no change, since the
-C code is in the repository and is built like the grammars. It ends for all four when real Windows and Android devices were tried.
+It has started with Emmet, on the development branch: [DEC-022](DECISIONS.md#dec-022-coiman-uses-emmet-in-cm). CSS, CSV tables, stack traces and the help for HTML followed: [DEC-023](DECISIONS.md#dec-023-coiman-uses-css-in-cm), [DEC-024](DECISIONS.md#dec-024-coiman-uses-csv-tables-in-cm), [DEC-025](DECISIONS.md#dec-025-coiman-uses-stack-traces-in-cm), [DEC-026](DECISIONS.md#dec-026-coiman-uses-the-help-for-html-in-cm). CI and packaging need no change, since the
+C code is in the repository and is built like the grammars. It ends for all five when real Windows and Android devices were tried.
 
 ## Phase 7. Review
 

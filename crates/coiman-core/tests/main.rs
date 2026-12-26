@@ -43,6 +43,8 @@ mod fetched_maven;
 mod git_graph_extension;
 mod git_tools_extension;
 mod github_actions_extension;
+#[cfg(feature = "cm")]
+mod html_in_cm;
 mod infra_extension;
 mod java_maven;
 mod metadata_extension;

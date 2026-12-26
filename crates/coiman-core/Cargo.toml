@@ -108,6 +108,10 @@ name = "css_speed"
 required-features = ["cm"]
 
 [[example]]
+name = "html_speed"
+required-features = ["cm"]
+
+[[example]]
 name = "stacktrace_speed"
 required-features = ["cm"]
 

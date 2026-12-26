@@ -110,10 +110,8 @@ fn tag_names(text: &[char], mode: TagMode) -> Vec<TagName> {
     out
 }
 
-/// The tag name under char `pos` and its partner's, as char ranges, opening tag first:
-/// what VS Code marks when the cursor is in a tag. Elements nest by name; a void HTML
-/// element or a self-closing tag has no partner.
-pub fn matching_tag(mode: TagMode, text: &[char], pos: usize) -> Option<[(usize, usize); 2]> {
+/// `matching_tag`, without CM.
+pub fn matching_tag_in_rust(mode: TagMode, text: &[char], pos: usize) -> Option<[(usize, usize); 2]> {
     if mode == TagMode::Off {
         return None;
     }
@@ -299,9 +297,8 @@ fn in_raw_text(before: &str, mode: TagMode) -> bool {
             .is_some_and(|n| matches!(n.to_ascii_lowercase().as_str(), "script" | "style"))
 }
 
-/// What typing `c` at a cursor between `before` and `after` becomes, if more than `c`.
-/// `quotes` turns on `=""`.
-pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) -> Option<Typed> {
+/// `on_type`, without CM.
+pub fn on_type_in_rust(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) -> Option<Typed> {
     if mode == TagMode::Off {
         return None;
     }
@@ -364,6 +361,65 @@ pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) 
             Some(Typed { text: "=\"\"".to_owned(), cursor: 2 })
         }
         _ => None,
+    }
+}
+
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// What the app calls. With the feature `cm` it is the code in `crates/coiman-cm/cm/html_tags.cm`, and what
+// is above stands in if that fails.
+
+/// Whether `pos` is at a name after a `<` or `</`. If not, no tag has its name there, and
+/// the text needn't be read: the cursor is elsewhere most of the time.
+fn at_tag_name(text: &[char], pos: usize) -> bool {
+    let Some(before) = text.get(..pos) else { return false };
+    let start = pos - before.iter().rev().take_while(|c| name_char(**c)).count();
+    matches!(text[..start], [.., '<'] | [.., '<', '/'])
+}
+
+/// The tag name under char `pos` and its partner's, as char ranges, opening tag first:
+/// what VS Code marks when the cursor is in a tag. Elements nest by name; a void HTML
+/// element or a self-closing tag has no partner.
+pub fn matching_tag(mode: TagMode, text: &[char], pos: usize) -> Option<[(usize, usize); 2]> {
+    if mode == TagMode::Off || !at_tag_name(text, pos) {
+        return None;
+    }
+    let in_rust = || matching_tag_in_rust(mode, text, pos);
+    #[cfg(feature = "cm")]
+    {
+        let whole: String = text.iter().collect();
+        crate::in_cm::or_in_rust("HTML", coiman_cm::html_matching_tag(mode.into(), &whole, pos), in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// What typing `c` at a cursor between `before` and `after` becomes, if more than `c`.
+/// `quotes` turns on `=""`.
+pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) -> Option<Typed> {
+    if mode == TagMode::Off || !matches!(c, '>' | '/' | '=') {
+        return None;
+    }
+    let in_rust = || on_type_in_rust(mode, c, before, after, quotes);
+    #[cfg(feature = "cm")]
+    {
+        let found = coiman_cm::html_on_type(mode.into(), c, before, after, quotes);
+        let found = found.map(|typed| typed.map(|(text, cursor)| Typed { text, cursor }));
+        crate::in_cm::or_in_rust("HTML", found, in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+#[cfg(feature = "cm")]
+impl From<TagMode> for coiman_cm::HtmlMode {
+    fn from(mode: TagMode) -> Self {
+        match mode {
+            TagMode::Off => Self::Off,
+            TagMode::Html => Self::Html,
+            TagMode::Xml => Self::Xml,
+            TagMode::Jsx => Self::Jsx,
+        }
     }
 }
 

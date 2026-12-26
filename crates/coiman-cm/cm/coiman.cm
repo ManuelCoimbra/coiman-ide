@@ -5,6 +5,10 @@ import css_color
 import css_fonts
 import css_sheet
 import emmet.{Syntax, expand}
+import html_complete.{Kind}
+import html_complete
+import html_tags.{Mode}
+import html_tags
 import stacktrace
 import table.{Field, Table}
 import table
@@ -197,4 +201,42 @@ fn coiman_trace_repair(text: String, repaired: *Int) -> String[] {
     let (lines, count) = stacktrace.repair(text)
     repaired.write([count])
     lines
+}
+
+// ---- HTML ----
+
+// 0 is off, 1 HTML, 2 XML and 3 JSX.
+const MODES = [Mode.Off, Mode.Html, Mode.Xml, Mode.Jsx]
+
+// Four numbers, or none.
+@export("C")
+fn coiman_html_matching_tag(mode: Int, text: String, pos: Int) -> Int[] { html_tags.matching_tag(MODES[mode], text, pos).unwrap_or([]) }
+
+@export("C")
+fn coiman_html_on_type(mode: Int, typed: String, before: String, after: String, quotes: Bool, cursor: *Int) -> Option<String> {
+    let found = html_tags.on_type(MODES[mode], typed, before, after, quotes)?
+    cursor.write([found.cursor])
+    Some(found.text)
+}
+
+// Four texts for each suggestion: its label, what goes in, the detail and the kind. `back` is -1 if there is nothing to suggest.
+@export("C")
+fn coiman_html_suggest(vue: Bool, before: String, back: *Int) -> String[] {
+    let Some(found) = html_complete.suggest(vue, before) else {
+        back.write([-1])
+        return []
+    }
+    back.write([found.back])
+    var out: String[] = []
+    for s in found.items {
+        out.push(s.label)
+        out.push(s.insert)
+        out.push(s.detail)
+        out.push(match s.kind {
+            Kind.Element => "0"
+            Kind.Attribute => "1"
+            Kind.Value => "2"
+        })
+    }
+    out
 }

@@ -67,6 +67,16 @@ unsafe extern "C" {
     fn coiman_trace_frame(line: Text) -> List<OptionText>;
     fn coiman_trace_repair(text: Text, repaired: *mut i64) -> List<Text>;
     fn coiman_list_option_String_free(list: List<OptionText>);
+    fn coiman_html_matching_tag(mode: i64, text: Text, pos: i64) -> List<i64>;
+    fn coiman_html_on_type(
+        mode: i64,
+        typed: Text,
+        before: Text,
+        after: Text,
+        quotes: bool,
+        cursor: *mut i64,
+    ) -> OptionText;
+    fn coiman_html_suggest(vue: bool, before: Text, back: *mut i64) -> List<Text>;
     #[allow(non_snake_case)]
     fn Table_free(t: *mut Handle);
     fn coiman_list_UInt32_free(list: List<u32>);
@@ -441,6 +451,59 @@ pub fn trace_repair(text: &str) -> Result<(Vec<String>, usize), String> {
     let mut repaired = 0;
     let lines = texts(|| unsafe { coiman_trace_repair(given(text), &mut repaired) })?;
     Ok((lines, repaired as usize))
+}
+
+/// The kinds of markup there are, as `MODES` in `cm/coiman.cm` has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HtmlMode {
+    Off = 0,
+    Html = 1,
+    Xml = 2,
+    Jsx = 3,
+}
+
+/// The name of the tag at char `pos` and its partner's, as char ranges, the opening one first.
+pub fn html_matching_tag(mode: HtmlMode, text: &str, pos: usize) -> Result<Option<[(usize, usize); 2]>, String> {
+    let places = ints(|| unsafe { coiman_html_matching_tag(mode as i64, given(text), pos as i64) })?;
+    match places[..] {
+        [] => Ok(None),
+        [a, b, c, d] => Ok(Some([(a as usize, b as usize), (c as usize, d as usize)])),
+        _ => Err(format!("{} places for two tags", places.len())),
+    }
+}
+
+/// What typing `c` becomes, if more than `c`, and after how many of its chars the cursor is.
+pub fn html_on_type(
+    mode: HtmlMode,
+    c: char,
+    before: &str,
+    after: &str,
+    quotes: bool,
+) -> Result<Option<(String, usize)>, String> {
+    let (mut cursor, mut utf8) = (0, [0; 4]);
+    let typed = given(c.encode_utf8(&mut utf8));
+    let found =
+        call(|| unsafe { coiman_html_on_type(mode as i64, typed, given(before), given(after), quotes, &mut cursor) })?;
+    Ok(found.some.then(|| (taken(found.value), cursor as usize)))
+}
+
+/// A suggestion: its label, what goes in, the detail, and the kind: 0 for an element, 1 for an attribute, 2 for a value.
+pub type HtmlSuggestion = (String, String, String, u8);
+
+/// How many chars back the word starts, and what can take its place.
+pub fn html_suggest(vue: bool, before: &str) -> Result<Option<(usize, Vec<HtmlSuggestion>)>, String> {
+    let mut back = 0;
+    let found = texts(|| unsafe { coiman_html_suggest(vue, given(before), &mut back) })?;
+    if back < 0 {
+        return Ok(None);
+    }
+    let (mut parts, mut items) = (found.into_iter(), Vec::new());
+    while let (Some(label), Some(insert), Some(detail), Some(kind)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    {
+        items.push((label, insert, detail, kind.parse().map_err(|_| format!("no kind is {kind}"))?));
+    }
+    Ok(Some((back as usize, items)))
 }
 
 #[cfg(test)]

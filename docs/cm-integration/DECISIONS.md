@@ -637,6 +637,59 @@ Lines of 100,000 characters, made to be hard for the patterns, took less than 20
 | Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS | Not tried |
 
+## DEC-026. Coiman uses the help for HTML in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The fifth component. It runs while typing: `>`, `</` and `=` in HTML, XML, JSX and Vue, suggestions of elements, attributes and values, and the partner of the
+tag that the cursor is in, for marking it and for renaming both. In the trial (DEC-021) CM took four to seven times as long as Rust for the partner and
+for `</`.
+
+### Decision
+Coiman uses `cm/html_tags.cm` and `cm/html_complete.cm` in `crates/coiman-cm`, with the same log and the same way back as DEC-022 describes.
+
+- In CM: `matching_tag`, `on_type` and `suggest`.
+- Only in Rust: the checks of markup (`markup.rs`), which read elements and attributes from the same table of names. So the names are there twice, and the
+  tests compare what each of them gives.
+- Before either version reads a text for the partner of a tag, Rust looks whether there is a `<` or `</` before the word at the cursor. If not, the cursor
+  is in no name of a tag.
+- Tests: `crates/coiman-core/tests/html_in_cm.rs`, in which both versions get the same texts, with the cursor at many places.
+
+### Alternatives considered
+- Leaving the partner of a tag in Rust, as it is asked for most often: not needed after the look above.
+- Giving CM the characters as Coiman has them, instead of a text: CM would have no text to search in.
+
+### Rationale
+In milliseconds, `cargo run --release -p coiman-core --example html_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| The partner of a tag, 12 lines | 0.026 | 0.006 | 0.003 |
+| The partner of a tag, 10,000 lines between them | 20 to 24 | 5.5 | 3.7 to 4.1 |
+| The partner on the same line, in a file of 10,000 | | 0.8 | 3.5 to 4 |
+| The cursor in no tag, in the same file | | under 0.001 | 3.5 to 7 before |
+| `</` after 64 KB, the most that is looked at | | 0.8 | 0.15 |
+| Suggest attributes | 0.035 | 0.036 | 0.021 |
+| Suggest values | 0.006 | 0.007 | 0.002 |
+
+What made the difference: tags are read one by one and only up to the partner, and names are compared where they are instead of in a new text for each.
+
+### Consequences
+- A change to `editor/auto_tags.rs`, `language/html_complete.rs` or the names in `language/html_attributes.rs` goes into both versions.
+- The C code grows from 33,300 to 39,000 lines, and what it adds to the program from 660 to 760 KB.
+- Moving the cursor in long markup is faster than before also without CM, as the text is not read outside of tags.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, checks of threads and memory by GCC, and typing in the app with CM as it is and broken on purpose: the same pictures |
+| Windows x64 | The comparison, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -674,3 +727,4 @@ Lines of 100,000 characters, made to be hard for the patterns, took less than 20
 | 2026-12-26 | Added DEC-023, approved for the development branch: Coiman uses CSS in CM |
 | 2026-12-26 | Added DEC-024, approved for the development branch: Coiman uses CSV tables in CM |
 | 2026-12-26 | Added DEC-025, approved for the development branch: Coiman uses stack traces in CM |
+| 2026-12-26 | Added DEC-026, approved for the development branch: Coiman uses the help for HTML in CM |

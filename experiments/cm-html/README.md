@@ -1,7 +1,9 @@
 # cm-html
 
 What Coiman types for you in HTML, XML, JSX and Vue, the partner of a tag, and suggestions, written in CM and called from Rust
-([DEC-021](../../docs/cm-integration/DECISIONS.md)). Coiman does not use it.
+([DEC-021](../../docs/cm-integration/DECISIONS.md)).
+**Coiman uses it now** ([DEC-026](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|

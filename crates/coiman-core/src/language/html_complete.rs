@@ -30,6 +30,7 @@ pub struct Suggestion {
 
 /// Suggestions for the cursor at the end of `before`, and how many chars back the word
 /// they replace starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suggestions {
     pub back: usize,
     pub items: Vec<Suggestion>,
@@ -290,8 +291,8 @@ fn tag_of_cursor(before: &str) -> Option<&str> {
     None
 }
 
-/// What to suggest at the end of `before`, if anything.
-pub fn suggest(flavor: Flavor, before: &str) -> Option<Suggestions> {
+/// `suggest`, without CM.
+pub fn suggest_in_rust(flavor: Flavor, before: &str) -> Option<Suggestions> {
     if in_raw_text(before) {
         return None;
     }
@@ -377,6 +378,40 @@ pub fn suggest(flavor: Flavor, before: &str) -> Option<Suggestions> {
     let mut seen = std::collections::HashSet::new();
     items.retain(|s| seen.insert(s.label.clone()));
     Some(Suggestions { back: word.chars().count(), items })
+}
+
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// With the feature `cm` it is the code in `crates/coiman-cm/cm/html_complete.cm`, and what is above stands
+// in if that fails.
+
+/// What to suggest at the end of `before`, if anything.
+pub fn suggest(flavor: Flavor, before: &str) -> Option<Suggestions> {
+    let in_rust = || suggest_in_rust(flavor, before);
+    #[cfg(feature = "cm")]
+    {
+        let found = coiman_cm::html_suggest(flavor == Flavor::Vue, before);
+        let found = found.and_then(|found| found.map(Suggestions::try_from).transpose());
+        crate::in_cm::or_in_rust("HTML", found, in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+#[cfg(feature = "cm")]
+impl TryFrom<(usize, Vec<coiman_cm::HtmlSuggestion>)> for Suggestions {
+    type Error = String;
+
+    fn try_from((back, items): (usize, Vec<coiman_cm::HtmlSuggestion>)) -> Result<Self, String> {
+        const DETAILS: [&str; 5] = ["element", "attribute", "value", "event", "Vue"];
+        let suggestion = |(label, insert, detail, kind): coiman_cm::HtmlSuggestion| {
+            let known = DETAILS.into_iter().find(|d| *d == detail);
+            let kind = [Kind::Element, Kind::Attribute, Kind::Value].get(usize::from(kind)).copied();
+            let (Some(detail), Some(kind)) = (known, kind) else { return Err(format!("no kind of {label}")) };
+            Ok(Suggestion { label, insert, detail, kind })
+        };
+        Ok(Self { back, items: items.into_iter().map(suggestion).collect::<Result<_, _>>()? })
+    }
 }
 
 #[cfg(test)]

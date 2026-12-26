@@ -30,7 +30,7 @@ Data files the core compiles in are in `crates/coiman-core/data/`. The plugin AP
 
 ## `crates/coiman-cm`
 
-The components written in [CM](https://github.com/ManuelCoimbra/cm-language), so far Emmet, CSS (colors, fonts, selectors), CSV tables and stack traces. `cm/` has their code, `generated/coiman.c` the C made of it,
+The components written in [CM](https://github.com/ManuelCoimbra/cm-language), so far Emmet, CSS (colors, fonts, selectors), CSV tables, stack traces and the help for HTML. `cm/` has their code, `generated/coiman.c` the C made of it,
 and `src/lib.rs` the functions for Rust. The core calls them through its feature `cm`, and has a version in Rust that stands in
 ([README](../crates/coiman-cm/README.md)).
 
