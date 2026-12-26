@@ -789,6 +789,51 @@ letter, and what a sign of APL is gets looked up once.
 | Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS | Not tried |
 
+## DEC-029. Coiman uses the output of `dbg!` in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The eighth component, and the last of the trials that Coiman can use as it is: the values that Rust's `dbg!` printed, shown in a panel and beside the code,
+and taking the calls out again. While there is output, it is read again every 0.4 seconds. In the trial (DEC-019) CM took four to five times as long as Rust.
+
+### Decision
+Coiman uses `cm/dbgout.cm` in `crates/coiman-cm`, with the same log and the same way back as DEC-022 describes.
+
+- In CM: finding the values, and `remove` of `launch/dbgout.rs`.
+- Rust keeps the lines and CM gives places in them, so no value is copied from one to the other. If CM fails, even in the middle of a value, Rust reads the same
+  lines from the first one on and loses nothing.
+- In Rust too: `short_value`, which cuts a value to one line, and leaving out lines that cannot start a value and texts without `dbg`.
+- Tests: `crates/coiman-core/tests/dbgout_in_cm.rs`, in which both versions get the same texts.
+
+### Alternatives considered
+- Giving each value as five texts, as in the trial: 6.3 ms for 12,000 lines.
+
+### Rationale
+In milliseconds, `cargo run --release -p coiman-core --example dbgout_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| Values in 12,000 lines of output | 6 | 1.8 | 0.8 |
+| 12,000 lines without a value | | 0.15 | 0.15 |
+| Take 3,000 calls out of 10,500 lines | 7 to 10 | 4.0 | 1.2 |
+
+Both are within the 4 ms for a key, and taking calls out is a command and not done while typing.
+
+### Consequences
+- A change to `launch/dbgout.rs` goes into both versions.
+- The C code grows from 45,600 to 47,600 lines, and what it adds to the program from 900 to about 930 KB.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, checks of threads and memory by GCC, and in the app values from the terminal, beside the code and in the panel, and taking the calls out, with CM as it is and broken on purpose: the same pictures |
+| Windows x64 | The comparison, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -829,3 +874,4 @@ letter, and what a sign of APL is gets looked up once.
 | 2026-12-26 | Added DEC-026, approved for the development branch: Coiman uses the help for HTML in CM |
 | 2026-12-26 | Added DEC-027, approved for the development branch: Coiman uses the rules of the project tree in CM |
 | 2026-12-26 | Added DEC-028, approved for the development branch: Coiman uses the simple syntax colors in CM |
+| 2026-12-26 | Added DEC-029, approved for the development branch: Coiman uses the output of `dbg!` in CM |

@@ -2,8 +2,8 @@
 
 Stack traces and the output of Rust's `dbg!`, written in CM and called from Rust ([DEC-019](../../docs/cm-integration/DECISIONS.md)). It asks how CM's
 regular expressions do with the 17 patterns that Coiman has for traces.
-**Coiman uses the stack traces now** ([DEC-025](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
-[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured. Coiman does not use the part for `dbg!`.
+**Coiman uses both now** ([DEC-025 and DEC-029](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|

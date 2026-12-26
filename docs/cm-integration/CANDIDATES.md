@@ -30,7 +30,7 @@ The interface, `coiman-ide`, is not part of this. It is built on `egui`, and wou
 | 1 | Emmet, `editor/emmet.rs` | 776 | 10 | In use (DEC-022): [coiman-cm](../../crates/coiman-cm/README.md). One function: an abbreviation in, a snippet out |
 | 2 | Tables, `data/table.rs` | 303 | 13 | In use (DEC-024): [coiman-cm](../../crates/coiman-cm/README.md). CSV of any size: a good test of speed with large files |
 | 3 | Stack traces, `launch/stacktrace.rs` | 430 | 13 | In use (DEC-025), without finding the files: [coiman-cm](../../crates/coiman-cm/README.md). Uses regular expressions, and tests those of CM with real texts |
-| 4 | Debug output, `launch/dbgout.rs` | 403 | 11 | Done as a trial (DEC-019), with the stack traces: [cm-launch](../../experiments/cm-launch/README.md). Lines in, entries out |
+| 4 | Debug output, `launch/dbgout.rs` | 403 | 11 | In use (DEC-029): [coiman-cm](../../crates/coiman-cm/README.md). Lines in, entries out |
 | 5 | CSS colors, fonts and selectors, `language/css.rs` | 1,239 | 15 | In use (DEC-023): [coiman-cm](../../crates/coiman-cm/README.md). The largest that needs nothing, and the first with much calculating |
 | 6 | Simple syntax colors, `language/light_syntax.rs` and `component_syntax.rs` | 1,025 | 14 | In use (DEC-028): [coiman-cm](../../crates/coiman-cm/README.md). Runs while typing, so the time for each call counts. `component_syntax.rs` is one long text for another library, so it stays |
 | 7 | HTML help, `language/html_attributes.rs`, `html_complete.rs` and `editor/auto_tags.rs` | 1,086 | 11 | In use (DEC-026): [coiman-cm](../../crates/coiman-cm/README.md). Mostly tables of names |

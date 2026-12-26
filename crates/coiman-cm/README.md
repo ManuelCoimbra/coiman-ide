@@ -2,7 +2,7 @@
 
 The components of Coiman that are written in [CM](https://github.com/ManuelCoimbra/cm-language). So far Emmet
 ([DEC-022](../../docs/cm-integration/DECISIONS.md)), the colors, fonts and selectors of CSS (DEC-023),
-CSV tables (DEC-024), stack traces (DEC-025), the help for HTML (DEC-026), the rules of the project tree (DEC-027), and the simple syntax colors (DEC-028).
+CSV tables (DEC-024), stack traces (DEC-025), the help for HTML (DEC-026), the rules of the project tree (DEC-027), the simple syntax colors (DEC-028), and the output of `dbg!` (DEC-029).
 
 | Path | Contents |
 |---|---|
@@ -20,6 +20,7 @@ CSV tables (DEC-024), stack traces (DEC-025), the help for HTML (DEC-026), the r
 | `cm/light_colors.cm` | Simple syntax colors, with tests |
 | `cm/light_rules.cm` | The words and signs of each language for them |
 | `cm/stacktrace.cm` | Repairing stack traces and finding their frames, with tests |
+| `cm/dbgout.cm` | Reading what `dbg!` printed, and taking its calls out, with tests |
 | `generated/coiman.c` | The C that CM makes of them. Not edited by hand |
 | `cm-version` | The CM it was made with |
 | `build.rs`, `src/lib.rs` | Compiles the C, and gives Rust safe functions |
@@ -28,7 +29,7 @@ Building Coiman needs no CM. The C is compiled like the grammars of tree-sitter,
 
 ## To change something
 
-1. Change `cm/`, and the version in Rust the same way: `editor/emmet.rs`, `language/css.rs`, `data/table.rs`, `launch/stacktrace.rs`,
+1. Change `cm/`, and the version in Rust the same way: `editor/emmet.rs`, `language/css.rs`, `data/table.rs`, `launch/stacktrace.rs`, `launch/dbgout.rs`,
    `editor/auto_tags.rs`, `language/html_complete.rs`, `language/html_attributes.rs`,
    `language/light_syntax.rs`, `project/project_tree.rs` or `appearance/file_icons.rs` in `crates/coiman-core/src`.
 2. Build CM in the version of `cm-version`, from its repository.
@@ -105,7 +106,15 @@ Milliseconds for the simple syntax colors: `cargo run --release -p coiman-core -
 | 8,000 lines of COBOL | 2.3 | 2.1 |
 | 4,000 lines of APL | 2.8 | 1.7 |
 
-Coiman's target for a key is 4 ms. The C code adds about 900 KB to the program and about 14 seconds to a build from nothing.
+Milliseconds for the output of `dbg!`: `cargo run --release -p coiman-core --example dbgout_speed`.
+
+| | CM | Rust |
+|---|---|---|
+| Values in 12,000 lines of output | 1.8 | 0.8 |
+| 12,000 lines without a value | 0.15 | 0.15 |
+| Take 3,000 calls out of 10,500 lines | 4.0 | 1.2 |
+
+Coiman's target for a key is 4 ms. The C code adds about 930 KB to the program and about 14 seconds to a build from nothing.
 
 In a library CM counts references for several threads, which costs about 5 ns each. In code that runs for every character, use `c.text` and the
 like where they are, and do not give them a name of their own with `let`.

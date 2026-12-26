@@ -4,6 +4,8 @@ import css_color.{Color, FORMATS, Found, Gamut}
 import css_color
 import css_fonts
 import css_sheet
+import dbgout.{Values}
+import dbgout
 import emmet.{Syntax, expand}
 import html_complete.{Kind}
 import html_complete
@@ -325,3 +327,27 @@ fn coiman_tree_template_text(label: String, stem: String, folder: String) -> Str
 // Four numbers for each part with a color: its line, from which character to which, and its kind.
 @export("C")
 fn coiman_light_tokens(extension: String, text: String) -> Int[] { light_colors.tokens(extension, text) }
+
+// ---- `dbg!` ----
+
+@export("C")
+fn coiman_dbg_values() -> Values { Values.new() }
+
+// Whether the next line may go on with a value.
+@export("C")
+fn coiman_dbg_feed(var values: Values, line: String) -> Bool {
+    values.feed(line)
+    values.in_value()
+}
+
+// Eight numbers for each value, as `Values` has them.
+@export("C")
+fn coiman_dbg_found(values: Values) -> Int[] { values.found() }
+
+// Three texts for each edit: where it starts and ends, and what goes there. `skipped` gets the calls left alone.
+@export("C")
+fn coiman_dbg_remove(text: String, skipped: *Int) -> String[] {
+    let removal = dbgout.remove(text)
+    skipped.write([removal.skipped])
+    removal.edits.flat_map(|e| [String(e.start), String(e.end), e.text])
+}

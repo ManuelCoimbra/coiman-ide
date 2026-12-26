@@ -34,6 +34,8 @@ mod convert_extension;
 #[cfg(feature = "cm")]
 mod css_in_cm;
 mod data_viewers_extension;
+#[cfg(feature = "cm")]
+mod dbgout_in_cm;
 mod docker_extension;
 mod docs_extension;
 mod embedded_extensions;

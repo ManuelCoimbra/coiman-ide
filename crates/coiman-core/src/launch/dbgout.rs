@@ -31,15 +31,15 @@ impl Entry {
 /// Lines a multi-line value may take before it's cut off.
 const VALUE_LIMIT: usize = 5000;
 
-/// Finds `dbg!` output in lines of text, fed one at a time.
+/// `Parser`, without CM.
 #[derive(Default)]
-pub struct Parser {
+pub struct RustParser {
     open: Option<Entry>,
     lines: usize,
     done: Vec<Entry>,
 }
 
-impl Parser {
+impl RustParser {
     /// Whether the next line may continue a multi-line value.
     pub fn in_value(&self) -> bool {
         self.open.is_some()
@@ -133,9 +133,8 @@ pub struct Removal {
 /// Calls in calls in calls. Deeper ones could use up the stack.
 const MAX_DEPTH: usize = 100;
 
-/// Plans removing `dbg!`, keeping what the calls evaluate: `dbg!(f(x))` becomes
-/// `f(x)`. A statement that only prints a variable, `dbg!(x);`, goes entirely.
-pub fn remove(text: &str) -> Removal {
+/// `remove`, without CM.
+pub fn remove_in_rust(text: &str) -> Removal {
     let mut removal = Removal::default();
     if text.contains("dbg") {
         let chars: Vec<char> = text.chars().collect();
@@ -405,6 +404,140 @@ fn whole_statement(c: &[char], from: usize, to: usize, end: usize) -> (usize, us
     }
 }
 
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// With the feature `cm` it is the code in `crates/coiman-cm/cm/dbgout.cm`, and what is above stands in if
+// that fails.
+
+#[cfg(feature = "cm")]
+const NAME: &str = "The output of `dbg!`";
+
+/// Finds `dbg!` output in lines of text, fed one at a time.
+#[derive(Default)]
+pub struct Parser {
+    #[cfg(feature = "cm")]
+    in_cm: InCm,
+    #[cfg(not(feature = "cm"))]
+    in_rust: RustParser,
+}
+
+/// Which of the two reads the lines.
+#[cfg(feature = "cm")]
+#[derive(Default)]
+enum InCm {
+    /// No line yet that could be a value.
+    #[default]
+    Unasked,
+    /// What it reads, and whether it is in a value.
+    Reads(coiman_cm::DbgValues, bool),
+    Failed(RustParser),
+}
+
+#[cfg(feature = "cm")]
+impl InCm {
+    /// Rust goes on with the lines so far.
+    fn failed(why: String, lines: &str) -> Self {
+        Self::Failed(crate::in_cm::or_in_rust(NAME, Err(why), || {
+            let mut parser = RustParser::default();
+            // Not `lines()`: that would take a `\r` off.
+            lines.split_terminator('\n').for_each(|line| parser.feed(line));
+            parser
+        }))
+    }
+}
+
+#[cfg(feature = "cm")]
+impl Parser {
+    /// Whether the next line may continue a multi-line value.
+    pub fn in_value(&self) -> bool {
+        match &self.in_cm {
+            InCm::Unasked => false,
+            InCm::Reads(_, in_value) => *in_value,
+            InCm::Failed(parser) => parser.in_value(),
+        }
+    }
+
+    pub fn feed(&mut self, line: &str) {
+        // Most output is something else.
+        if !self.in_value() && !line.starts_with('[') {
+            return;
+        }
+        if matches!(self.in_cm, InCm::Unasked) {
+            self.in_cm = match coiman_cm::DbgValues::new() {
+                Ok(values) => InCm::Reads(values, false),
+                Err(why) => InCm::failed(why, ""),
+            };
+        }
+        match &mut self.in_cm {
+            InCm::Reads(values, in_value) => match values.feed(line) {
+                Ok(open) => *in_value = open,
+                Err(why) => self.in_cm = InCm::failed(why, values.text()),
+            },
+            InCm::Failed(parser) => parser.feed(line),
+            InCm::Unasked => {}
+        }
+    }
+
+    /// Everything found, in the order it was printed.
+    pub fn finish(self) -> Vec<Entry> {
+        let values = match self.in_cm {
+            InCm::Unasked => return Vec::new(),
+            InCm::Reads(values, _) => values,
+            InCm::Failed(parser) => return parser.finish(),
+        };
+        match values.found() {
+            Ok(found) => found
+                .into_iter()
+                .map(|(file, line, column, expr, value)| Entry {
+                    file: file.to_owned(),
+                    line,
+                    column,
+                    expr: expr.to_owned(),
+                    value: value.to_owned(),
+                })
+                .collect(),
+            Err(why) => match InCm::failed(why, values.text()) {
+                InCm::Failed(parser) => parser.finish(),
+                _ => Vec::new(),
+            },
+        }
+    }
+}
+
+#[cfg(not(feature = "cm"))]
+impl Parser {
+    /// Whether the next line may continue a multi-line value.
+    pub fn in_value(&self) -> bool {
+        self.in_rust.in_value()
+    }
+
+    pub fn feed(&mut self, line: &str) {
+        self.in_rust.feed(line);
+    }
+
+    /// Everything found, in the order it was printed.
+    pub fn finish(self) -> Vec<Entry> {
+        self.in_rust.finish()
+    }
+}
+
+/// Plans removing `dbg!`, keeping what the calls evaluate: `dbg!(f(x))` becomes
+/// `f(x)`. A statement that only prints a variable, `dbg!(x);`, goes entirely.
+pub fn remove(text: &str) -> Removal {
+    // Most files of a workspace have none.
+    if !text.contains("dbg") {
+        return Removal::default();
+    }
+    let in_rust = || remove_in_rust(text);
+    #[cfg(feature = "cm")]
+    {
+        let removal = coiman_cm::dbg_remove(text).map(|(edits, skipped)| Removal { edits, skipped });
+        crate::in_cm::or_in_rust(NAME, removal, in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -428,6 +561,24 @@ mod tests {
         }
         out.extend(&chars[at..]);
         out
+    }
+
+    /// If CM fails in the middle of a value, nothing is lost.
+    #[cfg(feature = "cm")]
+    #[test]
+    fn rust_goes_on_where_cm_failed() {
+        let lines = ["[a.rs:1:1] x = 1", "other", "[a.rs:2:1] v = [", "    1,", "]", "[a.rs:3:1] y = 2"];
+        for at in 0..=lines.len() {
+            let mut parser = Parser::default();
+            lines[..at].iter().for_each(|line| parser.feed(line));
+            let in_value = parser.in_value();
+            if let InCm::Reads(values, _) = &parser.in_cm {
+                parser.in_cm = InCm::failed("a test".into(), values.text());
+            }
+            assert_eq!(parser.in_value(), in_value, "{at}");
+            lines[at..].iter().for_each(|line| parser.feed(line));
+            assert_eq!(parser.finish(), parse(&lines.join("\n")), "{at}");
+        }
     }
 
     #[test]

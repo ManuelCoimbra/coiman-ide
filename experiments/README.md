@@ -21,7 +21,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`cm-buffer/`](cm-buffer/README.md) | The second stage: the text buffer and undo, called from Rust; and Vim mode, in CM alone |
 | [`cm-emmet/`](cm-emmet/README.md) | Emmet, called from Rust (DEC-017). Coiman uses it now, from `crates/coiman-cm` (DEC-022) |
 | [`cm-table/`](cm-table/README.md) | The table of CSV files, called from Rust (DEC-018). Coiman uses it now, from `crates/coiman-cm` (DEC-024) |
-| [`cm-launch/`](cm-launch/README.md) | Stack traces and the output of `dbg!`, called from Rust (DEC-019). Coiman uses the stack traces now, from `crates/coiman-cm` (DEC-025) |
+| [`cm-launch/`](cm-launch/README.md) | Stack traces and the output of `dbg!`, called from Rust (DEC-019). Coiman uses both now, from `crates/coiman-cm` (DEC-025, DEC-029) |
 | [`cm-css/`](cm-css/README.md) | The colors, fonts and selectors of CSS, called from Rust (DEC-020). Coiman uses it now, from `crates/coiman-cm` (DEC-023) |
 | [`cm-colors/`](cm-colors/README.md) | Colors for languages without a grammar, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-028) |
 | [`cm-html/`](cm-html/README.md) | Tags typed for you and suggestions in HTML and Vue, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-026) |

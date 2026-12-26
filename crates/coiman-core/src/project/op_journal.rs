@@ -598,9 +598,13 @@ mod tests {
         /// The stopped notes, once there are some. Another test starting a program can hold a
         /// copy of a note's lock for a moment (between fork and exec), so wait up to 5 s.
         fn found(&self) -> Vec<Stopped> {
+            self.found_where(|_| true)
+        }
+        /// The same, once this one is there: with an older note there, `found` doesn't wait.
+        fn found_where(&self, wanted: impl Fn(&Stopped) -> bool) -> Vec<Stopped> {
             for _ in 0..250 {
                 let found = self.stopped();
-                if !found.is_empty() {
+                if found.iter().any(&wanted) {
                     return found;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
@@ -874,13 +878,8 @@ mod tests {
         j.begin(0, None);
         std::fs::remove_file(d.p("bin/b")).unwrap();
         drop(j);
-        let found = d.found();
-        let out = found
-            .iter()
-            .find(|s| matches!(s.plan, Plan::Delete { permanent: true, .. }))
-            .unwrap()
-            .clone()
-            .put_back(&d.bin());
+        let second = |s: &Stopped| matches!(s.plan, Plan::Delete { permanent: true, .. });
+        let out = d.found_where(second).into_iter().find(second).unwrap().put_back(&d.bin());
         assert!(out.failed[0].contains("for good"), "{:?}", out.failed);
     }
 

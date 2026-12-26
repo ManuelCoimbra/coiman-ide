@@ -17,6 +17,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **And the rules of the project tree**: what folders and files are, which files go under which, and new files. Drawing the tree of a large folder takes
   less, as this is worked out once and not for every frame.
 - **And the colors of languages without a grammar here**: Lean, Agda, Coq, APL, COBOL, HolyC and CM.
+- **And the output of `dbg!`**: reading the values, and taking the calls out of code.
 
 ### Fixed
 

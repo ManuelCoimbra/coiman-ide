@@ -90,6 +90,12 @@ unsafe extern "C" {
     fn coiman_tree_project_badge(name: Text, color: *mut i64) -> Text;
     fn coiman_tree_template_text(label: Text, stem: Text, folder: Text) -> Text;
     fn coiman_light_tokens(extension: Text, text: Text) -> List<i64>;
+    fn coiman_dbg_values() -> *mut Handle;
+    fn coiman_dbg_feed(values: *mut Handle, line: Text) -> bool;
+    fn coiman_dbg_found(values: *const Handle) -> List<i64>;
+    fn coiman_dbg_remove(text: Text, skipped: *mut i64) -> List<Text>;
+    #[allow(non_snake_case)]
+    fn Values_free(values: *mut Handle);
     #[allow(non_snake_case)]
     fn Table_free(t: *mut Handle);
     fn coiman_list_UInt32_free(list: List<u32>);
@@ -619,6 +625,82 @@ pub fn light_tokens(extension: &str, text: &str) -> Result<Vec<[usize; 4]>, Stri
         coiman_list_Int_free(list);
         Ok(copy)
     }
+}
+
+/// Finds `dbg!` output, line by line.
+#[derive(Debug)]
+pub struct DbgValues {
+    handle: *mut Handle,
+    /// After a panic nobody knows what CM left there, so it is not used and not freed.
+    broken: bool,
+    /// All lines, each with a line feed after it. CM gives places in this.
+    text: String,
+}
+
+/// The file, the line, the column, the expression and the value.
+pub type DbgValue<'a> = (&'a str, usize, usize, &'a str, &'a str);
+
+/// Of each edit where it starts and ends, in chars, and what goes there; and how many calls are left alone.
+pub type DbgRemoval = (Vec<(usize, usize, String)>, usize);
+
+impl Drop for DbgValues {
+    fn drop(&mut self) {
+        if !self.broken {
+            // SAFETY: CM made it, and nothing uses it after this.
+            unsafe { Values_free(self.handle) }
+        }
+    }
+}
+
+impl DbgValues {
+    pub fn new() -> Result<Self, String> {
+        let handle = call(|| unsafe { coiman_dbg_values() })?;
+        Ok(Self { handle, broken: false, text: String::new() })
+    }
+
+    /// The lines so far, each with a line feed after it.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the next line may go on with a value.
+    pub fn feed(&mut self, line: &str) -> Result<bool, String> {
+        self.text.push_str(line);
+        self.text.push('\n');
+        if self.broken {
+            return Err("CM failed before".to_owned());
+        }
+        let open = call(|| unsafe { coiman_dbg_feed(self.handle, given(line)) });
+        self.broken = open.is_err();
+        open
+    }
+
+    pub fn found(&self) -> Result<Vec<DbgValue<'_>>, String> {
+        if self.broken {
+            return Err("CM failed before".to_owned());
+        }
+        let places = ints(|| unsafe { coiman_dbg_found(self.handle) })?;
+        let part = |from: i64, to: i64| self.text.get(from as usize..to as usize);
+        let values = places
+            .chunks_exact(8)
+            .map(|p| Some((part(p[2], p[3])?, p[0] as usize, p[1] as usize, part(p[4], p[5])?, part(p[6], p[7])?)));
+        values.collect::<Option<_>>().ok_or_else(|| "a place outside the text".to_owned())
+    }
+}
+
+fn number(text: &str) -> Result<usize, String> {
+    text.parse().map_err(|_| format!("no number is {text}"))
+}
+
+/// What it takes to take the `dbg!` calls out of a text.
+pub fn dbg_remove(text: &str) -> Result<DbgRemoval, String> {
+    let mut skipped = 0;
+    let mut parts = texts(|| unsafe { coiman_dbg_remove(given(text), &mut skipped) })?.into_iter();
+    let mut edits = Vec::with_capacity(parts.len() / 3);
+    while let (Some(start), Some(end), Some(new)) = (parts.next(), parts.next(), parts.next()) {
+        edits.push((number(&start)?, number(&end)?, new));
+    }
+    Ok((edits, skipped as usize))
 }
 
 #[cfg(test)]

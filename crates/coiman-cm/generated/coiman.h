@@ -31,6 +31,7 @@ typedef struct { const char *ptr; int64_t len; void *owner; } cm_text;
 
 typedef struct Table Table;
 typedef struct Field Field;
+typedef struct Values Values;
 struct Field {
     uint32_t line;
     uint32_t start;
@@ -115,7 +116,12 @@ bool coiman_tree_hides_extension(cm_text name);
 cm_text coiman_tree_project_badge(cm_text name, int64_t *color);
 cm_text coiman_tree_template_text(cm_text label, cm_text stem, cm_text folder);
 cm_list_Int coiman_light_tokens(cm_text extension, cm_text text);
+Values *coiman_dbg_values(void);
+bool coiman_dbg_feed(Values *values, cm_text line);
+cm_list_Int coiman_dbg_found(const Values *values);
+cm_list_String coiman_dbg_remove(cm_text text, int64_t *skipped);
 void Table_free(Table *value);
+void Values_free(Values *value);
 void coiman_text_free(cm_text text);
 void coiman_list_Float_free(cm_list_Float list);
 void coiman_list_Int_free(cm_list_Int list);
