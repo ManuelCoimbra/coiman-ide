@@ -89,6 +89,7 @@ unsafe extern "C" {
     fn coiman_tree_hides_extension(name: Text) -> bool;
     fn coiman_tree_project_badge(name: Text, color: *mut i64) -> Text;
     fn coiman_tree_template_text(label: Text, stem: Text, folder: Text) -> Text;
+    fn coiman_light_tokens(extension: Text, text: Text) -> List<i64>;
     #[allow(non_snake_case)]
     fn Table_free(t: *mut Handle);
     fn coiman_list_UInt32_free(list: List<u32>);
@@ -606,6 +607,18 @@ pub fn tree_project_badge(name: &str) -> Result<(String, [u8; 3]), String> {
 
 pub fn tree_template_text(label: &str, stem: &str, folder: &str) -> Result<String, String> {
     call(|| unsafe { coiman_tree_template_text(given(label), given(stem), given(folder)) }).map(taken)
+}
+
+/// Simple syntax colors: of each part with one its line, from which char to which, and the place of its kind in `KINDS` of
+/// `light_syntax.rs`.
+pub fn light_tokens(extension: &str, text: &str) -> Result<Vec<[usize; 4]>, String> {
+    let list = call(|| unsafe { coiman_light_tokens(given(extension), given(text)) })?;
+    // SAFETY: as in `floats`.
+    unsafe {
+        let copy = items(&list).as_chunks::<4>().0.iter().map(|part| part.map(|n| n as usize)).collect();
+        coiman_list_Int_free(list);
+        Ok(copy)
+    }
 }
 
 #[cfg(test)]

@@ -16,9 +16,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   file is only read when the cursor is in a tag.
 - **And the rules of the project tree**: what folders and files are, which files go under which, and new files. Drawing the tree of a large folder takes
   less, as this is worked out once and not for every frame.
+- **And the colors of languages without a grammar here**: Lean, Agda, Coq, APL, COBOL, HolyC and CM.
 
 ### Fixed
 
+- **Home in the project tree scrolls to the project's row.** It was picked, but stayed out of view.
 - **Typing in a long page or script with many `style="…"` or `fontFamily`** no longer waits for the font names. Finding them took 18 ms in a
   page with 1,000 such lines and 30 ms in a script with 4,000, after each key. It takes 5 ms now.
 - **The filter of a table finds cells with a quote in the middle**: `a"b"` reads `ab`, and typing `ab` did not find it.

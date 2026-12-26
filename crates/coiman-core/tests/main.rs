@@ -47,6 +47,8 @@ mod github_actions_extension;
 mod html_in_cm;
 mod infra_extension;
 mod java_maven;
+#[cfg(feature = "cm")]
+mod light_in_cm;
 mod metadata_extension;
 mod nosql_extensions;
 mod plugin_testing;

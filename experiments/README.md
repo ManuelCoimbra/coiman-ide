@@ -23,7 +23,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`cm-table/`](cm-table/README.md) | The table of CSV files, called from Rust (DEC-018). Coiman uses it now, from `crates/coiman-cm` (DEC-024) |
 | [`cm-launch/`](cm-launch/README.md) | Stack traces and the output of `dbg!`, called from Rust (DEC-019). Coiman uses the stack traces now, from `crates/coiman-cm` (DEC-025) |
 | [`cm-css/`](cm-css/README.md) | The colors, fonts and selectors of CSS, called from Rust (DEC-020). Coiman uses it now, from `crates/coiman-cm` (DEC-023) |
-| [`cm-colors/`](cm-colors/README.md) | Colors for languages without a grammar, called from Rust (DEC-021) |
+| [`cm-colors/`](cm-colors/README.md) | Colors for languages without a grammar, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-028) |
 | [`cm-html/`](cm-html/README.md) | Tags typed for you and suggestions in HTML and Vue, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-026) |
 | [`cm-tree/`](cm-tree/README.md) | What the folders and files of a project are, called from Rust (DEC-021). Coiman uses it now, from `crates/coiman-cm` (DEC-027) |
 | [`cm-extensions/`](cm-extensions/README.md) | No stage of the pilot: runs Coiman's extensions from CM, through the C interface of wasmtime |

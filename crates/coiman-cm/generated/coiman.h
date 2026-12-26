@@ -114,6 +114,7 @@ cm_list_String coiman_tree_nested_files(cm_list_String names);
 bool coiman_tree_hides_extension(cm_text name);
 cm_text coiman_tree_project_badge(cm_text name, int64_t *color);
 cm_text coiman_tree_template_text(cm_text label, cm_text stem, cm_text folder);
+cm_list_Int coiman_light_tokens(cm_text extension, cm_text text);
 void Table_free(Table *value);
 void coiman_text_free(cm_text text);
 void coiman_list_Float_free(cm_list_Float list);

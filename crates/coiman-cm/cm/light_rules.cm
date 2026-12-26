@@ -1,0 +1,157 @@
+// What colors a language needs, for those that Coiman has no grammar for: as in
+// `crates/coiman-core/src/language/light_syntax.rs`.
+
+pub struct Rules {
+    pub line_comments: String[],
+    // How one starts and ends. They nest.
+    pub block_comments: (String, String)[],
+    pub quotes: String,
+    // Whether a `\` before a quote keeps the text open. Otherwise two quotes do.
+    pub backslash: Bool,
+    pub keywords: String[],
+    pub ignore_case: Bool,
+    // Characters that are operators wherever they are.
+    pub glyphs: String,
+    // What can be in a word besides letters and digits.
+    pub word_extra: String,
+}
+
+const LEAN = Rules {
+    line_comments: ["--"],
+    block_comments: [("/-", "-/")],
+    quotes: "\"",
+    backslash: true,
+    keywords: [
+        "theorem", "lemma", "def", "abbrev", "example", "instance", "structure", "class", "inductive", "namespace",
+        "section", "end", "open", "import", "variable", "universe", "where", "with", "match", "fun", "let", "have", "show",
+        "from", "by", "at", "if", "then", "else", "do", "return", "for", "in", "deriving", "extends", "mutual", "private",
+        "protected", "noncomputable", "partial", "unsafe", "macro", "syntax", "notation", "attribute", "calc", "sorry",
+        "Type", "Prop", "Sort",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_'!?",
+}
+
+const AGDA = Rules {
+    line_comments: ["--"],
+    block_comments: [("\{-", "-\}")],
+    quotes: "\"",
+    backslash: true,
+    keywords: [
+        "module", "where", "open", "import", "data", "record", "field", "constructor", "let", "in", "with", "rewrite",
+        "postulate", "abstract", "private", "instance", "mutual", "infix", "infixl", "infixr", "forall", "Set", "Prop",
+        "public", "using", "hiding", "renaming", "to", "do", "syntax", "pattern", "primitive",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_'-",
+}
+
+const COQ = Rules {
+    line_comments: [],
+    block_comments: [("(*", "*)")],
+    quotes: "\"",
+    backslash: false,
+    keywords: [
+        "Theorem", "Lemma", "Definition", "Fixpoint", "Inductive", "Record", "Structure", "Class", "Instance", "Proof",
+        "Qed", "Defined", "Admitted", "Require", "Import", "Export", "Module", "End", "Section", "Variable", "Hypothesis",
+        "Notation", "Ltac", "Example", "Corollary", "Remark", "Fact", "forall", "exists", "fun", "match", "with", "end",
+        "let", "in", "if", "then", "else", "Type", "Prop", "Set",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_'",
+}
+
+const APL = Rules {
+    line_comments: ["⍝"],
+    block_comments: [],
+    quotes: "'",
+    backslash: false,
+    keywords: [
+        ":If", ":Else", ":ElseIf", ":EndIf", ":For", ":In", ":EndFor", ":While", ":EndWhile", ":Repeat", ":Until",
+        ":EndRepeat", ":Select", ":Case", ":EndSelect", ":Return", ":Namespace", ":EndNamespace", ":Class", ":EndClass",
+        ":Trap", ":EndTrap",
+    ],
+    ignore_case: true,
+    glyphs: "←→↑↓⍺⍵⍳⍴⍒⍋⌈⌊×÷⌽⍉⊖∊≢≡≠≤≥∧∨⍲⍱⊂⊃⊆∪∩⍎⍕⎕⍞¨⍣⍤∘⍨⌿⍀⋄⍬⌷⊢⊣⍪⍟○!?",
+    word_extra: "_∆⍙:",
+}
+
+const COBOL = Rules {
+    line_comments: ["*>"],
+    block_comments: [],
+    quotes: "\"'",
+    backslash: false,
+    keywords: [
+        "IDENTIFICATION", "ENVIRONMENT", "DATA", "PROCEDURE", "DIVISION", "SECTION", "PROGRAM-ID", "WORKING-STORAGE",
+        "LINKAGE", "FILE", "PIC", "PICTURE", "VALUE", "MOVE", "TO", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF",
+        "ELSE", "END-IF", "PERFORM", "END-PERFORM", "UNTIL", "VARYING", "FROM", "BY", "DISPLAY", "ACCEPT", "CALL", "USING",
+        "STOP", "RUN", "GOBACK", "EVALUATE", "WHEN", "END-EVALUATE", "OPEN", "CLOSE", "READ", "WRITE", "COPY", "THEN", "NOT",
+        "AND", "OR", "GIVING", "INTO", "OF",
+    ],
+    ignore_case: true,
+    glyphs: "",
+    word_extra: "-_",
+}
+
+const HOLYC = Rules {
+    line_comments: ["//"],
+    block_comments: [("/*", "*/")],
+    quotes: "\"'",
+    backslash: true,
+    keywords: [
+        "U0", "I8", "U8", "I16", "U16", "I32", "U32", "I64", "U64", "F64", "Bool", "class", "union", "public", "extern",
+        "_extern", "import", "_import", "if", "else", "for", "while", "do", "switch", "case", "default", "break", "return",
+        "goto", "sizeof", "offset", "lastclass", "asm", "try", "catch", "throw", "no_warn", "reg", "noreg", "interrupt",
+        "haserrcode", "argpop", "noargpop", "static", "lock", "start", "end", "TRUE", "FALSE", "NULL", "define", "include",
+        "ifdef", "ifndef", "ifaot", "ifjit", "endif", "exe", "help_index",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_",
+}
+
+const CM = Rules {
+    line_comments: ["//"],
+    block_comments: [("/*", "*/")],
+    quotes: "\"'",
+    backslash: true,
+    keywords: [
+        "let", "var", "const", "fn", "return", "if", "else", "match", "for", "in", "while", "loop", "break", "continue",
+        "struct", "enum", "trait", "impl", "type", "import", "pub", "self", "true", "false", "defer", "as", "test",
+    ],
+    ignore_case: false,
+    glyphs: "",
+    word_extra: "_",
+}
+
+const CURSED = Rules {
+    line_comments: ["fr fr", "#"],
+    block_comments: [("no cap", "on god")],
+    quotes: "\"'",
+    backslash: true,
+    keywords: [
+        "vibe", "yeet", "slay", "damn", "yolo", "sus", "facts", "ready", "otherwise", "bestie", "periodt", "vibe_check",
+        "mood", "basic", "ghosted", "simp", "be_like", "squad", "collab", "map", "dm", "stan", "flex", "later", "based",
+        "cringe", "nah", "shook", "fam",
+    ],
+    ignore_case: false,
+    glyphs: "ඞ",
+    word_extra: "_",
+}
+
+pub fn rules_for(extension: String) -> Option<Rules> {
+    match extension {
+        "lean" => Some(LEAN)
+        "agda" => Some(AGDA)
+        "v" => Some(COQ)
+        "apl" | "dyalog" | "aplf" | "apln" => Some(APL)
+        "cbl" | "cob" | "cpy" => Some(COBOL)
+        "hc" | "hh" => Some(HOLYC)
+        "cm" => Some(CM)
+        "💀" => Some(CURSED)
+        _ => None
+    }
+}

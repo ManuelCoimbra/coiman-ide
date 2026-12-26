@@ -112,6 +112,10 @@ name = "html_speed"
 required-features = ["cm"]
 
 [[example]]
+name = "light_speed"
+required-features = ["cm"]
+
+[[example]]
 name = "stacktrace_speed"
 required-features = ["cm"]
 

@@ -562,8 +562,8 @@ fn cobol_comment_line(chars: &[char]) -> bool {
     matches!(chars.get(6), Some('*' | '/')) && chars.iter().take(6).all(|c| c.is_ascii_digit() || *c == ' ')
 }
 
-/// Colors `text`, a file of this type.
-pub fn tokens(extension: &str, text: &str) -> Vec<Token> {
+/// `tokens`, without CM.
+pub fn tokens_in_rust(extension: &str, text: &str) -> Vec<Token> {
     let Some(rules) = rules_for(extension) else { return Vec::new() };
     if std::ptr::eq(rules, &CM) {
         return cm_tokens(text);
@@ -660,6 +660,36 @@ pub fn tokens(extension: &str, text: &str) -> Vec<Token> {
         }
     }
     out
+}
+
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// With the feature `cm` it is the code in `crates/coiman-cm/cm/light_colors.cm`, and what is above stands in
+// if that fails.
+
+/// Colors `text`, a file of this type.
+pub fn tokens(extension: &str, text: &str) -> Vec<Token> {
+    let in_rust = || tokens_in_rust(extension, text);
+    #[cfg(feature = "cm")]
+    {
+        let parts = coiman_cm::light_tokens(extension, text);
+        let parts = parts.and_then(|parts| parts.into_iter().map(Token::try_from).collect());
+        crate::in_cm::or_in_rust("Syntax colors", parts, in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// From the line, the columns and the place of the kind.
+#[cfg(feature = "cm")]
+impl TryFrom<[usize; 4]> for Token {
+    type Error = String;
+
+    fn try_from([line, start, end, kind]: [usize; 4]) -> Result<Self, String> {
+        const KINDS: [Kind; 5] = [Kind::Comment, Kind::Text, Kind::Number, Kind::Keyword, Kind::Operator];
+        let kind = *KINDS.get(kind).ok_or_else(|| format!("no kind is {kind}"))?;
+        Ok(Self { line, start, end, kind })
+    }
 }
 
 #[cfg(test)]

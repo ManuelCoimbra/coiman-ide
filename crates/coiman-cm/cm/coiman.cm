@@ -9,6 +9,7 @@ import html_complete.{Kind}
 import html_complete
 import html_tags.{Mode}
 import html_tags
+import light_colors
 import stacktrace
 import table.{Field, Table}
 import table
@@ -318,3 +319,9 @@ fn coiman_tree_project_badge(name: String, color: *Int) -> String {
 // The text of a new file of the kind that `project_tree.rs` calls `label`.
 @export("C")
 fn coiman_tree_template_text(label: String, stem: String, folder: String) -> String { tree_templates.of(label).text(stem, folder) }
+
+// ---- Simple syntax colors ----
+
+// Four numbers for each part with a color: its line, from which character to which, and its kind.
+@export("C")
+fn coiman_light_tokens(extension: String, text: String) -> Int[] { light_colors.tokens(extension, text) }

@@ -1,7 +1,9 @@
 # cm-colors
 
 Colors for languages that Coiman has no grammar for, such as Lean, APL, COBOL and CM itself, written in CM and called from Rust
-([DEC-021](../../docs/cm-integration/DECISIONS.md)). They run after each letter typed. Coiman does not use it.
+([DEC-021](../../docs/cm-integration/DECISIONS.md)). They run after each letter typed.
+**Coiman uses it now** ([DEC-028](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|

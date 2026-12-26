@@ -743,6 +743,52 @@ What made the difference: only a line with a word that can declare a type is tak
 | Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS | Not tried |
 
+## DEC-028. Coiman uses the simple syntax colors in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The seventh component: colors for languages without a grammar in Coiman, such as Lean, Agda, Coq, APL, COBOL, HolyC and CM. They run over the whole file
+after each letter typed, and the spell check reads comments and texts from them. In the trial (DEC-021) CM took 1.3 to 5 times as long as Rust.
+
+### Decision
+Coiman uses `cm/light_colors.cm` and `cm/light_rules.cm` in `crates/coiman-cm`, with the same log and the same way back as DEC-022 describes.
+
+- In CM: `tokens` of `language/light_syntax.rs`.
+- In Rust too: `colors`, which says whether a type of file is colored here. It is asked for in every frame and only looks at the ending.
+- Tests: `crates/coiman-core/tests/light_in_cm.rs`, in which both versions get the same texts.
+
+### Alternatives considered
+- Coloring only the lines that changed: a comment can start or end lines further down, and the whole of a file is within the target.
+
+### Rationale
+In milliseconds, `cargo run --release -p coiman-core --example light_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| 5 lines of Lean | 0.014 | 0.003 | 0.002 |
+| 10,000 lines of Lean | 6 to 10 | 3.5 | 3.9 |
+| 8,000 lines of COBOL | 4 to 6 | 2.3 | 2.1 |
+| 4,000 lines of APL | 7 to 10 | 2.8 | 1.7 |
+| About 4,000 lines of CM | | 1.3 | 1.3 |
+
+What made the difference: the bytes of the text are read once and not line by line in new texts, most words are told from keywords by their length and first
+letter, and what a sign of APL is gets looked up once.
+
+### Consequences
+- A change to `language/light_syntax.rs` goes into both versions.
+- The C code grows from 43,500 to 45,600 lines, and what it adds to the program from 850 to 900 KB.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, checks of threads and memory by GCC, and typing in files of CM, APL and COBOL in the app with CM as it is and broken on purpose: the same pictures |
+| Windows x64 | The comparison, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -782,3 +828,4 @@ What made the difference: only a line with a word that can declare a type is tak
 | 2026-12-26 | Added DEC-025, approved for the development branch: Coiman uses stack traces in CM |
 | 2026-12-26 | Added DEC-026, approved for the development branch: Coiman uses the help for HTML in CM |
 | 2026-12-26 | Added DEC-027, approved for the development branch: Coiman uses the rules of the project tree in CM |
+| 2026-12-26 | Added DEC-028, approved for the development branch: Coiman uses the simple syntax colors in CM |

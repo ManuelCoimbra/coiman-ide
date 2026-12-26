@@ -815,10 +815,7 @@ impl Explorer {
                 row(ui, depth, &name, "", marks, Row::File(&place, role, None))
             };
             self.drawing.push(RowInfo { path: path.clone(), opens: false, expanded: true, is_dir, depth });
-            if self.scroll_to.as_deref() == Some(path.as_path()) {
-                response.scroll_to_me(Some(egui::Align::Center));
-                self.scroll_to = None;
-            }
+            self.scroll_if_asked(&response, &path);
             if response.clicked() && self.click_row(ui, &path) && !is_dir {
                 *clicked = Some(path.clone());
             }
@@ -1016,6 +1013,7 @@ impl Explorer {
             let look = FolderLook { expanded, root: true, kind: FolderKind::Plain, module };
             let marks = self.marks(&root, focused);
             let response = row(ui, 0, &name, &home_relative(&root), marks, Row::Folder(look));
+            self.scroll_if_asked(&response, &root);
             self.drawing.push(RowInfo { path: root.clone(), opens: true, expanded, is_dir: true, depth: 0 });
             crate::ui::theme::context_menu(&response, |ui| {
                 let dir = self.target_folder();
@@ -1069,6 +1067,7 @@ impl Explorer {
         let look = FolderLook { expanded, root: true, kind: FolderKind::Plain, module: false };
         let marks = self.marks(root, focused);
         let response = row(ui, 0, &name, &home_relative(root), marks, Row::Folder(look));
+        self.scroll_if_asked(&response, root);
         self.drawing.push(RowInfo { path: root.to_path_buf(), opens: true, expanded, is_dir: true, depth: 0 });
         crate::ui::theme::context_menu(&response, |ui| {
             let dir = self.target_folder();
@@ -1106,6 +1105,14 @@ impl Explorer {
             self.expanded.insert(r.clone());
         }
         self.extra_roots = roots;
+    }
+
+    /// Brings a row into view that the keyboard went to, or that was revealed.
+    fn scroll_if_asked(&mut self, row: &egui::Response, path: &Path) {
+        if self.scroll_to.as_deref() == Some(path) {
+            row.scroll_to_me(Some(egui::Align::Center));
+            self.scroll_to = None;
+        }
     }
 
     /// How row `path` is marked: selected, the keyboard's, cut.
@@ -1204,10 +1211,7 @@ impl Explorer {
                 row(ui, depth, shown, "", marks, Row::File(&place, role, parent))
             }
         };
-        if self.scroll_to.as_deref() == Some(path.as_path()) {
-            response.scroll_to_me(Some(egui::Align::Center));
-            self.scroll_to = None;
-        }
+        self.scroll_if_asked(&response, &path);
         let tip = look.and_then(|l| l.kind.label());
         let on_chevron = response.interact_pointer_pos().is_some_and(|at| {
             let font = egui::TextStyle::Body.resolve(ui.style());
@@ -1644,6 +1648,48 @@ mod tests {
         std::fs::write(src.join("a.spec.ts"), "").unwrap();
         explorer.refresh();
         assert_eq!(settled(&mut explorer, &src), ("org".to_owned(), FolderKind::Package, true, 2));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The project's own row too, which is above those of its files.
+    #[test]
+    fn home_scrolls_to_the_first_row() {
+        let dir = std::env::temp_dir().join(format!("coiman_explorer_home_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in 0..60 {
+            std::fs::write(dir.join(format!("{n:02}.txt")), "").unwrap();
+        }
+        let ctx = egui::Context::default();
+        let mut explorer = Explorer::default();
+        explorer.set_root(dir.clone());
+        let frame = |explorer: &mut Explorer, key: Option<Key>| {
+            let event = |key| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0)));
+            let events = key.map(event).into_iter().collect();
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
+                ui.memory_mut(|m| m.request_focus(focus_id()));
+                explorer.ui(ui, None);
+            });
+            out.textures_delta.clear();
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while explorer.rows.len() < 61 && std::time::Instant::now() < deadline {
+            frame(&mut explorer, None);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        frame(&mut explorer, Some(Key::End));
+        assert_eq!(explorer.cursor, Some(dir.join("59.txt")));
+        assert_eq!(explorer.scroll_to, None, "the last row was brought into view");
+        frame(&mut explorer, Some(Key::Home));
+        assert_eq!(explorer.cursor, Some(dir.clone()));
+        assert_eq!(explorer.scroll_to, None, "and the first");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
