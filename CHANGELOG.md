@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-26
+
 ### Fixed
 
 - **Vim mode: text objects select while selecting.** `viw`, `vi(`, `va"` and the others only moved the cursor. A second one
