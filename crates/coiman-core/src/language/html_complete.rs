@@ -2,6 +2,7 @@
 //! `<`, an element's attributes inside its tag, and the values of attributes that take
 //! a fixed set of them. Vue adds its directives and built-in components.
 
+use crate::editor::auto_tags::{Reach, reach, tags_before};
 use crate::language::html_attributes::{ELEMENTS, GLOBAL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,16 +272,30 @@ fn suggestion(label: &str, insert: String, detail: &'static str, kind: Kind) -> 
     Suggestion { label: label.to_owned(), insert, detail, kind }
 }
 
+/// The text of the tag that the end of `before` is in, after its `<`.
+fn tag_of_cursor(before: &str) -> Option<&str> {
+    for tag in tags_before(before) {
+        // `a < b`, maybe in a value of the tag.
+        if tag.starts_with(char::is_whitespace) {
+            continue;
+        }
+        match reach(tag) {
+            Reach::Closed(_) => return None,
+            // The quote after a `<` in a value is where the value ends.
+            Reach::Quoted(start) if !tag[..start - 1].trim_end().ends_with('=') => {}
+            Reach::Braced => {}
+            _ => return (!tag.starts_with(['/', '!', '?'])).then_some(tag),
+        }
+    }
+    None
+}
+
 /// What to suggest at the end of `before`, if anything.
 pub fn suggest(flavor: Flavor, before: &str) -> Option<Suggestions> {
     if in_raw_text(before) {
         return None;
     }
-    let lt = before.rfind('<')?;
-    let tag = &before[lt + 1..];
-    if tag.contains('>') || tag.starts_with(['/', '!', '?']) {
-        return None;
-    }
+    let tag = tag_of_cursor(before)?;
     let element: String = tag.chars().take_while(|c| name_char(*c)).collect();
     // Still writing the element's name.
     if element.len() == tag.len() {
@@ -413,6 +428,17 @@ mod tests {
         assert_eq!(labels(Html, "<a rel=\"noopener nore").unwrap().0, 4);
         assert_eq!(labels(Html, "<div title=\""), None, "free text");
         assert_eq!(labels(Html, "<input type=\"text\" "), labels(Html, "<input type=\"text\" "), "after the value");
+    }
+
+    #[test]
+    fn comparisons_in_values_and_text() {
+        for before in ["<img v-if=\"a > b\" sr", "<img v-if=\"a < b\" sr", "<img v-if=\"a <b\" sr"] {
+            let (back, names) = labels(Vue, before).expect(before);
+            assert!(back == 2 && names[0] == "alt", "{before}");
+        }
+        assert!(labels(Vue, "<input v-if=\"a > b\" type=\"").unwrap().1.contains(&"email".to_owned()));
+        assert_eq!(labels(Html, "<p>a < b"), None);
+        assert_eq!(labels(Html, "<p title=\"a\">b"), None);
     }
 
     #[test]

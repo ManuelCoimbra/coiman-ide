@@ -32,6 +32,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **An odd `.editorconfig` can't stop Coiman**: many `{a,b}` or `*` in one section took minutes and all the memory.
 - **A broken Go coverage report** that names billions of lines no longer fills the memory.
 - **`rgb(nan 0 0)` and `rgb(inf 0 0)` are not shown as colors.**
+- **Finding the colors in a style sheet, a page or code takes less time.** It happens after each letter typed.
+- **JSX, TSX and Vue: tags with a `>` in a value** like `onClick={() => save()}` or `v-if="a > b"` get their end tag, and suggestions go on
+  after it. `</` took them for elements that were still open, and closed the wrong one.
+- **JSX and TSX: `</` in the text of an element** closes it, as in `<p>hello</`, and tags typed there get their end. `useState<string>` and `a < b`
+  are not taken for tags anymore.
+- **CM files: colors of texts with expressions** like `"{names.join(", ")}"`, of raw texts, of texts over several lines, and of what comes
+  after `/* a /* b */`.
 
 ## [0.11.2] - 2026-12-25
 

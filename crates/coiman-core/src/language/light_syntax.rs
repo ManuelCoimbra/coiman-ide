@@ -362,7 +362,8 @@ const HOLYC: Rules = Rules {
     word_extra: "_",
 };
 
-/// CM (github.com/ManuelCoimbra/cm-language), in `.cm` files. Its server, `cm lsp`, colors nothing, so this does.
+/// CM (github.com/ManuelCoimbra/cm-language), in `.cm` files. Its server, `cm lsp`, colors nothing, so this does, with
+/// `cm_tokens` for its texts and comments.
 const CM: Rules = Rules {
     line_comments: &["//"],
     block_comments: &[("/*", "*/")],
@@ -439,6 +440,119 @@ pub fn colors(extension: &str) -> bool {
     rules_for(extension).is_some()
 }
 
+/// A text of CM that the reader is in. `braces` counts those open in an expression in it, so 0 is the text itself.
+struct CmText {
+    raw: bool,
+    lines: bool,
+    braces: usize,
+}
+
+/// CM has expressions in its texts, `"{names.join(", ")}"`, raw ones, `r"\d"`, and texts over several lines, `"""`. Its
+/// comments don't nest.
+fn cm_tokens(text: &str) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::new();
+    // A text and its quotes are one part.
+    let push_text = |out: &mut Vec<Token>, line: usize, start: usize, end: usize| match out.last_mut() {
+        Some(last) if (last.line, last.end, last.kind) == (line, start, Kind::Text) => last.end = end,
+        _ => out.push(Token { line, start, end, kind: Kind::Text }),
+    };
+    let mut texts: Vec<CmText> = Vec::new();
+    let mut in_comment = false;
+    let word_char = |c: char| c.is_alphanumeric() || c == '_';
+    for (line, raw) in text.lines().enumerate() {
+        let chars: Vec<char> = raw.chars().collect();
+        let is = |at: usize, text: &str| starts(&chars, at, text);
+        // Only a text with three quotes goes on, and an expression in it ends with its line.
+        let goes_on = texts.first().is_some_and(|t| t.lines);
+        texts.truncate(usize::from(goes_on));
+        texts.iter_mut().for_each(|t| t.braces = 0);
+        let mut at = 0;
+        while at < chars.len() {
+            let start = at;
+            if in_comment {
+                while at < chars.len() && !is(at, "*/") {
+                    at += 1;
+                }
+                in_comment = at == chars.len();
+                at = (at + 2).min(chars.len());
+                out.push(Token { line, start, end: at, kind: Kind::Comment });
+                continue;
+            }
+            if let Some(text) = texts.last_mut().filter(|t| t.braces == 0) {
+                let mut ended = false;
+                while at < chars.len() && !ended && text.braces == 0 {
+                    let c = chars[at];
+                    at += 1;
+                    if c == '\\' && !text.raw {
+                        at += 1;
+                    } else if c == '{' && !text.raw {
+                        text.braces = 1;
+                    } else if c == '"' && !text.lines {
+                        ended = true;
+                    } else if c == '"' && is(at, "\"\"") {
+                        // The last three end it.
+                        at += 2;
+                        while chars.get(at) == Some(&'"') {
+                            at += 1;
+                        }
+                        ended = true;
+                    }
+                }
+                at = at.min(chars.len());
+                push_text(&mut out, line, start, at);
+                if ended {
+                    texts.pop();
+                }
+                continue;
+            }
+            let c = chars[at];
+            let raw = c == 'r' && chars.get(at + 1) == Some(&'"');
+            if c == '"' || raw {
+                let quote = at + usize::from(raw);
+                let lines = is(quote, "\"\"\"");
+                at = quote + if lines { 3 } else { 1 };
+                texts.push(CmText { raw, lines, braces: 0 });
+                push_text(&mut out, line, start, at);
+            } else if is(at, "b'") {
+                at += 2;
+                while at < chars.len() && chars[at] != '\'' {
+                    at += if chars[at] == '\\' { 2 } else { 1 };
+                }
+                at = (at + 1).min(chars.len());
+                push_text(&mut out, line, start, at);
+            } else if texts.is_empty() && is(at, "//") {
+                at = chars.len();
+                out.push(Token { line, start, end: at, kind: Kind::Comment });
+            } else if texts.is_empty() && is(at, "/*") {
+                at += 2;
+                in_comment = true;
+                out.push(Token { line, start, end: at, kind: Kind::Comment });
+            } else if word_char(c) {
+                while at < chars.len() && word_char(chars[at]) {
+                    at += 1;
+                }
+                let word: String = chars[start..at].iter().collect();
+                if CM.keywords.contains(&word.as_str()) {
+                    out.push(Token { line, start, end: at, kind: Kind::Keyword });
+                } else if c.is_ascii_digit() {
+                    out.push(Token { line, start, end: at, kind: Kind::Number });
+                }
+            } else {
+                match (c, texts.last_mut()) {
+                    ('{', Some(text)) => text.braces += 1,
+                    ('}', Some(text)) => text.braces -= 1,
+                    _ => {}
+                }
+                // The brace that ends an expression is a part of the text again.
+                if texts.last().is_none_or(|t| t.braces > 0) {
+                    at += 1;
+                }
+            }
+        }
+    }
+    out
+}
+
 fn starts(chars: &[char], at: usize, text: &str) -> bool {
     text.chars().enumerate().all(|(k, c)| chars.get(at + k) == Some(&c))
 }
@@ -451,6 +565,9 @@ fn cobol_comment_line(chars: &[char]) -> bool {
 /// Colors `text`, a file of this type.
 pub fn tokens(extension: &str, text: &str) -> Vec<Token> {
     let Some(rules) = rules_for(extension) else { return Vec::new() };
+    if std::ptr::eq(rules, &CM) {
+        return cm_tokens(text);
+    }
     let is_cobol = std::ptr::eq(rules, &COBOL);
     let mut out = Vec::new();
     // The close of the comment still open, and how deep: Lean, Agda and Coq nest them.
@@ -593,6 +710,29 @@ mod tests {
         assert!(found.contains(&(2, "\"a \\\"b\\\"\"".into(), Kind::Text)));
         assert!(found.contains(&(2, "/*".into(), Kind::Comment)));
         assert!(!found.iter().any(|t| t.1 == "Int" || t.1 == "print"));
+    }
+
+    #[test]
+    fn colors_the_texts_of_cm() {
+        let texts = |text: &str| -> Vec<String> {
+            kinds("cm", text).into_iter().filter(|t| t.2 == Kind::Text).map(|t| t.1).collect()
+        };
+        // An expression in a text is code, also with a text and braces of its own.
+        assert_eq!(texts("print(\"a {b.join(\", \")} c\") // d"), ["\"a {", "\", \"", "} c\""]);
+        assert_eq!(texts("\"{f({ 1 })}\" + 2"), ["\"{", "}\""]);
+        assert_eq!(texts("\"\\{x \\\" y\" z"), ["\"\\{x \\\" y\""]);
+        assert_eq!(texts("r\"\\d{3}\" + b'\"' + b'\\'' + c"), ["r\"\\d{3}\"", "b'\"'", "b'\\''"]);
+        assert_eq!(
+            texts("let p = \"\"\"\n  say \"hi\" {name}\n\n  \"\"\" + x"),
+            ["\"\"\"", "  say \"hi\" {", "}", "  \"\"\""]
+        );
+        assert_eq!(texts("\"\"\"say \"hi\"\"\"\" + x"), ["\"\"\"say \"hi\"\"\"\""]);
+        // One without its end stops with the line.
+        assert_eq!(texts("\"a {b\nlet c = 1"), ["\"a {"]);
+        // Comments don't nest.
+        let found = kinds("cm", "/* a /* b */ let x = 1\n/*\n*/ var");
+        assert!(found.contains(&(0, "let".into(), Kind::Keyword)), "{found:?}");
+        assert!(found.contains(&(2, "var".into(), Kind::Keyword)), "{found:?}");
     }
 
     #[test]

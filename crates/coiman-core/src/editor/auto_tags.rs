@@ -161,27 +161,55 @@ fn name_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '-' | ':' | '_' | '.')
 }
 
-/// The text of the tag the cursor is in, after its `<`, when it is in one.
-fn open_tag_body(before: &str) -> Option<&str> {
-    let lt = before.rfind('<')?;
-    let body = &before[lt + 1..];
-    (!body.contains('>')).then_some(body)
+/// How far a tag goes in a text that starts after its `<`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// To its `>`, which is at this byte.
+    Closed(usize),
+    /// To the end of the text, which is in the tag but in no value.
+    Open,
+    /// To the end, in a value whose quote is still open: it starts at this byte.
+    Quoted(usize),
+    /// To the end, in braces, or past a `}` that no `{` opened: it may be no tag at all.
+    Braced,
 }
 
-/// Whether quotes and (in JSX) braces are all closed, so the cursor isn't inside a value.
-fn balanced(body: &str) -> bool {
-    let mut quote = None;
-    let mut braces = 0i32;
-    for c in body.chars() {
-        match (quote, c) {
-            (None, '"' | '\'') => quote = Some(c),
-            (Some(q), _) if c == q => quote = None,
-            (None, '{') => braces += 1,
-            (None, '}') => braces -= 1,
+/// A `>` in quotes or braces ends no tag: `v-if="a > b"`, `onClick={() => go()}`.
+pub(crate) fn reach(body: &str) -> Reach {
+    let (mut quote, mut braces) = (None, 0usize);
+    for (at, b) in body.bytes().enumerate() {
+        match (quote, b) {
+            (Some((q, _)), _) if b == q => quote = None,
+            (Some(_), _) => {}
+            (None, b'"' | b'\'') if braces == 0 => quote = Some((b, at + 1)),
+            (None, b'{') => braces += 1,
+            (None, b'}') if braces == 0 => return Reach::Braced,
+            (None, b'}') => braces -= 1,
+            (None, b'>') if braces == 0 => return Reach::Closed(at),
             _ => {}
         }
     }
-    quote.is_none() && braces == 0
+    match quote {
+        Some((_, start)) => Reach::Quoted(start),
+        None if braces > 0 => Reach::Braced,
+        None => Reach::Open,
+    }
+}
+
+/// What may be tags that the end of `before` is in, as texts after their `<`, the nearest first.
+/// One that is far away isn't looked at: a tag is short, and this runs for a typed character.
+pub(crate) fn tags_before(before: &str) -> impl Iterator<Item = &str> {
+    const FAR: usize = 20_000;
+    let starts = before.bytes().enumerate().rev().take(FAR).filter(|(_, b)| *b == b'<');
+    starts.map(|(lt, _)| &before[lt + 1..]).take(100)
+}
+
+/// The text of the tag the cursor is in, after its `<`, when it is in one and in no value of it.
+fn open_tag_body(before: &str) -> Option<&str> {
+    // A `<` in a value of the tag is nearer than the tag's own.
+    tags_before(before)
+        .find(|body| matches!(reach(body), Reach::Open | Reach::Closed(_)))
+        .filter(|b| reach(b) == Reach::Open)
 }
 
 /// In JSX, whether a `<` at the end of `before` can start an element: after `(`, `=`,
@@ -195,51 +223,70 @@ fn jsx_can_start(before: &str) -> bool {
         || code.ends_with('\n')
 }
 
+/// In JSX, whether the end of `before` is in an element's own text, so that a `<` there is a tag's.
+fn in_jsx_text(before: &str) -> bool {
+    let Some(mark) = before.rfind(['>', '{', '}']) else { return false };
+    // Not the `>` of an arrow.
+    let ended = !before[mark..].starts_with('{') && !before[..=mark].ends_with("=>");
+    ended && !open_elements(before, TagMode::Jsx).is_empty()
+}
+
+fn ends_with_name(text: &str) -> bool {
+    text.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$'))
+}
+
+/// Where `wanted`, in lower case, is in `text`, in any case.
+fn find_any_case(text: &str, wanted: &str) -> Option<usize> {
+    text.as_bytes().windows(wanted.len()).position(|w| w.eq_ignore_ascii_case(wanted.as_bytes()))
+}
+
 /// The elements open at the end of `before`, outermost first.
-fn open_elements(before: &str, mode: TagMode) -> Vec<String> {
-    let mut open: Vec<String> = Vec::new();
-    let mut rest = before;
-    while let Some(lt) = rest.find('<') {
-        let after = &rest[lt + 1..];
-        if let Some(comment) = after.strip_prefix("!--") {
-            let Some(end) = comment.find("-->") else { break };
-            rest = &comment[end + 3..];
+fn open_elements(before: &str, mode: TagMode) -> Vec<&str> {
+    let mut open: Vec<&str> = Vec::new();
+    let mut at = 0;
+    while let Some(lt) = before[at..].find('<') {
+        let lt = at + lt;
+        let after = &before[lt + 1..];
+        at = lt + 1;
+        let skipped = [("!--", "-->"), ("![CDATA[", "]]>"), ("!", ">"), ("?", ">")];
+        if let Some((start, end)) = skipped.iter().find(|s| after.starts_with(s.0)) {
+            let Some(length) = after[start.len()..].find(end) else { break };
+            at += start.len() + length + end.len();
             continue;
         }
-        let Some(gt) = after.find('>') else { break };
-        let tag = &after[..gt];
-        rest = &after[gt + 1..];
-        if let Some(name) = tag.strip_prefix('/') {
-            let name = name.trim();
-            if let Some(at) = open.iter().rposition(|n| n == name) {
-                open.truncate(at);
+        if let Some(name) = after.strip_prefix('/') {
+            let Some(gt) = name.find('>') else { break };
+            if let Some(from) = open.iter().rposition(|n| *n == name[..gt].trim()) {
+                open.truncate(from);
             }
+            at += gt + 2;
             continue;
         }
-        let name: String = tag.chars().take_while(|c| name_char(*c)).collect();
-        if name.is_empty() && !(mode == TagMode::Jsx && tag.is_empty()) {
+        let name = &after[..after.find(|c| !name_char(c)).unwrap_or(after.len())];
+        let more = &after[name.len()..];
+        // `a < b` compares, `i<n;` too, and in JSX `useState<string>` has a type.
+        let is_tag = if name.is_empty() {
+            mode == TagMode::Jsx && more.starts_with('>')
+        } else {
+            name.starts_with(char::is_alphabetic)
+                && more.starts_with(|c: char| c.is_whitespace() || matches!(c, '>' | '/'))
+        };
+        if !is_tag || mode == TagMode::Jsx && ends_with_name(&before[..lt]) {
             continue;
         }
-        let void = mode == TagMode::Html && VOID.contains(&name.to_ascii_lowercase().as_str());
-        if tag.ends_with('/') || void {
-            continue;
-        }
-        // What's in `<script>` and `<style>` isn't markup.
+        let Reach::Closed(gt) = reach(after) else { break };
+        at += gt + 1;
         let lower = name.to_ascii_lowercase();
-        if mode == TagMode::Html && (lower == "script" || lower == "style") {
-            let close = format!("</{lower}");
-            match rest.to_ascii_lowercase().find(&close) {
-                Some(end) => {
-                    rest = &rest[end..];
-                    continue;
-                }
-                None => {
-                    open.push(name);
-                    break;
-                }
-            }
+        if after[..gt].ends_with('/') || (mode == TagMode::Html && VOID.contains(&lower.as_str())) {
+            continue;
         }
         open.push(name);
+        // What's in `<script>` and `<style>` isn't markup.
+        if mode == TagMode::Html && matches!(lower.as_str(), "script" | "style") {
+            let Some(end) = find_any_case(&before[at..], &format!("</{lower}")) else { break };
+            open.pop();
+            at += end;
+        }
     }
     open
 }
@@ -261,11 +308,13 @@ pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) 
     match c {
         '>' => {
             let body = open_tag_body(before)?;
-            if body.starts_with(['/', '!', '?']) || body.ends_with('/') || !balanced(body) {
+            if body.starts_with(['/', '!', '?']) || body.ends_with('/') {
                 return None;
             }
             let lt = before.len() - body.len() - 1;
-            if mode == TagMode::Jsx && !jsx_can_start(&before[..lt]) {
+            let outside = &before[..lt];
+            let starts = || jsx_can_start(outside) || !ends_with_name(outside) && in_jsx_text(outside);
+            if mode == TagMode::Jsx && !starts() {
                 return None;
             }
             let name: String = body.chars().take_while(|c| name_char(*c)).collect();
@@ -273,7 +322,7 @@ pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) 
             if !body[name.len()..].chars().next().is_none_or(char::is_whitespace) {
                 return None;
             }
-            if in_raw_text(&before[..lt], mode) {
+            if in_raw_text(outside, mode) {
                 return None;
             }
             // `<>` is a fragment, in JSX only.
@@ -294,17 +343,11 @@ pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) 
         }
         '/' => {
             let before = before.strip_suffix('<')?;
-            if mode == TagMode::Jsx && !jsx_can_start(before) {
+            if mode == TagMode::Jsx && !jsx_can_start(before) && !in_jsx_text(before) {
                 return None;
             }
+            // In a script that is the script itself.
             let name = open_elements(before, mode).pop()?;
-            // `</` in a script's code is a comparison and a regex, not a tag... except `</script`.
-            if mode == TagMode::Html
-                && !matches!(name.to_ascii_lowercase().as_str(), "script" | "style")
-                && in_raw_text(before, mode)
-            {
-                return None;
-            }
             let text = format!("/{name}>");
             // A `>` already there is the tag's own.
             let text = if after.starts_with('>') { text[..text.len() - 1].to_owned() } else { text };
@@ -315,7 +358,7 @@ pub fn on_type(mode: TagMode, c: char, before: &str, after: &str, quotes: bool) 
             let body = open_tag_body(before)?;
             // Past the tag's name, right after an attribute's.
             let named = body.contains(char::is_whitespace) && body.ends_with(name_char);
-            if !named || body.starts_with(['/', '!', '?']) || !balanced(body) || after.starts_with(['"', '\'']) {
+            if !named || body.starts_with(['/', '!', '?']) || after.starts_with(['"', '\'']) {
                 return None;
             }
             Some(Typed { text: "=\"\"".to_owned(), cursor: 2 })
@@ -399,6 +442,28 @@ mod tests {
         assert_eq!(typed(Jsx, '>', "useState<number", ""), None);
         assert_eq!(typed(Jsx, '>', "<button onClick={() =", ""), None, "an arrow inside braces");
         assert_eq!(typed(Jsx, '=', "<div className", ""), None, "JSX values are often braces");
+    }
+
+    #[test]
+    fn a_greater_than_in_a_value_ends_no_tag() {
+        assert_eq!(typed(Jsx, '>', "return <button onClick={() => go()}", "").as_deref(), Some(">|</button>"));
+        assert_eq!(typed(Jsx, '>', "return <A b={x < y} c={x <y}", "").as_deref(), Some(">|</A>"));
+        assert_eq!(typed(Jsx, '/', "return <div><Button onClick={() => go()} /><", "").as_deref(), Some("/div>|"));
+        assert_eq!(typed(Html, '>', "<div v-if=\"a > b\"", "").as_deref(), Some(">|</div>"));
+        assert_eq!(typed(Html, '=', "<div v-if=\"a > b && a <c\" class", "").as_deref(), Some("=\"|\""));
+        assert_eq!(typed(Html, '/', "<ul><li v-if=\"a > b\"/><", "").as_deref(), Some("/ul>|"));
+        assert_eq!(typed(Html, '>', "<div>{a ", ""), None);
+    }
+
+    #[test]
+    fn jsx_text_and_what_only_looks_like_tags() {
+        assert_eq!(typed(Jsx, '/', "return <p>hello<", "").as_deref(), Some("/p>|"));
+        assert_eq!(typed(Jsx, '>', "return <p>hello {name} <b", "").as_deref(), Some(">|</b>"));
+        assert_eq!(typed(Jsx, '/', "if (a < b) { return <div><", "").as_deref(), Some("/div>|"));
+        assert_eq!(typed(Jsx, '/', "const [a] = useState<string>('');\nreturn <p></p>;\n<", ""), None);
+        assert_eq!(typed(Jsx, '>', "<p>{xs.map((x) => x <b", ""), None);
+        assert_eq!(typed(Jsx, '>', "<p>{x <b", ""), None);
+        assert_eq!(typed(Jsx, '/', "<p>{x <", ""), None);
     }
 
     #[test]
