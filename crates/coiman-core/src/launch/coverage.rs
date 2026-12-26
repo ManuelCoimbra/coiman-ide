@@ -133,6 +133,10 @@ pub fn parse_go(text: &str) -> Report {
         let Some((from, to)) = span.split_once(',') else { continue };
         let line_of = |at: &str| at.split('.').next().and_then(|n| n.parse::<u32>().ok());
         let (Some(from), Some(to), Ok(count)) = (line_of(from), line_of(to), count.parse::<u64>()) else { continue };
+        // Not from a real file, and it could fill the memory.
+        if to.saturating_sub(from) > 1_000_000 {
+            continue;
+        }
         for number in from..=to {
             report.add(place, number, count, false);
         }
@@ -409,6 +413,8 @@ mod tests {
     #[test]
     fn says_when_there_is_none() {
         assert!(parse("").is_err());
+        // Four billion lines would fill the memory.
+        assert!(parse_go("mode: set\na.go:1.1,4294967295.2 1 1\n").files.is_empty());
         assert!(parse("plain words").is_err());
         assert!(parse("{ nope").is_err());
         assert!(parse("<coverage></coverage>").is_err());

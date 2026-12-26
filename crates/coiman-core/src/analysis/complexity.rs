@@ -5,7 +5,7 @@ use std::path::Path;
 
 use tree_sitter::{Node, Parser};
 
-use crate::language::syntax::Lang;
+use crate::language::syntax::{Lang, too_deep};
 
 /// Files larger than this aren't parsed.
 const MAX_BYTES: u64 = 512 * 1024;
@@ -214,7 +214,7 @@ pub fn functions_in(lang: Lang, path: &str, text: &str) -> Vec<Function> {
     if parser.set_language(&lang.language()).is_err() {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(text, None) else { return Vec::new() };
+    let Some(tree) = parser.parse(text, None).filter(|t| !too_deep(t)) else { return Vec::new() };
     let mut out = Vec::new();
     collect(tree.root_node(), &k, text.as_bytes(), path, &mut out);
     // A one-line closure or lambda says little: only those with branches stay.

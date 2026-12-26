@@ -5,7 +5,7 @@
 use ropey::Rope;
 use tree_sitter::{Node, Tree};
 
-use crate::language::syntax::Lang;
+use crate::language::syntax::{Lang, too_deep};
 
 /// A foldable region: folding hides lines `start + 1 ..= end`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,6 +200,7 @@ pub fn indent_folds(rope: &Rope) -> Vec<FoldRange> {
 pub fn symbols(tree: &Tree, src: &str, lang: Lang) -> Vec<Symbol> {
     let mut out = Vec::new();
     match lang {
+        Lang::Rust | Lang::Markdown | Lang::Toml | Lang::Json | Lang::Yaml if too_deep(tree) => {}
         Lang::Rust => rust_symbols(tree.root_node(), src, 0, &mut out),
         Lang::Markdown => markdown_symbols(tree.root_node(), src, &mut out),
         Lang::Toml | Lang::Json | Lang::Yaml => key_symbols(tree.root_node(), src, lang, 0, &mut out),

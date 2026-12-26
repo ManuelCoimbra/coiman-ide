@@ -427,7 +427,9 @@ fn check_html(source: &str, dialect: Dialect) -> Vec<Problem> {
     if parser.set_language(&tree_sitter_html::LANGUAGE.into()).is_err() {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(&text, None) else { return Vec::new() };
+    let Some(tree) = parser.parse(&text, None).filter(|t| !crate::language::syntax::too_deep(t)) else {
+        return Vec::new();
+    };
     let mut page = Html { text: &text, raw: source, blocks, vue, out: Vec::new() };
     page.walk(tree.root_node());
     let mut out = page.out;

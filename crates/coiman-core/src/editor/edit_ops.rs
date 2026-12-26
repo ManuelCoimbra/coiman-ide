@@ -64,6 +64,10 @@ fn shift_sel(text: &str, sel: Sel, lines: &[String], delta: isize) -> Sel {
         let line = line_of(&starts, i);
         let col = i - starts[line];
         let new_line = (line as isize + delta) as usize;
+        // A selection that ended at the start of the line after the moved ones, which are the last now.
+        if new_line >= lines.len() {
+            return line_start_in(lines, lines.len()) - 1;
+        }
         line_start_in(lines, new_line) + col.min(char_len(&lines[new_line]))
     };
     (map(sel.0), map(sel.1))
@@ -378,6 +382,15 @@ mod tests {
         assert_eq!(e.text, "a\nb\nc");
         assert_eq!(e.sel, (0, 0));
         assert!(move_lines("a\nb", (0, 0), false).is_none());
+    }
+
+    #[test]
+    fn move_a_whole_line_to_the_end() {
+        // Selected with Shift+Down, so up to the start of the last line.
+        let e = move_lines("a\nb\nc", (2, 4), true).unwrap();
+        assert_eq!((e.text.as_str(), e.sel), ("a\nc\nb", (4, 5)));
+        let e = move_lines("ab\n", (3, 0), true).unwrap();
+        assert_eq!((e.text.as_str(), e.sel), ("\nab", (3, 1)));
     }
 
     #[test]

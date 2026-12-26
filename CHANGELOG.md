@@ -24,6 +24,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Style sheets: typing no longer ends Coiman** after a font name without its closing quote yet, like `font-family: "日本`, or a
   `\` at the end of a line. Font names are found while they are typed.
 - **Thousands of `:is(` or `dbg!(` inside each other no longer end Coiman.** Deeper ones than 100 are left alone.
+- **A YAML file with 254 or more levels no longer ends Coiman as it is opened**, nor do a Python file with hundreds of them, or
+  files of any language nested thousands of times: JSON beside its tree, the outline, *Run* buttons, flowcharts and the checks for
+  likely mistakes leave out what is nested too deeply.
+- **Alt+Down with whole lines selected**, just before the last line, ended Coiman. They move to the end now.
+- **`/**` before a function with letters like `ß` or `日` in its name or its parameters** ended Coiman.
+- **An odd `.editorconfig` can't stop Coiman**: many `{a,b}` or `*` in one section took minutes and all the memory.
+- **A broken Go coverage report** that names billions of lines no longer fills the memory.
 - **`rgb(nan 0 0)` and `rgb(inf 0 0)` are not shown as colors.**
 
 ## [0.11.2] - 2026-12-25

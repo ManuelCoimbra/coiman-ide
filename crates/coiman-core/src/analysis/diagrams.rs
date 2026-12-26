@@ -12,7 +12,7 @@ use std::path::Path;
 use tree_sitter::{Node, Parser, Tree};
 
 use super::complexity::{function_kinds, name_of_function};
-use crate::language::syntax::Lang;
+use crate::language::syntax::{Lang, too_deep};
 
 /// Files read for the calls, and bytes a file may have.
 const MAX_FILES: usize = 3000;
@@ -53,7 +53,7 @@ fn in_flow(s: &str) -> String {
 fn parse(lang: Lang, src: &str) -> Option<Tree> {
     let mut parser = Parser::new();
     parser.set_language(&lang.language()).ok()?;
-    parser.parse(src, None)
+    parser.parse(src, None).filter(|t| !too_deep(t))
 }
 
 /// Languages that call one another's functions.

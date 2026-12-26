@@ -19,7 +19,12 @@ struct Flow {
     /// Loops and switches being walked: (the node, its breaks, whether it's a loop).
     loops: Vec<(usize, Vec<Pred>, bool)>,
     end: usize,
+    /// How many statements the current one is in.
+    depth: usize,
 }
+
+/// Statements inside more others than this are one box, `…`.
+const MAX_DEPTH: usize = 100;
 
 const MAX_LABEL: usize = 48;
 
@@ -134,8 +139,25 @@ impl Flow {
         }
     }
 
+    /// Goes one statement deeper, or says that it's too deep and puts one box for the rest.
+    fn deeper(&mut self, preds: &[Pred]) -> Option<Vec<Pred>> {
+        if self.depth < MAX_DEPTH {
+            self.depth += 1;
+            return None;
+        }
+        let id = self.add("[", "…".to_owned());
+        self.link(preds, id);
+        Some(vec![(id, None)])
+    }
+
     /// Walks statements in order; returns where control leaves them.
     fn seq(&mut self, stmts: &[Node], mut preds: Vec<Pred>, src: &str) -> Vec<Pred> {
+        if stmts.is_empty() {
+            return preds;
+        }
+        if let Some(rest) = self.deeper(&preds) {
+            return rest;
+        }
         // Plain statements in a row share one box.
         let mut run: Vec<Node> = Vec::new();
         let flush = |f: &mut Flow, run: &mut Vec<Node>, preds: &mut Vec<Pred>| {
@@ -167,6 +189,7 @@ impl Flow {
         if !preds.is_empty() {
             flush(self, &mut run, &mut preds);
         }
+        self.depth -= 1;
         preds
     }
 
@@ -267,6 +290,9 @@ impl Flow {
 
     /// Python's `elif …: … elif …: … else: …`, one condition after another.
     fn elif_chain(&mut self, elif: Node, rest: &[Node], preds: Vec<Pred>, src: &str) -> Vec<Pred> {
+        if let Some(rest) = self.deeper(&preds) {
+            return rest;
+        }
         let cond = elif.child_by_field_name("condition").map_or_else(|| label(elif, src), |c| label(c, src));
         let id = self.add("{", format!("{cond}?"));
         self.link(&preds, id);
@@ -282,6 +308,7 @@ impl Flow {
                 out.extend(self.seq(&body, vec![(id, Some("no".to_owned()))], src));
             }
         }
+        self.depth -= 1;
         out
     }
 
@@ -347,7 +374,7 @@ fn read(lang: Lang, src: &str, offset: usize) -> Option<(String, usize, Flow)> {
     let functions = super::complexity::function_kinds(lang)?;
     let mut parser = Parser::new();
     parser.set_language(&lang.language()).ok()?;
-    let tree = parser.parse(src, None)?;
+    let tree = parser.parse(src, None).filter(|t| !crate::language::syntax::too_deep(t))?;
     let mut node = tree.root_node().descendant_for_byte_range(offset, offset)?;
     while !functions.contains(&node.kind()) {
         node = node.parent()?;
@@ -366,6 +393,17 @@ fn read(lang: Lang, src: &str, offset: usize) -> Option<(String, usize, Flow)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn very_deep_statements_are_one_box() {
+        let deep = |levels: usize| format!("void a() {{ {} b(); {} }}", "if (x) {".repeat(levels), "}".repeat(levels));
+        let chart = |levels: usize| function_flow(Lang::C, &deep(levels), 9).unwrap().2;
+        assert!(chart(90).contains("b();") && !chart(90).contains("…"));
+        assert!(!chart(110).contains("b();") && chart(110).contains("[\"…\"]"));
+        // One after another isn't deep.
+        let row = format!("void a() {{ {} b(); }}", "if (x) { y(); }\n".repeat(300));
+        assert!(!function_flow(Lang::C, &row, 9).unwrap().2.contains("…"));
+    }
 
     #[test]
     fn rust_if_loop_and_return() {

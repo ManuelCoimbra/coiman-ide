@@ -3,7 +3,7 @@
 
 use tree_sitter::{Node, Parser};
 
-use crate::language::syntax::Lang;
+use crate::language::syntax::{Lang, too_deep};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct DataNode {
@@ -37,7 +37,7 @@ pub fn parse(extension: &str, source: &str) -> Option<Vec<DataNode>> {
     let lang = Lang::from_extension(extension).filter(|l| matches!(l, Lang::Json | Lang::Toml | Lang::Yaml))?;
     let mut parser = Parser::new();
     parser.set_language(&lang.language()).ok()?;
-    let tree = parser.parse(source, None)?;
+    let tree = parser.parse(source, None).filter(|t| !too_deep(t))?;
     let root = tree.root_node();
     Some(match lang {
         Lang::Json => named(root).first().map_or_else(Vec::new, |top| json_children(*top, source)),

@@ -149,7 +149,7 @@ pub fn diff_change(old: &str, new: &str) -> Option<(Range, String)> {
 pub fn expand_snippet(snippet: &str) -> (String, (usize, usize)) {
     let mut out = String::new();
     let mut stops: Vec<(u32, usize, usize)> = Vec::new();
-    expand_into(snippet, &mut out, &mut stops);
+    expand_into(snippet, 0, &mut out, &mut stops);
     let end = out.chars().count();
     let pick = stops
         .iter()
@@ -165,7 +165,7 @@ pub fn expand_snippet(snippet: &str) -> (String, (usize, usize)) {
 pub fn expand_snippet_stops(snippet: &str) -> (String, Vec<(usize, usize)>) {
     let mut out = String::new();
     let mut stops: Vec<(u32, usize, usize)> = Vec::new();
-    expand_into(snippet, &mut out, &mut stops);
+    expand_into(snippet, 0, &mut out, &mut stops);
     let has_final = stops.iter().any(|s| s.0 == 0);
     stops.sort_by_key(|s| (s.0 == 0, s.0, s.1));
     stops.dedup_by_key(|s| s.0);
@@ -179,7 +179,8 @@ pub fn expand_snippet_stops(snippet: &str) -> (String, Vec<(usize, usize)>) {
     (out, places)
 }
 
-fn expand_into(s: &str, out: &mut String, stops: &mut Vec<(u32, usize, usize)>) {
+/// `depth`: how many placeholders `s` is in. Those in more than 50 stay as written.
+fn expand_into(s: &str, depth: usize, out: &mut String, stops: &mut Vec<(u32, usize, usize)>) {
     let chars: Vec<char> = s.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -214,7 +215,11 @@ fn expand_into(s: &str, out: &mut String, stops: &mut Vec<(u32, usize, usize)>) 
             let rest = &inner[digits.len()..];
             let start = out.chars().count();
             if let Some(placeholder) = rest.strip_prefix(':') {
-                expand_into(placeholder, out, stops);
+                if depth < 50 {
+                    expand_into(placeholder, depth + 1, out, stops);
+                } else {
+                    out.push_str(placeholder);
+                }
             } else if let Some(choices) = rest.strip_prefix('|') {
                 out.push_str(choices.trim_end_matches('|').split(',').next().unwrap_or(""));
             }

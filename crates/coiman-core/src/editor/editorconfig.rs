@@ -1,6 +1,7 @@
 //! `.editorconfig` files and indentation detection. The files are plain data:
 //! nothing in them can run, so they apply in untrusted folders too.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 /// What `.editorconfig` says about a file; `None` where it says nothing.
@@ -40,38 +41,67 @@ fn apply_property(config: &mut Config, key: &str, value: &str) {
 }
 
 /// Expands the first `{a,b}` in a pattern, recursively.
+/// What a pattern with `{a,b}` stands for. One with more than 1000 meanings stays as written:
+/// every pair of braces can double them.
 fn expand_braces(pattern: &str) -> Vec<String> {
+    let mut left = 1000;
+    let found = expand(pattern, &mut left);
+    if left == 0 { vec![pattern.to_owned()] } else { found }
+}
+
+fn expand(pattern: &str, left: &mut usize) -> Vec<String> {
+    *left = left.saturating_sub(1);
     let Some(open) = pattern.find('{') else { return vec![pattern.to_owned()] };
     let Some(close) = pattern[open..].find('}').map(|c| c + open) else { return vec![pattern.to_owned()] };
     let (head, inner, tail) = (&pattern[..open], &pattern[open + 1..close], &pattern[close + 1..]);
     if !inner.contains(',') {
         return vec![pattern.to_owned()];
     }
-    inner.split(',').flat_map(|option| expand_braces(&format!("{head}{option}{tail}"))).collect()
+    let mut out = Vec::new();
+    for option in inner.split(',') {
+        if *left == 0 {
+            break;
+        }
+        out.extend(expand(&format!("{head}{option}{tail}"), left));
+    }
+    out
 }
 
 fn glob(pattern: &[char], text: &[char]) -> bool {
+    glob_from(pattern, text, &mut HashSet::new())
+}
+
+/// `failed`: how much was left of both where a star was tried before without success, or many
+/// stars would try the same places again and again.
+fn glob_from(pattern: &[char], text: &[char], failed: &mut HashSet<(usize, usize)>) -> bool {
+    if pattern.first() == Some(&'*') && !failed.insert((pattern.len(), text.len())) {
+        return false;
+    }
     match pattern.first() {
         None => text.is_empty(),
-        Some('*') if pattern.get(1) == Some(&'*') => (0..=text.len()).any(|i| glob(&pattern[2..], &text[i..])),
+        Some('*') if pattern.get(1) == Some(&'*') => {
+            (0..=text.len()).any(|i| glob_from(&pattern[2..], &text[i..], failed))
+        }
         Some('*') => {
             let stop = text.iter().position(|c| *c == '/').unwrap_or(text.len());
-            (0..=stop).any(|i| glob(&pattern[1..], &text[i..]))
+            (0..=stop).any(|i| glob_from(&pattern[1..], &text[i..], failed))
         }
-        Some('?') => text.first().is_some_and(|c| *c != '/') && glob(&pattern[1..], &text[1..]),
+        Some('?') => text.first().is_some_and(|c| *c != '/') && glob_from(&pattern[1..], &text[1..], failed),
         Some('[') => {
             let Some(close) = pattern.iter().position(|c| *c == ']') else {
-                return text.first() == Some(&'[') && glob(&pattern[1..], &text[1..]);
+                return text.first() == Some(&'[') && glob_from(&pattern[1..], &text[1..], failed);
             };
             let Some(c) = text.first() else { return false };
             let (negate, set) = match pattern.get(1) {
                 Some('!') => (true, &pattern[2..close]),
                 _ => (false, &pattern[1..close]),
             };
-            set.contains(c) != negate && glob(&pattern[close + 1..], &text[1..])
+            set.contains(c) != negate && glob_from(&pattern[close + 1..], &text[1..], failed)
         }
-        Some('\\') if pattern.len() > 1 => text.first() == Some(&pattern[1]) && glob(&pattern[2..], &text[1..]),
-        Some(p) => text.first() == Some(p) && glob(&pattern[1..], &text[1..]),
+        Some('\\') if pattern.len() > 1 => {
+            text.first() == Some(&pattern[1]) && glob_from(&pattern[2..], &text[1..], failed)
+        }
+        Some(p) => text.first() == Some(p) && glob_from(&pattern[1..], &text[1..], failed),
     }
 }
 
@@ -190,6 +220,17 @@ mod tests {
         assert!(section_matches("src/**.rs", "src/x/a.rs"));
         assert!(section_matches("/top.txt", "top.txt") && !section_matches("/top.txt", "a/top.txt"));
         assert!(section_matches("[Mm]akefile", "Makefile"));
+        assert!(section_matches("**a**b**", "xaxbx") && !section_matches("**a**b**", "xbxax"));
+    }
+
+    #[test]
+    fn odd_sections_end_soon() {
+        assert!(!section_matches(&"{a,b}".repeat(64), "c"));
+        assert!(!section_matches(&"{a}".repeat(9000), "c"));
+        let long = "a".repeat(200);
+        assert!(!section_matches(&"*a".repeat(60), &format!("{long}b")));
+        assert!(!section_matches(&"**a".repeat(60), &format!("{long}/b")));
+        assert!(section_matches(&"**a".repeat(60), &long));
     }
 
     #[test]

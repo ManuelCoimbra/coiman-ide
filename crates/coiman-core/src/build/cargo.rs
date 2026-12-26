@@ -359,7 +359,9 @@ pub fn discover_tests(source: &str, modules: &[String]) -> Vec<TestItem> {
     if parser.set_language(&tree_sitter_rust::LANGUAGE.into()).is_err() {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(source, None) else { return Vec::new() };
+    let Some(tree) = parser.parse(source, None).filter(|t| !crate::language::syntax::too_deep(t)) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     walk(tree.root_node(), source.as_bytes(), &mut modules.to_vec(), &mut out);
     out

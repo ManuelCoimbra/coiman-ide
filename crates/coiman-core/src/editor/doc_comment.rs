@@ -56,9 +56,9 @@ fn is_ident(c: char) -> bool {
 
 /// The last identifier in `text`.
 fn last_ident(text: &str) -> Option<String> {
-    let end = text.rfind(is_ident)?;
-    let start = text[..=end].rfind(|c: char| !is_ident(c)).map_or(0, |i| i + 1);
-    Some(text[start..=end].to_owned())
+    let text = text.trim_end_matches(|c| !is_ident(c));
+    let before = text.trim_end_matches(is_ident);
+    Some(text[before.len()..].to_owned()).filter(|name| !name.is_empty())
 }
 
 /// A parameter's name: `int x`, `char *s`, `int a[10]`, `const std::string &name = ""`,
@@ -109,7 +109,7 @@ pub fn parse_signature(text: &str) -> Option<Signature> {
     let after = head[close + 1..].trim();
     let mut returns = after.strip_prefix(':').map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     if returns.is_none() {
-        let ty = before[..before.len() - name.len()].trim();
+        let ty = before.rfind(&name).map_or("", |at| before[..at].trim());
         let words: Vec<&str> = ty.split_whitespace().filter(|w| !MODIFIERS.contains(w)).collect();
         let ty = words.join(" ");
         let ty = ty.trim();
@@ -154,6 +154,8 @@ mod tests {
     #[test]
     fn signatures_in_several_languages() {
         let sig = |s: &str| parse_signature(s).map(|s| (s.params, s.returns));
+        assert_eq!(sig("int f\u{200b}(int a);"), Some((vec!["a".into()], Some("int".into()))));
+        assert_eq!(sig("int größe日(int 数, char *é);"), Some((vec!["数".into(), "é".into()], Some("int".into()))));
         let p = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         assert_eq!(
             sig("PtVector3d  vector3dCreate(double x, double y, double z);"),

@@ -743,7 +743,7 @@ pub fn check(extension: &str, source: &str) -> Vec<Finding> {
     if parser.set_language(&lang.language()).is_err() {
         return out;
     }
-    let Some(tree) = parser.parse(source, None) else { return out };
+    let Some(tree) = parser.parse(source, None).filter(|t| !crate::language::syntax::too_deep(t)) else { return out };
     let root = tree.root_node();
     check_loops(root, source, &mut out);
     match lang {

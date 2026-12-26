@@ -104,3 +104,6 @@ epaint = { path = "patches/epaint" }
 winit = { path = "patches/winit" }
 # Only `\n` ends a line in ropey, for the editor too.
 oxc_data_structures = { path = "patches/oxc_data_structures" }
+# A file with very many levels doesn't end the program.
+tree-sitter-python = { path = "patches/tree-sitter-python" }
+tree-sitter-yaml = { path = "patches/tree-sitter-yaml" }

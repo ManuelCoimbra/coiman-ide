@@ -84,7 +84,9 @@ pub fn actions(extension: &str, source: &str, cursor: usize, style: Style) -> Ve
     if parser.set_language(&lang.language()).is_err() {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(source, None) else { return Vec::new() };
+    let Some(tree) = parser.parse(source, None).filter(|t| !crate::language::syntax::too_deep(t)) else {
+        return Vec::new();
+    };
     let root = tree.root_node();
     match lang {
         Lang::Java => java(root, source, cursor, style),

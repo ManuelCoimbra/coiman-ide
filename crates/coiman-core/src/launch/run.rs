@@ -123,7 +123,7 @@ fn find_ext_up(file: &Path, root: Option<&Path>, ext: &str) -> Option<PathBuf> {
 fn parse(lang: Lang, source: &str) -> Option<tree_sitter::Tree> {
     let mut parser = Parser::new();
     parser.set_language(&lang.language()).ok()?;
-    parser.parse(source, None)
+    parser.parse(source, None).filter(|t| !crate::language::syntax::too_deep(t))
 }
 
 fn text<'a>(node: Node, source: &'a str) -> &'a str {

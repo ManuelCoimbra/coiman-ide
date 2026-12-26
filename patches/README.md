@@ -55,3 +55,16 @@ code with such characters.
 
 Its version must be the one `oxc_transformer` asks for: with another, Cargo leaves the patch out, and
 the test `only_a_line_feed_ends_a_line` in `buffer.rs` fails.
+
+## tree-sitter-yaml 0.7.2 and tree-sitter-python 0.25.0
+
+The YAML and Python grammars. License: MIT, as the originals
+(<https://github.com/tree-sitter-grammars/tree-sitter-yaml>,
+<https://github.com/tree-sitter/tree-sitter-python>). The grammars' own sources, which only their
+authors need to make `parser.c`, are left out.
+
+The change, in `serialize` of each `src/scanner.c`: the levels a line is in are kept in a buffer of
+1024 bytes, and the check for the end of it looked only at the first byte of the next level. A YAML
+file with 254 levels wrote two bytes past the end, and tree-sitter then ended the program as the file
+was opened. In Python it was one byte, with some 380 levels. Now the levels that don't fit are left out,
+as was meant. The test `very_deep_files_parse` in `language/syntax.rs` fails without it.

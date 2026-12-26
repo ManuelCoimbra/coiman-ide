@@ -23,6 +23,28 @@ use tree_sitter::{InputEdit, Language, Node, Parser, Query, QueryCursor, Range, 
 use crate::editor::buffer::{Buffer, SyntaxEdit};
 use crate::language::highlight::Span;
 
+/// Trees with more levels than this aren't read by functions that call themselves for each
+/// level: they'd use up the stack, which ends the program.
+const MAX_LEVELS: u32 = 500;
+
+/// Whether a syntax tree has too many levels to be read by a function that calls itself.
+pub(crate) fn too_deep(tree: &Tree) -> bool {
+    let mut at = tree.walk();
+    loop {
+        if at.goto_first_child() {
+            if at.depth() > MAX_LEVELS {
+                return true;
+            }
+            continue;
+        }
+        while !at.goto_next_sibling() {
+            if !at.goto_parent() {
+                return false;
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Lang {
     Rust,
@@ -1163,6 +1185,87 @@ mod tests {
             ts.parse_sync(&mut buf);
             let text = buf.rope().to_string();
             assert_eq!(shape(&ts), shape(&open(&text).1), "step {step}: {text}");
+        }
+    }
+
+    /// Reads files nested as deeply as they're still read, and more deeply, with half the stack
+    /// that Windows gives a program's first thread. Without optimization a level takes four times
+    /// as much.
+    #[test]
+    fn deep_files_do_not_use_up_the_stack() {
+        fn read(extension: &str, text: &str) {
+            let lang = Lang::from_extension(extension).unwrap();
+            crate::analysis::complexity::functions_in(lang, "a", text);
+            crate::analysis::flow::function_flow(lang, text, text.len() / 2);
+            crate::analysis::flow::function_activity(lang, text, text.len() / 2);
+            crate::analysis::diagrams::data_flow(lang, text, text.len() / 2);
+            crate::build::cargo::discover_tests(text, &[]);
+            crate::data::data_tree::parse(extension, text);
+            let style = crate::editor::generate::Style { unit: "  ", nl: "\n", nullable: false };
+            crate::editor::generate::actions(extension, text, text.len() / 2, style);
+            crate::language::likely::check(extension, text);
+            crate::language::markup::check(extension, text);
+            crate::launch::run::program_lines(std::path::Path::new(&format!("a.{extension}")), text);
+            let mut parser = Parser::new();
+            parser.set_language(&lang.language()).unwrap();
+            crate::editor::structure::symbols(&parser.parse(text, None).unwrap(), text, lang);
+        }
+        let all = || {
+            for levels in [60, 120, 240, 480, 5000] {
+                let nest = |open: &str, middle: &str, close: &str| {
+                    format!("{}{middle}{}", open.repeat(levels), close.repeat(levels))
+                };
+                for extension in ["rs", "c", "cpp", "java", "cs", "go", "js", "tsx", "py"] {
+                    let (head, tail) = match extension {
+                        "rs" => ("fn a() {", "}"),
+                        "java" | "cs" => ("class A { void a() {", "}}"),
+                        "go" => ("package a\nfunc a() {", "}"),
+                        "js" | "tsx" => ("function a() {", "}"),
+                        "py" => ("def a():\n  ", ""),
+                        _ => ("void a() {", "}"),
+                    };
+                    for (open, middle, close) in
+                        [("(", "1", ")"), ("f(", "x", ")"), ("if (x) {", "", "}"), ("x + ", "1", "")]
+                    {
+                        read(extension, &format!("{head}{}{tail}", nest(open, middle, close)));
+                    }
+                }
+                read("json", &nest("[", "1", "]"));
+                read("json", &nest("{\"a\":", "1", "}"));
+                read("yaml", &nest("- ", "a", ""));
+                read("toml", &format!("a = {}", nest("[", "1", "]")));
+                read("html", &nest("<b>", "a", "</b>"));
+                read("md", &nest("> ", "a", ""));
+                read("c", &nest("#if A\n", "int main() {}\n", "#endif\n"));
+            }
+        };
+        let stack = if cfg!(debug_assertions) { 2048 } else { 512 };
+        std::thread::Builder::new().stack_size(stack * 1024).spawn(all).unwrap().join().unwrap();
+    }
+
+    /// Some grammars wrote past the end of the buffer that their state is kept in
+    /// (patches/README.md), which ended the program.
+    #[test]
+    fn very_deep_files_parse() {
+        let indented = |line: &str| (0..700).map(|n| format!("{}{line}\n", " ".repeat(n))).collect::<String>();
+        for (lang, text) in [
+            (Lang::Yaml, "- ".repeat(700)),
+            (Lang::Yaml, "[".repeat(700)),
+            (Lang::Yaml, indented("a:")),
+            (Lang::Python, indented("if a:")),
+            // An odd number of texts in texts, so the levels start at an odd byte.
+            (Lang::Python, indented("if a:") + &" ".repeat(700) + "f\"{x}\""),
+            (Lang::Html, "<b>".repeat(3000)),
+            (Lang::Html, "<my-own>".repeat(3000)),
+            (Lang::Markdown, "> ".repeat(700)),
+            (Lang::Markdown, "- ".repeat(700)),
+            (Lang::CSharp, "$\"{".repeat(700)),
+            (Lang::Bash, (0..700).map(|n| format!("cat <<A{n}\n")).collect()),
+            (Lang::Bash, "$((".repeat(700)),
+        ] {
+            let mut parser = Parser::new();
+            parser.set_language(&lang.language()).unwrap();
+            assert!(parser.parse(&text, None).is_some(), "{lang:?}");
         }
     }
 }

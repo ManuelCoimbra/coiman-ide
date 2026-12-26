@@ -16,3 +16,6 @@ site/** text=auto eol=lf
 
 # Put into the Android app, where it is a bash script.
 android/linux/linux text eol=lf
+
+# Other people's code: not counted among this repository's languages.
+patches/** linguist-vendored
