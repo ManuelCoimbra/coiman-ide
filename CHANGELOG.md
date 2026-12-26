@@ -21,6 +21,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Run, and tests, in a Maven project whose `pom.xml` doesn't say which Java it is written in.** Older Mavens, such as the one on Android, took it
+  for Java 5, which today's Java refuses ("Source option 5 is no longer supported"). It is now this computer's own Java. What the pom or its parents
+  say stays.
+- **Android: Run says when JavaFX or Java isn't set up**, and shows the page to install it, instead of failing later.
+- **Android: JavaFX versions published without files for ARM work**, such as 21.0.2 to 21.0.10 and all before 17: Run gets those of the nearest
+  version that has them, without a change to the `pom.xml`.
+- **Messages about a run stay on a phone's screen**, and one no longer lies over another.
 - **Home in the project tree scrolls to the project's row.** It was picked, but stayed out of view.
 - **Typing in a long page or script with many `style="…"` or `fontFamily`** no longer waits for the font names. Finding them took 18 ms in a
   page with 1,000 such lines and 30 ms in a script with 4,000, after each key. It takes 5 ms now.

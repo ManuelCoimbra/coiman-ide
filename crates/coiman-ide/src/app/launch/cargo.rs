@@ -281,6 +281,11 @@ const RUN_PREVIEW_SETTLE: f64 = 1.0;
 /// Seconds a refusal stays beside the Run button.
 const RUN_REFUSAL_SECONDS: f64 = 10.0;
 
+/// How wide a message may be: on a phone, no wider than the screen.
+fn message_width(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().width() - 48.0).clamp(120.0, 460.0)
+}
+
 impl CodeApp {
     /// The Cargo project for run/test/check: the open folder if it has a
     /// Cargo.toml, else the package of the active file.
@@ -1440,9 +1445,10 @@ impl CodeApp {
                 .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
                 .show(ctx, |ui| {
                     crate::ui::theme::reading_page(ui, |ui| {
+                        ui.set_max_width(message_width(ctx));
                         ui.horizontal(|ui| {
                             crate::ui::theme::busy(ui);
-                            ui.label(t!("Downloading and unpacking {name}…", name = name));
+                            ui.add(egui::Label::new(t!("Downloading and unpacking {name}…", name = name)).wrap());
                         });
                     })
                 });
@@ -1457,7 +1463,7 @@ impl CodeApp {
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 60.0))
             .show(ctx, |ui| {
                 crate::ui::theme::reading_page(ui, |ui| {
-                    ui.set_max_width(460.0);
+                    ui.set_max_width(message_width(ctx));
                     ui.label(tool.offer());
                     ui.label(
                         RichText::new(t!("It uses the system's curl and tar, and checks the file's hash.")).small(),
@@ -1497,6 +1503,10 @@ impl CodeApp {
 
     pub(crate) fn run_refusal_ui(&mut self, ctx: &egui::Context) {
         self.tool_offer_ui(ctx);
+        // Its window says the same, in the same place on a phone.
+        if self.cargo.tool_offer.is_some() || self.cargo.tool_install.is_some() {
+            return;
+        }
         let Some((why, since, tab)) = &self.cargo.run_refusal else { return };
         let left = RUN_REFUSAL_SECONDS - (ctx.input(|i| i.time) - since);
         // It's about that tab: on another it would read as being about this one.
@@ -1513,7 +1523,7 @@ impl CodeApp {
             .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-8.0, 40.0))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_max_width(420.0);
+                    ui.set_max_width(message_width(ctx).min(420.0));
                     ui.add(egui::Label::new(why.as_str()).wrap().selectable(false));
                 });
             });
@@ -1581,6 +1591,11 @@ impl CodeApp {
             Err(e) if e == run::MAVEN_MISSING => {
                 self.refuse_run(ctx, e);
                 self.offer_build_tool(BuildTool::Maven);
+            }
+            Err(e) if e == run::JAVA_MISSING || e == run::JAVAFX_MISSING => {
+                let name = if e == run::JAVA_MISSING { "Java" } else { "JavaFX" };
+                self.refuse_run(ctx, t!("{name} is not installed", name = name));
+                self.show_setup_page(ctx);
             }
             Err(e) => self.refuse_run(ctx, e),
         }
@@ -1707,5 +1722,63 @@ impl CodeApp {
             }
         }
         self.open_file(&path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The texts shown, each with where it is, after a few frames of a screen this wide.
+    fn shown(app: &mut CodeApp, width: f32) -> Vec<(String, egui::Rect)> {
+        let ctx = egui::Context::default();
+        let mut found = Vec::new();
+        for n in 0..4 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0))),
+                time: Some(f64::from(n) * 0.5),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| app.run_refusal_ui(ui.ctx()));
+            out.textures_delta.clear();
+            let text = |s: &egui::epaint::ClippedShape| match &s.shape {
+                egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
+                _ => None,
+            };
+            found = out.shapes.iter().filter_map(text).collect();
+        }
+        found
+    }
+
+    #[test]
+    fn what_a_run_says_fits_a_phone_and_is_said_once() {
+        let ctx = egui::Context::default();
+        let mut app = CodeApp::new(None, &ctx);
+        app.refuse_run(&ctx, run::MAVEN_MISSING.to_owned());
+        let inside = |all: &[(String, egui::Rect)], width: f32| {
+            assert!(!all.is_empty());
+            for (text, at) in all {
+                assert!(at.left() >= 0.0 && at.right() <= width, "{text:?} at {at:?} of {width}");
+            }
+        };
+        for width in [320.0, 360.0, 412.0, 1200.0] {
+            app.refuse_run(&ctx, run::MAVEN_MISSING.to_owned());
+            let refusal = shown(&mut app, width);
+            inside(&refusal, width);
+            assert!(refusal.iter().any(|(t, _)| t == run::MAVEN_MISSING), "{refusal:?}");
+
+            app.offer_build_tool(BuildTool::Maven);
+            let offer = shown(&mut app, width);
+            inside(&offer, width);
+            assert!(!offer.iter().any(|(t, _)| t == run::MAVEN_MISSING), "said twice: {offer:?}");
+
+            app.cargo.tool_offer = None;
+            let (_keep, rx) = mpsc::channel();
+            app.cargo.tool_install = Some((BuildTool::Maven, rx));
+            let getting = shown(&mut app, width);
+            inside(&getting, width);
+            assert!(!getting.iter().any(|(t, _)| t == run::MAVEN_MISSING), "said twice: {getting:?}");
+            app.cargo.tool_install = None;
+        }
     }
 }

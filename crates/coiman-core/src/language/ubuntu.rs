@@ -148,6 +148,19 @@ pub fn root() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| PathBuf::from(home).join("linux/ubuntu"))
 }
 
+/// Whether every package of a set is installed: quick enough to ask before a run.
+pub fn has(root: &Path, id: &str) -> bool {
+    let info = root.join("var/lib/dpkg/info");
+    let there = |p: &&str| ["", ":arm64"].iter().any(|arch| info.join(format!("{p}{arch}.list")).exists());
+    SETS.iter().find(|s| s.id == id).is_some_and(|set| set.packages.iter().all(there))
+}
+
+/// The Java the Ubuntu has: the newest, as its `java` is.
+pub fn java_level(root: &Path) -> Option<u32> {
+    let homes = std::fs::read_dir(root.join("usr/lib/jvm")).ok()?;
+    homes.filter_map(Result::ok).filter_map(|e| crate::build::maven::java_level_of(&e.path())).max()
+}
+
 /// Looks at what is there. It reads every folder: not on the window's thread.
 pub fn look(root: &Path) -> Look {
     let free = room(root);
@@ -317,6 +330,27 @@ mod tests {
         }
         let screen = script.lines().find_map(|l| l.strip_prefix("screen=\"")).expect("the screen's packages");
         assert_eq!(screen.trim_end_matches('"').split(' ').collect::<Vec<_>>(), SCREEN);
+    }
+
+    #[test]
+    fn a_set_is_there_with_all_its_packages() {
+        let root = std::env::temp_dir().join(format!("coiman-ubuntu-has-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let info = root.join("var/lib/dpkg/info");
+        std::fs::create_dir_all(&info).unwrap();
+        std::fs::write(info.join("openjdk-25-jdk-headless:arm64.list"), "").unwrap();
+        assert!(!has(&root, "java"), "Maven is missing");
+        std::fs::write(info.join("maven.list"), "").unwrap();
+        assert!(has(&root, "java"));
+        assert!(!has(&root, "javafx"));
+        assert_eq!(java_level(&root), None);
+        for (name, version) in [("java-21-openjdk-arm64", "21.0.9"), ("java-25-openjdk-arm64", "25")] {
+            let home = root.join("usr/lib/jvm").join(name);
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::write(home.join("release"), format!("IMPLEMENTOR=\"U\"\nJAVA_VERSION=\"{version}\"\n")).unwrap();
+        }
+        assert_eq!(java_level(&root), Some(25));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

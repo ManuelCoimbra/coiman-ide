@@ -75,6 +75,22 @@ fn build_dir(stem: &str) -> PathBuf {
 /// Why a Maven project can't run: the app offers to fetch Maven when it sees this.
 pub const MAVEN_MISSING: &str = "This Maven project needs Maven: no mvnw in the project, and no mvn on PATH";
 
+/// Why it can't on a phone, where Java comes with Coiman's Ubuntu: the app shows what can be set up.
+pub const JAVA_MISSING: &str = "Java is not installed";
+pub const JAVAFX_MISSING: &str = "JavaFX is not installed";
+
+/// What a Maven project lacks in the Ubuntu at `ubuntu`. JavaFX's windows need more than Java does.
+fn lacks_in_ubuntu(ubuntu: &Path, fx: bool) -> Option<&'static str> {
+    let has = |set| crate::language::ubuntu::has(ubuntu, set);
+    if fx && !has("javafx") {
+        Some(JAVAFX_MISSING)
+    } else if !fx && !has("java") {
+        Some(JAVA_MISSING)
+    } else {
+        None
+    }
+}
+
 fn need(tool: &str, what: &str) -> Result<(), String> {
     if which(tool).is_some() {
         Ok(())
@@ -231,19 +247,30 @@ fn java_plan(file: &Path, main: &JavaMain, root: Option<&Path>) -> Result<RunPla
     let full = if package.is_empty() { class.clone() } else { format!("{package}.{class}") };
     // A build tool knows the dependencies.
     if let Some(dir) = find_up(file, root, "pom.xml") {
+        let pom = std::fs::read_to_string(dir.join("pom.xml")).unwrap_or_default();
+        if crate::platform::SMALL
+            && let Some(ubuntu) = crate::language::ubuntu::root()
+            && let Some(why) = lacks_in_ubuntu(&ubuntu, fx || pom.contains("org.openjfx"))
+        {
+            return Err(why.to_owned());
+        }
         let mvn = crate::build::maven::find_mvn(&dir, root).ok_or_else(|| MAVEN_MISSING.to_owned())?;
         // JavaFX's own plugin puts its modules where Java looks for them, and needs no `main`.
         // A phone's first run downloads for minutes: quiet, it looks like it hangs.
         let quiet = if crate::platform::SMALL { "" } else { "-q " };
         let command = if fx {
-            let pom = std::fs::read_to_string(dir.join("pom.xml")).unwrap_or_default();
             let has_plugin = pom.contains("javafx-maven-plugin");
             let goal = if has_plugin { "javafx:run" } else { "org.openjfx:javafx-maven-plugin:0.0.8:run" };
             format!("{quiet}{goal} {}", quote(&format!("-Djavafx.mainClass={full}")))
         } else {
             format!("{quiet}compile exec:java {}", quote(&format!("-Dexec.mainClass={full}")))
         };
-        return Ok(RunPlan { title: class.clone(), command: mvn.command(&command), cwd: dir });
+        let command = command + &crate::build::maven::level_args(&dir);
+        let mut command = mvn.command(&command);
+        if crate::platform::SMALL {
+            command = crate::build::maven::javafx_first(&dir, &command);
+        }
+        return Ok(RunPlan { title: class.clone(), command, cwd: dir });
     }
     let gradle = ["build.gradle", "build.gradle.kts"].iter().find_map(|f| find_up(file, root, f));
     if let Some(dir) = gradle {
@@ -1556,6 +1583,21 @@ default:
         assert_eq!(root, Path::new("/p/src/main/java"));
         // Folders that don't match the package: the file's own folder.
         assert_eq!(java_source_root(Path::new("/p/Main.java"), "demo"), Path::new("/p"));
+    }
+
+    #[test]
+    fn a_phone_needs_javafx_for_javafx_and_java_for_java() {
+        let root = std::env::temp_dir().join(format!("coiman-lacks-{}", std::process::id()));
+        let info = root.join("var/lib/dpkg/info");
+        std::fs::create_dir_all(&info).unwrap();
+        assert_eq!(lacks_in_ubuntu(&root, true), Some(JAVAFX_MISSING));
+        assert_eq!(lacks_in_ubuntu(&root, false), Some(JAVA_MISSING));
+        for package in ["openjdk-25-jdk-headless", "maven"] {
+            std::fs::write(info.join(format!("{package}.list")), "").unwrap();
+        }
+        assert_eq!(lacks_in_ubuntu(&root, true), Some(JAVAFX_MISSING));
+        assert_eq!(lacks_in_ubuntu(&root, false), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

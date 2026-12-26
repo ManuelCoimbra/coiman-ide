@@ -354,7 +354,14 @@ impl CodeApp {
         };
         let dir = pom.parent().map(Path::to_path_buf).unwrap_or_default();
         let Some(mvn) = self.mvn_for(&dir) else { return };
-        let plan = RunPlan { title: format!("mvn {goal}"), command: mvn.command(&goal), cwd: dir };
+        // What is packed keeps the Java Maven gives it. A phone's Maven gives it one that no longer compiles.
+        let to_try = goal.split_whitespace().all(|g| ["clean", "compile", "test-compile", "test"].contains(&g));
+        let level = if to_try || coiman_core::platform::SMALL { maven::level_args(&dir) } else { String::new() };
+        let mut command = mvn.command(&format!("{goal}{level}"));
+        if coiman_core::platform::SMALL {
+            command = maven::javafx_first(&dir, &command);
+        }
+        let plan = RunPlan { title: format!("mvn {goal}"), command, cwd: dir };
         self.start_run(ctx, &plan);
         // Lifecycle phases are always there: only typed goals are worth keeping.
         if !maven::LIFECYCLE.contains(&goal.as_str()) {

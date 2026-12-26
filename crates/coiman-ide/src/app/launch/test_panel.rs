@@ -381,7 +381,7 @@ impl CodeApp {
                 self.status = Some(t!("Maven isn't installed: get it from the offer, or put mvn on PATH").to_owned());
                 return;
             };
-            testing::with_maven(&command, &mvn.command(""))
+            testing::with_maven(&command, &mvn.command("")) + &coiman_core::build::maven::level_args(&spec.cwd)
         } else {
             command
         };

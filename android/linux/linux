@@ -258,6 +258,46 @@ remove() {
     links
 }
 
+# JavaFX's files for this processor, where Maven keeps what it downloaded (a folder, the version, its
+# parts). Many versions were published without them: these get the ones of the nearest that has them.
+javafx_files() {
+    local repo=$1 version=$2 near="" kind=linux-aarch64 part dir file
+    shift 2
+    case $version in
+        # Before 17 there was one name for every Linux, and only files for a computer.
+        11 | 11.* | 12 | 12.* | 13 | 13.* | 14 | 14.* | 15 | 15.* | 16 | 16.*) near=17.0.20 kind=linux ;;
+        17 | 17.*) near=17.0.20 ;;
+        18 | 18.*) near=18.0.2 ;;
+        19 | 19.*) near=19.0.2.1 ;;
+        20 | 20.*) near=20.0.1 ;;
+        21 | 21.*) near=21.0.13 ;;
+        22 | 22.*) near=22.0.2 ;;
+        23 | 23.*) near=23.0.1 ;;
+        24 | 24.*) near=24.0.2 ;;
+        25 | 25.*) near=25.0.5 ;;
+        26 | 26.*) near=26.0.2 ;;
+        27 | 27.*) near=27.0.1 ;;
+        *) return 0 ;;
+    esac
+    for part in "$@"; do
+        dir=$repo/org/openjfx/javafx-$part/$version
+        file=$dir/javafx-$part-$version-$kind.jar
+        [ -s "$file" ] && { [ "$kind" = linux-aarch64 ] || [ -e "$file.coiman" ]; } && continue
+        mkdir -p "$dir" || return 0
+        if [ "$kind" = linux-aarch64 ] && javafx_file "$part" "$version" "$file"; then continue; fi
+        echo "JavaFX $version ($part) has no files for this device: getting those of $near"
+        # Without a connection Maven goes on with what is there, and says what is missing.
+        javafx_file "$part" "$near" "$file" && : >"$file.coiman"
+    done
+}
+
+javafx_file() {
+    local from=https://repo1.maven.org/maven2/org/openjfx/javafx-$1/$2/javafx-$1-$2-linux-aarch64.jar
+    curl -fsL --proto '=https' --retry 3 -o "$3.part" "$from" && mv -f "$3.part" "$3" && return 0
+    rm -f "$3.part"
+    return 1
+}
+
 name=${0##*/}
 if [ "$name" != linux ]; then
     # A program started in a terminal may open a window; a language server doesn't.
@@ -273,6 +313,7 @@ case $command in
     shell) screen; enter /bin/bash -l ;;
     screen) screen ;;
     links) links ;;
+    javafx-files) [ $# -gt 2 ] || fail "which folder, version and parts?"; javafx_files "$@" ;;
     remove)
         if [ $# -gt 0 ]; then
             remove "$@"

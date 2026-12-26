@@ -389,6 +389,36 @@ pub fn java_version() -> Option<String> {
     Some(text[start..end].to_owned())
 }
 
+/// The Java a build started here gets, as a number (`8`, `17`): `JAVA_HOME`'s, as for Maven, then
+/// the one on PATH.
+pub fn java_level() -> Option<u32> {
+    if crate::platform::SMALL
+        && let Some(level) = crate::language::ubuntu::root().and_then(|r| crate::language::ubuntu::java_level(&r))
+    {
+        return Some(level);
+    }
+    let named = std::env::var_os("JAVA_HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
+    if let Some(level) = named.and_then(|home| java_level_of(&home)) {
+        return Some(level);
+    }
+    let home =
+        which("java").and_then(|j| j.canonicalize().ok()).and_then(|j| Some(j.parent()?.parent()?.to_path_buf()));
+    home.and_then(|home| java_level_of(&home)).or_else(|| level_number(&java_version()?))
+}
+
+/// The number of the Java in a folder, from the `release` file each one has. Starts nothing.
+pub fn java_level_of(home: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(home.join("release")).ok()?;
+    let version = text.lines().find_map(|l| l.strip_prefix("JAVA_VERSION="))?;
+    level_number(version.trim().trim_matches('"'))
+}
+
+/// `25.0.1` is 25, `1.8.0_402` is 8.
+fn level_number(version: &str) -> Option<u32> {
+    let version = version.strip_prefix("1.").unwrap_or(version);
+    version.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
 /// `actual` against what's asked, `!` meaning "not".
 fn matches(asked: &str, actual: &str) -> bool {
     match asked.strip_prefix('!') {
@@ -719,6 +749,64 @@ impl Mvn {
     }
 }
 
+/// What to add to a `mvn` command for a pom that doesn't say which Java it is written in: this
+/// computer's own. Older Mavens would take it for Java 5, which today's Java refuses to compile.
+/// Nothing when the pom or its parents say it, for these would win over them.
+pub fn level_args(dir: &Path) -> String {
+    let file = dir.join("pom.xml");
+    let Ok(text) = std::fs::read_to_string(&file) else { return String::new() };
+    let mut resolver = Resolver::with_env(local_repository().unwrap_or_default(), Environment::here(None));
+    if resolver.says_level(&file, &parse_pom(&text)) {
+        return String::new();
+    }
+    java_level().map(level_text).unwrap_or_default()
+}
+
+fn level_text(level: u32) -> String {
+    let level = if level <= 8 { format!("1.{level}") } else { level.to_string() };
+    let one = |k: &str| crate::launch::run::quote(&format!("-Dmaven.compiler.{k}={level}"));
+    format!(" {} {}", one("source"), one("target"))
+}
+
+/// The JavaFX a project's pom asks for: its version, and its parts with those they need.
+pub fn javafx_of(dir: &Path) -> Option<(String, Vec<&'static str>)> {
+    let file = dir.join("pom.xml");
+    let pom = parse_pom(&std::fs::read_to_string(&file).ok()?);
+    let mut resolver = Resolver::with_env(local_repository().unwrap_or_default(), Environment::here(None));
+    let model = resolver.model_of(Some(&file), &pom, 0);
+    let mut version = None;
+    let mut parts = Vec::new();
+    for d in model.dependencies.iter().filter(|d| d.group_id == "org.openjfx") {
+        let v = d.version.clone().or_else(|| model.managed.get(&d.key()).and_then(|m| m.version.clone()));
+        version = version.or(v);
+        let needs: &[&'static str] = match d.artifact_id.as_str() {
+            "javafx-base" => &["base"],
+            "javafx-graphics" => &["base", "graphics"],
+            "javafx-controls" => &["base", "graphics", "controls"],
+            "javafx-fxml" => &["base", "graphics", "controls", "fxml"],
+            "javafx-media" => &["base", "graphics", "media"],
+            "javafx-swing" => &["base", "graphics", "swing"],
+            "javafx-web" => &["base", "graphics", "controls", "media", "web"],
+            _ => &[],
+        };
+        parts.extend(needs.iter().filter(|n| !parts.contains(*n)).copied().collect::<Vec<_>>());
+    }
+    let version = version.filter(|v| v.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c)))?;
+    (!parts.is_empty()).then_some((version, parts))
+}
+
+/// Gets JavaFX's files for a phone's processor before Maven looks for them: many versions were
+/// published without, and a pom that names one isn't always the user's to change.
+pub fn javafx_first(dir: &Path, command: &str) -> String {
+    match (local_repository(), javafx_of(dir)) {
+        (Some(repo), Some((version, parts))) => {
+            let repo = crate::launch::run::q(&repo);
+            format!("linux javafx-files {repo} {version} {}; {command}", parts.join(" "))
+        }
+        _ => command.to_owned(),
+    }
+}
+
 /// Where a program is on PATH itself, nowhere else.
 fn on_path(name: &str) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
@@ -883,6 +971,19 @@ impl Resolver {
             (found.artifact_id == parent.artifact_id && found.group() == parent.group_id).then_some((file, found))
         });
         local.or_else(|| self.repo_pom(&parent.group_id, &parent.artifact_id, &parent.version))
+    }
+
+    /// Whether a pom says which Java it is written in. A parent that isn't here may well say it.
+    fn says_level(&mut self, pom_path: &Path, pom: &Pom) -> bool {
+        let mut at = pom.clone();
+        let mut file = pom_path.to_path_buf();
+        for _ in 0..12 {
+            let Some(parent) = at.parent.clone() else { break };
+            let Some((next, found)) = self.parent_of(Some(&file), &parent) else { return true };
+            (file, at) = (next, found);
+        }
+        let (_, props) = self.full(Some(pom_path), pom, 0);
+        ["source", "target", "release"].iter().any(|k| props.contains_key(&format!("maven.compiler.{k}")))
     }
 
     /// The model of a pom, with the properties it ends with: its parents' first.
@@ -1585,6 +1686,78 @@ mod tests {
         assert_eq!(tree[3].state, DepState::NotDownloaded);
         assert_eq!(tree_counts(&tree), (7, 2, 1));
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_pom_without_a_java_level_is_noticed() {
+        let repo = std::env::temp_dir().join(format!("coiman-level-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        let says = |pom: &str, above: Option<&str>| {
+            let dir = repo.join("top/work");
+            std::fs::create_dir_all(&dir).unwrap();
+            let _ = std::fs::remove_file(repo.join("top/pom.xml"));
+            if let Some(above) = above {
+                std::fs::write(repo.join("top/pom.xml"), above).unwrap();
+            }
+            let file = dir.join("pom.xml");
+            std::fs::write(&file, pom).unwrap();
+            let env = Environment::here(None);
+            Resolver::with_env(repo.join("m2"), env).says_level(&file, &parse_pom(pom))
+        };
+        let level = |k: &str| format!("<properties><maven.compiler.{k}>17</maven.compiler.{k}></properties>");
+        assert!(!says("<project><artifactId>a</artifactId></project>", None));
+        for k in ["source", "target", "release"] {
+            assert!(says(&format!("<project><artifactId>a</artifactId>{}</project>", level(k)), None), "{k}");
+        }
+        let child = "<project><parent><groupId>g</groupId><artifactId>top</artifactId><version>1</version></parent><artifactId>a</artifactId></project>";
+        let top = |more: &str| {
+            format!("<project><groupId>g</groupId><artifactId>top</artifactId><version>1</version>{more}</project>")
+        };
+        assert!(says(child, Some(&top(&level("release")))), "the parent says it");
+        assert!(!says(child, Some(&top(""))));
+        assert!(says(child, None), "a parent that isn't here may say it");
+        let _ = std::fs::remove_dir_all(&repo);
+
+        assert_eq!(level_number("25.0.1"), Some(25));
+        assert_eq!(level_number("26-ea"), Some(26));
+        assert_eq!(level_number("1.8.0_402"), Some(8));
+        assert_eq!(level_number("x"), None);
+        assert_eq!(level_text(25), " '-Dmaven.compiler.source=25' '-Dmaven.compiler.target=25'");
+        assert_eq!(level_text(8), " '-Dmaven.compiler.source=1.8' '-Dmaven.compiler.target=1.8'");
+    }
+
+    #[test]
+    fn a_phone_gets_the_javafx_a_pom_asks_for() {
+        let dir = std::env::temp_dir().join(format!("coiman-fx-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let of = |inside: &str| {
+            std::fs::write(dir.join("pom.xml"), format!("<project><artifactId>a</artifactId>{inside}</project>"))
+                .unwrap();
+            javafx_of(&dir)
+        };
+        let dep = |part: &str, version: &str| {
+            format!(
+                "<dependency><groupId>org.openjfx</groupId><artifactId>javafx-{part}</artifactId>{version}</dependency>"
+            )
+        };
+        let v = "<version>21.0.5</version>";
+        let one = of(&format!("<dependencies>{}{}</dependencies>", dep("controls", v), dep("fxml", v)));
+        assert_eq!(one, Some(("21.0.5".to_owned(), vec!["base", "graphics", "controls", "fxml"])));
+        let named = of(&format!(
+            "<properties><fx>17.0.9</fx></properties><dependencies>{}</dependencies>",
+            dep("web", "<version>${fx}</version>")
+        ));
+        assert_eq!(named, Some(("17.0.9".to_owned(), vec!["base", "graphics", "controls", "media", "web"])));
+        let managed = of(&format!(
+            "<dependencyManagement><dependencies>{}</dependencies></dependencyManagement><dependencies>{}</dependencies>",
+            dep("controls", v),
+            dep("controls", "")
+        ));
+        assert_eq!(managed.map(|m| m.0), Some("21.0.5".to_owned()));
+        assert_eq!(of(""), None);
+        assert_eq!(of(&format!("<dependencies>{}</dependencies>", dep("base", "<version>1;rm x</version>"))), None);
+        assert_eq!(javafx_first(&dir, "mvn test"), "mvn test");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
