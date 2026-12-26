@@ -21,9 +21,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Run, and tests, in a Maven project whose `pom.xml` doesn't say which Java it is written in.** Older Mavens, such as the one on Android, took it
-  for Java 5, which today's Java refuses ("Source option 5 is no longer supported"). It is now this computer's own Java. What the pom or its parents
-  say stays.
+- **Run, and tests, in a Maven project whose `pom.xml` says its Java only as `maven.compiler.release`, or not at all.** Older Mavens, such as the one on Android, took it
+  for Java 5, which today's Java refuses ("Source option 5 is no longer supported"). It is now the release the pom has, or else this computer's own Java.
 - **Android: Run says when JavaFX or Java isn't set up**, and shows the page to install it, instead of failing later.
 - **Android: JavaFX versions published without files for ARM work**, such as 21.0.2 to 21.0.10 and all before 17: Run gets those of the nearest
   version that has them, without a change to the `pom.xml`.

@@ -749,17 +749,31 @@ impl Mvn {
     }
 }
 
-/// What to add to a `mvn` command for a pom that doesn't say which Java it is written in: this
-/// computer's own. Older Mavens would take it for Java 5, which today's Java refuses to compile.
-/// Nothing when the pom or its parents say it, for these would win over them.
+/// How a pom says which Java it is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Level {
+    /// Nowhere.
+    Unsaid,
+    /// Only as `maven.compiler.release`, which the compiler plugin of older Mavens doesn't know.
+    ReleaseOnly(u32),
+    /// So that any Maven understands it, or perhaps in a parent that isn't here.
+    Said,
+}
+
+/// What to add to a `mvn` command so that any Maven compiles for the Java the pom means. Older ones,
+/// such as Ubuntu's, take a pom for Java 5 without a source and target, which today's Java refuses.
+/// A pom that only has a release gets that one as both: newer Mavens go by the release anyway. One
+/// that says nothing gets this computer's. Nothing for the others: these would win over the pom's.
 pub fn level_args(dir: &Path) -> String {
     let file = dir.join("pom.xml");
     let Ok(text) = std::fs::read_to_string(&file) else { return String::new() };
     let mut resolver = Resolver::with_env(local_repository().unwrap_or_default(), Environment::here(None));
-    if resolver.says_level(&file, &parse_pom(&text)) {
-        return String::new();
-    }
-    java_level().map(level_text).unwrap_or_default()
+    let level = match resolver.level_of(&file, &parse_pom(&text)) {
+        Level::Said => None,
+        Level::ReleaseOnly(release) => Some(release),
+        Level::Unsaid => java_level(),
+    };
+    level.map(level_text).unwrap_or_default()
 }
 
 fn level_text(level: u32) -> String {
@@ -973,17 +987,22 @@ impl Resolver {
         local.or_else(|| self.repo_pom(&parent.group_id, &parent.artifact_id, &parent.version))
     }
 
-    /// Whether a pom says which Java it is written in. A parent that isn't here may well say it.
-    fn says_level(&mut self, pom_path: &Path, pom: &Pom) -> bool {
+    /// Which Java a pom says it is written in. A parent that isn't here may well say it.
+    fn level_of(&mut self, pom_path: &Path, pom: &Pom) -> Level {
         let mut at = pom.clone();
         let mut file = pom_path.to_path_buf();
         for _ in 0..12 {
             let Some(parent) = at.parent.clone() else { break };
-            let Some((next, found)) = self.parent_of(Some(&file), &parent) else { return true };
+            let Some((next, found)) = self.parent_of(Some(&file), &parent) else { return Level::Said };
             (file, at) = (next, found);
         }
         let (_, props) = self.full(Some(pom_path), pom, 0);
-        ["source", "target", "release"].iter().any(|k| props.contains_key(&format!("maven.compiler.{k}")))
+        let said = |k: &str| props.get(&format!("maven.compiler.{k}")).map(|v| interpolate(v, &props));
+        match said("release") {
+            _ if said("source").is_some() || said("target").is_some() => Level::Said,
+            Some(release) => level_number(release.trim()).map_or(Level::Said, Level::ReleaseOnly),
+            None => Level::Unsaid,
+        }
     }
 
     /// The model of a pom, with the properties it ends with: its parents' first.
@@ -1702,20 +1721,29 @@ mod tests {
             let file = dir.join("pom.xml");
             std::fs::write(&file, pom).unwrap();
             let env = Environment::here(None);
-            Resolver::with_env(repo.join("m2"), env).says_level(&file, &parse_pom(pom))
+            Resolver::with_env(repo.join("m2"), env).level_of(&file, &parse_pom(pom))
         };
         let level = |k: &str| format!("<properties><maven.compiler.{k}>17</maven.compiler.{k}></properties>");
-        assert!(!says("<project><artifactId>a</artifactId></project>", None));
-        for k in ["source", "target", "release"] {
-            assert!(says(&format!("<project><artifactId>a</artifactId>{}</project>", level(k)), None), "{k}");
+        let own = |more: &str| format!("<project><artifactId>a</artifactId>{more}</project>");
+        assert_eq!(says(&own(""), None), Level::Unsaid);
+        for k in ["source", "target"] {
+            assert_eq!(says(&own(&level(k)), None), Level::Said, "{k}");
         }
+        assert_eq!(says(&own(&level("release")), None), Level::ReleaseOnly(17), "an old Maven doesn't know it");
+        let named = "<properties><java>21</java><maven.compiler.release>${java}</maven.compiler.release></properties>";
+        assert_eq!(says(&own(named), None), Level::ReleaseOnly(21));
+        let both = "<properties><maven.compiler.release>17</maven.compiler.release><maven.compiler.source>11</maven.compiler.source></properties>";
+        assert_eq!(says(&own(both), None), Level::Said);
+        std::fs::write(repo.join("pom.xml"), own(&level("release"))).unwrap();
+        assert_eq!(level_args(&repo), level_text(17), "the pom's, not this computer's");
         let child = "<project><parent><groupId>g</groupId><artifactId>top</artifactId><version>1</version></parent><artifactId>a</artifactId></project>";
         let top = |more: &str| {
             format!("<project><groupId>g</groupId><artifactId>top</artifactId><version>1</version>{more}</project>")
         };
-        assert!(says(child, Some(&top(&level("release")))), "the parent says it");
-        assert!(!says(child, Some(&top(""))));
-        assert!(says(child, None), "a parent that isn't here may say it");
+        assert_eq!(says(child, Some(&top(&level("release")))), Level::ReleaseOnly(17), "the parent says it");
+        assert_eq!(says(child, Some(&top(&level("source")))), Level::Said);
+        assert_eq!(says(child, Some(&top(""))), Level::Unsaid);
+        assert_eq!(says(child, None), Level::Said, "a parent that isn't here may say it");
         let _ = std::fs::remove_dir_all(&repo);
 
         assert_eq!(level_number("25.0.1"), Some(25));
