@@ -29,8 +29,45 @@ struct OptionText {
     value: Text,
 }
 
+/// `cm_option_Int` there.
+#[repr(C)]
+struct OptionInt {
+    some: bool,
+    value: i64,
+}
+
+/// `Field` there: a cell on a line.
+#[repr(C)]
+struct Field {
+    line: u32,
+    start: u32,
+    end: u32,
+    column: u32,
+}
+
+/// `Table` there, which only CM looks into.
+#[repr(C)]
+struct Handle {
+    _private: [u8; 0],
+}
+
 unsafe extern "C" {
     fn coiman_emmet_expand(before: Text, syntax: i64, on_tab: bool, length: *mut i64) -> OptionText;
+    fn coiman_table_parse(text: Text, delimiter: i64, about: *mut i64) -> *mut Handle;
+    fn coiman_table_text(t: *const Handle) -> Text;
+    fn coiman_table_line_of(t: *const Handle, record: i64) -> OptionInt;
+    fn coiman_table_cells(t: *const Handle, record: i64) -> List<Text>;
+    fn coiman_table_cell_range(t: *const Handle, record: i64, column: i64, place: *mut i64) -> bool;
+    fn coiman_table_first_row_is_header(t: *const Handle) -> bool;
+    fn coiman_table_column_widths(t: *const Handle) -> List<i64>;
+    fn coiman_table_view(t: *const Handle, first: i64, filter: Text, column: i64, descending: bool) -> List<u32>;
+    fn coiman_table_detect_delimiter(text: Text, extension: Text) -> i64;
+    fn coiman_table_quote_cell(value: Text, delimiter: i64) -> Text;
+    fn coiman_table_colored_fields(text: Text, delimiter: i64) -> List<Field>;
+    #[allow(non_snake_case)]
+    fn Table_free(t: *mut Handle);
+    fn coiman_list_UInt32_free(list: List<u32>);
+    fn coiman_list_Field_free(list: List<Field>);
     fn coiman_css_colors(text: Text) -> List<f64>;
     fn coiman_css_colors_for(extension: Text, text: Text) -> List<f64>;
     fn coiman_css_color_at(text: Text, pos: i64) -> List<f64>;
@@ -263,6 +300,103 @@ pub fn css_from_oklch([l, c, h]: [f64; 3]) -> Result<[f64; 3], String> {
 /// WCAG's contrast ratio of a color laid over an opaque one.
 pub fn css_contrast([r, g, b]: [f64; 3], alpha: f64, [on_r, on_g, on_b]: [f64; 3]) -> Result<f64, String> {
     call(|| unsafe { coiman_css_contrast(r, g, b, alpha, on_r, on_g, on_b) })
+}
+
+/// A CSV file that CM has read, with `coiman_core::data::table::Table` around it.
+#[derive(Debug)]
+pub struct Table {
+    handle: *mut Handle,
+    pub records: usize,
+    pub columns: usize,
+    pub uneven: usize,
+    pub unclosed_quote: bool,
+}
+
+// SAFETY: nothing in CM changes a table once it is read, and CM counts references for all threads.
+unsafe impl Send for Table {}
+unsafe impl Sync for Table {}
+
+impl Drop for Table {
+    fn drop(&mut self) {
+        // SAFETY: CM made it, and nothing uses it after this.
+        unsafe { Table_free(self.handle) }
+    }
+}
+
+/// A line's number, and its fields as (first char, last char, column).
+pub type ColoredLine = (usize, Vec<(usize, usize, usize)>);
+
+// SAFETY, for all of these: `self.handle` is there until `drop`, and CM copies the texts that it gets.
+impl Table {
+    pub fn parse(text: &str, delimiter: u8) -> Result<Self, String> {
+        let mut about = [0_i64; 4];
+        let handle = call(|| unsafe { coiman_table_parse(given(text), delimiter.into(), about.as_mut_ptr()) })?;
+        let [records, columns, uneven, unclosed] = about.map(|n| n as usize);
+        Ok(Self { handle, records, columns, uneven, unclosed_quote: unclosed == 1 })
+    }
+
+    /// A copy of the file's text.
+    pub fn text(&self) -> Result<String, String> {
+        Ok(taken(call(|| unsafe { coiman_table_text(self.handle) })?))
+    }
+
+    pub fn line_of(&self, record: usize) -> Result<Option<usize>, String> {
+        let line = call(|| unsafe { coiman_table_line_of(self.handle, record as i64) })?;
+        Ok(line.some.then_some(line.value as usize))
+    }
+
+    pub fn cells(&self, record: usize) -> Result<Vec<String>, String> {
+        texts(|| unsafe { coiman_table_cells(self.handle, record as i64) })
+    }
+
+    pub fn cell_range(&self, record: usize, column: usize) -> Result<Option<(usize, usize)>, String> {
+        let mut place = [0_i64; 2];
+        let found =
+            call(|| unsafe { coiman_table_cell_range(self.handle, record as i64, column as i64, place.as_mut_ptr()) })?;
+        Ok(found.then_some((place[0] as usize, place[1] as usize)))
+    }
+
+    pub fn first_row_is_header(&self) -> Result<bool, String> {
+        call(|| unsafe { coiman_table_first_row_is_header(self.handle) })
+    }
+
+    pub fn column_widths(&self) -> Result<Vec<usize>, String> {
+        Ok(ints(|| unsafe { coiman_table_column_widths(self.handle) })?.into_iter().map(|w| w as usize).collect())
+    }
+
+    pub fn view(&self, first: usize, filter: &str, sort: Option<(usize, bool)>) -> Result<Vec<u32>, String> {
+        let (column, descending) = sort.map_or((-1, false), |(column, descending)| (column as i64, descending));
+        let list = call(|| unsafe { coiman_table_view(self.handle, first as i64, given(filter), column, descending) })?;
+        // SAFETY: as in `floats`.
+        unsafe {
+            let copy = items(&list).to_vec();
+            coiman_list_UInt32_free(list);
+            Ok(copy)
+        }
+    }
+}
+
+/// The delimiter that splits the first lines of a file most evenly.
+pub fn table_detect_delimiter(text: &str, extension: &str) -> Result<u8, String> {
+    Ok(call(|| unsafe { coiman_table_detect_delimiter(given(text), given(extension)) })? as u8)
+}
+
+/// A value as it is written in a cell.
+pub fn table_quote_cell(value: &str, delimiter: u8) -> Result<String, String> {
+    Ok(taken(call(|| unsafe { coiman_table_quote_cell(given(value), delimiter.into()) })?))
+}
+
+/// Each line's fields, for coloring.
+pub fn table_colored_fields(text: &str, delimiter: u8) -> Result<Vec<ColoredLine>, String> {
+    let list = call(|| unsafe { coiman_table_colored_fields(given(text), delimiter.into()) })?;
+    // SAFETY: as in `floats`.
+    unsafe {
+        let field = |f: &Field| (f.start as usize, f.end as usize, f.column as usize);
+        let lines = items(&list).chunk_by(|a, b| a.line == b.line);
+        let copy = lines.map(|line| (line[0].line as usize, line.iter().map(field).collect())).collect();
+        coiman_list_Field_free(list);
+        Ok(copy)
+    }
 }
 
 #[cfg(test)]

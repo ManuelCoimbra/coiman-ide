@@ -2,7 +2,7 @@
 //! text is kept, and its cells are read when they're needed.
 
 use std::cmp::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const DELIMITERS: [u8; 4] = *b",;\t|";
 /// Records looked at for column widths.
@@ -26,8 +26,8 @@ fn count_on_line(line: &str, delimiter: u8) -> usize {
     count
 }
 
-/// The delimiter that splits the first lines most evenly.
-pub fn detect_delimiter(text: &str, extension: &str) -> u8 {
+/// `detect_delimiter`, without CM.
+pub fn detect_delimiter_in_rust(text: &str, extension: &str) -> u8 {
     if matches!(extension, "tsv" | "tab") {
         return b'\t';
     }
@@ -54,9 +54,9 @@ pub fn delimiter_name(delimiter: u8) -> &'static str {
     }
 }
 
-/// A CSV file's records.
+/// `Table`, without CM.
 #[derive(Debug)]
-pub struct Table {
+pub struct TableInRust {
     text: Arc<str>,
     pub delimiter: u8,
     /// Byte ranges of the records.
@@ -71,7 +71,7 @@ pub struct Table {
     pub unclosed_quote: bool,
 }
 
-impl Table {
+impl TableInRust {
     pub fn parse(text: impl Into<Arc<str>>, delimiter: u8) -> Self {
         let text: Arc<str> = text.into();
         let bytes = text.as_bytes();
@@ -171,13 +171,13 @@ impl Table {
     /// cell, ignoring case, and sorted by a column if asked.
     pub fn view(&self, first: usize, filter: &str, sort: Option<(usize, bool)>) -> Vec<u32> {
         let needle = filter.trim().to_lowercase();
-        // A quote in a cell is written twice, so the record's text says nothing then.
-        let direct = !needle.contains('"');
         let mut kept: Vec<u32> = (first..self.records())
             .filter(|r| {
                 needle.is_empty() || {
                     let (a, b) = self.ranges[*r];
-                    (!direct || self.text[a..b].to_lowercase().contains(&needle))
+                    let record = &self.text[a..b];
+                    // A cell isn't written as it reads if there are quotes.
+                    (record.contains('"') || record.to_lowercase().contains(&needle))
                         && self.cells(*r).iter().any(|c| c.to_lowercase().contains(&needle))
                 }
             })
@@ -250,8 +250,8 @@ fn split_record(record: &str, delimiter: u8) -> Vec<String> {
     out
 }
 
-/// A value as it's written in a cell: quoted if it has to be.
-pub fn quote_cell(value: &str, delimiter: u8) -> String {
+/// `quote_cell`, without CM.
+pub fn quote_cell_in_rust(value: &str, delimiter: u8) -> String {
     let needs = value.bytes().any(|b| b == delimiter || matches!(b, b'"' | b'\n' | b'\r'));
     if needs { format!("\"{}\"", value.replace('"', "\"\"")) } else { value.to_owned() }
 }
@@ -259,9 +259,8 @@ pub fn quote_cell(value: &str, delimiter: u8) -> String {
 /// A line's number, and its fields as (first char, last char, column).
 pub type ColoredLine = (usize, Vec<(usize, usize, usize)>);
 
-/// For coloring: each line's fields as char ranges with their column, following a
-/// quoted cell across lines so what comes after it keeps its column.
-pub fn colored_fields(text: &str, delimiter: u8) -> Vec<ColoredLine> {
+/// `colored_fields`, without CM.
+pub fn colored_fields_in_rust(text: &str, delimiter: u8) -> Vec<ColoredLine> {
     let (mut quoted, mut column) = (false, 0);
     let mut out = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -303,12 +302,180 @@ pub fn field_ranges(line: &str, delimiter: u8) -> Vec<(usize, usize)> {
     out
 }
 
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// What the app calls. With the feature `cm` it is the code in `crates/coiman-cm/cm/table.cm`, and what is
+// above stands in if that fails.
+
+/// A CSV file's records.
+#[derive(Debug)]
+pub struct Table {
+    pub delimiter: u8,
+    records: usize,
+    /// The most fields in a record.
+    pub columns: usize,
+    /// Records with a different number of fields than the first.
+    pub uneven: usize,
+    /// The text ends inside a quote, so the last record may have swallowed others.
+    pub unclosed_quote: bool,
+    #[cfg(feature = "cm")]
+    in_cm: Option<coiman_cm::Table>,
+    /// Read only when CM fails, or without it.
+    in_rust: OnceLock<TableInRust>,
+}
+
+/// Asks CM for a table, and if that fails, the one in Rust.
+macro_rules! ask {
+    ($table:expr, $name:ident($($argument:expr),*)) => {{
+        let in_rust = || $table.in_rust().$name($($argument),*);
+        #[cfg(feature = "cm")]
+        if let Some(table) = &$table.in_cm {
+            return crate::in_cm::or_in_rust("Tables", table.$name($($argument),*), in_rust);
+        }
+        in_rust()
+    }};
+}
+
+impl Table {
+    pub fn parse(text: &str, delimiter: u8) -> Self {
+        let in_rust = || {
+            let table = TableInRust::parse(text, delimiter);
+            Self {
+                delimiter,
+                records: table.records(),
+                columns: table.columns,
+                uneven: table.uneven,
+                unclosed_quote: table.unclosed_quote,
+                #[cfg(feature = "cm")]
+                in_cm: None,
+                in_rust: table.into(),
+            }
+        };
+        #[cfg(feature = "cm")]
+        {
+            let in_cm = coiman_cm::Table::parse(text, delimiter).map(|table| Self {
+                delimiter,
+                records: table.records,
+                columns: table.columns,
+                uneven: table.uneven,
+                unclosed_quote: table.unclosed_quote,
+                in_cm: Some(table),
+                in_rust: OnceLock::new(),
+            });
+            crate::in_cm::or_in_rust("Tables", in_cm, in_rust)
+        }
+        #[cfg(not(feature = "cm"))]
+        in_rust()
+    }
+
+    fn in_rust(&self) -> &TableInRust {
+        self.in_rust.get_or_init(|| {
+            #[cfg(feature = "cm")]
+            let text = self.in_cm.as_ref().and_then(|table| table.text().ok()).unwrap_or_default();
+            #[cfg(not(feature = "cm"))]
+            let text = String::new();
+            TableInRust::parse(text, self.delimiter)
+        })
+    }
+
+    /// All records, the first row included.
+    pub fn records(&self) -> usize {
+        self.records
+    }
+
+    pub fn line_of(&self, record: usize) -> Option<usize> {
+        ask!(self, line_of(record))
+    }
+
+    /// A record's fields, unquoted.
+    pub fn cells(&self, record: usize) -> Vec<String> {
+        ask!(self, cells(record))
+    }
+
+    /// Where a cell is in the text, in bytes, quotes included.
+    pub fn cell_range(&self, record: usize, column: usize) -> Option<(usize, usize)> {
+        ask!(self, cell_range(record, column))
+    }
+
+    /// Whether the first record reads as column names: none of it is a number,
+    /// and there's something for it to name.
+    pub fn first_row_is_header(&self) -> bool {
+        ask!(self, first_row_is_header())
+    }
+
+    /// Widths in characters that suit each column, from the first and last records.
+    pub fn column_widths(&self) -> Vec<usize> {
+        ask!(self, column_widths())
+    }
+
+    /// The records to show, in order: those from `first` on that have `filter` in a
+    /// cell, ignoring case, and sorted by a column if asked.
+    pub fn view(&self, first: usize, filter: &str, sort: Option<(usize, bool)>) -> Vec<u32> {
+        ask!(self, view(first, filter, sort))
+    }
+}
+
+/// The delimiter that splits the first lines most evenly.
+pub fn detect_delimiter(text: &str, extension: &str) -> u8 {
+    let in_rust = || detect_delimiter_in_rust(text, extension);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust(
+        "Tables",
+        coiman_cm::table_detect_delimiter(first_lines(text), extension),
+        in_rust,
+    );
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// The text up to the 50th line that isn't blank, which is all that is looked at for the
+/// delimiter: CM copies what it is given.
+#[cfg(feature = "cm")]
+fn first_lines(text: &str) -> &str {
+    let mut lines = text.split_inclusive('\n').scan(0, |end, line| {
+        *end += line.len();
+        Some((*end, line))
+    });
+    let end = lines.by_ref().filter(|(_, line)| !line.trim().is_empty()).nth(49);
+    end.map_or(text, |(end, _)| &text[..end])
+}
+
+/// A value as it's written in a cell: quoted if it has to be.
+pub fn quote_cell(value: &str, delimiter: u8) -> String {
+    let in_rust = || quote_cell_in_rust(value, delimiter);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("Tables", coiman_cm::table_quote_cell(value, delimiter), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+/// For coloring: each line's fields as char ranges with their column, following a
+/// quoted cell across lines so what comes after it keeps its column.
+pub fn colored_fields(text: &str, delimiter: u8) -> Vec<ColoredLine> {
+    let in_rust = || colored_fields_in_rust(text, delimiter);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("Tables", coiman_cm::table_colored_fields(text, delimiter), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn table(text: &str) -> Table {
         Table::parse(text, b',')
+    }
+
+    #[cfg(feature = "cm")]
+    #[test]
+    fn rust_reads_a_table_when_cm_fails() {
+        let table = table("a,b\n1,2\n");
+        assert!(table.in_cm.is_some() && table.in_rust.get().is_none());
+        assert_eq!(table.in_rust().cells(1), ["1", "2"]);
+        // A place in the file that CM can't have.
+        assert!(table.in_cm.as_ref().unwrap().view(usize::MAX, "", Some((usize::MAX - 1, false))).is_err());
+        assert_eq!(table.view(0, "2", None), [1]);
     }
 
     #[test]
@@ -387,6 +554,13 @@ mod tests {
     }
 
     #[test]
+    fn filters_by_what_a_cell_reads() {
+        let t = TableInRust::parse("a\"b\"\n\"a\"\"b\"\na,b\n", b',');
+        assert_eq!(t.view(0, "ab", None), [0]);
+        assert_eq!(t.view(0, "a\"b", None), [1]);
+    }
+
+    #[test]
     fn filters_ignoring_case() {
         let t = table("h,i\nApple,1\npear,2\nPINEAPPLE,3\n");
         assert_eq!(t.view(1, "", None), [1, 2, 3]);
@@ -433,7 +607,7 @@ mod tests {
         for i in 0..1_000_000 {
             text.push_str(&format!("{i},name{i},{}\n", i % 97));
         }
-        let t = Table::parse(text, b',');
+        let t = Table::parse(&text, b',');
         assert_eq!(t.records(), 1_000_001);
         assert_eq!(t.cells(1_000_000)[1], "name999999");
         assert_eq!(t.view(1, "", Some((2, true))).len(), 1_000_000);

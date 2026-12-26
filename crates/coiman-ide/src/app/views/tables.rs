@@ -189,7 +189,7 @@ impl CodeApp {
             let wake = repaint(ui.ctx());
             std::thread::spawn(move || {
                 let delimiter = table::detect_delimiter(&text, &ext);
-                let _ = tx.send(Table::parse(text, delimiter));
+                let _ = tx.send(Table::parse(&text, delimiter));
                 wake();
             });
             view.parsing = Some((version, rx));

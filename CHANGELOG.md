@@ -10,11 +10,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Emmet runs on code written in CM**, a language of its own project. It does the same as before, and if it ever fails, the version in Rust
   takes over. Building Coiman needs nothing new.
 - **So does reading CSS**: the colors shown in all files, the color picker, how specific a selector is, and font names.
+- **And CSV and TSV files as tables.** A long one is filtered and sorted a little faster, and read a little slower: 1,000,000 rows take 0.08 s.
 
 ### Fixed
 
 - **Typing in a long page or script with many `style="…"` or `fontFamily`** no longer waits for the font names. Finding them took 18 ms in a
   page with 1,000 such lines and 30 ms in a script with 4,000, after each key. It takes 5 ms now.
+- **The filter of a table finds cells with a quote in the middle**: `a"b"` reads `ab`, and typing `ab` did not find it.
 
 ## [0.11.3] - 2026-12-26
 

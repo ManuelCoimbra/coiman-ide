@@ -108,5 +108,9 @@ name = "css_speed"
 required-features = ["cm"]
 
 [[example]]
+name = "table_speed"
+required-features = ["cm"]
+
+[[example]]
 name = "emmet_speed"
 required-features = ["cm"]

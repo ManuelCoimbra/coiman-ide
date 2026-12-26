@@ -527,6 +527,65 @@ All that runs after a key in a style sheet of 9,000 lines takes 12 ms, and 10 ms
 | Android ARM64 | A shorter comparison and a panic, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS, both processors | The C code compiles. Not linked or run |
 
+## DEC-024. Coiman uses CSV tables in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The third component after Emmet (DEC-022) and CSS (DEC-023), and the first that Rust keeps hold of: a table stays in CM as long as its file is shown.
+The app draws it while another thread filters or sorts it. In the trial (DEC-018) filtering and sorting took up to three times as long as in Rust, so
+they had to become faster first.
+
+### Decision
+Coiman reads CSV and TSV files with `cm/table.cm` in `crates/coiman-cm`, with the same log and the same way back as DEC-022 describes.
+
+- In CM: the delimiter, the records, their cells and where they are, whether the first row is a header, widths, filter and order, writing a cell,
+  and the colors of the columns.
+- Only in Rust: the names of delimiters and file types, and the fields of one line, which are asked for each line that is drawn.
+- The way back: if a call fails, Rust gets the text back from CM, reads the table itself once, and answers. So a file is not in memory twice for it.
+- For the delimiter CM gets only the lines that it looks at. It copies the texts that it is given.
+- Tests: `crates/coiman-core/tests/table_in_cm.rs`, in which both versions get the same files, also with four threads at one table.
+
+### Alternatives considered
+- Making the table in Rust too for each file, to have it if CM fails: twice the memory for what is not expected.
+- Giving Rust the places of all records, with CM only reading: then the filter and the order, which are most of the work, would stay in Rust.
+
+### Rationale
+In milliseconds for 1,000,000 rows (25.5 MB), `cargo run --release -p coiman-core --example table_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| Read the file | 61 | 84 | 38 |
+| Cells of the 50 rows on the screen | 0.01 | 0.01 | 0.01 |
+| Widths of the columns | 0.8 | 0.1 | 0.3 |
+| Filter | 113 | 37 | 69 |
+| Filter with a quote | 328 | 79 | 71 |
+| Sort by numbers | 491 | 186 | 247 |
+| Sort by words | 472 | 214 | 233 |
+| Colors of the first MB | 10 | 3 | 3 |
+| Memory for the table, in MB | | 48 | 43 |
+
+The trial was measured on another day, when Rust took 43 ms to read the file, 42 to filter, 242 and 273 to sort. What made the difference: the filter
+looks at bytes, and reads cells only where these cannot tell. Sorting reads one cell of a record instead of all. Widths are counted without making cells.
+
+Reading takes twice as long as in Rust, about 3 ms for each MB. CM copies the text, checks it and copies it again as bytes. It happens away from the
+interface, once after each change while the table is shown.
+
+### Consequences
+- A change to `data/table.rs` goes into both versions.
+- The C code grows from 18,700 to 21,300 lines, and what it adds to the program from 325 to 370 KB.
+- Found on the way: Coiman's filter missed a cell with a quote in the middle, such as `a"b"`, which reads `ab`. Repaired in Rust too.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, checks of threads and memory by GCC, and the app with CM as it is and broken on purpose |
+| Windows x64 | The comparison, threads and a panic, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -562,3 +621,4 @@ All that runs after a key in a style sheet of 9,000 lines takes 12 ms, and 10 ms
 | 2026-12-26 | Added DEC-021, approved: simple colors, HTML help and the project tree in CM as trials |
 | 2026-12-26 | Added DEC-022, approved for the development branch: Coiman uses Emmet in CM |
 | 2026-12-26 | Added DEC-023, approved for the development branch: Coiman uses CSS in CM |
+| 2026-12-26 | Added DEC-024, approved for the development branch: Coiman uses CSV tables in CM |

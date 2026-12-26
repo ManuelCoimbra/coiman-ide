@@ -29,6 +29,15 @@ extern "C" {
 typedef struct { const char *ptr; int64_t len; void *owner; } cm_text;
 #endif
 
+typedef struct Table Table;
+typedef struct Field Field;
+struct Field {
+    uint32_t line;
+    uint32_t start;
+    uint32_t end;
+    uint32_t column;
+};
+
 #ifndef cm_option_String_type
 #define cm_option_String_type
 typedef struct { bool some; cm_text value; } cm_option_String;
@@ -44,6 +53,18 @@ typedef struct { const int64_t *ptr; int64_t len; void *owner; } cm_list_Int;
 #ifndef cm_list_String_type
 #define cm_list_String_type
 typedef struct { const cm_text *ptr; int64_t len; void *owner; } cm_list_String;
+#endif
+#ifndef cm_option_Int_type
+#define cm_option_Int_type
+typedef struct { bool some; int64_t value; } cm_option_Int;
+#endif
+#ifndef cm_list_UInt32_type
+#define cm_list_UInt32_type
+typedef struct { const uint32_t *ptr; int64_t len; void *owner; } cm_list_UInt32;
+#endif
+#ifndef cm_list_Field_type
+#define cm_list_Field_type
+typedef struct { const Field *ptr; int64_t len; void *owner; } cm_list_Field;
 #endif
 
 cm_option_String coiman_emmet_expand(cm_text before, int64_t syntax, bool on_tab, int64_t *length);
@@ -61,10 +82,24 @@ int64_t coiman_css_gamut(double r, double g, double b);
 void coiman_css_oklch(double r, double g, double b, double *out);
 void coiman_css_from_oklch(double l, double c, double h, double *out);
 double coiman_css_contrast(double r, double g, double b, double alpha, double on_r, double on_g, double on_b);
+Table *coiman_table_parse(cm_text text, int64_t delimiter, int64_t *about);
+cm_text coiman_table_text(const Table *t);
+cm_option_Int coiman_table_line_of(const Table *t, int64_t record);
+cm_list_String coiman_table_cells(const Table *t, int64_t record);
+bool coiman_table_cell_range(const Table *t, int64_t record, int64_t column, int64_t *place);
+bool coiman_table_first_row_is_header(const Table *t);
+cm_list_Int coiman_table_column_widths(const Table *t);
+cm_list_UInt32 coiman_table_view(const Table *t, int64_t first, cm_text filter, int64_t column, bool descending);
+int64_t coiman_table_detect_delimiter(cm_text text, cm_text extension);
+cm_text coiman_table_quote_cell(cm_text value, int64_t delimiter);
+cm_list_Field coiman_table_colored_fields(cm_text text, int64_t delimiter);
+void Table_free(Table *value);
 void coiman_text_free(cm_text text);
 void coiman_list_Float_free(cm_list_Float list);
 void coiman_list_Int_free(cm_list_Int list);
 void coiman_list_String_free(cm_list_String list);
+void coiman_list_UInt32_free(cm_list_UInt32 list);
+void coiman_list_Field_free(cm_list_Field list);
 void coiman_catch_panics(void);
 cm_text coiman_take_panic(void);
 

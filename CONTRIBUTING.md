@@ -61,7 +61,7 @@ Two things keep it smaller from the start:
   crate only draws and wires. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) lists the areas.
 - A new feature in the app is a file under `crates/coiman-ide/src/app/<area>/` adding methods to
   `CodeApp`, declared in that area's `mod.rs` and in the `use` list in `app/mod.rs`.
-- Emmet and `language/css.rs` are written twice, in Rust and in CM, and a change goes into both:
+- Emmet, `language/css.rs` and `data/table.rs` are written twice, in Rust and in CM, and a change goes into both:
   [crates/coiman-cm/README.md](crates/coiman-cm/README.md) says how. Building Coiman needs no CM.
 - Anything beyond editing is an extension: a WebAssembly plugin in
   `plugins/extensions/<name>/`, in a pack (`crates/coiman-core/src/packs.rs`). If the plugin

@@ -1,7 +1,9 @@
 # cm-table
 
 CSV and TSV files as a table, written in CM and called from Rust ([DEC-018](../../docs/cm-integration/DECISIONS.md)). It asks how CM does
-with large files, and with a component that has many functions instead of one. Coiman does not use it.
+with large files, and with a component that has many functions instead of one.
+**Coiman uses it now** ([DEC-024](../../docs/cm-integration/DECISIONS.md)), made faster: changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|

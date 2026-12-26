@@ -5,6 +5,8 @@ import css_color
 import css_fonts
 import css_sheet
 import emmet.{Syntax, expand}
+import table.{Field, Table}
+import table
 
 // What takes the place of the abbreviation that `before` ends with, and at `length` how many characters it replaces. `syntax` is
 // 0 for HTML, 1 for JSX and 2 for CSS.
@@ -129,3 +131,52 @@ fn coiman_css_from_oklch(l: Float, c: Float, h: Float, out: *Float) {
 fn coiman_css_contrast(r: Float, g: Float, b: Float, alpha: Float, on_r: Float, on_g: Float, on_b: Float) -> Float {
     made(r, g, b, alpha, 0).contrast(made(on_r, on_g, on_b, 1.0, 0))
 }
+
+// ---- tables ----
+
+// The four numbers of `about` are how many records and columns there are, how many records are uneven, and 1 for a quote that
+// is not closed.
+@export("C")
+fn coiman_table_parse(text: String, delimiter: Int, about: *Int) -> Table {
+    let t = Table.parse(text, delimiter)
+    about.write([t.records(), t.columns, t.uneven, if t.unclosed_quote { 1 } else { 0 }])
+    t
+}
+
+@export("C")
+fn coiman_table_text(t: Table) -> String { t.text }
+
+@export("C")
+fn coiman_table_line_of(t: Table, record: Int) -> Option<Int> { t.line_of(record) }
+
+@export("C")
+fn coiman_table_cells(t: Table, record: Int) -> String[] { t.cells(record) }
+
+// Whether there is such a cell. `place` gets where it starts and ends.
+@export("C")
+fn coiman_table_cell_range(t: Table, record: Int, column: Int, place: *Int) -> Bool {
+    let Some((start, end)) = t.cell_range(record, column) else { return false }
+    place.write([start, end])
+    true
+}
+
+@export("C")
+fn coiman_table_first_row_is_header(t: Table) -> Bool { t.first_row_is_header() }
+
+@export("C")
+fn coiman_table_column_widths(t: Table) -> Int[] { t.column_widths() }
+
+// Not sorted if `column` is -1.
+@export("C")
+fn coiman_table_view(t: Table, first: Int, filter: String, column: Int, descending: Bool) -> UInt32[] {
+    t.view(first, filter, if column < 0 { None } else { Some((column, descending)) })
+}
+
+@export("C")
+fn coiman_table_detect_delimiter(text: String, extension: String) -> Int { table.detect_delimiter(text, extension) }
+
+@export("C")
+fn coiman_table_quote_cell(value: String, delimiter: Int) -> String { table.quote_cell(value, delimiter) }
+
+@export("C")
+fn coiman_table_colored_fields(text: String, delimiter: Int) -> Field[] { table.colored_fields(text, delimiter) }

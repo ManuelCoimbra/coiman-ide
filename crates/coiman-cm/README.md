@@ -1,7 +1,8 @@
 # coiman-cm
 
 The components of Coiman that are written in [CM](https://github.com/ManuelCoimbra/cm-language). So far Emmet
-([DEC-022](../../docs/cm-integration/DECISIONS.md)), and the colors, fonts and selectors of CSS (DEC-023).
+([DEC-022](../../docs/cm-integration/DECISIONS.md)), the colors, fonts and selectors of CSS (DEC-023),
+and CSV tables (DEC-024).
 
 | Path | Contents |
 |---|---|
@@ -10,6 +11,7 @@ The components of Coiman that are written in [CM](https://github.com/ManuelCoimb
 | `cm/css_sheet.cm` | Reading a style sheet, and how specific selectors are, with tests |
 | `cm/css_color.cm`, `cm/css_names.cm` | Colors, with tests |
 | `cm/css_fonts.cm` | Font families, with tests |
+| `cm/table.cm` | CSV and TSV files as tables, with tests |
 | `generated/coiman.c` | The C that CM makes of them. Not edited by hand |
 | `cm-version` | The CM it was made with |
 | `build.rs`, `src/lib.rs` | Compiles the C, and gives Rust safe functions |
@@ -18,7 +20,7 @@ Building Coiman needs no CM. The C is compiled like the grammars of tree-sitter,
 
 ## To change something
 
-1. Change `cm/`, and the version in Rust the same way: `editor/emmet.rs` or `language/css.rs` in `crates/coiman-core/src`.
+1. Change `cm/`, and the version in Rust the same way: `editor/emmet.rs`, `language/css.rs` or `data/table.rs` in `crates/coiman-core/src`.
 2. Build CM in the version of `cm-version`, from its repository.
 3. Run this. It also checks the format of the CM code and runs its tests:
 
@@ -50,7 +52,17 @@ Microseconds for one call on Linux x64 with CM 0.24.7: `cargo run --release -p c
 | Colors of 4,000 lines of Rust | 450 | 440 |
 | Font names of 9,000 lines of CSS | 2,700 | 2,500 |
 
-Coiman's target for a key is 4,000. The C code adds about 325 KB to the program and about 6 seconds to a build from nothing.
+Milliseconds for a CSV file of 1,000,000 rows (25.5 MB) with CM 0.24.8: `cargo run --release -p coiman-core --example table_speed`.
+
+| | CM | Rust |
+|---|---|---|
+| Read the file | 84 | 38 |
+| Filter | 37 | 69 |
+| Sort by numbers | 186 | 247 |
+| Sort by words | 214 | 233 |
+| Colors of 1 MB, after each change of the text | 3 | 3 |
+
+Coiman's target for a key is 4 ms. The C code adds about 370 KB to the program and about 6 seconds to a build from nothing.
 
 In a library CM counts references for several threads, which costs about 5 ns each. In code that runs for every character, use `c.text` and the
 like where they are, and do not give them a name of their own with `let`.

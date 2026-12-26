@@ -60,6 +60,8 @@ mod snapshots_extension;
 mod sql_compare_extension;
 mod sql_extension;
 mod status_extension;
+#[cfg(feature = "cm")]
+mod table_in_cm;
 mod terminal_extension;
 mod testing_extras_extension;
 mod trust;

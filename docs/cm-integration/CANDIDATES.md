@@ -28,7 +28,7 @@ The interface, `coiman-ide`, is not part of this. It is built on `egui`, and wou
 | | Component | Lines | Tests | Why, or why not yet |
 |---|---|---|---|---|
 | 1 | Emmet, `editor/emmet.rs` | 776 | 10 | In use (DEC-022): [coiman-cm](../../crates/coiman-cm/README.md). One function: an abbreviation in, a snippet out |
-| 2 | Tables, `data/table.rs` | 303 | 13 | Done as a trial (DEC-018): [cm-table](../../experiments/cm-table/README.md). CSV of any size: a good test of speed with large files |
+| 2 | Tables, `data/table.rs` | 303 | 13 | In use (DEC-024): [coiman-cm](../../crates/coiman-cm/README.md). CSV of any size: a good test of speed with large files |
 | 3 | Stack traces, `launch/stacktrace.rs` | 430 | 13 | Done as a trial (DEC-019), without finding the files: [cm-launch](../../experiments/cm-launch/README.md). Uses regular expressions, and tests those of CM with real texts |
 | 4 | Debug output, `launch/dbgout.rs` | 403 | 11 | Done in the same trial. Lines in, entries out |
 | 5 | CSS colors, fonts and selectors, `language/css.rs` | 1,239 | 15 | In use (DEC-023): [coiman-cm](../../crates/coiman-cm/README.md). The largest that needs nothing, and the first with much calculating |

@@ -159,7 +159,7 @@ fn in_threads() {
         .map(|n| {
             std::thread::spawn(move || {
                 let text: String = (0..2_000).map(|i| format!("{},n{i},{}\n", (i * 7 + n) % 1_000, i % 13)).collect();
-                (cm::Table::parse(&text, b','), rust::Table::parse(text, b','))
+                (cm::Table::parse(&text, b','), rust::Table::parse(&text, b','))
             })
         })
         .collect();
