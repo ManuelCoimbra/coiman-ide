@@ -89,6 +89,9 @@ The first one is Vim mode, as a trial that Coiman does not use: DEC-016. The sec
 
 This phase starts only after an explicit decision. It includes CI, packaging, platform compatibility, installation documentation and a rollback plan.
 
+It has started with Emmet, on the development branch: [DEC-022](DECISIONS.md#dec-022-coiman-uses-emmet-in-cm). CI and packaging need no change, since the
+C code is in the repository and is built like the grammars. It ends for Emmet when real Windows and Android devices were tried.
+
 ## Phase 7. Review
 
 Review decisions, risks, costs and benefits. Integration may continue, remain limited to selected components or be suspended.

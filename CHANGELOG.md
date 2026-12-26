@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Emmet runs on code written in CM**, a language of its own project. It does the same as before, and if it ever fails, the version in Rust
+  takes over. Building Coiman needs nothing new.
+
 ## [0.11.3] - 2026-12-26
 
 ### Fixed

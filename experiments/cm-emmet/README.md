@@ -2,7 +2,9 @@
 
 Emmet, the short forms that Tab grows into HTML and CSS (`ul>li.item$*3`, `m10-20`), written in CM and called from Rust
 ([DEC-017](../../docs/cm-integration/DECISIONS.md)). It is the first component whose interface is small enough for Coiman to use it as
-it is: the text before the cursor goes in, and a snippet comes out. Coiman does not use it.
+it is: the text before the cursor goes in, and a snippet comes out. 
+**Coiman uses it now** ([DEC-022](../../docs/cm-integration/DECISIONS.md)): changes go into
+[`crates/coiman-cm`](../../crates/coiman-cm/README.md). This is the trial as it was measured.
 
 | Path | Contents |
 |---|---|
@@ -69,5 +71,5 @@ plain data.
 
 ## Limits
 
-- The Rust side needs a CM compiler to build, or the C code that it writes. Coiman's build has neither.
-- Only Linux x64 was tried. Windows, macOS and Android need their own tests before Coiman could use it.
+- The Rust side here needs a CM compiler to build. `crates/coiman-cm` doesn't: the C code is in the repository.
+- Only Linux x64 was tried with this trial. DEC-022 says what was tried since.

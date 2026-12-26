@@ -418,6 +418,55 @@ They finish the part of the list that only reads text, so that what is left are 
 [experiments/cm-colors](../../experiments/cm-colors/README.md), [experiments/cm-html](../../experiments/cm-html/README.md),
 [experiments/cm-tree](../../experiments/cm-tree/README.md)
 
+## DEC-022. Coiman uses Emmet in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+Seven components of Coiman exist in CM as trials (DEC-017 to DEC-021), with the same results as in Rust. The next question was
+[Phase 6](EXECUTION_PLAN.md#phase-6-build-integration): whether Coiman shall use one. Emmet has the smallest interface, one text in and one out,
+and a mistake in it could only insert a wrong snippet, which one undo takes back.
+
+### Decision
+Coiman expands Emmet abbreviations with the CM code in `crates/coiman-cm`, on all of its platforms.
+
+- Build: the C that CM makes is in the repository (`generated/coiman.c`), and `build.rs` compiles it. Building Coiman needs no CM, only the C
+  compiler that the grammars of tree-sitter need already.
+- Changes: whoever changes the CM code runs `scripts/build-cm.py` with the CM version of `cm-version`. A test fails if the C is older than the CM code.
+- Failure: a panic in CM ends only that call. It is written to the log, and the Rust version does the work.
+- Way back: remove `"cm"` from `default` in `crates/coiman-core/Cargo.toml`. Coiman is then built without any CM. The Rust version stays, and tests
+  compare the two.
+- All components in CM go into this one library, since two CM libraries in one program would have some names twice. For the same reason the trials use
+  `coiman-core` without its feature `cm`.
+- Tests: `crates/coiman-core/tests/emmet_in_cm.rs`, `crates/coiman-cm/tests/generated.rs`, and the panic in `crates/coiman-cm/src/lib.rs`.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+- Running the CM compiler in Coiman's build: everyone who builds Coiman would need it.
+- A process of its own (DEC-002): more to pack and to start, for a call of microseconds.
+- Without the Rust version: too early, since real use may still find something.
+
+### Rationale
+It is the smallest step that puts CM into the real product, and it can be taken back by one word.
+
+### Consequences
+- A change to Emmet goes into both versions, until the one in Rust is given up.
+- The repository gets one generated file of 8,759 lines. It is marked as generated for GitHub.
+- A panic in CM leaves the memory of that call in use on Windows and Android. On Linux and macOS it is freed.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, and Coiman's own |
+| Windows x64 | The comparison and the panic, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | A shorter comparison and the panic, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS, both processors | The C code compiles. Not linked or run |
+
+### References
+[crates/coiman-cm](../../crates/coiman-cm/README.md), [experiments/cm-emmet](../../experiments/cm-emmet/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -451,3 +500,4 @@ They finish the part of the list that only reads text, so that what is left are 
 | 2026-12-25 | Added DEC-019, approved: stack traces and `dbg!` in CM as a trial |
 | 2026-12-26 | Added DEC-020, approved: CSS in CM as a trial |
 | 2026-12-26 | Added DEC-021, approved: simple colors, HTML help and the project tree in CM as trials |
+| 2026-12-26 | Added DEC-022, approved for the development branch: Coiman uses Emmet in CM |

@@ -35,6 +35,8 @@ mod data_viewers_extension;
 mod docker_extension;
 mod docs_extension;
 mod embedded_extensions;
+#[cfg(feature = "cm")]
+mod emmet_in_cm;
 mod fetched_maven;
 mod git_graph_extension;
 mod git_tools_extension;

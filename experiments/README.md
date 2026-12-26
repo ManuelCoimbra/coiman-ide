@@ -19,7 +19,7 @@ This directory contains CM proof-of-concept projects related to Coiman IDE.
 | [`baseline/`](baseline/README.md) | Measures Coiman without CM |
 | [`cm-find/`](cm-find/README.md) | The first stage of the pilot (DEC-013): the search of `crates/coiman-core/src/editor/find.rs`, in a process of its own |
 | [`cm-buffer/`](cm-buffer/README.md) | The second stage: the text buffer and undo, called from Rust; and Vim mode, in CM alone |
-| [`cm-emmet/`](cm-emmet/README.md) | Emmet, called from Rust (DEC-017) |
+| [`cm-emmet/`](cm-emmet/README.md) | Emmet, called from Rust (DEC-017). Coiman uses it now, from `crates/coiman-cm` (DEC-022) |
 | [`cm-table/`](cm-table/README.md) | The table of CSV files, called from Rust (DEC-018) |
 | [`cm-launch/`](cm-launch/README.md) | Stack traces and the output of `dbg!`, called from Rust (DEC-019) |
 | [`cm-css/`](cm-css/README.md) | The colors, fonts and selectors of CSS, called from Rust (DEC-020) |

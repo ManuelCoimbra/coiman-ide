@@ -1,5 +1,8 @@
 //! Emmet: short abbreviations that grow into HTML and CSS. The result is a snippet
 //! body (`crate::editor::snippets::prepare` inserts it), with a stop in each empty place.
+//!
+//! It is written twice. The one in CM (`crates/coiman-cm/cm/emmet.cm`) does the work. The one here stands in if that fails, or
+//! if Coiman is built without the feature `cm`. A change goes into both: `crates/coiman-core/tests/emmet_in_cm.rs` compares them.
 
 /// How the text around an abbreviation is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -755,6 +758,36 @@ pub struct Expansion {
 /// `on_tab` also asks that it stands alone at the start of its line or after a
 /// tag, since on Tab a word in running text is far more likely to be just a word.
 pub fn expand(before: &str, syntax: Syntax, on_tab: bool) -> Option<Expansion> {
+    #[cfg(feature = "cm")]
+    {
+        let in_cm = match syntax {
+            Syntax::Html => coiman_cm::EmmetSyntax::Html,
+            Syntax::Jsx => coiman_cm::EmmetSyntax::Jsx,
+            Syntax::Css => coiman_cm::EmmetSyntax::Css,
+        };
+        let found = coiman_cm::emmet_expand(before, in_cm, on_tab);
+        or_in_rust(found.map(|f| f.map(|(length, body)| Expansion { length, body })), before, syntax, on_tab)
+    }
+    #[cfg(not(feature = "cm"))]
+    expand_in_rust(before, syntax, on_tab)
+}
+
+/// What CM found, or if it failed, what Rust finds.
+#[cfg(feature = "cm")]
+fn or_in_rust(
+    in_cm: Result<Option<Expansion>, String>,
+    before: &str,
+    syntax: Syntax,
+    on_tab: bool,
+) -> Option<Expansion> {
+    in_cm.unwrap_or_else(|why| {
+        crate::applog::warn(&format!("Emmet in CM failed, so the one in Rust is used: {why}"));
+        expand_in_rust(before, syntax, on_tab)
+    })
+}
+
+/// `expand`, without CM.
+pub fn expand_in_rust(before: &str, syntax: Syntax, on_tab: bool) -> Option<Expansion> {
     if before.ends_with(char::is_whitespace) || before.is_empty() {
         return None;
     }
@@ -794,6 +827,16 @@ pub fn expand(before: &str, syntax: Syntax, on_tab: bool) -> Option<Expansion> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "cm")]
+    #[test]
+    fn rust_stands_in_when_cm_fails() {
+        let found = or_in_rust(Err("a panic".into()), "ul>li", Syntax::Html, true);
+        assert_eq!(found, expand("ul>li", Syntax::Html, true));
+        assert!(found.is_some());
+        // "Nothing here" is an answer, not a failure.
+        assert_eq!(or_in_rust(Ok(None), "ul>li", Syntax::Html, true), None);
+    }
 
     fn html(a: &str) -> String {
         let (text, _) = crate::language::lsp::convert::expand_snippet(&expand_markup(a, Syntax::Html).unwrap());

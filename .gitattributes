@@ -19,3 +19,7 @@ android/linux/linux text eol=lf
 
 # Other people's code: not counted among this repository's languages.
 patches/** linguist-vendored
+
+# Components in CM, and the C that scripts/build-cm.py makes of them.
+crates/coiman-cm/cm/*.cm text eol=lf
+crates/coiman-cm/generated/* text eol=lf linguist-generated

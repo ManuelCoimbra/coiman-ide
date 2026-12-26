@@ -133,6 +133,7 @@ A Cargo workspace. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the
 crates/
   coiman-core/   everything that needs no UI, tested and benchmarked headlessly
   coiman-ide/    the egui app: the window, its panels and widgets
+  coiman-cm/     components written in CM, as C code that needs no CM to build
   coiman-plugin/ the plugin publisher's tool: keys, components, signing, registries
   coiman-preview/ the page preview, a program of its own (Windows)
   coiman-android/ the shell around the app on Android

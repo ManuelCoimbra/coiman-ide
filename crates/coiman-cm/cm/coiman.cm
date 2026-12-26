@@ -1,0 +1,12 @@
+// What Coiman calls of its components in CM. `src/lib.rs` has the other side.
+
+import emmet.{Syntax, expand}
+
+// What takes the place of the abbreviation that `before` ends with, and at `length` how many characters it replaces. `syntax` is
+// 0 for HTML, 1 for JSX and 2 for CSS.
+@export("C")
+fn coiman_emmet_expand(before: String, syntax: Int, on_tab: Bool, length: *Int) -> Option<String> {
+    let found = expand(before, [Syntax.Html, Syntax.Jsx, Syntax.Css][syntax], on_tab)?
+    length.write([found.length])
+    Some(found.body)
+}

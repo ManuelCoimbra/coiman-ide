@@ -1,0 +1,13 @@
+[package]
+name = "coiman-cm"
+version = "0.11.3"
+edition = "2024"
+description = "The components of Coiman that are written in CM"
+license = "MIT"
+
+[build-dependencies]
+cc = "1"
+
+# For the tests: whether generated/ was made from what is in cm/ now.
+[dev-dependencies]
+sha2 = "0.11"

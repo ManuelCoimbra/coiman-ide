@@ -1,6 +1,6 @@
 # Architecture
 
-Coiman IDE is a Cargo workspace of five crates, and a set of extensions built apart from it.
+Coiman IDE is a Cargo workspace of six crates, and a set of extensions built apart from it.
 Two rules shape it: **everything that can work without a window lives in `coiman-core`**, so it
 is tested and benchmarked headlessly, and the app only draws and wires; and **everything beyond
 editing is an extension** in a pack (see Packs and extensions below), installed only when wanted.
@@ -27,6 +27,12 @@ the root: every area reads settings, and anything may log.
 
 Data files the core compiles in are in `crates/coiman-core/data/`. The plugin API is
 `crates/coiman-core/wit/plugin.wit`.
+
+## `crates/coiman-cm`
+
+The components written in [CM](https://github.com/ManuelCoimbra/cm-language), so far Emmet. `cm/` has their code, `generated/coiman.c` the C made of it,
+and `src/lib.rs` the functions for Rust. The core calls them through its feature `cm`, and has a version in Rust that stands in
+([README](../crates/coiman-cm/README.md)).
 
 ## `crates/coiman-ide`
 
