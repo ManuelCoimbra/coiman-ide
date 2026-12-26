@@ -47,5 +47,5 @@ Coiman's target for a key is 4,000. The C code adds about 130 KB to the program 
 
 ## To add a component
 
-It gets a file in `cm/` and its functions in `cm/coiman.cm`. All go into this one library: two CM libraries in one program would
-have some names twice. It needs a decision in `docs/cm-integration/DECISIONS.md` first.
+It gets a file in `cm/` and its functions in `cm/coiman.cm`. All go into this one library, which has CM's runtime once,
+some 100 KB. It needs a decision in `docs/cm-integration/DECISIONS.md` first.

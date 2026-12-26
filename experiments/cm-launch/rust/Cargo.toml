@@ -6,7 +6,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# Without its own components in CM: two libraries of CM in one program would have some names twice.
+# Without its own components in CM: this compares with the ones in Rust.
 coiman-core = { path = "../../../crates/coiman-core", default-features = false }
 
 [build-dependencies]

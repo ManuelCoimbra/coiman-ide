@@ -6,9 +6,8 @@ fn main() {
     let mut build = cc::Build::new();
     build.file("generated/coiman.c").std("c11").opt_level(2).warnings(false).flag_if_supported("-w");
     let target = |what: &str| std::env::var(format!("CARGO_CFG_TARGET_{what}")).unwrap_or_default();
-    if target("OS") == "macos" || (target("OS") == "linux" && target("ENV") == "gnu") {
-        // With it, a call that CM gave up frees its memory. Elsewhere that memory stays in use: CM can't do it on Windows, and
-        // programs in Rust for Android are linked without a function that it needs.
+    if target("FAMILY").contains("unix") {
+        // With it, a call that CM gave up frees its memory. CM can't do that on Windows, where that memory stays in use.
         build.flag_if_supported("-fexceptions");
     }
     if target("ENV") == "msvc" {

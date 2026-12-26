@@ -439,8 +439,8 @@ Coiman expands Emmet abbreviations with the CM code in `crates/coiman-cm`, on al
 - Failure: a panic in CM ends only that call. It is written to the log, and the Rust version does the work.
 - Way back: remove `"cm"` from `default` in `crates/coiman-core/Cargo.toml`. Coiman is then built without any CM. The Rust version stays, and tests
   compare the two.
-- All components in CM go into this one library, since two CM libraries in one program would have some names twice. For the same reason the trials use
-  `coiman-core` without its feature `cm`.
+- All components in CM go into this one library, so that they share CM's runtime, some 100 KB. The trials use `coiman-core` without its feature `cm`, since they
+  compare with Rust.
 - Tests: `crates/coiman-core/tests/emmet_in_cm.rs`, `crates/coiman-cm/tests/generated.rs`, and the panic in `crates/coiman-cm/src/lib.rs`.
 - Ownership: the owner of Coiman and CM.
 
@@ -454,8 +454,9 @@ It is the smallest step that puts CM into the real product, and it can be taken 
 
 ### Consequences
 - A change to Emmet goes into both versions, until the one in Rust is given up.
-- The repository gets one generated file of 8,759 lines. It is marked as generated for GitHub.
-- A panic in CM leaves the memory of that call in use on Windows and Android. On Linux and macOS it is freed.
+- The repository gets one generated file of about 8,800 lines. It is marked as generated for GitHub.
+- A panic in CM leaves the memory of that call in use on Windows. Elsewhere it is freed, on Android since CM 0.24.7.
+- Two things about CM libraries came up and are repaired in CM 0.24.7: two of them clashed in one program, and that memory on Android.
 
 | Platform | What was tried |
 |---|---|
