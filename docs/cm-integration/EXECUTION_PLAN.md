@@ -83,7 +83,7 @@ Only after the pilot is approved may new candidates be evaluated. EditorConfig i
 
 Each new component requires a record covering scope, interfaces, tests, metrics, risks and ownership.
 
-The first one is Vim mode, as a trial that Coiman does not use: DEC-016. The second is Emmet, also as a trial, called from Rust: DEC-017. The third is the table of CSV files, in the same way: DEC-018. The fourth is stack traces and the output of `dbg!`: DEC-019.
+The first one is Vim mode, as a trial that Coiman does not use: DEC-016. The second is Emmet, also as a trial, called from Rust: DEC-017. The third is the table of CSV files, in the same way: DEC-018. The fourth is stack traces and the output of `dbg!`: DEC-019. The fifth is CSS: DEC-020. The last three that only read text are the simple syntax colors, the help for HTML and the rules of the project tree: DEC-021.
 
 ## Phase 6. Build integration
 

@@ -1,0 +1,84 @@
+// The rules of the project tree as a library: what Rust calls. `rust/src/lib.rs` has the other side.
+
+import files.{ClassKind, Role}
+import files
+import folders.{FolderKind}
+import folders
+import templates.{TEMPLATES}
+
+const FOLDER_KINDS = [
+    FolderKind.Plain, FolderKind.Package, FolderKind.Excluded, FolderKind.Source, FolderKind.Resources, FolderKind.Test, FolderKind.TestResources,
+]
+const CLASS_KINDS = [
+    ClassKind.Class, ClassKind.Struct, ClassKind.Abstract, ClassKind.Interface, ClassKind.Enum, ClassKind.Record, ClassKind.Annotation,
+    ClassKind.Object, ClassKind.Trait, ClassKind.Component, ClassKind.Hook, ClassKind.Page, ClassKind.Route, ClassKind.CssModule,
+]
+
+@export("C")
+fn tree_is_test_folder(name: String) -> Bool { folders.is_test_folder(name) }
+
+@export("C")
+fn tree_is_module_file(name: String) -> Bool { folders.is_module_file(name) }
+
+@export("C")
+fn tree_is_root_package(path: String) -> Bool { folders.is_root_package(path) }
+
+// `is_folder` has a 1 for each of `names` that is a folder. The kind is its place in the list above.
+@export("C")
+fn tree_folder_kind(path: String, names: String[], is_folder: Int[], beside_manifest: Bool) -> Int {
+    let kind = folders.folder_kind(path, names.indexed().map(|n| (n.1, is_folder[n.0] == 1)), beside_manifest)
+    FOLDER_KINDS.position(|k| k == kind).unwrap()
+}
+
+// The place of the type in the list above, or 255, and 256 more if a program starts there, and 512 more if it is a test.
+fn number(role: Role) -> Int {
+    let kind = match role.declares {
+        Some(kind) => CLASS_KINDS.position(|k| k == kind).unwrap()
+        None => 255
+    }
+    kind + (if role.runs { 256 } else { 0 }) + (if role.is_test { 512 } else { 0 })
+}
+
+@export("C")
+fn tree_role_of_name(path: String) -> Int { number(files.role_of_name(path)) }
+
+@export("C")
+fn tree_role(path: String, stem: String, extension: String, text: String, starts: Bool) -> Int { number(files.role_of(path, stem, extension, text, starts)) }
+
+// `kind` is -1 if it is no page.
+@export("C")
+fn tree_web_page(path: String, kind: *Int) -> Option<String> {
+    let Some(page) = files.web_page(path) else {
+        kind.write([-1])
+        return None
+    }
+    kind.write([CLASS_KINDS.position(|k| k == page.kind).unwrap()])
+    page.address
+}
+
+// Two texts for each: the file, and the one above it.
+@export("C")
+fn tree_nested_files(names: String[]) -> String[] { files.nested_files(names) }
+
+@export("C")
+fn tree_hides_extension(name: String) -> Bool { files.hides_extension(name) }
+
+@export("C")
+fn tree_project_badge(name: String, color: *Int) -> String {
+    let (letters, value) = files.project_badge(name)
+    color.write([value])
+    letters
+}
+
+// Four texts for each: the label, what it needs, the extension, and the name if it always has the same.
+@export("C")
+fn tree_templates() -> String[] { TEMPLATES.flat_map(|t| [t.label, t.needs, t.extension, t.fixed_name().unwrap_or("")]) }
+
+@export("C")
+fn tree_template_stem(template: Int, name: String) -> String { TEMPLATES[template].stem_of(name) }
+
+@export("C")
+fn tree_template_file(template: Int, typed: String) -> String { TEMPLATES[template].file_name(typed) }
+
+@export("C")
+fn tree_template_text(template: Int, stem: String, folder: String) -> String { TEMPLATES[template].text(stem, folder) }

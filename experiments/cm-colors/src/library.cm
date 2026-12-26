@@ -1,0 +1,23 @@
+// Simple syntax colors as a library: what Rust calls. `rust/src/lib.rs` has the other side.
+
+import colors.{Kind}
+import colors
+
+// Four numbers for each part with a color: its line, where it starts and ends, and its kind.
+@export("C")
+fn color_tokens(extension: String, text: String) -> Int[] {
+    var out: Int[] = []
+    for t in colors.tokens(extension, text) {
+        out.push(t.line)
+        out.push(t.start)
+        out.push(t.end)
+        out.push(match t.kind {
+            Kind.Comment => 0
+            Kind.Text => 1
+            Kind.Number => 2
+            Kind.Keyword => 3
+            Kind.Operator => 4
+        })
+    }
+    out
+}

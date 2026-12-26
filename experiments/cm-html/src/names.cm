@@ -1,0 +1,207 @@
+// The elements and attributes of HTML, and what goes in them: from the index of the HTML standard, as in
+// `crates/coiman-core/src/language/html_attributes.rs` and `html_complete.rs`.
+
+const NONE: String[] = []
+
+// Without content or an end tag.
+pub const VOID = [
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+]
+
+// What every element takes, with those of RDFa, which `<meta property>` of Open Graph uses.
+pub const GLOBAL = [
+    "about", "datatype", "exportparts", "inlist", "part", "prefix", "property", "resource", "typeof", "vocab", "accesskey",
+    "autocapitalize", "autocorrect", "autofocus", "class", "contenteditable", "dir", "draggable", "enterkeyhint", "hidden",
+    "id", "inert", "inputmode", "is", "itemid", "itemprop", "itemref", "itemscope", "itemtype", "lang", "nonce", "popover",
+    "role", "slot", "spellcheck", "style", "tabindex", "title", "translate", "writingsuggestions", "xmlns",
+]
+
+// What each takes besides.
+pub const ELEMENTS = [
+    ("a", ["href", "target", "download", "ping", "rel", "hreflang", "type", "referrerpolicy"]),
+    ("abbr", NONE),
+    ("address", NONE),
+    ("area", ["alt", "coords", "shape", "href", "target", "download", "ping", "rel", "referrerpolicy"]),
+    ("article", NONE),
+    ("aside", NONE),
+    ("audio", ["src", "crossorigin", "preload", "autoplay", "loop", "muted", "controls"]),
+    ("b", NONE),
+    ("base", ["href", "target"]),
+    ("bdi", NONE),
+    ("bdo", NONE),
+    ("blockquote", ["cite"]),
+    ("body", NONE),
+    ("br", NONE),
+    ("button", ["command", "commandfor", "disabled", "form", "formaction", "formenctype", "formmethod", "formnovalidate", "formtarget", "name", "popovertarget", "popovertargetaction", "type", "value"]),
+    ("canvas", ["width", "height"]),
+    ("caption", NONE),
+    ("cite", NONE),
+    ("code", NONE),
+    ("col", ["span"]),
+    ("colgroup", ["span"]),
+    ("data", ["value"]),
+    ("datalist", NONE),
+    ("dd", NONE),
+    ("del", ["cite", "datetime"]),
+    ("details", ["name", "open"]),
+    ("dfn", NONE),
+    ("dialog", ["open", "closedby"]),
+    ("div", NONE),
+    ("dl", NONE),
+    ("dt", NONE),
+    ("em", NONE),
+    ("embed", ["src", "type", "width", "height"]),
+    ("fieldset", ["disabled", "form", "name"]),
+    ("figcaption", NONE),
+    ("figure", NONE),
+    ("footer", NONE),
+    ("form", ["accept-charset", "action", "autocomplete", "enctype", "method", "name", "novalidate", "target", "rel"]),
+    ("h1", NONE),
+    ("h2", NONE),
+    ("h3", NONE),
+    ("h4", NONE),
+    ("h5", NONE),
+    ("h6", NONE),
+    ("head", NONE),
+    ("header", NONE),
+    ("hgroup", NONE),
+    ("hr", NONE),
+    ("html", ["manifest"]),
+    ("i", NONE),
+    ("iframe", ["src", "srcdoc", "name", "sandbox", "allow", "allowfullscreen", "width", "height", "referrerpolicy", "loading"]),
+    ("img", ["alt", "src", "srcset", "sizes", "crossorigin", "usemap", "ismap", "width", "height", "referrerpolicy", "decoding", "loading", "fetchpriority"]),
+    ("input", ["accept", "alpha", "alt", "autocomplete", "checked", "colorspace", "dirname", "disabled", "form", "formaction", "formenctype", "formmethod", "formnovalidate", "formtarget", "height", "list", "max", "maxlength", "min", "minlength", "multiple", "name", "pattern", "placeholder", "popovertarget", "popovertargetaction", "readonly", "required", "size", "src", "step", "type", "value", "width"]),
+    ("ins", ["cite", "datetime"]),
+    ("kbd", NONE),
+    ("label", ["for"]),
+    ("legend", NONE),
+    ("li", ["value"]),
+    ("link", ["href", "crossorigin", "rel", "as", "media", "hreflang", "type", "referrerpolicy", "sizes", "imagesrcset", "imagesizes", "integrity", "blocking", "color", "disabled", "fetchpriority"]),
+    ("main", NONE),
+    ("map", ["name"]),
+    ("mark", NONE),
+    ("menu", NONE),
+    ("meta", ["name", "http-equiv", "content", "charset", "media"]),
+    ("meter", ["value", "min", "max", "low", "high", "optimum"]),
+    ("nav", NONE),
+    ("noscript", NONE),
+    ("object", ["data", "type", "name", "form", "width", "height"]),
+    ("ol", ["reversed", "start", "type"]),
+    ("optgroup", ["disabled", "label"]),
+    ("option", ["disabled", "label", "selected", "value"]),
+    ("output", ["for", "form", "name"]),
+    ("p", NONE),
+    ("picture", NONE),
+    ("pre", NONE),
+    ("progress", ["value", "max"]),
+    ("q", ["cite"]),
+    ("rp", NONE),
+    ("rt", NONE),
+    ("ruby", NONE),
+    ("s", NONE),
+    ("samp", NONE),
+    ("script", ["src", "type", "nomodule", "async", "defer", "crossorigin", "integrity", "referrerpolicy", "blocking", "fetchpriority"]),
+    ("search", NONE),
+    ("section", NONE),
+    ("select", ["autocomplete", "disabled", "form", "multiple", "name", "required", "size"]),
+    ("slot", ["name"]),
+    ("small", NONE),
+    ("source", ["type", "media", "src", "srcset", "sizes", "width", "height"]),
+    ("span", NONE),
+    ("strong", NONE),
+    ("style", ["media", "blocking"]),
+    ("sub", NONE),
+    ("summary", NONE),
+    ("sup", NONE),
+    ("table", NONE),
+    ("tbody", NONE),
+    ("td", ["colspan", "rowspan", "headers"]),
+    ("template", ["shadowrootmode", "shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"]),
+    ("textarea", ["autocomplete", "cols", "dirname", "disabled", "form", "maxlength", "minlength", "name", "placeholder", "readonly", "required", "rows", "wrap"]),
+    ("tfoot", NONE),
+    ("th", ["colspan", "rowspan", "headers", "scope", "abbr"]),
+    ("thead", NONE),
+    ("time", ["datetime"]),
+    ("title", NONE),
+    ("tr", NONE),
+    ("track", ["default", "kind", "label", "src", "srclang"]),
+    ("u", NONE),
+    ("ul", NONE),
+    ("var", NONE),
+    ("video", ["disablepictureinpicture", "disableremoteplayback", "src", "crossorigin", "poster", "preload", "autoplay", "playsinline", "loop", "muted", "controls", "width", "height"]),
+    ("wbr", NONE),
+]
+
+// Without a value: that they are there means yes.
+pub const BOOLEAN = [
+    "allowfullscreen", "async", "autofocus", "autoplay", "checked", "controls", "default", "defer", "disabled",
+    "formnovalidate", "hidden", "inert", "ismap", "itemscope", "loop", "multiple", "muted", "nomodule", "novalidate", "open",
+    "playsinline", "readonly", "required", "reversed", "selected",
+]
+
+// For any element.
+pub const EVENTS = [
+    "onclick", "ondblclick", "oninput", "onchange", "onsubmit", "onkeydown", "onkeyup", "onfocus", "onblur", "onmouseenter",
+    "onmouseleave", "onload", "onerror", "onscroll",
+]
+
+// For one element or all (`*`): an attribute that takes one of these.
+pub const VALUES = [
+    ("input", "type", ["text", "password", "email", "number", "checkbox", "radio", "file", "date", "time", "datetime-local", "month", "week", "color", "range", "search", "tel", "url", "hidden", "submit", "reset", "button", "image"]),
+    ("button", "type", ["button", "submit", "reset"]),
+    ("script", "type", ["module", "importmap", "text/javascript", "application/json"]),
+    ("ol", "type", ["1", "a", "A", "i", "I"]),
+    ("*", "target", ["_self", "_blank", "_parent", "_top"]),
+    ("*", "rel", ["stylesheet", "icon", "preload", "prefetch", "preconnect", "dns-prefetch", "modulepreload", "canonical", "alternate", "manifest", "noopener", "noreferrer", "nofollow", "author", "license"]),
+    ("link", "as", ["script", "style", "font", "image", "fetch", "document", "audio", "video", "track", "worker"]),
+    ("form", "method", ["get", "post", "dialog"]),
+    ("form", "enctype", ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]),
+    ("*", "loading", ["lazy", "eager"]),
+    ("*", "decoding", ["async", "sync", "auto"]),
+    ("*", "fetchpriority", ["high", "low", "auto"]),
+    ("*", "crossorigin", ["anonymous", "use-credentials"]),
+    ("*", "referrerpolicy", ["no-referrer", "no-referrer-when-downgrade", "origin", "origin-when-cross-origin", "same-origin", "strict-origin", "strict-origin-when-cross-origin", "unsafe-url"]),
+    ("*", "dir", ["ltr", "rtl", "auto"]),
+    ("*", "contenteditable", ["true", "false", "plaintext-only"]),
+    ("*", "draggable", ["true", "false"]),
+    ("*", "spellcheck", ["true", "false"]),
+    ("*", "translate", ["yes", "no"]),
+    ("*", "hidden", ["until-found"]),
+    ("*", "popover", ["auto", "manual"]),
+    ("*", "popovertargetaction", ["toggle", "show", "hide"]),
+    ("*", "inputmode", ["none", "text", "decimal", "numeric", "tel", "search", "email", "url"]),
+    ("*", "enterkeyhint", ["enter", "done", "go", "next", "previous", "search", "send"]),
+    ("*", "autocapitalize", ["off", "none", "on", "sentences", "words", "characters"]),
+    ("*", "autocomplete", ["on", "off", "name", "email", "username", "new-password", "current-password", "one-time-code", "tel", "street-address", "postal-code", "country", "bday", "cc-number"]),
+    ("*", "preload", ["none", "metadata", "auto"]),
+    ("th", "scope", ["row", "col", "rowgroup", "colgroup"]),
+    ("area", "shape", ["rect", "circle", "poly", "default"]),
+    ("track", "kind", ["subtitles", "captions", "chapters", "metadata", "descriptions"]),
+    ("textarea", "wrap", ["soft", "hard"]),
+    ("iframe", "sandbox", ["allow-forms", "allow-modals", "allow-popups", "allow-same-origin", "allow-scripts", "allow-downloads", "allow-top-navigation"]),
+    ("meta", "name", ["viewport", "description", "author", "keywords", "theme-color", "robots", "color-scheme"]),
+    ("meta", "charset", ["utf-8"]),
+    ("meta", "http-equiv", ["content-security-policy", "refresh", "x-ua-compatible", "content-type"]),
+    ("template", "lang", ["html", "pug"]),
+    ("script", "lang", ["ts", "tsx", "js", "jsx"]),
+    ("style", "lang", ["css", "scss", "sass", "less", "stylus"]),
+]
+
+// With whether they take a value.
+pub const VUE_DIRECTIVES = [
+    ("v-if", true), ("v-else-if", true), ("v-else", false), ("v-for", true), ("v-show", true), ("v-model", true),
+    ("v-bind", true), ("v-on", true), ("v-slot", false), ("v-html", true), ("v-text", true), ("v-once", false),
+    ("v-memo", true), ("v-pre", false), ("v-cloak", false), ("ref", true), ("key", true), ("is", true),
+]
+
+// What Vue has besides the elements of HTML.
+pub const VUE_COMPONENTS = [
+    "template", "slot", "component", "transition", "transition-group", "keep-alive", "teleport", "suspense",
+]
+
+// For the blocks of a component in Vue.
+pub const VUE_BLOCK_ATTRIBUTES = [
+    ("script", ["setup", "lang", "generic", "src"]),
+    ("style", ["scoped", "module", "lang", "src"]),
+    ("template", ["lang", "functional", "src"]),
+]

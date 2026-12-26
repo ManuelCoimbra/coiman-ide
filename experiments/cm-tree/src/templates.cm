@@ -1,0 +1,87 @@
+// What New offers: files that already say what a file of their language must, as in `crates/coiman-core/src/project/project_tree.rs`.
+
+import folders.{language_root, parts_of}
+
+pub struct Template {
+    pub label: String,
+    // What the project must depend on for this to be offered, or empty.
+    pub needs: String,
+    pub extension: String,
+    // With {name}, {folder} and {package}, which is a whole line or nothing.
+    body: String,
+}
+
+pub const TEMPLATES = [
+    Template { label: "Java Class", needs: "", extension: "java", body: "\{package\}public class \{name\} \{\n\}\n" },
+    Template { label: "Kotlin Class", needs: "", extension: "kt", body: "\{package\}class \{name\} \{\n\}\n" },
+    Template { label: "Scala Class", needs: "", extension: "scala", body: "\{package\}class \{name\} \{\n\}\n" },
+    Template { label: "Groovy Class", needs: "", extension: "groovy", body: "\{package\}class \{name\} \{\n\}\n" },
+    Template { label: "C# Class", needs: "", extension: "cs", body: "class \{name\}\n\{\n\}\n" },
+    Template { label: "Python File", needs: "", extension: "py", body: "" },
+    Template { label: "Rust File", needs: "", extension: "rs", body: "" },
+    Template { label: "Go File", needs: "", extension: "go", body: "package \{folder\}\n" },
+    Template { label: "C File", needs: "", extension: "c", body: "" },
+    Template { label: "C Header", needs: "", extension: "h", body: "#pragma once\n" },
+    Template { label: "C++ File", needs: "", extension: "cpp", body: "" },
+    Template { label: "C++ Header", needs: "", extension: "hpp", body: "#pragma once\n" },
+    Template { label: "JavaScript File", needs: "", extension: "js", body: "" },
+    Template { label: "TypeScript File", needs: "", extension: "ts", body: "" },
+    Template { label: "HTML File", needs: "", extension: "html", body: "<!doctype html>\n<html>\n<head>\n  <meta charset=\"utf-8\">\n  <title>\{name\}</title>\n</head>\n<body>\n</body>\n</html>\n" },
+    Template { label: "Stylesheet", needs: "", extension: "css", body: "" },
+    Template { label: "PHP File", needs: "", extension: "php", body: "<?php\n" },
+    Template { label: "Ruby File", needs: "", extension: "rb", body: "" },
+    Template { label: "Swift File", needs: "", extension: "swift", body: "" },
+    Template { label: "Dart File", needs: "", extension: "dart", body: "" },
+    Template { label: "Lua File", needs: "", extension: "lua", body: "" },
+    Template { label: "Zig File", needs: "", extension: "zig", body: "" },
+    Template { label: "Elixir File", needs: "", extension: "ex", body: "" },
+    Template { label: "Haskell File", needs: "", extension: "hs", body: "module \{name\} where\n" },
+    Template { label: "Shell Script", needs: "", extension: "sh", body: "#!/bin/sh\n" },
+    Template { label: "Markdown File", needs: "", extension: "md", body: "" },
+    Template { label: "JSON File", needs: "", extension: "json", body: "\{\}\n" },
+    Template { label: "YAML File", needs: "", extension: "yaml", body: "" },
+    Template { label: "TOML File", needs: "", extension: "toml", body: "" },
+    Template { label: "React Component", needs: "react", extension: "tsx", body: "export default function \{name\}() \{\n  return <div></div>;\n\}\n" },
+    Template { label: "Vue Component", needs: "vue", extension: "vue", body: "<script setup lang=\"ts\">\n</script>\n\n<template>\n  <div></div>\n</template>\n" },
+    Template { label: "Svelte Component", needs: "svelte", extension: "svelte", body: "<script lang=\"ts\">\n</script>\n\n<div></div>\n" },
+    Template { label: "Astro Component", needs: "astro", extension: "astro", body: "---\n---\n\n<div></div>\n" },
+    Template { label: "CSS Module", needs: "", extension: "module.css", body: "" },
+    Template { label: "Vitest Test", needs: "vitest", extension: "test.ts", body: "import \{ describe, expect, it \} from 'vitest';\n\ndescribe('\{name\}', () => \{\n  it('works', () => \{\n    expect(true).toBe(true);\n  \});\n\});\n" },
+    Template { label: "Jest Test", needs: "jest", extension: "test.ts", body: "describe('\{name\}', () => \{\n  it('works', () => \{\n    expect(true).toBe(true);\n  \});\n\});\n" },
+    Template { label: "package.json", needs: "", extension: "json", body: "\{\n  \"name\": \"\{folder\}\",\n  \"version\": \"0.1.0\",\n  \"private\": true,\n  \"scripts\": \{\}\n\}\n" },
+]
+
+impl Template {
+    // The name that such a file always has.
+    pub fn fixed_name(self) -> Option<String> { if self.label == "package.json" { Some(self.label) } else { None } }
+
+    // The name of a file without what this kind adds.
+    pub fn stem_of(self, file_name: String) -> String { file_name.strip_suffix("." + self.extension).unwrap_or(file_name) }
+
+    // The file that a typed name means.
+    pub fn file_name(self, typed: String) -> String {
+        let suffix = "." + self.extension
+        if typed.ends_with(suffix) { typed } else { typed + suffix }
+    }
+
+    // The text of a new file in this folder of the project.
+    pub fn text(self, stem: String, folder: String) -> String {
+        let parts = parts_of(folder)
+        let package = match language_root(parts) {
+            Some(at) => parts.slice(at + 1, parts.len()).join(".")
+            None => ""
+        }
+        var line = if package.is_empty() { "" } else { "package {package};\n\n" }
+        // Only Java ends it with a semicolon.
+        if self.extension != "java" { line = line.replace(";", "") }
+        self.body.replace("\{package\}", line).replace("\{name\}", stem).replace("\{folder\}", parts.last().unwrap_or("main"))
+    }
+}
+
+fn of(label: String) -> Template { TEMPLATES.find(|t| t.label == label).unwrap() }
+
+test "new files" {
+    assert(of("Java Class").text("A", "src/main/java/org/demo") == "package org.demo;\n\npublic class A \{\n\}\n")
+    assert(of("Kotlin Class").text("A", "src\\main\\kotlin\\org") == "package org\n\nclass A \{\n\}\n" && of("Go File").text("a", "x/web") == "package web\n")
+    assert(of("Vitest Test").file_name("a") == "a.test.ts" && of("CSS Module").stem_of("a.module.css") == "a" && of("package.json").fixed_name() == Some("package.json"))
+}

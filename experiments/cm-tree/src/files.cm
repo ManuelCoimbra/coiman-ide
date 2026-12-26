@@ -1,0 +1,311 @@
+// What a file is, by its name and its text, and which files belong under another, as in
+// `crates/coiman-core/src/project/project_tree.rs`.
+
+import folders.{is_code, is_test_file, parts_of, split_dot, split_name, starts_upper}
+
+pub enum ClassKind { Class, Struct, Abstract, Interface, Enum, Record, Annotation, Object, Trait, Component, Hook, Page, Route, CssModule }
+
+impl Equal for ClassKind {}
+
+pub struct Role {
+    // The file is this type, which has its name.
+    pub declares: Option<ClassKind>,
+    // A program starts here.
+    pub runs: Bool,
+    pub is_test: Bool,
+}
+
+pub struct WebPage {
+    pub kind: ClassKind,
+    // Where it is served, if that takes no values.
+    pub address: Option<String>,
+}
+
+// What the path alone says.
+pub fn role_of_name(path: String) -> Role {
+    let is_test = is_test_file(path)
+    Role { declares: web_kind(path), runs: !is_test && is_served(path), is_test: is_test }
+}
+
+// What the path and the text say. `starts` says whether the text has the start of a program: for some languages only a syntax
+// tree tells that.
+pub fn role_of(path: String, stem: String, extension: String, text: String, starts: Bool) -> Role {
+    let is_test = is_test_file(path) || has_test_marks(extension, text)
+    let declares = match web_kind(path) {
+        Some(kind) => Some(kind)
+        None => class_kind(extension, stem, text)
+    }
+    Role { declares: declares, runs: !is_test && (starts || is_served(path)), is_test: is_test }
+}
+
+fn is_served(path: String) -> Bool {
+    match web_page(path) {
+        Some(page) => page.address.is_some()
+        None => false
+    }
+}
+
+// What a framework makes of a file by its place: `app/` and `pages/` of Next and Nuxt, `routes/` of SvelteKit.
+pub fn web_page(path: String) -> Option<WebPage> {
+    let parts = parts_of(path)
+    let (stem, extension) = split_dot(parts.last()?)?
+    if !["tsx", "jsx", "ts", "js", "vue", "svelte", "astro", "mdx"].contains(extension) { return None }
+    var at = parts.len() - 2
+    while at >= 0 && !["app", "pages", "routes"].contains(parts[at]) { at -= 1 }
+    if at < 0 { return None }
+    var route = parts.slice(at + 1, parts.len() - 1).filter(|p| !p.starts_with("("))
+    let kind = match (parts[at], stem) {
+        ("app", "page") | ("routes", "+page") => ClassKind.Page
+        ("app", "route") | ("routes", "+server") => ClassKind.Route
+        ("pages", _) if !stem.starts_with("_") && !stem.contains(".") => {
+            if stem != "index" { route.push(stem) }
+            if route.first() == Some("api") { ClassKind.Route } else { ClassKind.Page }
+        }
+        _ => return None
+    }
+    let takes_values = route.any(|p| p.contains("[") || p.starts_with(":"))
+    Some(WebPage { kind: kind, address: if takes_values { None } else { Some("/" + route.join("/")) } })
+}
+
+fn web_kind(path: String) -> Option<ClassKind> {
+    if let Some(page) = web_page(path) { return Some(page.kind) }
+    let (stem, extension) = split_dot(split_name(path).1)?
+    let is_plain = !stem.contains(".")
+    match extension {
+        "css" | "scss" | "sass" | "less" if stem.ends_with(".module") => Some(ClassKind.CssModule)
+        "vue" | "svelte" | "astro" => Some(ClassKind.Component)
+        "tsx" | "jsx" if is_plain && starts_upper(stem) => Some(ClassKind.Component)
+        "ts" | "js" | "tsx" | "jsx" if is_plain && starts_upper(stem.strip_prefix("use").unwrap_or("")) => Some(ClassKind.Hook)
+        _ => None
+    }
+}
+
+const VIEWS = ["tsx", "jsx", "vue", "svelte", "ts", "js", "html"]
+
+// The file of this folder that `name` belongs under.
+fn above(name: String, present: Set<String>) -> Option<String> {
+    let (stem, extension) = split_dot(name)?
+    var tries: String[] = []
+    if extension == "map" { tries.push(stem) }
+    for mark in [".test", ".spec", ".min"] {
+        let Some(base) = stem.strip_suffix(mark) else { continue }
+        tries.push("{base}.{extension}")
+        if extension == "ts" || extension == "js" { tries.push("{base}.{extension}x") }
+    }
+    match extension {
+        "ts" => if let Some(base) = stem.strip_suffix(".d") { tries.extend([base + ".ts", base + ".js"]) }
+        "js" => tries.extend([stem + ".ts", stem + ".tsx"])
+        "jsx" => tries.push(stem + ".tsx")
+        "css" => tries.extend(["scss", "sass", "less"].map(|e| "{stem}.{e}"))
+        _ => {}
+    }
+    if ["css", "scss", "sass", "less"].contains(extension) {
+        let base = stem.strip_suffix(".module").unwrap_or(stem)
+        tries.extend(VIEWS.map(|e| "{base}.{e}"))
+    }
+    tries.find(|t| t != name && present.contains(t))
+}
+
+// The files that belong under another of the same folder, each before the one above it: what is built from it, its tests, its styles.
+pub fn nested_files(names: String[]) -> String[] {
+    let present = Set.from(names)
+    var nested: String[] = []
+    for name in names {
+        let Some(first) = above(name, present) else { continue }
+        var top = first
+        // `a.js.map` goes under `a.js`, which goes under `a.ts`.
+        for _ in 0..4 {
+            let Some(next) = above(top, present) else { break }
+            if next == name { break }
+            top = next
+        }
+        nested.push(name)
+        nested.push(top)
+    }
+    nested
+}
+
+// Marks that begin a line, and what a file of tests says anywhere.
+fn test_marks(extension: String) -> (String[], String[]) {
+    match extension {
+        "java" | "kt" | "scala" | "groovy" => (["@Test", "@ParameterizedTest"], [])
+        "cs" | "fs" | "vb" => (["[Fact]", "[Theory]", "[Test]", "[TestMethod]"], [])
+        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" => (["TEST(", "TEST_F(", "TEST_P(", "TEST_CASE(", "BOOST_AUTO_TEST_CASE("], [])
+        "swift" => (["@Test"], ["XCTestCase"])
+        "dart" => ([], ["package:test/", "package:flutter_test/"])
+        "rb" => ([], ["RSpec.describe", "Minitest::Test"])
+        "php" => ([], ["extends TestCase"])
+        "ex" | "exs" => ([], ["use ExUnit.Case"])
+        "py" | "pyw" => ([], ["unittest.TestCase"])
+        _ => ([], [])
+    }
+}
+
+fn has_test_marks(extension: String, text: String) -> Bool {
+    let (begins, holds) = test_marks(extension)
+    if begins.is_empty() && holds.is_empty() { return false }
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("//") || line.starts_with("#") { continue }
+        for mark in begins {
+            let Some(rest) = line.strip_prefix(mark) else { continue }
+            if mark.ends_with("(") || rest.is_empty() || rest.starts_with(" ") { return true }
+        }
+        if holds.any(|m| line.contains(m)) { return true }
+    }
+    false
+}
+
+// A name without what files and types write differently: `user_store`, `UserStore`.
+fn plain_name(name: String) -> String { name.chars().filter(|c| c.is_letter() || c.is_digit()).join("").to_lower() }
+
+// Languages whose words mean different things.
+enum Family { C, Rust, Go, Swift, CSharp, Other }
+
+impl Equal for Family {}
+
+fn family_of(extension: String) -> Family {
+    match extension {
+        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" | "ino" => Family.C
+        "rs" => Family.Rust
+        "go" => Family.Go
+        "swift" => Family.Swift
+        "cs" => Family.CSharp
+        _ => Family.Other
+    }
+}
+
+// What the word at `at` makes of the name after it.
+fn declared(family: Family, words: String[], at: Int) -> Option<ClassKind> {
+    let before = words.slice(0, at)
+    // A typedef declares no type here, and neither do functions and macros.
+    if before.contains("typedef") { return None }
+    let word = words[at]
+    if word == "class" {
+        if before.contains("abstract") { return Some(ClassKind.Abstract) }
+        if before.contains("enum") { return Some(ClassKind.Enum) }
+        if before.contains("annotation") { return Some(ClassKind.Annotation) }
+        return if family == Family.Rust || family == Family.Go { None } else { Some(ClassKind.Class) }
+    }
+    if word == "enum" { return Some(ClassKind.Enum) }
+    match family {
+        Family.C => if word == "struct" || word == "union" { Some(ClassKind.Struct) } else { None }
+        Family.Rust => match word {
+            "struct" | "union" => Some(ClassKind.Struct)
+            "trait" => Some(ClassKind.Trait)
+            _ => None
+        }
+        // Other types in Go are only names for one.
+        Family.Go => if word != "type" || at + 2 >= words.len() { None } else {
+            match words[at + 2] {
+                "interface" | "interface\{" => Some(ClassKind.Interface)
+                "struct" | "struct\{" => Some(ClassKind.Struct)
+                _ => None
+            }
+        }
+        _ => match word {
+            "union" if family != Family.Other => Some(ClassKind.Struct)
+            "struct" => Some(ClassKind.Struct)
+            "interface" | "protocol" => Some(ClassKind.Interface)
+            "@interface" => Some(ClassKind.Annotation)
+            "record" => Some(ClassKind.Record)
+            "object" | "defmodule" | "module" => Some(ClassKind.Object)
+            "trait" | "mixin" => Some(ClassKind.Trait)
+            _ => None
+        }
+    }
+}
+
+// The type with the name of the file that it declares.
+fn class_kind(extension: String, stem: String, text: String) -> Option<ClassKind> {
+    if !is_code(extension) { return None }
+    let wanted = plain_name(stem)
+    let family = family_of(extension)
+    var in_comment = false
+    for raw in text.lines() {
+        let line = raw.trim()
+        if in_comment || line.starts_with("/*") {
+            in_comment = !line.contains("*/")
+            continue
+        }
+        if ["//", "*", "#", "--", ";", "%"].any(|c| line.starts_with(c)) { continue }
+        let words = line.words()
+        for at in 0..words.len() - 1 {
+            if plain_name(first_name(words[at + 1])) != wanted { continue }
+            if let Some(kind) = declared(family, words, at) { return Some(kind) }
+        }
+    }
+    None
+}
+
+// What a word starts with that can be a name.
+fn first_name(word: String) -> String {
+    var end = 0
+    for c in word.chars() {
+        if !(c.is_letter() || c.is_digit() || c == "_") { break }
+        end += c.len()
+    }
+    word.slice(0, end)
+}
+
+// Whether a file goes by the name of its type alone, as in these languages.
+pub fn hides_extension(name: String) -> Bool { ["java", "kt", "scala", "groovy", "cs"].contains(split_dot(name).unwrap_or(("", "")).1) }
+
+const COLORS = [0x4A7FD9, 0x2F9E8F, 0x4F9E4F, 0xB07A2E, 0xC45A4A, 0xB05696, 0x7E62C9, 0x3C8DB8]
+
+// The initials and the color of a project, always the same for a name, so that windows can be told apart.
+pub fn project_badge(name: String) -> (String, Int) {
+    var words: String[] = []
+    var word = ""
+    var after_lower = false
+    for c in name.chars() {
+        if !(c.is_letter() || c.is_digit()) {
+            words.push(word)
+            word = ""
+            after_lower = false
+            continue
+        }
+        if c.is_upper() && after_lower {
+            words.push(word)
+            word = ""
+        }
+        word += c
+        after_lower = c.is_lower()
+    }
+    words.push(word)
+    words = words.filter(|w| !w.is_empty())
+    let letters = match words.len() {
+        0 => "?"
+        1 if words[0].char_count() == 1 => words[0]
+        1 => words[0].slice_chars(0, 2)
+        _ => words[0].slice_chars(0, 1) + words[words.len() - 1].slice_chars(0, 1)
+    }
+    var hash = 0x811C9DC5
+    for b in name.bytes() { hash = ((hash ^ Int(b)) * 0x01000193) & 0xFFFFFFFF }
+    (letters.to_upper(), COLORS[hash % COLORS.len()])
+}
+
+fn kind(path: String, text: String) -> Option<ClassKind> {
+    let (stem, extension) = split_dot(path).unwrap()
+    role_of(path, stem, extension, text, false).declares
+}
+
+test "the type of a file" {
+    assert(kind("A.java", "package x;\n/** class A is */\npublic class A<T> extends B \{") == Some(ClassKind.Class))
+    assert(kind("A.kt", "enum class A") == Some(ClassKind.Enum) && kind("user_store.rs", "pub struct UserStore \{") == Some(ClassKind.Struct))
+    assert(kind("user.go", "type User struct\{") == Some(ClassKind.Struct) && kind("id.go", "type Id = string").is_none())
+    assert(kind("node.h", "typedef struct node node;").is_none() && kind("a.txt", "class A").is_none())
+    assert(kind("useAuth.ts", "") == Some(ClassKind.Hook) && kind("Button.test.tsx", "").is_none() && kind("a.module.css", "") == Some(ClassKind.CssModule))
+}
+
+test "pages, tests and badges" {
+    assert(web_page("src/app/blog/(x)/page.tsx").unwrap().address == Some("/blog") && web_page("app/blog/[id]/page.tsx").unwrap().address.is_none())
+    assert(web_page("pages/api/a.ts").unwrap().kind == ClassKind.Route && web_page("pages/_app.tsx").is_none())
+    assert(role_of("Checks.java", "Checks", "java", "  @Test void a()", false).is_test && !role_of("a.py", "a", "py", "# unittest.TestCase", true).is_test)
+    assert(project_badge("coiman-ide").0 == "CI" && project_badge("PetClinic").0 == "PC" && project_badge("proj").0 == "PR" && project_badge("---").0 == "?")
+}
+
+test "files under others" {
+    let nested = nested_files(["app.ts", "app.js", "app.js.map", "app.d.ts", "Card.vue", "Card.module.css", "other.css"])
+    assert(nested == ["app.js", "app.ts", "app.js.map", "app.ts", "app.d.ts", "app.ts", "Card.module.css", "Card.vue"])
+}

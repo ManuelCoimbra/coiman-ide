@@ -1,0 +1,311 @@
+// Colors by reading words, for languages that Coiman has no grammar for, as in
+// `crates/coiman-core/src/language/light_syntax.rs`: comments, texts, numbers and words of the language.
+
+import rules.{Rules, rules_for}
+
+pub enum Kind { Comment, Text, Number, Keyword, Operator }
+
+impl Equal for Kind {}
+
+// A part of a line with a color: from which character of the line to which.
+pub struct Token {
+    pub line: Int,
+    pub start: Int,
+    pub end: Int,
+    pub kind: Kind,
+}
+
+// What a character can be the start of, or be: added up for each one of ASCII, so that most need only a look.
+const WORD = 1
+const QUOTE = 2
+const GLYPH = 4
+const COMMENT = 8
+
+// Where the reader is in a line. `i` counts bytes and `column` characters.
+struct Reader {
+    text: String,
+    line: Int,
+    i: Int,
+    column: Int,
+    tokens: Token[],
+}
+
+impl Reader {
+    fn more(self) -> Bool { self.i < self.text.len() }
+
+    fn byte(self) -> Int { self.text.byte_at(self.i) }
+
+    // The character here.
+    fn one(self) -> String { self.text.slice(self.i, self.i + size(self.byte())) }
+
+    // Whether it can be in a name of CM.
+    fn in_word(self) -> Bool {
+        let b = self.byte()
+        if b < 0x80 { b == b'_' || is_ascii_word(b) } else { is_word(self.one(), "") }
+    }
+
+    fn step(var self) {
+        self.i += size(self.text.byte_at(self.i))
+        self.column += 1
+    }
+
+    // The byte `n` places further, or -1 after the end.
+    fn after(self, n: Int) -> Int { if self.i + n < self.text.len() { self.text.byte_at(self.i + n) } else { -1 } }
+
+    fn has(self, mark: String) -> Bool { self.after(0) == mark.byte_at(0) && self.text.slice(self.i, self.text.len()).starts_with(mark) }
+
+    fn skip(var self, mark: String) {
+        self.i += mark.len()
+        self.column += mark.char_count()
+    }
+
+    fn to_end(var self) { while self.more() { self.step() } }
+
+    fn add(var self, start: Int, kind: Kind) { self.tokens.push(Token { line: self.line, start: start, end: self.column, kind: kind }) }
+
+    // A text and its quotes are one part.
+    fn add_text(var self, start: Int) {
+        if let Some(last) = self.tokens.last() && last.line == self.line && last.end == start && last.kind == Kind.Text {
+            self.tokens[self.tokens.len() - 1].end = self.column
+        } else {
+            self.add(start, Kind.Text)
+        }
+    }
+}
+
+// How many bytes the character has that starts with `b`.
+fn size(b: Int) -> Int { if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 } }
+
+fn is_ascii_word(b: Int) -> Bool { (b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') || (b >= b'0' && b <= b'9') }
+
+fn is_digit(b: Int) -> Bool { b >= b'0' && b <= b'9' }
+
+// Whether a character is in `set`, which is mostly empty or short.
+fn is_in(one: String, set: String) -> Bool { !set.is_empty() && set.contains(one) }
+
+// Colors `text`, a file of this type.
+pub fn tokens(extension: String, text: String) -> Token[] {
+    let Some(rules) = rules_for(extension) else { return [] }
+    if extension == "cm" { return cm_tokens(text, rules) }
+    var marks = rules.line_comments
+    marks.extend(rules.block_comments.map(|b| b.0))
+    var table: Int[] = []
+    for b in 0..128 {
+        let one = String.from_code(b)
+        var kind = if is_ascii_word(b) || rules.word_extra.contains(one) { WORD } else { 0 }
+        if rules.quotes.contains(one) { kind |= QUOTE }
+        if rules.glyphs.contains(one) { kind |= GLYPH }
+        if marks.any(|m| m.starts_with(one)) { kind |= COMMENT }
+        table.push(kind)
+    }
+    let is_cobol = extension == "cbl" || extension == "cob" || extension == "cpy"
+    let keywords = if rules.ignore_case { rules.keywords.map(|k| k.to_lower()) } else { rules.keywords }
+    var r = Reader { text: "", line: 0, i: 0, column: 0, tokens: [] }
+    // The comment that is still open, and how deep.
+    var open: (String, String) = ("", "")
+    var depth = 0
+    for (line, raw) in text.lines().indexed() {
+        r.text = raw
+        r.line = line
+        r.i = 0
+        r.column = 0
+        if is_cobol && is_comment_line(raw) {
+            r.to_end()
+            r.add(0, Kind.Comment)
+            continue
+        }
+        while r.more() {
+            let start = r.column
+            if depth > 0 {
+                while r.more() && depth > 0 {
+                    if r.has(open.1) {
+                        depth -= 1
+                        r.skip(open.1)
+                    } else if r.has(open.0) {
+                        depth += 1
+                        r.skip(open.0)
+                    } else {
+                        r.step()
+                    }
+                }
+                r.add(start, Kind.Comment)
+                continue
+            }
+            let b = r.byte()
+            var kind = if b < 0x80 { table[b] } else { -1 }
+            if kind == 0 {
+                r.step()
+                continue
+            }
+            if kind & COMMENT != 0 {
+                if rules.line_comments.any(|m| r.has(m)) {
+                    r.to_end()
+                    r.add(start, Kind.Comment)
+                    break
+                }
+                if let Some(block) = rules.block_comments.find(|b| r.has(b.0)) {
+                    r.skip(block.0)
+                    r.add(start, Kind.Comment)
+                    open = block
+                    depth = 1
+                    continue
+                }
+            }
+            if kind < 0 { kind = if is_in(r.one(), rules.glyphs) { GLYPH } else if is_word(r.one(), rules.word_extra) { WORD } else { 0 } }
+            if kind & QUOTE != 0 {
+                r.step()
+                while r.more() {
+                    let c = r.byte()
+                    r.step()
+                    if c == b'\\' && rules.backslash {
+                        if r.more() { r.step() }
+                    } else if c == b {
+                        // Two are the quote itself.
+                        if rules.backslash || r.after(0) != b { break }
+                        r.step()
+                    }
+                }
+                r.add(start, Kind.Text)
+            } else if kind & GLYPH != 0 {
+                r.step()
+                r.add(start, Kind.Operator)
+            } else if kind & WORD != 0 {
+                let from = r.i
+                while r.more() && (if r.byte() < 0x80 { table[r.byte()] & WORD != 0 } else { is_word(r.one(), rules.word_extra) }) { r.step() }
+                let word = raw.slice(from, r.i)
+                if keywords.contains(if rules.ignore_case { word.to_lower() } else { word }) {
+                    r.add(start, Kind.Keyword)
+                } else if is_digit(b) {
+                    r.add(start, Kind.Number)
+                }
+            } else {
+                r.step()
+            }
+        }
+    }
+    r.tokens
+}
+
+fn is_word(one: String, extra: String) -> Bool { one.is_letter() || one.is_digit() || is_in(one, extra) }
+
+// A line of COBOL in its fixed form with a star or a slash in column 7 is all comment.
+fn is_comment_line(line: String) -> Bool {
+    line.len() > 6 && (line.byte_at(6) == b'*' || line.byte_at(6) == b'/') && line.slice(0, 6).bytes().all(|b| b == b' ' || (b >= b'0' && b <= b'9'))
+}
+
+// A text of CM that the reader is in. `braces` counts those open in an expression in it, so 0 is the text itself.
+struct Text {
+    raw: Bool,
+    lines: Bool,
+    braces: Int,
+}
+
+// CM has expressions in its texts, raw ones, and texts over several lines. Its comments don't nest.
+fn cm_tokens(text: String, rules: Rules) -> Token[] {
+    var r = Reader { text: "", line: 0, i: 0, column: 0, tokens: [] }
+    var texts: Text[] = []
+    var in_comment = false
+    for (line, raw) in text.lines().indexed() {
+        r.text = raw
+        r.line = line
+        r.i = 0
+        r.column = 0
+        // Only a text with three quotes goes on, and an expression in it ends with its line.
+        texts.truncate(if let Some(first) = texts.first() && first.lines { 1 } else { 0 })
+        if !texts.is_empty() { texts[0].braces = 0 }
+        while r.more() {
+            let start = r.column
+            if in_comment {
+                while r.more() && !r.has("*/") { r.step() }
+                in_comment = !r.more()
+                if !in_comment { r.skip("*/") }
+                r.add(start, Kind.Comment)
+                continue
+            }
+            let top = texts.len() - 1
+            if top >= 0 && texts[top].braces == 0 {
+                let inside = texts[top]
+                var ended = false
+                while r.more() && !ended && texts[top].braces == 0 {
+                    let b = r.byte()
+                    r.step()
+                    if b == b'\\' && !inside.raw {
+                        if r.more() { r.step() }
+                    } else if b == b'{' && !inside.raw {
+                        texts[top].braces = 1
+                    } else if b == b'"' && !inside.lines {
+                        ended = true
+                    } else if b == b'"' && r.has("\"\"") {
+                        // The last three end it.
+                        r.skip("\"\"")
+                        while r.after(0) == b'"' { r.step() }
+                        ended = true
+                    }
+                }
+                r.add_text(start)
+                if ended { let _ = texts.pop() }
+                continue
+            }
+            let b = r.byte()
+            let is_raw = b == b'r' && r.after(1) == b'"'
+            if b == b'"' || is_raw {
+                if is_raw { r.step() }
+                let lines = r.has("\"\"\"")
+                r.skip(if lines { "\"\"\"" } else { "\"" })
+                texts.push(Text { raw: is_raw, lines: lines, braces: 0 })
+                r.add_text(start)
+            } else if r.has("b'") {
+                r.skip("b'")
+                while r.more() && r.byte() != b'\'' {
+                    if r.byte() == b'\\' { r.step() }
+                    if r.more() { r.step() }
+                }
+                if r.more() { r.step() }
+                r.add_text(start)
+            } else if top < 0 && r.has("//") {
+                r.to_end()
+                r.add(start, Kind.Comment)
+            } else if top < 0 && r.has("/*") {
+                r.skip("/*")
+                in_comment = true
+                r.add(start, Kind.Comment)
+            } else if r.in_word() {
+                let from = r.i
+                while r.more() && r.in_word() { r.step() }
+                if rules.keywords.contains(raw.slice(from, r.i)) { r.add(start, Kind.Keyword) } else if is_digit(b) { r.add(start, Kind.Number) }
+            } else {
+                if top >= 0 && b == b'{' { texts[top].braces += 1 }
+                if top >= 0 && b == b'}' { texts[top].braces -= 1 }
+                // The brace that ends an expression is a part of the text again.
+                if top < 0 || texts[top].braces > 0 { r.step() }
+            }
+        }
+    }
+    r.tokens
+}
+
+fn parts(extension: String, text: String, kind: Kind) -> String {
+    let lines = text.lines()
+    tokens(extension, text).filter(|t| t.kind == kind).map(|t| lines[t.line].slice_chars(t.start, t.end)).join("|")
+}
+
+test "words, texts and comments" {
+    let lean = "theorem t : 1 = 1 := by -- done\n/- a /- b -/\nc -/ rfl \"s\\\"x\""
+    assert(parts("lean", lean, Kind.Keyword) == "theorem|by" && parts("lean", lean, Kind.Number) == "1|1")
+    assert(parts("lean", lean, Kind.Comment) == "-- done|/-| a /- b -/|c -/" && parts("lean", lean, Kind.Text) == "\"s\\\"x\"")
+    let apl = "x←⍳3 ⍝ note ⍳\n'it''s' ⍴ :If"
+    assert(parts("apl", apl, Kind.Operator) == "←|⍳|⍴" && parts("apl", apl, Kind.Text) == "'it''s'" && parts("apl", apl, Kind.Keyword) == ":If")
+    let cobol = "000100* a comment IF\n       move \"x\" to end-if *> note\n"
+    assert(parts("cbl", cobol, Kind.Comment) == "000100* a comment IF|*> note" && parts("cbl", cobol, Kind.Keyword) == "move|to|end-if")
+    let cursed = "slay main() \{ fr fr hi\n  sus x = based # note\nno cap\nblock\non god yolo x \}"
+    assert(parts("💀", cursed, Kind.Comment) == "fr fr hi|# note|no cap|block|on god" && parts("💀", cursed, Kind.Keyword) == "slay|sus|based|yolo")
+    assert(tokens("rs", "fn x").is_empty())
+}
+
+test "texts of CM" {
+    let texts = |text: String| parts("cm", text, Kind.Text)
+    assert(texts("print(\"a \{b.join(\", \")\} c\") // d") == "\"a \{|\", \"|\} c\"")
+    assert(texts("r\"\\d\{3\}\" + b'\"' + b'\\'' + c") == "r\"\\d\{3\}\"|b'\"'|b'\\''")
+    assert(texts("let p = \"\"\"\n  say \"hi\" \{name\}\n\n  \"\"\" + x") == "\"\"\"|  say \"hi\" \{|\}|  \"\"\"")
+    assert(parts("cm", "/* a /* b */ let x = 1\n/*\n*/ var", Kind.Keyword) == "let|var")
+}

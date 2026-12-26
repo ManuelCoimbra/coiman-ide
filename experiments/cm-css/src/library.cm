@@ -1,0 +1,118 @@
+// The CSS of Coiman as a library: what Rust calls. `rust/src/lib.rs` has the other side.
+
+import color.{Color, FORMATS, Gamut}
+import color
+import fonts
+import sheet
+
+// A color is five numbers: red, green, blue, alpha and the place of its format in `FORMATS`.
+fn add(c: Color, var out: Float[]) {
+    out.push(c.rgb.0)
+    out.push(c.rgb.1)
+    out.push(c.rgb.2)
+    out.push(c.alpha)
+    out.push(Float(FORMATS.index_of(c.format).unwrap()))
+}
+
+// Seven numbers for each: where it starts and ends, and the color.
+fn all(found: color.Found[]) -> Float[] {
+    var out: Float[] = []
+    for f in found {
+        out.push(Float(f.start))
+        out.push(Float(f.end))
+        add(f.color, var out)
+    }
+    out
+}
+
+fn made(r: Float, g: Float, b: Float, alpha: Float, format: Int) -> Color { Color { rgb: (r, g, b), alpha: alpha, format: FORMATS[format] } }
+
+@export("C")
+fn css_colors(text: String) -> Float[] { all(color.colors(text)) }
+
+@export("C")
+fn css_colors_for(extension: String, text: String) -> Float[] { all(color.colors_for(extension, text)) }
+
+// One or none.
+@export("C")
+fn css_color_at(text: String, pos: Int) -> Float[] {
+    let Some(f) = color.color_at(text, pos) else { return [] }
+    all([f])
+}
+
+// A color alone, or nothing.
+@export("C")
+fn css_counterpart(text: String, pos: Int) -> Float[] {
+    var out: Float[] = []
+    if let Some(c) = color.counterpart(text, pos) { add(c, var out) }
+    out
+}
+
+// Five numbers for each: the line and four bytes.
+@export("C")
+fn css_color_lines(text: String) -> Int[] { color.color_lines(text).flat_map(|(line, bytes)| [line, bytes[0], bytes[1], bytes[2], bytes[3]]) }
+
+@export("C")
+fn css_write(r: Float, g: Float, b: Float, alpha: Float, format: Int) -> String { made(r, g, b, alpha, format).to_css() }
+
+// The four bytes and the gamut.
+@export("C")
+fn css_bytes(r: Float, g: Float, b: Float, alpha: Float) -> Int[] {
+    let c = made(r, g, b, alpha, 0)
+    var out = c.srgb8()
+    out.push(match c.gamut() {
+        Gamut.Srgb => 0
+        Gamut.DisplayP3 => 1
+        Gamut.Wider => 2
+    })
+    out
+}
+
+@export("C")
+fn css_oklch(r: Float, g: Float, b: Float) -> Float[] {
+    let (l, c, h) = made(r, g, b, 1.0, 0).oklch()
+    [l, c, h]
+}
+
+@export("C")
+fn css_from_oklch(l: Float, c: Float, h: Float) -> Float[] {
+    let (r, g, b) = Color.from_oklch((l, c, h), 1.0, FORMATS[0]).rgb
+    [r, g, b]
+}
+
+@export("C")
+fn css_contrast(r: Float, g: Float, b: Float, alpha: Float, other_r: Float, other_g: Float, other_b: Float) -> Float {
+    made(r, g, b, alpha, 0).contrast(made(other_r, other_g, other_b, 1.0, 0))
+}
+
+@export("C")
+fn css_readable_on(r: Int, g: Int, b: Int) -> Int { color.readable_on(r, g, b) }
+
+// Ids, classes and elements.
+@export("C")
+fn css_specificity(selector: String) -> Int[] {
+    let s = sheet.specificity(selector)
+    [s.ids, s.classes, s.elements]
+}
+
+@export("C")
+fn css_selector(text: String, pos: Int, page: Bool) -> Option<String> {
+    if page { sheet.selector_in_page(text, pos) } else { sheet.selector_at(text, pos) }
+}
+
+@export("C")
+fn css_families(value: String) -> String[] { fonts.parse_font_families(value) }
+
+// The families at `pos`, and where their list starts and ends in the two numbers of `place`.
+@export("C")
+fn css_families_at(extension: String, text: String, pos: Int, place: *Int) -> String[] {
+    let Some(list) = fonts.font_families_at(extension, text, pos) else { return [] }
+    place.write([list.start, list.end])
+    list.families
+}
+
+// Three texts for each family: where it starts and ends, and its name.
+@export("C")
+fn css_font_names(extension: String, text: String) -> String[] {
+    fonts.font_names(extension, text).flat_map(|f| [String(f.start), String(f.end), f.family])
+}

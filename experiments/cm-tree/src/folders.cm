@@ -1,0 +1,152 @@
+// What the folders of a project are, going by the habits of each language, as in `crates/coiman-core/src/project/project_tree.rs`.
+// Paths are in the project, with either kind of slash.
+
+import std.math
+
+pub enum FolderKind { Plain, Package, Excluded, Source, Resources, Test, TestResources }
+
+impl Equal for FolderKind {}
+
+const TESTS = ["test", "tests", "__tests__", "__mocks__", "spec", "specs", "testing", "e2e", "cypress", "playwright"]
+const TEST_ENDS = [".test", ".tests", "_test", "_tests", "-test", "-tests", "_spec", "-spec"]
+// Data for tests: `testdata` of Go, the fixtures of pytest, the snapshots of Jest.
+const TEST_DATA = ["testdata", "test_data", "test-data", "fixtures", "__snapshots__", "resources"]
+// These make the folder that they are in a project or module of its own.
+const MODULES = [
+    "cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "package.json", "go.mod", "pyproject.toml", "setup.py", "cmakelists.txt", "gemfile",
+    "composer.json",
+]
+const OUTPUT = [
+    "target", "node_modules", "build", "dist", "out", "__pycache__", ".venv", "venv", ".gradle", ".pytest_cache", ".mypy_cache", ".tox", ".next",
+    ".nuxt", ".svelte-kit", ".output", ".turbo", ".parcel-cache", ".settings", "coverage", "cmake-build-debug", "cmake-build-release",
+]
+const LANGUAGES = ["java", "kotlin", "scala", "groovy", "go", "rust", "python", "cpp", "swift"]
+
+// File types with code.
+const CODE = [
+    "rs", "py", "pyw", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "java", "kt", "kts", "scala", "groovy", "go", "c", "h", "cc", "cpp",
+    "cxx", "hpp", "cs", "fs", "vb", "rb", "php", "lua", "pl", "pm", "r", "jl", "ex", "exs", "erl", "hs", "ml", "clj", "cljs", "cljc", "lisp", "swift",
+    "dart", "zig", "nim", "sh", "ps1", "lean", "agda", "d", "pas", "f90", "f95", "f03", "f", "for", "cob", "cbl", "m", "mm", "rkt", "cl", "nims",
+    "pyx", "bash", "zsh", "fsx",
+]
+// Whose classes say so in their names: `AppTest`, `TestApp`.
+const CLASS_NAMED = ["java", "kt", "kts", "scala", "groovy", "cs", "fs", "vb", "swift", "php", "dart"]
+
+pub fn parts_of(path: String) -> String[] { path.replace("\\", "/").split("/").filter(|p| !p.is_empty()) }
+
+// The path up to its last slash, with it, and what is after it.
+pub fn split_name(path: String) -> (String, String) {
+    let at = math.max(path.find_last("/").unwrap_or(-1), path.find_last("\\").unwrap_or(-1)) + 1
+    (path.slice(0, at), path.slice(at, path.len()))
+}
+
+// The name and what is after its last dot.
+pub fn split_dot(name: String) -> Option<(String, String)> {
+    let at = name.find_last(".")?
+    Some((name.slice(0, at), name.slice(at + 1, name.len())))
+}
+
+pub fn starts_upper(text: String) -> Bool { !text.is_empty() && text.slice_chars(0, 1).is_upper() }
+
+// Java and Kotlin keep tests in `src/test`, and Android also in `src/androidTest`. C# keeps a project in `App.Tests`.
+pub fn is_test_folder(name: String) -> Bool {
+    let lower = name.to_lower()
+    TESTS.contains(lower) || name.ends_with("Test") || name.ends_with("Tests") || TEST_ENDS.any(|e| lower.ends_with(e))
+}
+
+fn is_test_data(name: String) -> Bool { TEST_DATA.contains(name.to_lower()) }
+
+pub fn is_module_file(name: String) -> Bool {
+    let lower = name.to_lower()
+    MODULES.contains(lower) || lower.ends_with(".csproj") || lower.ends_with(".fsproj")
+}
+
+pub fn is_code(extension: String) -> Bool { CODE.contains(extension.to_lower()) }
+
+// Whether tools for tests would take this file for one.
+pub fn is_test_file(path: String) -> Bool {
+    let (folders, name) = split_name(path)
+    let Some((stem, written)) = split_dot(name) else { return false }
+    let extension = written.to_lower()
+    if !CODE.contains(extension) { return false }
+    let lower = stem.to_lower()
+    if lower.starts_with("test_") || ["_test", "_tests", "_spec", ".test", ".spec", "-test"].any(|e| lower.ends_with(e)) { return true }
+    if ["test", "tests", "conftest"].contains(lower) { return true }
+    if CLASS_NAMED.contains(extension) {
+        if stem.ends_with("Test") || stem.ends_with("Tests") || starts_upper(stem.strip_prefix("Test").unwrap_or("")) { return true }
+    }
+    parts_of(folders).any(is_test_folder)
+}
+
+// Where the source root is: `java` in `src/main/java`, `kotlin` in `src/commonMain/kotlin`.
+pub fn language_root(parts: String[]) -> Option<Int> {
+    for at in 2..parts.len() {
+        let set = parts[at - 1]
+        let is_set = set == "main" || set == "test" || set.ends_with("Main") || set.ends_with("Test")
+        if parts[at - 2] == "src" && is_set && LANGUAGES.contains(parts[at]) { return Some(at) }
+    }
+    None
+}
+
+// Whether it is a package of such a root, whose chains read as `org.example`.
+pub fn is_root_package(path: String) -> Bool {
+    let parts = parts_of(path)
+    language_root(parts).unwrap_or(parts.len()) + 1 < parts.len()
+}
+
+// Whether there is code here, and all of it tests.
+fn has_only_tests(path: String, children: (String, Bool)[]) -> Bool {
+    var found = false
+    for (name, is_folder) in children {
+        let Some((_, extension)) = split_dot(name) else { continue }
+        if is_folder || !is_code(extension) { continue }
+        if !is_test_file(path + "/" + name) { return false }
+        found = true
+    }
+    found
+}
+
+// The kind of a folder. `children` says what is in it, and whether each is a folder.
+fn kind_of(path: String, children: (String, Bool)[]) -> FolderKind {
+    let parts = parts_of(path)
+    let Some(name) = parts.last() else { return FolderKind.Plain }
+    let above = parts.slice(0, parts.len() - 1)
+    // `src/bin` is where Rust keeps programs.
+    if (name == "bin" || name == "obj") && !above.contains("src") { return FolderKind.Excluded }
+    if parts.any(|p| OUTPUT.contains(p.to_lower())) { return FolderKind.Excluded }
+    if let Some(at) = language_root(parts) {
+        if at + 1 < parts.len() { return FolderKind.Package }
+        return if is_test_folder(parts[at - 1]) { FolderKind.Test } else { FolderKind.Source }
+    }
+    let lower = name.to_lower()
+    let is_package = children.any(|c| !c.1 && c.0 == "__init__.py")
+    // Only the root of the tests is marked. What is under it is as usual.
+    if above.any(is_test_folder) { return if is_test_data(name) { FolderKind.TestResources } else if is_package { FolderKind.Package } else { FolderKind.Plain } }
+    if lower != "resources" && is_test_data(name) { return FolderKind.TestResources }
+    if is_test_folder(name) || has_only_tests(path, children) { return FolderKind.Test }
+    if lower == "resources" { return FolderKind.Resources }
+    if is_package { return FolderKind.Package }
+    let has_sets = children.any(|c| c.1 && (c.0 == "main" || is_test_folder(c.0)))
+    if (lower == "src" && !has_sets) || (lower == "lib" && above.is_empty()) { FolderKind.Source } else { FolderKind.Plain }
+}
+
+// Beside a `package.json` some names say more than elsewhere.
+pub fn folder_kind(path: String, children: (String, Bool)[], beside_manifest: Bool) -> FolderKind {
+    let kind = kind_of(path, children)
+    if kind != FolderKind.Plain || !beside_manifest { return kind }
+    match split_name(path).1.to_lower() {
+        "app" | "pages" | "components" | "lib" | "routes" => FolderKind.Source
+        "public" | "static" | "assets" => FolderKind.Resources
+        _ => kind
+    }
+}
+
+test "kinds of folders" {
+    let kind = |path: String| folder_kind(path, [], false)
+    for path in ["src/test", "src/test/java", "e2e", "src/androidTest", "App.Tests", "foo_test", "core\\tests"] { assert(kind(path) == FolderKind.Test) }
+    for path in ["latest", "Contests", "tests/unit", "src/main", "docs", "src/bin", ""] { assert(kind(path) == FolderKind.Plain) }
+    for path in ["target/debug", "bin", ".venv", "build/classes"] { assert(kind(path) == FolderKind.Excluded) }
+    assert(kind("src/main/java") == FolderKind.Source && kind("src/main/java/demo/test") == FolderKind.Package && kind("tests/fixtures") == FolderKind.TestResources)
+    assert(folder_kind("pkg", [("a_test.go", false), ("data.json", false)], false) == FolderKind.Test)
+    assert(folder_kind("src", [("main", true)], false) == FolderKind.Plain && folder_kind("web/pages", [], true) == FolderKind.Source)
+}

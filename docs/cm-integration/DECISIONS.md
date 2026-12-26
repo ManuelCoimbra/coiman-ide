@@ -342,6 +342,82 @@ It tests CM's regular expressions with patterns that somebody else needed.
 ### References
 [experiments/cm-launch](../../experiments/cm-launch/README.md)
 
+## DEC-020. CSS in CM, as a trial
+
+- Status: Approved
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+CSS is the largest of the [candidates](CANDIDATES.md) that needs nothing else of Coiman, and the first with much calculating: twelve ways to write a
+color, some in other color spaces.
+
+### Decision
+All of `language/css.rs` is written in CM as a trial, in `experiments/cm-css`, and called from Rust. Coiman keeps its own, and nothing of the product
+depends on CM.
+
+- Scope: colors, what is seen against them, contrast, fonts, selectors and how specific they are.
+- Interfaces: Coiman's functions.
+- Tests: the same texts and colors for both, every result compared, numbers to the last bit.
+- Metrics: the time for style sheets, pages and code, and the time to build.
+- Risks: as for DEC-017.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+Simple syntax colors: they run for each letter typed, so they are a harder test of speed, and one for later.
+
+### Rationale
+It is a whole file of ordinary size, so it shows how CM is to work with better than the small ones do.
+
+### Consequences
+- Every number is the same to the last bit on Linux, because both call the same C library.
+- Texts are taken apart about as fast as in Rust ([results](../../experiments/cm-css/README.md#speed)).
+- CM got the functions of `std.math` that were missing, and its `trim` now knows the spaces of Unicode (CM 0.24.5).
+- Coiman finds colors faster: measuring both showed two things that its own code did for nothing.
+
+### References
+[experiments/cm-css](../../experiments/cm-css/README.md)
+
+## DEC-021. Simple colors, HTML help and the project tree in CM, as trials
+
+- Status: Approved
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+These are the next three of the [candidates](CANDIDATES.md). The colors run for each letter typed, the rules of the tree for each file, and the help for
+HTML is the first that writes for the person.
+
+### Decision
+`language/light_syntax.rs`, the help for HTML (`editor/auto_tags.rs`, `language/html_complete.rs` and `html_attributes.rs`) and
+`project/project_tree.rs` are written in CM as trials, in `experiments/cm-colors`, `cm-html` and `cm-tree`, and called from Rust. Coiman keeps its own,
+and nothing of the product depends on CM.
+
+- Scope: all of these files, except whether a program starts in a file: that needs syntax trees, and stays in Rust.
+- Interfaces: Coiman's functions.
+- Tests: the same texts and names for both, every result compared.
+- Metrics: the time for each call, and the time to build.
+- Risks: as for DEC-017.
+- Ownership: the owner of Coiman and CM.
+
+### Alternatives considered
+Compile databases and settings: both read files, and need tests on Windows first.
+
+### Rationale
+They finish the part of the list that only reads text, so that what is left are questions of another kind: files, other libraries, and the build.
+
+### Consequences
+- Both sides give the same for every input tried.
+- Reading both closely found mistakes in Coiman, which are repaired: the colors of CM files, and tags whose values have a `>`.
+- Nothing is left on the list that needs no files. The next step is not another trial, but whether Coiman shall use one of them
+  ([Phase 6](EXECUTION_PLAN.md#phase-6-build-integration)).
+
+### References
+[experiments/cm-colors](../../experiments/cm-colors/README.md), [experiments/cm-html](../../experiments/cm-html/README.md),
+[experiments/cm-tree](../../experiments/cm-tree/README.md)
+
 ## Template for new decisions
 
 ```markdown
@@ -373,3 +449,5 @@ It tests CM's regular expressions with patterns that somebody else needed.
 | 2026-12-25 | Added DEC-017, approved: Emmet in CM as a trial |
 | 2026-12-25 | Added DEC-018, approved: CSV tables in CM as a trial |
 | 2026-12-25 | Added DEC-019, approved: stack traces and `dbg!` in CM as a trial |
+| 2026-12-26 | Added DEC-020, approved: CSS in CM as a trial |
+| 2026-12-26 | Added DEC-021, approved: simple colors, HTML help and the project tree in CM as trials |
