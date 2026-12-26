@@ -59,6 +59,8 @@ mod shaders_extension;
 mod snapshots_extension;
 mod sql_compare_extension;
 mod sql_extension;
+#[cfg(feature = "cm")]
+mod stacktrace_in_cm;
 mod status_extension;
 #[cfg(feature = "cm")]
 mod table_in_cm;

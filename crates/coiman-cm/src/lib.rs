@@ -64,6 +64,9 @@ unsafe extern "C" {
     fn coiman_table_detect_delimiter(text: Text, extension: Text) -> i64;
     fn coiman_table_quote_cell(value: Text, delimiter: i64) -> Text;
     fn coiman_table_colored_fields(text: Text, delimiter: i64) -> List<Field>;
+    fn coiman_trace_frame(line: Text) -> List<OptionText>;
+    fn coiman_trace_repair(text: Text, repaired: *mut i64) -> List<Text>;
+    fn coiman_list_option_String_free(list: List<OptionText>);
     #[allow(non_snake_case)]
     fn Table_free(t: *mut Handle);
     fn coiman_list_UInt32_free(list: List<u32>);
@@ -397,6 +400,47 @@ pub fn table_colored_fields(text: &str, delimiter: u8) -> Result<Vec<ColoredLine
         coiman_list_Field_free(list);
         Ok(copy)
     }
+}
+
+/// `coiman_core::launch::stacktrace::Frame`, with the language as a text of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TraceFrame {
+    pub language: String,
+    pub symbol: Option<String>,
+    pub file: String,
+    pub folder_hint: Option<String>,
+    pub line: u32,
+    pub column: Option<u32>,
+}
+
+/// The frame a line of a trace names, if any.
+pub fn trace_frame(line: &str) -> Result<Option<TraceFrame>, String> {
+    let list = call(|| unsafe { coiman_trace_frame(given(line)) })?;
+    // SAFETY: as in `floats`. The list gives back its texts too.
+    let parts: Vec<Option<String>> = unsafe {
+        let copy = items(&list).iter().map(|part| part.some.then(|| copy(&part.value))).collect();
+        coiman_list_option_String_free(list);
+        copy
+    };
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    let frame = || {
+        let [language, symbol, file, folder_hint, line, column] = <[_; 6]>::try_from(parts).ok()?;
+        let column = match column {
+            Some(column) => Some(column.parse().ok()?),
+            None => None,
+        };
+        Some(TraceFrame { language: language?, symbol, file: file?, folder_hint, line: line?.parse().ok()?, column })
+    };
+    frame().map(Some).ok_or_else(|| "a frame without what it needs".to_owned())
+}
+
+/// The lines of a trace as it was printed, and how many were put together or apart for that.
+pub fn trace_repair(text: &str) -> Result<(Vec<String>, usize), String> {
+    let mut repaired = 0;
+    let lines = texts(|| unsafe { coiman_trace_repair(given(text), &mut repaired) })?;
+    Ok((lines, repaired as usize))
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ import css_color
 import css_fonts
 import css_sheet
 import emmet.{Syntax, expand}
+import stacktrace
 import table.{Field, Table}
 import table
 
@@ -180,3 +181,20 @@ fn coiman_table_quote_cell(value: String, delimiter: Int) -> String { table.quot
 
 @export("C")
 fn coiman_table_colored_fields(text: String, delimiter: Int) -> Field[] { table.colored_fields(text, delimiter) }
+
+// ---- stack traces ----
+
+// The language, symbol, file, folder hint, line and column of a frame, or nothing at all.
+@export("C")
+fn coiman_trace_frame(line: String) -> Option<String>[] {
+    let Some(f) = stacktrace.parse_frame(line) else { return [] }
+    [Some(f.language), f.symbol, Some(f.file), f.folder_hint, Some(String(f.line)), f.column.map(|c| String(c))]
+}
+
+// The lines of a trace as it was printed. `repaired` gets how many were put together or apart.
+@export("C")
+fn coiman_trace_repair(text: String, repaired: *Int) -> String[] {
+    let (lines, count) = stacktrace.repair(text)
+    repaired.write([count])
+    lines
+}

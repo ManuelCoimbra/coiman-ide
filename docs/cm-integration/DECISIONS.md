@@ -586,6 +586,57 @@ interface, once after each change while the table is shown.
 | Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS | Not tried |
 
+## DEC-025. Coiman uses stack traces in CM
+
+- Status: Approved for the development branch. `main` follows after a test on a real Windows computer.
+- Date: 2026-12-26
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+The fourth component, and the first in Coiman that uses the regular expressions of CM. A trace that is pasted is read once, away from the interface. But the
+panel of tests looks for a frame in each line of a failure's message each time it is drawn, so one line must not take long. In the trial (DEC-019) CM took
+two to six times as long as Rust.
+
+### Decision
+Coiman repairs traces and finds their frames with `cm/stacktrace.cm` in `crates/coiman-cm`, with the same log and the same way back as DEC-022 describes.
+
+- In CM: `repair` and `parse_frame`, with the 17 patterns as they are in Rust.
+- Only in Rust: which file of the project a frame means (`locate`), as that asks the disk.
+- Not part of this: the output of `dbg!`, the other half of the trial. It would be a decision of its own.
+- Tests: `crates/coiman-core/tests/stacktrace_in_cm.rs`, in which both versions get the same lines and traces, also in four threads.
+
+### Alternatives considered
+- Trying all patterns on each line, as Rust does: too slow, and most lines are no frame.
+- Making CM's regular expressions look for fixed parts by themselves: better for all programs in CM, but a larger change to the language's library.
+
+### Rationale
+In milliseconds, `cargo run --release -p coiman-core --example stacktrace_speed` on Linux x64:
+
+| | CM, trial | CM | Rust |
+|---|---|---|---|
+| The first trace, with making the patterns ready | 0.6 | 0.1 | 6.3 |
+| Repair a trace of 11 lines | 0.02 | 0.01 | under 0.01 |
+| Repair 11,000 lines | 16 to 20 | 6.5 | 2.8 |
+| Frames of 11,000 lines, 7 of 11 with one | 33 to 38 | 20 | 9 |
+| Frames of 11,000 lines without any | | 3 | 7.5 |
+
+What made the difference: before a pattern is tried, the line is looked at for what the pattern cannot do without, such as `#` at its start or `.go:`.
+Lines of 100,000 characters, made to be hard for the patterns, took less than 20 ms each.
+
+### Consequences
+- A change to the patterns goes into both versions. A new one in CM also needs its condition: a wrong one passes over frames, which the test
+  `starts_of_frames` is for.
+- The C code grows from 21,300 to 33,300 lines, and what it adds to the program from 370 to 660 KB. Most of it is CM's regular expressions with their tables of
+  characters, which the next component that needs them has for free.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | All tests, Coiman's own, checks of threads and memory by GCC, and the app with CM as it is and broken on purpose: the same picture |
+| Windows x64 | The comparison and threads, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
+| macOS | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -622,3 +673,4 @@ interface, once after each change while the table is shown.
 | 2026-12-26 | Added DEC-022, approved for the development branch: Coiman uses Emmet in CM |
 | 2026-12-26 | Added DEC-023, approved for the development branch: Coiman uses CSS in CM |
 | 2026-12-26 | Added DEC-024, approved for the development branch: Coiman uses CSV tables in CM |
+| 2026-12-26 | Added DEC-025, approved for the development branch: Coiman uses stack traces in CM |

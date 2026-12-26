@@ -127,8 +127,8 @@ fn number(text: Option<regex::Match>) -> Option<u32> {
     text.and_then(|m| m.as_str().parse().ok())
 }
 
-/// The frame a line of a trace names, if any.
-pub fn parse_frame(line: &str) -> Option<Frame> {
+/// `parse_frame`, without CM.
+pub fn parse_frame_in_rust(line: &str) -> Option<Frame> {
     let frame = |language, symbol: Option<&str>, file: &str, line, column| {
         Some(Frame {
             language,
@@ -267,9 +267,8 @@ fn cut_short(line: &str, next: &str) -> Option<bool> {
     None
 }
 
-/// Puts a trace back as it was printed. Returns its lines, and how many changed
-/// beyond the decoration every line loses.
-pub fn repair(text: &str) -> (Vec<String>, usize) {
+/// `repair`, without CM.
+pub fn repair_in_rust(text: &str) -> (Vec<String>, usize) {
     let mut repaired = 0;
     let text = text.replace("\r\n", "\n");
     // Escaped inside a JSON log line.
@@ -320,6 +319,51 @@ pub fn repair(text: &str) -> (Vec<String>, usize) {
         }
     }
     (out, repaired)
+}
+
+// ----- in CM, or else in Rust -------------------------------------------------------
+//
+// What the app calls. With the feature `cm` it is the code in `crates/coiman-cm/cm/stacktrace.cm`, and
+// what is above stands in if that fails. Where a frame's file is needs the disk, and is below in Rust only.
+
+/// The frame a line of a trace names, if any.
+pub fn parse_frame(line: &str) -> Option<Frame> {
+    let in_rust = || parse_frame_in_rust(line);
+    #[cfg(feature = "cm")]
+    {
+        let in_cm = coiman_cm::trace_frame(line).and_then(|found| found.map(Frame::try_from).transpose());
+        crate::in_cm::or_in_rust("Stack traces", in_cm, in_rust)
+    }
+    #[cfg(not(feature = "cm"))]
+    in_rust()
+}
+
+#[cfg(feature = "cm")]
+impl TryFrom<coiman_cm::TraceFrame> for Frame {
+    type Error = String;
+
+    fn try_from(found: coiman_cm::TraceFrame) -> Result<Self, String> {
+        let known = SOURCE_EXTENSIONS.iter().find(|(_, name)| *name == found.language);
+        let (_, language) = known.ok_or_else(|| format!("no language is named {}", found.language))?;
+        Ok(Self {
+            language,
+            symbol: found.symbol,
+            file: found.file,
+            folder_hint: found.folder_hint,
+            line: found.line,
+            column: found.column,
+        })
+    }
+}
+
+/// Puts a trace back as it was printed. Returns its lines, and how many changed
+/// beyond the decoration every line loses.
+pub fn repair(text: &str) -> (Vec<String>, usize) {
+    let in_rust = || repair_in_rust(text);
+    #[cfg(feature = "cm")]
+    return crate::in_cm::or_in_rust("Stack traces", coiman_cm::trace_repair(text), in_rust);
+    #[cfg(not(feature = "cm"))]
+    in_rust()
 }
 
 /// Paths of code that isn't the project's, whatever a file there is called.

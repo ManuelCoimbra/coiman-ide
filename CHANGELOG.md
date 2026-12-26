@@ -11,6 +11,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   takes over. Building Coiman needs nothing new.
 - **So does reading CSS**: the colors shown in all files, the color picker, how specific a selector is, and font names.
 - **And CSV and TSV files as tables.** A long one is filtered and sorted a little faster, and read a little slower: 1,000,000 rows take 0.08 s.
+- **And stack traces**: putting wrapped ones back together, and finding their frames.
 
 ### Fixed
 
