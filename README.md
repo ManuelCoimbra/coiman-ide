@@ -192,4 +192,7 @@ Thank you to everyone who has helped Coiman IDE along:
   and for the Open VSX marketplace and VS Code extensions with their webviews and language
   servers (now on the `vscode-extensions` branch until they're ready), Prettier and Biome
   formatting, sticky scroll, the find box, fuzzy completion and the reworked Agents panel.
+- [u/AhmedMaherI](https://www.reddit.com/r/vexillology/comments/7ovg5o/a_united_levant_flag/), who
+  designed the flag beside Levantine Arabic in the language list and let us use it. It's a
+  proposal, not an official flag.
 - Everyone who starred, tried or shared the project.

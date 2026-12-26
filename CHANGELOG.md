@@ -16,7 +16,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   text, `:rock` offers them as you type.
 - **Flags in color**: those of all countries in code, the terminal, previews and the rest of the app. Outside
   code and the terminal also those of the US states and many regions; in code, the hidden characters that make
-  them stay marked. The language list in Settings shows a flag beside each language.
+  them stay marked. The language list in Settings shows a flag beside each language. The one
+  for Levantine Arabic is a proposal by u/AhmedMaherI, used with permission.
 
 ### Fixed
 

@@ -3,6 +3,7 @@ with Reserved Font Name BabelStone.
 
 Text glyphs and layout: Copyright 2022 The Noto Project Authors (https://github.com/notofonts)
 Emojis: Copyright 2013-2026 Google LLC (https://github.com/googlefonts/noto-emoji), traced from Noto 3D
+Flag for Levantine Arabic (U+10F000): designed by u/AhmedMaherI on Reddit, used with permission
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

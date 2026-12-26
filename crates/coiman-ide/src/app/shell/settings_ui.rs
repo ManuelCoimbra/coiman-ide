@@ -78,7 +78,7 @@ const LANGUAGE_CHOICES: &[(&str, &str)] = &[
 ];
 
 /// The flag shown beside a language. Levantine Arabic is spoken across several countries: its own is a
-/// proposal, not an official flag, at a private code point of the flag font.
+/// proposal by u/AhmedMaherI (used with permission), not an official flag, at a private code point of the flag font.
 fn language_flag(code: &str) -> Option<&'static str> {
     Some(match code {
         "en" => "🇺🇸",
