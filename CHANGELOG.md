@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Typing in a long page or script with many `style="…"` or `fontFamily`** no longer waits for the font names. Finding them took 18 ms in a
+  page with 1,000 such lines and 30 ms in a script with 4,000, after each key. It takes 2 to 3 ms now.
+
 ## [0.11.3] - 2026-12-26
 
 ### Fixed

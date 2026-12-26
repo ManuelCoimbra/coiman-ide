@@ -1016,31 +1016,35 @@ pub fn font_names(extension: &str, text: &str) -> Vec<(usize, usize, String)> {
         for (start, end) in style_blocks(&chars) {
             in_region(&chars[start..end], start);
         }
-        let mut at = 0;
+        // `count` is how many chars are before byte `at`: counting them from the start each
+        // time takes far too long in a long page.
+        let (mut at, mut count) = (0, 0);
         while let Some(found) = text[at..].find("style=").map(|i| at + i) {
             let quote_at = found + "style=".len();
-            let Some(quote) = text[quote_at..].chars().next().filter(|c| matches!(c, '"' | '\'')) else {
-                at = quote_at;
-                continue;
-            };
+            count += text[at..quote_at].chars().count();
+            at = quote_at;
+            let Some(quote) = text[quote_at..].chars().next().filter(|c| matches!(c, '"' | '\'')) else { continue };
             let Some(len) = text[quote_at + 1..].find(quote) else { break };
             let body: Vec<char> = text[quote_at + 1..quote_at + 1 + len].chars().collect();
-            in_region(&body, text[..quote_at + 1].chars().count());
+            in_region(&body, count + 1);
+            count += 1 + body.len();
             at = quote_at + 1 + len;
         }
     } else if quotes_colors(extension) {
-        let mut at = 0;
+        let (mut at, mut count) = (0, 0);
         while let Some(key) = text[at..].find("fontFamily").map(|i| at + i) {
+            count += text[at..key].chars().count();
             let rest = &text[key..];
             let line_end = rest.find('\n').unwrap_or(rest.len());
             let line = &rest[..line_end];
             if let Some(open) = line.find(['\'', '"', '`'])
                 && let Some(close) = line[open + 1..].find(line[open..].chars().next().unwrap_or('"'))
             {
-                let start = text[..key + open + 1].chars().count();
+                let start = count + line[..open + 1].chars().count();
                 lists.push((start, line[open + 1..open + 1 + close].to_owned()));
             }
-            at = key + line_end.max(1);
+            count += line.chars().count();
+            at = key + line_end;
         }
     }
     let mut out = Vec::new();
@@ -1477,6 +1481,21 @@ COLOR = 'rgb(1, 2, 3)'"
         assert!(names("a { color: var(--red); background: url(red.png); }").is_empty());
         assert!(names("<p>color: red</p>").is_empty(), "prose in a page");
         assert_eq!(names("<style>p { color: blue; }</style>").len(), 1);
+    }
+
+    #[test]
+    fn font_names_far_down_in_a_file() {
+        let page = "<p style=\"font-family: 'Fira é', serif\">é 😀 style=x</p>\n".repeat(300);
+        let code = "é({ fontFamily: '😀 Ünder, serif' }); // fontFamily\n".repeat(300);
+        for (extension, text, first) in [("html", &page, "Fira é"), ("ts", &code, "😀 Ünder")] {
+            let chars: Vec<char> = text.chars().collect();
+            let found = font_names(extension, text);
+            assert_eq!(found.len(), 600, "{extension}");
+            for (i, (start, end, family)) in found.into_iter().enumerate() {
+                assert_eq!(family, [first, "serif"][i % 2]);
+                assert_eq!(chars[start..end].iter().collect::<String>(), family);
+            }
+        }
     }
 
     #[test]
