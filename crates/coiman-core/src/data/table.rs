@@ -171,13 +171,13 @@ impl Table {
     /// cell, ignoring case, and sorted by a column if asked.
     pub fn view(&self, first: usize, filter: &str, sort: Option<(usize, bool)>) -> Vec<u32> {
         let needle = filter.trim().to_lowercase();
-        // A quote in a cell is written twice, so the record's text says nothing then.
-        let direct = !needle.contains('"');
         let mut kept: Vec<u32> = (first..self.records())
             .filter(|r| {
                 needle.is_empty() || {
                     let (a, b) = self.ranges[*r];
-                    (!direct || self.text[a..b].to_lowercase().contains(&needle))
+                    let record = &self.text[a..b];
+                    // A cell isn't written as it reads if there are quotes.
+                    (record.contains('"') || record.to_lowercase().contains(&needle))
                         && self.cells(*r).iter().any(|c| c.to_lowercase().contains(&needle))
                 }
             })
@@ -384,6 +384,13 @@ mod tests {
         assert!(!table("1,2\n3,4\n").first_row_is_header());
         assert!(!table("name,age\n").first_row_is_header(), "nothing to name");
         assert!(!table("name,\nAna,3\n").first_row_is_header());
+    }
+
+    #[test]
+    fn filters_by_what_a_cell_reads() {
+        let t = table("a\"b\"\n\"a\"\"b\"\na,b\n");
+        assert_eq!(t.view(0, "ab", None), [0]);
+        assert_eq!(t.view(0, "a\"b", None), [1]);
     }
 
     #[test]
