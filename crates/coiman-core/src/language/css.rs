@@ -1705,6 +1705,21 @@ COLOR = 'rgb(1, 2, 3)'"
     }
 
     #[test]
+    fn font_names_far_down_in_a_file() {
+        let page = "<p style=\"font-family: 'Fira é', serif\">é 😀 style=x</p>\n".repeat(300);
+        let code = "é({ fontFamily: '😀 Ünder, serif' }); // fontFamily\n".repeat(300);
+        for (extension, text, first) in [("html", &page, "Fira é"), ("ts", &code, "😀 Ünder")] {
+            let chars: Vec<char> = text.chars().collect();
+            let found = font_names(extension, text);
+            assert_eq!(found.len(), 600, "{extension}");
+            for (i, (start, end, family)) in found.into_iter().enumerate() {
+                assert_eq!(family, [first, "serif"][i % 2]);
+                assert_eq!(chars[start..end].iter().collect::<String>(), family);
+            }
+        }
+    }
+
+    #[test]
     fn font_names_while_they_are_typed() {
         let names = |text: &str| font_names("css", text).into_iter().map(|(a, b, f)| (b - a, f)).collect::<Vec<_>>();
         assert_eq!(names("p { font-family: \"日本"), [(2, "日本".to_owned())]);
