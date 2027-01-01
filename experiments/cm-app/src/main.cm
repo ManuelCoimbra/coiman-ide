@@ -4,6 +4,7 @@
 //
 // With `--once` before these it closes after its first picture, to measure how long that takes.
 
+import std.env
 import std.gui
 import std.gui.{Ui}
 import std.math.{min}
@@ -12,6 +13,11 @@ import engine.{Engine}
 
 let once = args().get(0) == Some("--once")
 let given = args().slice(if once { 1 } else { 0 }, args().len())
+if env.os() == "android" && !file_exists("hello.rs") {
+    // The folder of the app, in which there is nothing to open the first time.
+    let _ = write_file("hello.rs", "// Written in CM, with an engine in Rust.\nfn main() \{\n    let name = \"Coiman\";\n    println!(\"Hello, \{name\}!\");\n\}\n")
+    let _ = write_file("hello.py", "def hello(name):\n    \"\"\"Says hello.\"\"\"\n    print(f\"Hello, \{name\}!\")\n\nhello(\"Coiman\")\n" + "# A longer file, to scroll in.\nnumbers = [1, 2, 3]\n\n".repeat(60))
+}
 let engine = Engine.new()
 var app = new_app(engine, given.get(0).unwrap_or("."))
 for file in given.slice(min(1, given.len()), given.len()) { app.open(file) }

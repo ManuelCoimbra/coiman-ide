@@ -7,8 +7,9 @@ publish = false
 
 [lib]
 name = "coiman_engine"
-# The first for a program of one file, the second to build that in less time, and the third for the tests.
-crate-type = ["staticlib", "cdylib", "rlib"]
+# The first for a program of one file, and the second to build that in less time. With "rlib" here too, Cargo would leave out `lto`, and on Windows all of
+# `coiman-core` would be in the program.
+crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
 # Without its components in CM: a program in CM has those itself.

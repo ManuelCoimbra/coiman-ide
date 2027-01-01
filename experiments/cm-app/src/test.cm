@@ -6,7 +6,7 @@ import std.path
 import std.thread
 import std.window.{Event, Modifiers}
 import app.{App, new_app}
-import engine.{Command, Engine, MarkKind, State, Text}
+import engine.{Engine, State, Text}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
 const CTRL = Modifiers { shift: false, ctrl: true, alt: false, command: true }
@@ -15,7 +15,7 @@ const SHIFT = Modifiers { shift: true, ctrl: false, alt: false, command: false }
 struct Trial { app: App, ui: Ui, file: String }
 
 fn start(name: String, text: String) -> Trial {
-    let folder = path.join(env.get("TMPDIR").unwrap_or("/tmp"), "cm-app-test")
+    let folder = path.join(env.get("TMPDIR").or(env.get("TEMP")).unwrap_or("/tmp"), "cm-app-test")
     let _ = create_dir(folder)
     let file = path.join(folder, name)
     write_file(file, text).unwrap()
@@ -90,6 +90,21 @@ test "a click is where the letter is" {
     t.write("!")
     assert(t.saved() == "a\tb😀c!\nsecond\n")
     assert(letter > 0.0)
+    t.end()
+}
+
+test "the menu of the right button" {
+    var t = start("menu.txt", "one two\n")
+    let (letter, height) = t.ui.measure("0", code: true)
+    let click = |var t: Trial, x: Float, y: Float, button: Int| {
+        for down in [true, false] { t.step([(Event.Button { button, down, x, y }, NONE)]) }
+        t.look()
+    }
+    // In `two`, which starts after the numbers and four letters. The list of files is 230 wide.
+    click(var t, 230.0 + letter * (3.0 + 5.5) + 24.0, 62.0, 1)
+    assert(t.text().selected() == "two")
+    t.key("Escape")
+    assert(height > 0.0)
     t.end()
 }
 

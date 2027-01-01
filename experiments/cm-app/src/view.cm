@@ -1,6 +1,6 @@
 // The part of the window that shows a text and takes what is typed. It asks the engine only for the lines that can be seen.
 
-import std.gui.{Colored, Rect, Typing, Ui, fade, rect}
+import std.gui.{Colored, Rect, Response, Typing, Ui, fade, rect}
 import std.math.{clamp, floor, max, min}
 import std.window.{Modifiers}
 import engine.{Click, Colors, Command, State, Text}
@@ -92,6 +92,8 @@ impl View {
         self.take_keys(var ui, text, typed.events)
         self.take_pointer(var ui, text, r.pressed, r.dragged, r.double_clicked, r.triple_clicked, r.rect.x, top, height, before.lines)
 
+        self.take_menu(var ui, text, r, top, height, before.lines)
+
         let state = text.state()
         let first = clamp(Int((room.y - top) / height), 0, state.lines - 1)
         let shown = text.show(first, Int(room.h / height) + 2)
@@ -136,6 +138,26 @@ impl View {
         let at = ui.byte_at(text.show(line, 1).lines[0], x - left, code: true)
         let how = if thrice { Click.Line } else if twice { Click.Word } else if dragged || m.shift { Click.Extend } else if m.alt { Click.Add } else { Click.Put }
         text.click(line, at, how)
+    }
+
+    // The right button, and a finger that stays: the word there is chosen if nothing is, and a menu says what can be done with it.
+    fn take_menu(self, var ui: Ui, text: Text, r: Response, top: Float, height: Float, count: Int) {
+        if r.menu_clicked && text.state().selected == 0 && let Some((x, y)) = ui.pointer() {
+            let line = clamp(Int(floor((y - top) / height)), 0, count - 1)
+            text.click(line, ui.byte_at(text.show(line, 1).lines[0], x - r.rect.x, code: true), Click.Word)
+        }
+        ui.context_menu(r, |var ui| {
+            let some = text.state().selected > 0
+            ui.enabled(some, |var ui| {
+                if ui.button("Cut").clicked {
+                    ui.copy(text.selected())
+                    text.act(Command.Delete)
+                }
+                if ui.button("Copy").clicked { ui.copy(text.selected()) }
+            })
+            if ui.button("Paste").clicked { text.paste(ui.clipboard()) }
+            if ui.button("Select all").clicked { text.act(Command.SelectAll) }
+        })
     }
 
     // The numbers of the lines stay where they are when the text moves sideways.

@@ -1,6 +1,6 @@
 # Plan: Coiman as a CM program with a Rust engine
 
-**Status:** The trial (step 1) is done. Each later step needs approval of its own ([DEC-030](DECISIONS.md#dec-030-cm-as-the-program-rust-as-its-engine))
+**Status:** The trial (step 1) is done, and step 2 has begun. Each later step needs approval of its own ([DEC-030](DECISIONS.md#dec-030-cm-as-the-program-rust-as-its-engine))
 **Last reviewed:** 2027-01-01
 
 Until now Rust was the program and called small components in CM. This plan turns that round: CM is the program and holds most of the code, and Rust is a library for what
@@ -38,7 +38,7 @@ interface decides whether this plan works, and it comes first.
 | | Step | It is done when |
 |---|---|---|
 | 1 | **Trial.** A small editor: [cm-app](../../experiments/cm-app/README.md) | Done: keys, start, size and building again are measured on Linux |
-| 2 | **The platforms.** The trial on Windows, macOS and Android, with the engine built for each | The same tests pass on each, and the trial was used on a real Windows computer and a real phone |
+| 2 | **The platforms.** The trial on Windows, macOS and Android, with the engine built for each. Begun: it [runs](../../experiments/cm-app/README.md#the-other-systems) in Wine and in the emulator of Android | The same tests pass on each, and the trial was used on a real Windows computer and a real phone |
 | 3 | **Screen readers** in `std.gui` | A screen reader can read and use the trial on Windows and Linux |
 | 4 | **The text view.** Folding, wrapped lines, map, errors and suggestions in the text, text from right to left, touch | The tests of Coiman's editor have a counterpart that passes, and a key stays below 4 ms in 100,000 lines |
 | 5 | **The frame.** Panels, command list, keyboard settings, settings, themes, translations | It reads Coiman's settings and themes as they are |
@@ -64,4 +64,4 @@ What was built until then is not lost: the components in CM stay in use, and the
 | `std.gui` lacks what egui has | It is developed with this program. The trial's list is in [its README](../../experiments/cm-app/README.md#what-cm-should-get) |
 | CM is slower than Rust | The first versions of most components took 2 to 6 times as long, and were made faster. What stays too slow goes into the engine |
 | People who know Rust but not CM | The engine stays Rust, and its tests need no CM |
-| The engine is slow to build: 66 s after a change in the core, as for a release | Most changes are in CM, where building again takes about a second. For work on the engine a build without these optimizations can be added |
+| The engine is slow to build: 69 s after a change in the core, as for a release | Most changes are in CM, where building again takes about a second. For work on the engine a build without these optimizations can be added |

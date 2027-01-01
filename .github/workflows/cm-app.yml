@@ -1,0 +1,56 @@
+name: CM trial editor
+
+# Builds experiments/cm-app, an editor in CM with an engine in Rust, and runs its tests on a real Mac and a real
+# Windows. Nothing in a release depends on it, so it runs only when somebody starts it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # CM 0.24.12, the version in experiments/cm-app/cm-version.
+      - uses: actions/checkout@v4
+        with:
+          repository: ManuelCoimbra/cm-language
+          ref: 40a1cb3327cceed4b5d54e57440eb65c020c8fa5
+          path: cm-language
+      - name: Rust toolchain
+        run: |
+          kind=stable
+          if [ "$RUNNER_OS" = Windows ]; then kind=stable-x86_64-pc-windows-gnu; fi
+          rustup toolchain install $kind --profile minimal && rustup default $kind
+      # As in ci.yml: gcc builds the grammars, and here it builds the programs of CM too.
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        id: msys2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+      - name: MinGW on PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "CM_CC=gcc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: CM
+        run: |
+          cargo build --release --locked --manifest-path cm-language/compiler/Cargo.toml
+          echo "CM=$PWD/cm-language/compiler/target/release/cm" >> "$GITHUB_ENV"
+      - name: Build and test
+        run: sh experiments/cm-app/test.sh
+      - name: How long keys take
+        run: experiments/cm-app/build/bench crates/coiman-core/src/editor/buffer.rs

@@ -1,7 +1,8 @@
 // The editor around the texts: files at the side, tabs, search, and a line that tells where one is.
 
 import std.dialog
-import std.gui.{Theme, Ui, dark_theme}
+import std.env
+import std.gui.{Theme, Ui, dark_theme, rect}
 import std.math.{max}
 import std.path
 import engine.{Colors, Command, Engine, Text, colors}
@@ -24,13 +25,15 @@ pub struct App {
     // The tab that somebody wants to close although it is not saved.
     closing: Option<Int>,
     leaving: Bool,
+    // Whether the list of files is open where there is no room for it beside the text.
+    listing: Bool,
 }
 
 // The files of a folder and those in its folders, as far as an editor shows them.
 fn files_in(folder: String, before: String, depth: Int) -> String[] {
     var found: String[] = []
     for name in list_dir(folder).unwrap_or([]) {
-        if name.starts_with(".") || name == "target" || name == "node_modules" || len(found) > 5000 { continue }
+        if name.starts_with(".") || name == "target" || name == "node_modules" || name == "tmp" || len(found) > 5000 { continue }
         let full = path.join(folder, name)
         if is_dir(full) { if depth < 6 { found.extend(files_in(full, "{before}{name}/", depth + 1)) } } else { found.push(before + name) }
     }
@@ -40,7 +43,7 @@ fn files_in(folder: String, before: String, depth: Int) -> String[] {
 pub fn new_app(engine: Engine, folder: String) -> App {
     App {
         engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, closing: None,
-        leaving: false,
+        leaving: false, listing: true,
     }
 }
 
@@ -54,13 +57,14 @@ impl App {
 
     pub fn open(var self, file: String) {
         if let Some(i) = self.tabs.position(|t| t.path == file && !file.is_empty()) {
-            self.shown = i
+            (self.shown, self.listing) = (i, false)
             return
         }
         match self.engine.open(file) {
             Ok(text) => {
                 self.tabs.push(Tab { path: file, text, view: new_view() })
                 self.shown = len(self.tabs) - 1
+                self.listing = false
                 self.status = ""
             }
             Err(why) => self.status = why
@@ -74,7 +78,13 @@ impl App {
     fn save(var self) {
         let Some(tab) = self.tabs.get(self.shown) else { return }
         var file = ""
-        if tab.path.is_empty() {
+        if tab.path.is_empty() && env.os() == "android" {
+            // There is no dialog for files, and an app has its own folder.
+            var n = 1
+            while file_exists(path.join(self.folder, "untitled {n}.txt")) { n += 1 }
+            file = path.join(self.folder, "untitled {n}.txt")
+            self.files.push(path.name(file))
+        } else if tab.path.is_empty() {
             match dialog.save("Save", self.folder, "untitled.txt") {
                 Ok(Some(chosen)) => file = chosen
                 Ok(None) => return
@@ -127,12 +137,14 @@ impl App {
         self.engine.poll()
         for file in ui.dropped() { self.open(file) }
         self.shortcuts(var ui)
+        let narrow = ui.available().w < 620.0
         ui.menu_bar(|var ui| {
             ui.menu("File", |var ui| {
                 if ui.button("New", shortcut: "Ctrl+N").clicked { self.open("") }
                 if ui.button("Open…", shortcut: "Ctrl+O").clicked { self.ask_file() }
                 if ui.button("Save", shortcut: "Ctrl+S").clicked { self.save() }
             })
+            if narrow && ui.button("Files", chosen: self.listing).clicked { self.listing = !self.listing }
             ui.menu("Edit", |var ui| {
                 let Some(text) = self.text() else { return }
                 if ui.button("Undo", shortcut: "Ctrl+Z").clicked { text.act(Command.Undo) }
@@ -141,8 +153,13 @@ impl App {
             })
         })
         ui.panel_bottom("status", |var ui| self.status_line(var ui), margin: 3.0)
-        ui.panel_left("files", |var ui| self.side(var ui), size: 230.0)
+        if !narrow { ui.panel_left("files", |var ui| self.side(var ui), size: 230.0) }
         ui.panel_center(|var ui| {
+            if narrow && self.listing {
+                let room = ui.available()
+                ui.in_rect(rect(room.x + 8.0, room.y + 8.0, room.w - 16.0, room.h - 8.0), |var ui| self.side(var ui))
+                return
+            }
             if self.tabs.is_empty() {
                 ui.space(80.0)
                 ui.centered(|var ui| { ui.weak("Choose a file at the left, or drop one here") })
@@ -161,7 +178,7 @@ impl App {
     }
 
     fn side(var self, var ui: Ui) {
-        ui.strong(path.name(self.folder))
+        ui.strong(if self.folder == "." { "Files" } else { path.name(self.folder) })
         ui.rows("list", len(self.files), ui.theme.row, |var ui, i| ui.stretched(|var ui| {
             let full = path.join(self.folder, self.files[i])
             let here = !self.tabs.is_empty() && self.tabs[self.shown].path == full

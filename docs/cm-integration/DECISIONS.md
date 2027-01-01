@@ -877,7 +877,9 @@ The border costs nothing that can be noticed, so what decides is the interface: 
 | Platform | What was tried |
 |---|---|
 | Linux x64 | Tests of the engine and of the editor without a window, and the editor itself on a virtual screen |
-| Windows x64, macOS, Android ARM64 | Not tried |
+| Windows x64 | The editor and its measurements, built with MinGW and run in Wine. Not yet on a real Windows |
+| Android | The editor in the emulator, x86_64. For ARM64 it was built only. Not yet on a device |
+| macOS | Not tried. The scripts and a workflow are prepared |
 
 ## Template for new decisions
 

@@ -35,6 +35,11 @@ pub struct State {
 }
 
 @link("coiman_engine")
+// What Rust's own library calls on Windows, when the engine is part of the program.
+@link("ntdll", on: "windows")
+@link("userenv", on: "windows")
+@link("ws2_32", on: "windows")
+@link("dbghelp", on: "windows")
 @extern("C")
 fn engine_new(wake: fn()) -> *Handle
 @extern("C")
