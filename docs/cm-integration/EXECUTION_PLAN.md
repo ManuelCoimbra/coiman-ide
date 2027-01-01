@@ -99,6 +99,8 @@ C code is in the repository and is built like the grammars. It ends for all eigh
 
 Review decisions, risks, costs and benefits. Integration may continue, remain limited to selected components or be suspended.
 
+What could follow the components, a program in CM with an engine in Rust, has steps of its own: [CM_APP_PLAN.md](CM_APP_PLAN.md).
+
 ## Ownership
 
 Names have not yet been assigned. Each phase must identify:

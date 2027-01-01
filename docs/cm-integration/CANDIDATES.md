@@ -14,7 +14,7 @@ Counted on 2026-12-25, in lines without tests.
 | something else: syntax trees, the terminal, WebAssembly, Git, spelling, formatters | 27,900 | 50 % |
 
 So about half could be written in CM without waiting for anything. The other half needs those libraries in CM, or C libraries that CM calls.
-The interface, `coiman-ide`, is not part of this. It is built on `egui`, and would be a new program on `std.gui`.
+The interface, `coiman-ide`, is not part of this. It is built on `egui`, and would be a new program on `std.gui`: [CM_APP_PLAN.md](CM_APP_PLAN.md).
 
 ## What makes a good next one
 

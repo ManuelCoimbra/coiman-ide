@@ -1,7 +1,7 @@
 # CM Integration Decision Register
 
-**Overall status:** DEC-013, DEC-014 and DEC-015 are approved. The others are proposals awaiting approval  
-**Last reviewed:** 2026-12-24
+**Overall status:** DEC-001 to DEC-012 are proposals awaiting approval. From DEC-013 on, each says what was approved  
+**Last reviewed:** 2027-01-01
 
 This document is the source of truth for decisions about the integration. A proposal is not an approved decision.
 
@@ -834,6 +834,51 @@ Both are within the 4 ms for a key, and taking calls out is a command and not do
 | Android ARM64 | The same, built with the Android NDK and run in an emulated processor. Not yet on a device |
 | macOS | Not tried |
 
+## DEC-030. CM as the program, Rust as its engine
+
+- Status: The trial is approved for the development branch and done. The direction is the owner's, and each further step of [the plan](CM_APP_PLAN.md) needs approval. Replacing Coiman is not decided.
+- Date: 2027-01-01
+- Owner: the owner of Coiman and CM
+- Reviewers: not assigned
+
+### Context
+Eight components in CM are called from Rust. Each is small, and the interface, nearly half of Coiman, is not reached that way. The owner suggested to turn it round: Rust for the
+parts that have to be fast, and CM for most of the code.
+
+### Decision
+- CM becomes the program, and Rust a library that it calls, in the way that [CM_APP_PLAN.md](CM_APP_PLAN.md) describes.
+- A small editor was built first, to measure it: [experiments/cm-app](../../experiments/cm-app/README.md).
+- Coiman stays as it is, and is developed further, until a later decision.
+- This goes beyond DEC-001, which sets no amount of CM: for the new program most of the code is to be CM. For Coiman as it is, DEC-001 to DEC-029 stay as they are.
+
+### Alternatives considered
+- Going on with small components in Rust's program: safe, but the interface and with it the time of building stay as they are.
+- Everything in CM: syntax trees, the terminal and WebAssembly would have to be written again, or need C libraries.
+- The interface in CM inside Coiman's window: two libraries for windows would share one, with two ways of drawing and of handling keys.
+
+### Rationale
+Measured on Linux x64:
+
+| | |
+|---|---|
+| A letter in 99,000 lines with colors, without the drawing itself | median 0.7 ms, longest 2.9 ms. The goal is 4 ms |
+| A call from CM to Rust | 10 to 20 ns |
+| Start until the first picture, and the end | 106 to 112 ms, nearly all of it the window |
+| Building again after a change in CM | 0.7 s, or about 3 s as for a release. Coiman needs 12 s |
+| Size | 28 MB |
+
+The border costs nothing that can be noticed, so what decides is the interface: how much work it is, the platforms, and screen readers.
+
+### Consequences
+- The engine is a second user of `coiman-core`, so changes to its functions have to fit both.
+- Nothing in Coiman's build or releases changes.
+- Steps 2 and 3, the platforms and screen readers, come first, since they can end the plan.
+
+| Platform | What was tried |
+|---|---|
+| Linux x64 | Tests of the engine and of the editor without a window, and the editor itself on a virtual screen |
+| Windows x64, macOS, Android ARM64 | Not tried |
+
 ## Template for new decisions
 
 ```markdown
@@ -875,3 +920,4 @@ Both are within the 4 ms for a key, and taking calls out is a command and not do
 | 2026-12-26 | Added DEC-027, approved for the development branch: Coiman uses the rules of the project tree in CM |
 | 2026-12-26 | Added DEC-028, approved for the development branch: Coiman uses the simple syntax colors in CM |
 | 2026-12-26 | Added DEC-029, approved for the development branch: Coiman uses the output of `dbg!` in CM |
+| 2027-01-01 | Added DEC-030: CM as the program and Rust as its engine, with [a plan](CM_APP_PLAN.md) and a trial |

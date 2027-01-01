@@ -1,0 +1,26 @@
+# The fast parts of an editor, as a library with functions for C. A workspace of its own, so the normal build never sees it.
+[package]
+name = "coiman-engine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "coiman_engine"
+# The first for a program of one file, the second to build that in less time, and the third for the tests.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+# Without its components in CM: a program in CM has those itself.
+coiman-core = { path = "../../../crates/coiman-core", default-features = false }
+
+[profile.release]
+lto = "thin"
+
+# As in Coiman: see patches/README.md.
+[patch.crates-io]
+oxc_data_structures = { path = "../../../patches/oxc_data_structures" }
+tree-sitter-python = { path = "../../../patches/tree-sitter-python" }
+tree-sitter-yaml = { path = "../../../patches/tree-sitter-yaml" }
+
+[workspace]

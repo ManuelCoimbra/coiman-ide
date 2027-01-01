@@ -1,0 +1,88 @@
+// How long the editor takes, without a window: everything but the drawing by the system and the graphics card.
+//
+//     build/bench <file.rs>...
+
+import std.gui.{Ui}
+import std.thread
+import std.time
+import std.window.{Event, Modifiers}
+import app.{new_app}
+import engine.{Command, Engine, Text}
+
+const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
+const TIMES = 1000
+
+fn key(name: String) -> (Event, Modifiers) { (Event.Key { name, down: true, again: false }, NONE) }
+
+fn digits(value: Float) -> String {
+    let n = Int(value * 100.0 + 0.5)
+    "{n / 100}.{n / 10 % 10}{n % 10}"
+}
+
+// The median, the one that 99 of 100 stay below, and the longest, in milliseconds.
+fn report(what: String, taken: Int[]) {
+    var all = taken
+    all.sort()
+    let at = |part: Float| digits(Float(all[Int(Float(all.len() - 1) * part)]) / 1000000.0)
+    print("  {what}: median {at(0.5)}, 99 % {at(0.99)}, longest {at(1.0)} ms")
+}
+
+fn times(work: fn(Int)) -> Int[] {
+    var all: Int[] = []
+    for i in 0..TIMES {
+        let start = time.ticks()
+        work(i)
+        all.push(time.ticks() - start)
+    }
+    all
+}
+
+// Until the other thread has read all of it.
+fn wait(engine: Engine, text: Text) {
+    while text.state().colored && !text.state().current {
+        engine.poll()
+        thread.sleep(1)
+    }
+}
+
+let engine = Engine.new()
+for file in args() {
+    print(file)
+    var app = new_app(engine, ".")
+    var ui = Ui.new(1100.0, 720.0)
+    ui.theme = app.theme()
+    print("  open: {digits(time.measure(|| app.open(file)))} ms")
+    let Some(text) = app.text() else { continue }
+    print("  until the syntax tree is there: {digits(time.measure(|| wait(engine, text)))} ms")
+    let s = text.state()
+    print("  {s.lines} lines, colored: {s.colored}")
+    let page = |var ui: Ui| app.show(var ui)
+    for _ in 0..5 { ui.frame([], page) }
+    let place = (Event.Button { button: 0, down: true, x: 500.0, y: 300.0 }, NONE)
+    ui.frame([place], page)
+    ui.frame([(Event.Button { button: 0, down: false, x: 500.0, y: 300.0 }, NONE)], page)
+    for _ in 0..s.lines / 2 / 35 { text.act(Command.Lines, amount: 35) }
+    for _ in 0..3 { ui.frame([], page) }
+    let count = 1000000
+    let call = time.measure(|| { for _ in 0..count { engine.poll() } })
+    print("  a call that does nothing: {digits(call * 1000000.0 / Float(count))} ns")
+    report("nothing happens", times(|_| ui.frame([], page)))
+    report("a letter, as a whole", times(|i| ui.frame([(Event.Text(if i % 9 == 8 { " " } else { "a" }), NONE)], page)))
+    wait(engine, text)
+    report("  of that, the text in Rust", times(|i| text.type_text(if i % 9 == 8 { " " } else { "b" })))
+    let first = text.state().line - 20
+    wait(engine, text)
+    var shows: Int[] = []
+    for _ in 0..TIMES {
+        text.type_text("c")
+        let start = time.ticks()
+        text.show(first, 40)
+        shows.push(time.ticks() - start)
+    }
+    report("  and 40 lines with their colors from Rust", shows)
+    wait(engine, text)
+    report("a line down", times(|_| ui.frame([key("Down")], page)))
+    report("a page up", times(|_| ui.frame([key("PageUp")], page)))
+    text.close()
+}
+engine.free()

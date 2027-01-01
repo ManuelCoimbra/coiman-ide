@@ -1,0 +1,245 @@
+// The editor around the texts: files at the side, tabs, search, and a line that tells where one is.
+
+import std.dialog
+import std.gui.{Theme, Ui, dark_theme}
+import std.math.{max}
+import std.path
+import engine.{Colors, Command, Engine, Text, colors}
+import view.{View, new_view}
+
+struct Tab { path: String, text: Text, view: View }
+
+pub struct App {
+    pub engine: Engine,
+    colors: Colors,
+    folder: String,
+    files: String[],
+    tabs: Tab[],
+    shown: Int,
+    pub status: String,
+    finding: Bool,
+    start_find: Bool,
+    query: String,
+    regex: Bool,
+    // The tab that somebody wants to close although it is not saved.
+    closing: Option<Int>,
+    leaving: Bool,
+}
+
+// The files of a folder and those in its folders, as far as an editor shows them.
+fn files_in(folder: String, before: String, depth: Int) -> String[] {
+    var found: String[] = []
+    for name in list_dir(folder).unwrap_or([]) {
+        if name.starts_with(".") || name == "target" || name == "node_modules" || len(found) > 5000 { continue }
+        let full = path.join(folder, name)
+        if is_dir(full) { if depth < 6 { found.extend(files_in(full, "{before}{name}/", depth + 1)) } } else { found.push(before + name) }
+    }
+    found
+}
+
+pub fn new_app(engine: Engine, folder: String) -> App {
+    App {
+        engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, closing: None,
+        leaving: false,
+    }
+}
+
+impl App {
+    // The look of Coiman's theme, for the parts of the library too.
+    pub fn theme(self) -> Theme {
+        var t = dark_theme()
+        (t.text, t.weak, t.line, t.accent) = (self.colors.text, self.colors.weak, self.colors.line, self.colors.accent)
+        t
+    }
+
+    pub fn open(var self, file: String) {
+        if let Some(i) = self.tabs.position(|t| t.path == file && !file.is_empty()) {
+            self.shown = i
+            return
+        }
+        match self.engine.open(file) {
+            Ok(text) => {
+                self.tabs.push(Tab { path: file, text, view: new_view() })
+                self.shown = len(self.tabs) - 1
+                self.status = ""
+            }
+            Err(why) => self.status = why
+        }
+    }
+
+    pub fn text(self) -> Option<Text> { self.tabs.get(self.shown).map(|t| t.text) }
+
+    fn name_of(self, i: Int) -> String { if self.tabs[i].path.is_empty() { "untitled" } else { path.name(self.tabs[i].path) } }
+
+    fn save(var self) {
+        let Some(tab) = self.tabs.get(self.shown) else { return }
+        var file = ""
+        if tab.path.is_empty() {
+            match dialog.save("Save", self.folder, "untitled.txt") {
+                Ok(Some(chosen)) => file = chosen
+                Ok(None) => return
+                Err(why) => {
+                    self.status = why
+                    return
+                }
+            }
+        }
+        match tab.text.save(file) {
+            Ok(_) => {
+                if !file.is_empty() { self.tabs[self.shown].path = file }
+                self.status = "Saved"
+            }
+            Err(why) => self.status = why
+        }
+    }
+
+    fn close(var self, i: Int) {
+        self.tabs[i].text.close()
+        self.tabs.remove(i)
+        if self.shown > i || self.shown >= len(self.tabs) { self.shown = max(self.shown - 1, 0) }
+    }
+
+    fn ask_file(var self) {
+        match dialog.open_several("Open files", self.folder) {
+            Ok(files) => for f in files { self.open(f) }
+            Err(why) => self.status = why
+        }
+    }
+
+    fn shortcuts(var self, var ui: Ui) {
+        if ui.shortcut("Ctrl+O") { self.ask_file() }
+        if ui.shortcut("Ctrl+N") { self.open("") }
+        if ui.shortcut("Ctrl+S") { self.save() }
+        if ui.shortcut("Ctrl+W") && !self.tabs.is_empty() { self.closing = Some(self.shown) }
+        if ui.shortcut("Ctrl+F") { (self.finding, self.start_find) = (true, true) }
+        if ui.shortcut("F3") { self.go(true) }
+        if ui.shortcut("Shift+F3") { self.go(false) }
+    }
+
+    fn go(var self, forward: Bool) {
+        if let Some(text) = self.text() {
+            text.next(forward)
+            self.tabs[self.shown].view.reveal = true
+        }
+    }
+
+    pub fn show(var self, var ui: Ui) {
+        self.engine.poll()
+        for file in ui.dropped() { self.open(file) }
+        self.shortcuts(var ui)
+        ui.menu_bar(|var ui| {
+            ui.menu("File", |var ui| {
+                if ui.button("New", shortcut: "Ctrl+N").clicked { self.open("") }
+                if ui.button("Open…", shortcut: "Ctrl+O").clicked { self.ask_file() }
+                if ui.button("Save", shortcut: "Ctrl+S").clicked { self.save() }
+            })
+            ui.menu("Edit", |var ui| {
+                let Some(text) = self.text() else { return }
+                if ui.button("Undo", shortcut: "Ctrl+Z").clicked { text.act(Command.Undo) }
+                if ui.button("Redo", shortcut: "Ctrl+Y").clicked { text.act(Command.Redo) }
+                if ui.button("Find", shortcut: "Ctrl+F").clicked { (self.finding, self.start_find) = (true, true) }
+            })
+        })
+        ui.panel_bottom("status", |var ui| self.status_line(var ui), margin: 3.0)
+        ui.panel_left("files", |var ui| self.side(var ui), size: 230.0)
+        ui.panel_center(|var ui| {
+            if self.tabs.is_empty() {
+                ui.space(80.0)
+                ui.centered(|var ui| { ui.weak("Choose a file at the left, or drop one here") })
+                return
+            }
+            self.tab_row(var ui)
+            if self.finding { self.find_row(var ui) }
+            ui.named("text {self.shown} {self.tabs[self.shown].path}", |var ui| {
+                let text = self.tabs[self.shown].text
+                self.tabs[self.shown].view.show(var ui, text, self.colors)
+            })
+        }, margin: 0.0, fill: self.colors.back)
+        self.questions(var ui)
+        let why = self.engine.error()
+        if !why.is_empty() { self.status = why }
+    }
+
+    fn side(var self, var ui: Ui) {
+        ui.strong(path.name(self.folder))
+        ui.rows("list", len(self.files), ui.theme.row, |var ui, i| ui.stretched(|var ui| {
+            let full = path.join(self.folder, self.files[i])
+            let here = !self.tabs.is_empty() && self.tabs[self.shown].path == full
+            if ui.selectable(here, self.files[i]).clicked { self.open(full) }
+        }))
+    }
+
+    fn tab_row(var self, var ui: Ui) {
+        ui.horizontal(|var ui| {
+            for i in 0..len(self.tabs) {
+                let tab = ui.selectable(i == self.shown, self.name_of(i) + if self.tabs[i].text.state().changed { " •" } else { "" })
+                ui.tooltip(tab, self.tabs[i].path)
+                if tab.clicked { self.shown = i }
+                if tab.middle_clicked { self.closing = Some(i) }
+            }
+        })
+    }
+
+    fn find_row(var self, var ui: Ui) {
+        let Some(text) = self.text() else { return }
+        ui.horizontal(|var ui| {
+            let field = ui.edit(var self.query, hint: "Find")
+            if self.start_find { ui.focus(field) }
+            self.start_find = false
+            ui.checkbox("Regular expression", var self.regex)
+            let found = text.find(self.query, regex: self.regex)
+            let enter = (field.focused || field.lost_focus) && ui.key("Enter")
+            if ui.button("Before").clicked { self.go(false) }
+            if ui.button("Next").clicked || enter { self.go(true) }
+            if enter { ui.focus(field) }
+            if ui.button("Close").clicked || field.focused && ui.key("Escape") {
+                self.finding = false
+                let _ = text.find("")
+            }
+            match found {
+                Ok(count) => if !self.query.is_empty() { ui.weak(if count == 0 { "Nothing found" } else { "{count} found" }) }
+                Err(why) => ui.error(why)
+            }
+        })
+    }
+
+    fn status_line(self, var ui: Ui) {
+        ui.horizontal(|var ui| {
+            ui.small(if self.status.is_empty() { self.tabs.get(self.shown).map(|t| t.path).unwrap_or("") } else { self.status })
+            let Some(text) = self.text() else { return }
+            let s = text.state()
+            ui.from_right(|var ui| {
+                ui.small("{s.lines} lines")
+                ui.small("Line {s.line + 1}, column {s.column + 1}")
+                if s.cursors > 1 { ui.small("{s.cursors} cursors") }
+                if s.selected > 0 { ui.small("{s.selected} selected") }
+            })
+        })
+    }
+
+    fn questions(var self, var ui: Ui) {
+        if ui.closing && self.tabs.any(|t| t.text.state().changed) {
+            ui.keep_open()
+            self.leaving = true
+        }
+        if self.leaving {
+            ui.modal("Leave without saving?", |var ui| ui.horizontal(|var ui| {
+                if ui.button("Leave").clicked { ui.quit() }
+                if ui.button("Stay").clicked { self.leaving = false }
+            }))
+        }
+        let Some(i) = self.closing else { return }
+        if !self.tabs[i].text.state().changed {
+            self.close(i)
+            self.closing = None
+            return
+        }
+        ui.modal("Close {self.name_of(i)} without saving?", |var ui| ui.horizontal(|var ui| {
+            if ui.button("Close").clicked {
+                self.close(i)
+                self.closing = None
+            }
+            if ui.button("Keep").clicked { self.closing = None }
+        }))
+    }
+}

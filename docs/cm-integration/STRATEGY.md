@@ -22,6 +22,8 @@ CM is an independent language with its own compiler and tools. Its use in Coiman
 
 The first phase does not aim to rewrite the IDE, replace Rust, migrate the egui interface, change the extension system or introduce a CM dependency into a stable release.
 
+DEC-030 adds a second way beside this one: a new program in CM that uses `coiman-core` as a library. It has [a plan of its own](CM_APP_PLAN.md), and Coiman stays as it is meanwhile.
+
 ## 4. Principles
 
 1. **Incremental integration.** Evaluate each component independently.
@@ -64,6 +66,7 @@ Suspend the experiment if CM cannot support essential requirements, integration 
 ## 9. Related documents
 
 - The plan is in [EXECUTION_PLAN.md](EXECUTION_PLAN.md).
+- The plan for a program in CM is in [CM_APP_PLAN.md](CM_APP_PLAN.md).
 - Decisions are in [DECISIONS.md](DECISIONS.md).
 - Architecture is in [ARCHITECTURE.md](ARCHITECTURE.md).
 - The protocol is in [INTEGRATION_PROTOCOL.md](INTEGRATION_PROTOCOL.md).

@@ -1,0 +1,143 @@
+// The editor without a window: keys and the pointer go in, and the file and the picture are what comes out.
+
+import std.env
+import std.gui.{Ui}
+import std.path
+import std.thread
+import std.window.{Event, Modifiers}
+import app.{App, new_app}
+import engine.{Command, Engine, MarkKind, State, Text}
+
+const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
+const CTRL = Modifiers { shift: false, ctrl: true, alt: false, command: true }
+const SHIFT = Modifiers { shift: true, ctrl: false, alt: false, command: false }
+
+struct Trial { app: App, ui: Ui, file: String }
+
+fn start(name: String, text: String) -> Trial {
+    let folder = path.join(env.get("TMPDIR").unwrap_or("/tmp"), "cm-app-test")
+    let _ = create_dir(folder)
+    let file = path.join(folder, name)
+    write_file(file, text).unwrap()
+    var app = new_app(Engine.new(), folder)
+    app.open(file)
+    var t = Trial { app, ui: Ui.new(900.0, 600.0), file }
+    t.look()
+    // The first line of the text, right of the numbers.
+    t.press(400.0, 62.0)
+    t
+}
+
+impl Trial {
+    fn step(var self, events: (Event, Modifiers)[]) { self.ui.frame(events, |var ui| self.app.show(var ui)) }
+    fn look(var self) { for _ in 0..4 { self.step([]) } }
+    fn key(var self, name: String, m: Modifiers = NONE) {
+        self.step([(Event.Key { name, down: true, again: false }, m), (Event.Key { name, down: false, again: false }, m)])
+    }
+    fn write(var self, text: String) { for c in text.chars() { self.step([(Event.Text(c), NONE)]) } }
+    fn press(var self, x: Float, y: Float) {
+        for down in [true, false] { self.step([(Event.Button { button: 0, down, x, y }, NONE)]) }
+        self.look()
+    }
+    fn text(self) -> Text { self.app.text().unwrap() }
+    fn state(self) -> State { self.text().state() }
+    fn saved(var self) -> String {
+        self.key("S", CTRL)
+        read_file(self.file).unwrap()
+    }
+    fn end(var self) { self.app.engine.free() }
+}
+
+test "typing, undo and saving" {
+    var t = start("typing.rs", "fn main() \{\n\}\n")
+    assert(t.state().line == 0 && t.state().byte == 11)
+    t.key("Enter")
+    t.write("let é = f(\"1")
+    assert(t.saved() == "fn main() \{\n    let é = f(\"1\")\n\}\n")
+    for _ in 0..40 { t.key("Z", CTRL) }
+    assert(t.saved() == "fn main() \{\n\}\n")
+    t.key("Y", CTRL)
+    assert(t.state().changed)
+    t.end()
+}
+
+test "the cursor, and what is selected" {
+    var t = start("cursor.txt", "one two\nthree\n\nfour")
+    t.key("Home")
+    t.key("Right", CTRL)
+    assert(t.state().byte == 3 || t.state().byte == 4)
+    t.key("End")
+    t.key("Down", SHIFT)
+    assert(t.text().selected() == "\nthree")
+    t.key("C", CTRL)
+    t.key("End", CTRL)
+    t.key("V", CTRL)
+    assert(t.saved() == "one two\nthree\n\nfour\nthree")
+    t.key("A", CTRL)
+    t.key("Backspace")
+    assert(t.saved() == "")
+    t.end()
+}
+
+test "a click is where the letter is" {
+    var t = start("click.txt", "a\tb😀c\nsecond\n")
+    let (height, letter) = (t.ui.measure("0", code: true).1, t.ui.measure("0", code: true).0)
+    // The second line is one line lower, and the gutter does not belong to the text.
+    t.press(400.0, 62.0 + height)
+    assert(t.state().line == 1 && t.state().byte == 6)
+    t.press(400.0, 62.0)
+    assert(t.state().line == 0 && t.state().byte == 8)
+    t.write("!")
+    assert(t.saved() == "a\tb😀c!\nsecond\n")
+    assert(letter > 0.0)
+    t.end()
+}
+
+test "search goes from match to match" {
+    var t = start("search.txt", "x\n".repeat(300) + "Needle\n" + "y\n".repeat(300) + "needle\n")
+    t.key("F", CTRL)
+    t.look()
+    t.write("needle")
+    assert(t.state().matches == 2)
+    t.key("Enter")
+    t.look()
+    assert(t.state().line == 300 && t.text().selected() == "Needle")
+    t.key("F3")
+    assert(t.state().line == 601)
+    t.key("F3")
+    assert(t.state().line == 300)
+    let shown = t.text().show(300, 1)
+    assert(shown.lines == ["Needle"] && shown.marks.any(|m| if let Match = m.kind { true } else { false }))
+    t.end()
+}
+
+test "the colors follow the text" {
+    var t = start("colors.rs", "fn a() \{\}\n")
+    let words = |t: Trial| {
+        for _ in 0..1000 {
+            t.app.engine.poll()
+            if t.state().current { break }
+            thread.sleep(2)
+        }
+        let s = t.text().show(0, 1)
+        s.spans.map(|p| s.lines[0].slice(p.start, p.end))
+    }
+    assert(words(t).contains("fn"))
+    t.key("Home")
+    t.write("// ")
+    assert(words(t) == ["// fn a() \{\}"])
+    t.end()
+}
+
+test "a file that is not there is told, and a long text is fast to the end" {
+    var t = start("long.txt", "line of a long text\n".repeat(200000))
+    t.app.open("/no/such/file")
+    t.look()
+    assert(t.app.status.starts_with("cannot open"))
+    t.key("End", CTRL)
+    t.look()
+    assert(t.state().line == 200000)
+    t.write("end")
+    assert(t.saved().ends_with("text\nend"))
+    t.end()
+}

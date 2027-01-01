@@ -25,6 +25,9 @@ CM integration must respect this separation. The first pilot must not introduce 
 - Does not directly access the IDE's internal state.
 - Communicates through an explicit contract.
 
+In the trial of DEC-030 it is the other way round: CM has the window and the lifecycle, and Rust is a library with functions in C's form. Its rules are in
+[CM_APP_PLAN.md](CM_APP_PLAN.md#who-does-what).
+
 ## 3. Integration options
 
 | Option | Benefit | Cost or risk |

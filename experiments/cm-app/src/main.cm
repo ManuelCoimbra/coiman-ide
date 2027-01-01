@@ -1,0 +1,23 @@
+// An editor in CM, with a library in Rust for the text, the syntax trees and the search.
+//
+//     build/editor some/folder some/file.rs
+//
+// With `--once` before these it closes after its first picture, to measure how long that takes.
+
+import std.gui
+import std.gui.{Ui}
+import std.math.{min}
+import app.{new_app}
+import engine.{Engine}
+
+let once = args().get(0) == Some("--once")
+let given = args().slice(if once { 1 } else { 0 }, args().len())
+let engine = Engine.new()
+var app = new_app(engine, given.get(0).unwrap_or("."))
+for file in given.slice(min(1, given.len()), given.len()) { app.open(file) }
+let page = |var ui: Ui| {
+    app.show(var ui)
+    if once { ui.quit() }
+}
+if let Err(why) = gui.run("CM editor with a Rust engine", page, width: 1100, height: 720, theme: app.theme()) { print(why) }
+engine.free()

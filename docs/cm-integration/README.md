@@ -16,6 +16,7 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 | [TESTING_STRATEGY.md](TESTING_STRATEGY.md) | Testing, equivalence and continuous integration |
 | [BASELINE.md](BASELINE.md) | What Coiman costs without CM, measured on Linux |
 | [CANDIDATES.md](CANDIDATES.md) | Components that could follow, with their sizes |
+| [CM_APP_PLAN.md](CM_APP_PLAN.md) | The plan for a program in CM with an engine in Rust |
 | [COMPARISON.md](COMPARISON.md) | The search in Rust and in CM, compared |
 
 ## Current status
@@ -34,6 +35,7 @@ The integration is incremental. Rust remains the foundation of Coiman until each
 - The help for HTML was a trial too (DEC-021), [experiments/cm-html](../../experiments/cm-html/README.md), and is the fifth component that Coiman uses (DEC-026).
 - The largest so far is CSS, first as a trial (DEC-020), [experiments/cm-css](../../experiments/cm-css/README.md). It is the second component that Coiman
   uses (DEC-023), after it was made faster.
+- The other way round, a program in CM that calls Rust, has [a plan](CM_APP_PLAN.md) and a first trial (DEC-030), [experiments/cm-app](../../experiments/cm-app/README.md). Coiman does not change because of it.
 - The current Coiman architecture remains based on a Cargo workspace.
 - Logic that does not depend on the graphical interface belongs in `crates/coiman-core`.
 - The Rust search and replace engine is located at `crates/coiman-core/src/editor/find.rs`.

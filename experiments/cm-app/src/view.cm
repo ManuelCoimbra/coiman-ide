@@ -1,0 +1,160 @@
+// The part of the window that shows a text and takes what is typed. It asks the engine only for the lines that can be seen.
+
+import std.gui.{Colored, Rect, Typing, Ui, fade, rect}
+import std.math.{clamp, floor, max, min}
+import std.window.{Modifiers}
+import engine.{Click, Colors, Command, State, Text}
+
+pub struct View {
+    // The cursor and the text that were shown last, to follow the cursor when it moves.
+    line: Int,
+    byte: Int,
+    version: Int,
+    // The widest line that was seen, and how much fits.
+    wide: Float,
+    page: Int,
+    // Show the cursor the next time, wherever it is.
+    pub reveal: Bool,
+}
+
+pub fn new_view() -> View { View { line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false } }
+
+// What a key does, and whether it selects on the way.
+fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
+    let word = m.command || m.alt
+    let what: (Command, Int) = match name {
+        "Left" => (if word { Command.WordLeft } else { Command.Left }, 0)
+        "Right" => (if word { Command.WordRight } else { Command.Right }, 0)
+        "Up" if m.command && m.alt => (Command.CursorAbove, 0)
+        "Down" if m.command && m.alt => (Command.CursorBelow, 0)
+        "Up" => (Command.Lines, -1)
+        "Down" => (Command.Lines, 1)
+        "PageUp" => (Command.Lines, -page)
+        "PageDown" => (Command.Lines, page)
+        "Home" => (if m.command { Command.Start } else { Command.Home }, 0)
+        "End" => (if m.command { Command.Finish } else { Command.End }, 0)
+        "Backspace" => (if word { Command.BackWord } else { Command.Back }, 0)
+        "Delete" => (if word { Command.DeleteWord } else { Command.Delete }, 0)
+        "Enter" => (Command.NewLine, 0)
+        "Tab" if !m.command => (Command.Tab, 0)
+        "Escape" => (Command.OneCursor, 0)
+        "Z" if m.command => (if m.shift { Command.Redo } else { Command.Undo }, 0)
+        "Y" if m.command => (Command.Redo, 0)
+        "A" if m.command => (Command.SelectAll, 0)
+        "D" if m.command => (Command.NextSame, 0)
+        _ => return None
+    }
+    Some(what)
+}
+
+impl View {
+    fn take_keys(self, var ui: Ui, text: Text, events: Typing[]) {
+        for e in events {
+            match e {
+                Text(what) => text.type_text(what)
+                Pasted(what) => text.paste(what)
+                Key(name, m) => {
+                    if m.command && (name == "C" || name == "X") {
+                        let all = text.selected()
+                        if all.is_empty() { continue }
+                        ui.copy(all)
+                        if name == "X" { text.act(Command.Delete) }
+                    } else if let Some((what, amount)) = meaning(name, m, self.page) {
+                        text.act(what, m.shift, amount)
+                    }
+                }
+            }
+        }
+    }
+
+    // Shows the text in all the room that is left.
+    pub fn show(var self, var ui: Ui, text: Text, colors: Colors) {
+        let all = ui.available()
+        let (letter, height) = ui.measure("0", code: true)
+        let digits = "{text.state().lines}".len()
+        let gutter = letter * Float(max(digits, 3)) + 22.0
+        ui.paint_rect(all, colors.back)
+        let room = rect(all.x + gutter, all.y, max(all.w - gutter, 0.0), all.h)
+        var top = 0.0
+        ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { top = self.lines(var ui, text, colors, room, letter, height) }, sideways: true))
+        self.numbers(var ui, text.state(), colors, room, all, top, letter, height)
+    }
+
+    // Gives where the first line is, which is above the window when the text is scrolled.
+    fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float) -> Float {
+        let before = text.state()
+        // Half a page more, so that the last line can be in the middle.
+        let tall = Float(before.lines) * height + room.h / 2.0
+        let r = ui.area(max(self.wide + letter * 8.0, room.w - ui.theme.bar), tall)
+        let top = r.rect.y
+        self.page = max(Int(room.h / height) - 1, 1)
+        let typed = ui.typed(r, tab: true)
+        self.take_keys(var ui, text, typed.events)
+        self.take_pointer(var ui, text, r.pressed, r.dragged, r.double_clicked, r.triple_clicked, r.rect.x, top, height, before.lines)
+
+        let state = text.state()
+        let first = clamp(Int((room.y - top) / height), 0, state.lines - 1)
+        let shown = text.show(first, Int(room.h / height) + 2)
+        let row = |line: Int| top + Float(line) * height
+        if state.selected == 0 { ui.paint_rect(rect(room.x, row(state.line), room.w, height), colors.current) }
+        // What is behind the letters, the letters, and the cursors above them.
+        for m in shown.marks {
+            let back = match m.kind { Selected => colors.selected, Match => fade(colors.found, 0.4), Cursor => continue }
+            for (left, right) in ui.parts_of(shown.lines[m.line - first], m.start, m.end, code: true) { ui.paint_rect(rect(r.rect.x + left, row(m.line), right - left, height), back) }
+            if m.more { ui.paint_rect(rect(r.rect.x + ui.x_of(shown.lines[m.line - first], m.end, code: true), row(m.line), letter, height), back) }
+        }
+        var next = 0
+        for (i, line) in shown.lines.indexed() {
+            var parts: Colored[] = []
+            while next < len(shown.spans) && shown.spans[next].line == first + i {
+                let s = shown.spans[next]
+                parts.push(Colored { start: s.start, end: s.end, color: s.color })
+                next += 1
+            }
+            self.wide = max(self.wide, ui.paint_colored(r.rect.x, row(first + i), line, parts, color: colors.text, code: true))
+        }
+        for m in shown.marks {
+            let Cursor = m.kind else { continue }
+            let x = r.rect.x + ui.x_of(shown.lines[m.line - first], m.start, code: true)
+            if typed.focused { ui.paint_rect(rect(x - 0.5, row(m.line), 1.5, height), colors.accent) }
+            if m.line == state.line && !typed.composing.is_empty() {
+                let w = ui.measure(typed.composing, code: true).0
+                ui.paint_rect(rect(x, row(m.line), w, height), colors.back)
+                ui.paint_text(x, row(m.line), typed.composing, color: colors.text, code: true)
+                ui.paint_line(x, row(m.line + 1) - 1.0, x + w, row(m.line + 1) - 1.0, colors.text)
+            }
+        }
+        self.follow(var ui, text, state, r.rect.x, top, height)
+        top
+    }
+
+    fn take_pointer(self, var ui: Ui, text: Text, pressed: Bool, dragged: Bool, twice: Bool, thrice: Bool, left: Float, top: Float, height: Float, count: Int) {
+        let Some((x, y)) = ui.pointer() else { return }
+        if !pressed && !dragged && !twice && !thrice { return }
+        let line = clamp(Int(floor((y - top) / height)), 0, count - 1)
+        let m = ui.modifiers()
+        let at = ui.byte_at(text.show(line, 1).lines[0], x - left, code: true)
+        let how = if thrice { Click.Line } else if twice { Click.Word } else if dragged || m.shift { Click.Extend } else if m.alt { Click.Add } else { Click.Put }
+        text.click(line, at, how)
+    }
+
+    // The numbers of the lines stay where they are when the text moves sideways.
+    fn numbers(self, var ui: Ui, state: State, colors: Colors, room: Rect, all: Rect, top: Float, letter: Float, height: Float) {
+        let first = max(Int((room.y - top) / height), 0)
+        ui.clipped(rect(all.x, all.y, room.x - all.x, all.h), |var ui| {
+            for line in first..min(first + Int(room.h / height) + 2, state.lines) {
+                let n = "{line + 1}"
+                ui.paint_text(room.x - 12.0 - letter * Float(n.len()), top + Float(line) * height, n, color: if line == state.line { colors.text } else { colors.number }, code: true)
+            }
+        })
+    }
+
+    fn follow(var self, var ui: Ui, text: Text, state: State, left: Float, top: Float, height: Float) {
+        let moved = state.line != self.line || state.byte != self.byte || state.version != self.version
+        if moved || self.reveal {
+            (self.line, self.byte, self.version, self.reveal) = (state.line, state.byte, state.version, false)
+            let x = left + ui.x_of(text.show(state.line, 1).lines[0], state.byte, code: true)
+            ui.scroll_to(rect(x - 20.0, top + Float(state.line) * height - height, 60.0, height * 3.0))
+        }
+    }
+}
