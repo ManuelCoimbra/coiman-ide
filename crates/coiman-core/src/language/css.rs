@@ -553,7 +553,7 @@ const NAMED_COLORS: &str = "aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aqu
 fn named_color(name: &str) -> Option<Color> {
     static COLORS: LazyLock<HashMap<&str, Color>> = LazyLock::new(|| {
         let words: Vec<&str> = NAMED_COLORS.split(' ').collect();
-        words.chunks_exact(2).filter_map(|pair| Some((pair[0], hex_color(pair[1])?))).collect()
+        words.as_chunks::<2>().0.iter().filter_map(|pair| Some((pair[0], hex_color(pair[1])?))).collect()
     });
     COLORS.get(name).copied()
 }
