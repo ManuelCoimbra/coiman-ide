@@ -11,26 +11,39 @@
 
 #![allow(clippy::missing_safety_doc, reason = "what each pointer has to be is the same everywhere, and is said above")]
 
+mod rows;
+
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use coiman_core::appearance::theme::{self, Color};
 use coiman_core::editor::buffer::{Buffer, Selection};
 use coiman_core::editor::document::Document;
 use coiman_core::editor::find::{FindOptions, find_all};
+use coiman_core::editor::structure::{self, FoldRange};
+use coiman_core::language::highlight::Span as Colored;
 use coiman_core::language::syntax::SyntaxWorker;
+use ropey::Rope;
+use rows::Rows;
 
 /// More matches than anybody looks at.
 const MATCHES: usize = 20_000;
 
+/// Of how many lines the colors are kept.
+const COLORED: usize = 2_000;
+
 pub struct Engine {
     open: Vec<Option<Open>>,
     worker: SyntaxWorker,
+    folds: FoldWorker,
     error: CString,
     text: CString,
     spans: Vec<Span>,
     marks: Vec<Mark>,
+    rows: Vec<Line>,
 }
 
 struct Open {
@@ -39,23 +52,75 @@ struct Open {
     /// The matches, and the version of the text that they are from.
     matches: Vec<(usize, usize)>,
     matches_of: Option<u64>,
+    rows: Rows,
+    /// The other thread is finding out what can be folded.
+    asked: bool,
+    /// The colors of lines, and of which text and tree they are.
+    colors: HashMap<usize, Vec<Colored>>,
+    colors_of: (u64, Option<u64>),
 }
 
-/// A part of a line with a color.
+/// Finds what can be folded in a thread, as it goes through the whole text.
+struct FoldWorker {
+    ask: Sender<FoldAsk>,
+    done: Receiver<(usize, Rope, Vec<FoldRange>)>,
+}
+
+type Find = Box<dyn FnOnce(&Rope) -> Vec<FoldRange> + Send>;
+
+struct FoldAsk {
+    id: usize,
+    rope: Rope,
+    find: Find,
+}
+
+impl FoldWorker {
+    fn spawn(wake: impl Fn() + Send + 'static) -> Self {
+        let (ask, asks) = channel::<FoldAsk>();
+        let (tell, done) = channel();
+        std::thread::spawn(move || {
+            for a in asks {
+                // What goes wrong in there only leaves nothing to fold.
+                let found = catch_unwind(AssertUnwindSafe(|| (a.find)(&a.rope))).unwrap_or_default();
+                if tell.send((a.id, a.rope, found)).is_err() {
+                    break;
+                }
+                wake();
+            }
+        });
+        Self { ask, done }
+    }
+}
+
+/// A row that the window shows: a line, or a piece of one that is wrapped. `start` is the byte in the line that it starts at,
+/// and `hang` the columns that are empty before it. `first` and `last` say whether it starts and ends its line.
+/// `fold` is 0 if nothing can be folded at the line, 1 if something can, and 2 if it is.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Line {
+    pub line: i32,
+    pub start: i32,
+    pub hang: i32,
+    pub fold: i32,
+    pub first: bool,
+    pub last: bool,
+}
+
+/// A part of a row with a color. `row` counts from the first one that is shown.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
-    pub line: i32,
+    pub row: i32,
     pub start: i32,
     pub end: i32,
     pub color: u32,
 }
 
-/// A part of a line that is selected (0), a cursor (1) or a match (2). `more` says that a selection goes on in the next line.
+/// A part of a row that is selected (0), a cursor (1) or a match (2). `more` says that the end of the line is selected too.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mark {
-    pub line: i32,
+    pub row: i32,
     pub start: i32,
     pub end: i32,
     pub kind: i32,
@@ -77,6 +142,10 @@ pub struct State {
     pub cursors: i64,
     pub selected: i64,
     pub matches: i64,
+    /// How many rows there are, in which the main cursor is, and how many lines are folded away.
+    pub rows: i64,
+    pub row: i64,
+    pub folded: i64,
     pub changed: bool,
     /// Whether it has a syntax tree, and whether that is the one of the text as it is now.
     pub colored: bool,
@@ -85,8 +154,10 @@ pub struct State {
 
 #[repr(C)]
 pub struct Shown {
-    /// The lines, with `\n` between them and a zero at the end.
+    /// The rows, with `\n` between them and a zero at the end.
     pub text: *const c_char,
+    pub rows: *const Line,
+    pub row_count: i64,
     pub spans: *const Span,
     pub span_count: i64,
     pub marks: *const Mark,
@@ -99,7 +170,7 @@ mod command {
     pub const RIGHT: i32 = 1;
     pub const WORD_LEFT: i32 = 2;
     pub const WORD_RIGHT: i32 = 3;
-    /// By `amount` lines, up if it is below 0.
+    /// By `amount` rows, up if it is below 0.
     pub const LINES: i32 = 4;
     pub const HOME: i32 = 5;
     pub const END: i32 = 6;
@@ -162,14 +233,37 @@ impl Engine {
         self.open.get_mut(usize::try_from(id).ok()?)?.as_mut()
     }
 
-    /// Lets the other thread look at what changed.
+    /// Lets the other threads look at what changed, and shows where the cursors are if that was folded.
     fn sync(&mut self, id: i64) {
         let Ok(at) = usize::try_from(id) else { return };
-        if let Some(Some(o)) = self.open.get_mut(at)
-            && let Some(ts) = &mut o.doc.ts
-        {
+        let Some(Some(o)) = self.open.get_mut(at) else { return };
+        o.rows.update(&o.doc.buffer);
+        o.rows.open_at_cursors(&o.doc.buffer);
+        if let Some(ts) = &mut o.doc.ts {
             ts.sync(uid(at), &mut o.doc.buffer, &self.worker);
         }
+        self.ask_folds(at);
+    }
+
+    /// Asks what can be folded, if that is not known and a tree of the text as it is now is there.
+    fn ask_folds(&mut self, at: usize) {
+        let Some(Some(o)) = self.open.get_mut(at) else { return };
+        if o.asked || o.rows.known || o.doc.large {
+            return;
+        }
+        let b = &o.doc.buffer;
+        let find: Find = match &o.doc.ts {
+            Some(ts) => {
+                if ts.tree_version() != Some(b.version()) {
+                    return;
+                }
+                let Some(tree) = ts.current_tree(b) else { return };
+                let lang = ts.lang;
+                Box::new(move |_| structure::folds_from_tree(&tree, lang))
+            }
+            None => Box::new(structure::indent_folds),
+        };
+        o.asked = self.folds.ask.send(FoldAsk { id: at, rope: b.rope().clone(), find }).is_ok();
     }
 }
 
@@ -182,6 +276,22 @@ impl Open {
         let first = b.rope().char_to_byte(start);
         let byte = first + usize::try_from(byte).unwrap_or(0);
         if byte >= b.rope().char_to_byte(end) { end } else { b.rope().byte_to_char(byte) }
+    }
+
+    /// Finds the colors of the lines in `all`, which are in order, as far as they are not known.
+    fn color(&mut self, all: &[Line]) {
+        let (Some(ts), b) = (&mut self.doc.ts, &self.doc.buffer) else { return };
+        let of = (b.version(), ts.tree_version());
+        if self.colors_of != of || self.colors.len() > COLORED {
+            self.colors.clear();
+            self.colors_of = of;
+        }
+        let missing = all.iter().map(|r| r.line as usize).filter(|line| !self.colors.contains_key(line));
+        let missing: Vec<usize> = missing.collect();
+        for run in missing.chunk_by(|a, b| b - a <= 1) {
+            ts.prepare(b, run[0], run[run.len() - 1], false);
+            self.colors.extend(ts.lines.iter().map(|(line, colors)| (*line, colors.clone())));
+        }
     }
 
     fn find(&mut self) -> Result<(), String> {
@@ -205,13 +315,21 @@ fn byte_in_line(b: &Buffer, line: usize, pos: usize) -> usize {
 /// `wake` is called from another thread when there is something for `engine_poll`.
 #[unsafe(no_mangle)]
 pub extern "C" fn engine_new(wake: Option<extern "C" fn()>) -> *mut Engine {
-    let worker = SyntaxWorker::spawn(move || {
+    let wake = move || {
         if let Some(wake) = wake {
             wake();
         }
-    });
-    let (error, text) = (CString::default(), CString::default());
-    Box::into_raw(Box::new(Engine { open: Vec::new(), worker, error, text, spans: Vec::new(), marks: Vec::new() }))
+    };
+    Box::into_raw(Box::new(Engine {
+        open: Vec::new(),
+        worker: SyntaxWorker::spawn(wake),
+        folds: FoldWorker::spawn(wake),
+        error: CString::default(),
+        text: CString::default(),
+        spans: Vec::new(),
+        marks: Vec::new(),
+        rows: Vec::new(),
+    }))
 }
 
 /// # Safety
@@ -273,7 +391,16 @@ pub unsafe extern "C" fn engine_open(engine: *mut Engine, path: *const c_char) -
             };
             let id = e.open.len();
             doc.uid = uid(id);
-            e.open.push(Some(Open { doc, query: FindOptions::default(), matches: Vec::new(), matches_of: None }));
+            e.open.push(Some(Open {
+                rows: Rows::new(&doc.buffer),
+                doc,
+                query: FindOptions::default(),
+                matches: Vec::new(),
+                matches_of: None,
+                asked: false,
+                colors: HashMap::new(),
+                colors_of: (0, None),
+            }));
             e.sync(id as i64);
             id as i64
         })
@@ -310,7 +437,7 @@ pub unsafe extern "C" fn engine_save(engine: *mut Engine, id: i64, path: *const 
     }
 }
 
-/// Takes the syntax trees that are ready. Says whether there were any.
+/// Takes the syntax trees and what can be folded, as far as they are ready. Says whether there were any.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_poll(engine: *mut Engine) -> bool {
     unsafe {
@@ -320,9 +447,18 @@ pub unsafe extern "C" fn engine_poll(engine: *mut Engine) -> bool {
                 if let Some(ts) =
                     e.open.get_mut(parsed.uid as usize - 1).and_then(Option::as_mut).and_then(|o| o.doc.ts.as_mut())
                 {
+                    let at = parsed.uid as usize - 1;
                     ts.accept(parsed);
+                    e.ask_folds(at);
                     any = true;
                 }
+            }
+            while let Ok((at, rope, found)) = e.folds.done.try_recv() {
+                let Some(Some(o)) = e.open.get_mut(at) else { continue };
+                o.rows.take_folds(&found, &rope);
+                o.asked = false;
+                e.ask_folds(at);
+                any = true;
             }
             any
         })
@@ -339,6 +475,7 @@ pub unsafe extern "C" fn engine_state(engine: *mut Engine, id: i64, out: *mut St
             let line = b.char_to_line(head);
             let anchor = b.primary().anchor;
             let anchor_line = b.char_to_line(anchor);
+            let row = o.rows.row_of(b, head);
             let tree = o.doc.ts.as_ref().and_then(|ts| ts.tree_version());
             State {
                 lines: b.len_lines() as i64,
@@ -351,6 +488,9 @@ pub unsafe extern "C" fn engine_state(engine: *mut Engine, id: i64, out: *mut St
                 cursors: b.selections().len() as i64,
                 selected: b.selections().iter().map(|s| s.end() - s.start()).sum::<usize>() as i64,
                 matches: o.matches.len() as i64,
+                rows: o.rows.count() as i64,
+                row: row as i64,
+                folded: o.rows.unseen() as i64,
                 changed: o.doc.is_dirty(),
                 colored: o.doc.ts.is_some(),
                 current: tree == Some(b.version()),
@@ -397,7 +537,7 @@ pub unsafe extern "C" fn engine_do(engine: *mut Engine, id: i64, what: i32, exte
                 command::RIGHT => b.move_horizontal(true, false, extend),
                 command::WORD_LEFT => b.move_horizontal(false, true, extend),
                 command::WORD_RIGHT => b.move_horizontal(true, true, extend),
-                command::LINES => b.move_vertical(amount as isize, extend),
+                command::LINES => o.rows.move_by(b, amount as isize, extend),
                 command::HOME => b.move_home(extend),
                 command::END => b.move_end(extend),
                 command::START => b.move_doc_edge(false, extend),
@@ -443,6 +583,43 @@ pub unsafe extern "C" fn engine_point(engine: *mut Engine, id: i64, line: i64, b
                     b.select_lines();
                 }
             }
+            e.sync(id);
+        })
+    }
+}
+
+/// Lets lines go on in the next row after `columns` columns, or not if it is 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_wrap(engine: *mut Engine, id: i64, columns: i64) {
+    unsafe {
+        with(engine, (), |e| {
+            if let Some(o) = e.get(id) {
+                o.rows.wrap(usize::try_from(columns).ok().filter(|c| *c > 0));
+            }
+        })
+    }
+}
+
+/// Folds or opens parts: one around the main cursor, all, or the one that starts in `line`. See `rows::fold`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_fold(engine: *mut Engine, id: i64, what: i32, line: i64) {
+    unsafe {
+        with(engine, (), |e| {
+            if let Some(o) = e.get(id) {
+                o.rows.fold(&mut o.doc.buffer, what, usize::try_from(line).unwrap_or(0));
+            }
+        })
+    }
+}
+
+/// The row of a place.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_row(engine: *mut Engine, id: i64, line: i64, byte: i64) -> i64 {
+    unsafe {
+        with(engine, 0, |e| {
+            let Some(o) = e.get(id) else { return 0 };
+            let pos = o.place(line, byte);
+            o.rows.row_of(&o.doc.buffer, pos) as i64
         })
     }
 }
@@ -504,6 +681,7 @@ pub unsafe extern "C" fn engine_next(engine: *mut Engine, id: i64, forward: bool
             };
             let (from, to) = o.matches[at];
             o.doc.buffer.set_single(Selection::new(from, to));
+            e.sync(id);
         })
     }
 }
@@ -528,7 +706,7 @@ pub unsafe extern "C" fn engine_lines(
                     if line > first {
                         text.push('\n');
                     }
-                    push_line(b, line, longest, &mut text);
+                    push_part(b, b.line_start(line), b.line_end(line), longest, &mut text);
                 }
             }
             e.text = c_text(text);
@@ -543,18 +721,20 @@ fn lines(b: &Buffer, first: i64, count: i64) -> (usize, usize) {
     (first, first.saturating_add(usize::try_from(count).unwrap_or(0).max(1)).min(b.len_lines()) - 1)
 }
 
-/// Adds a line to a text, without its end and at most `longest` bytes of it.
-fn push_line(b: &Buffer, line: usize, longest: usize, text: &mut String) {
-    let start = text.len();
-    for c in b.rope().slice(b.line_start(line)..b.line_end(line)).chars() {
-        if text.len() - start + c.len_utf8() > longest {
+/// Adds a part of the text to another one, at most `longest` bytes of it. Gives how many characters that were.
+fn push_part(b: &Buffer, start: usize, end: usize, longest: usize, text: &mut String) -> usize {
+    let (from, mut count) = (text.len(), 0);
+    for c in b.rope().slice(start..end).chars() {
+        if text.len() - from + c.len_utf8() > longest {
             break;
         }
         text.push(c);
+        count += 1;
     }
+    count
 }
 
-/// All that the window shows of `count` lines from `first` on, each at most `longest` bytes long.
+/// All that the window shows of `count` rows from `first` on, each at most `longest` bytes long.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_show(
     engine: *mut Engine,
@@ -567,22 +747,32 @@ pub unsafe extern "C" fn engine_show(
     unsafe {
         let none = Shown {
             text: c"".as_ptr(),
+            rows: std::ptr::null(),
+            row_count: 0,
             spans: std::ptr::null(),
             span_count: 0,
             marks: std::ptr::null(),
             mark_count: 0,
         };
         let shown = with(engine, none, |e| {
-            let (mut spans, mut marks, mut text) =
-                (std::mem::take(&mut e.spans), std::mem::take(&mut e.marks), String::new());
+            let (mut rows, mut spans, mut marks, mut text) = (
+                std::mem::take(&mut e.rows),
+                std::mem::take(&mut e.spans),
+                std::mem::take(&mut e.marks),
+                String::new(),
+            );
+            rows.clear();
             spans.clear();
             marks.clear();
             if let Some(o) = e.get(id) {
-                show(o, first, count, usize::try_from(longest).unwrap_or(0), &mut text, &mut spans, &mut marks);
+                let all = (&mut text, &mut rows, &mut spans, &mut marks);
+                show(o, first, count, usize::try_from(longest).unwrap_or(0), all);
             }
-            (e.spans, e.marks, e.text) = (spans, marks, c_text(text));
+            (e.rows, e.spans, e.marks, e.text) = (rows, spans, marks, c_text(text));
             Shown {
                 text: e.text.as_ptr(),
+                rows: e.rows.as_ptr(),
+                row_count: e.rows.len() as i64,
                 spans: e.spans.as_ptr(),
                 span_count: e.spans.len() as i64,
                 marks: e.marks.as_ptr(),
@@ -593,52 +783,67 @@ pub unsafe extern "C" fn engine_show(
     }
 }
 
-fn show(
-    o: &mut Open,
-    first: i64,
-    count: i64,
-    longest: usize,
-    text: &mut String,
-    spans: &mut Vec<Span>,
-    marks: &mut Vec<Mark>,
-) {
+type Out<'a> = (&'a mut String, &'a mut Vec<Line>, &'a mut Vec<Span>, &'a mut Vec<Mark>);
+
+fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans, marks): Out) {
     // A search in a large text takes a while: after a change it is done once the lines are asked for.
     let _ = o.find();
+    let all = o.rows.count();
+    let first = usize::try_from(first).unwrap_or(0).min(all - 1);
+    let end = first.saturating_add(usize::try_from(count).unwrap_or(0).max(1)).min(all);
     let b = &o.doc.buffer;
-    let (first, last) = lines(b, first, count);
-    if let Some(ts) = &mut o.doc.ts {
-        ts.prepare(b, first, last, false);
-    }
+    let places: Vec<rows::Row> = (first..end).map(|row| o.rows.row(b, row)).collect();
+    rows.extend(places.iter().map(|r| Line {
+        line: r.line as i32,
+        start: byte_in_line(b, r.line, r.start) as i32,
+        hang: r.hang as i32,
+        fold: i32::from(o.rows.can_fold(r.line)) + i32::from(o.rows.is_folded(r.line)),
+        first: r.first,
+        last: r.last,
+    }));
+    o.color(rows);
+    let b = &o.doc.buffer;
     let plain = theme::current().palette.editor_fg;
-    for line in first..=last {
-        if line > first {
+    for (i, r) in places.iter().enumerate() {
+        if i > 0 {
             text.push('\n');
         }
         let start = text.len();
-        push_line(b, line, longest, text);
-        let Some(colors) = o.doc.ts.as_ref().and_then(|ts| ts.lines.get(&line)) else { continue };
+        let size = push_part(b, r.start, r.end, longest, text);
+        let Some(colors) = o.colors.get(&r.line) else { continue };
+        // The colors are those of the whole line, and of these the row has the characters from `low` to `high`.
+        let low = r.start - b.line_start(r.line);
+        let high = low + size;
         let mut chars = text[start..].char_indices();
-        let mut from = 0;
+        let (mut at, mut from) = (0, 0);
         for s in colors {
-            let to = chars.by_ref().nth(s.len - 1).map_or(text.len() - start, |(i, c)| i + c.len_utf8());
-            if s.color != plain && to > from {
-                spans.push(Span { line: line as i32, start: from as i32, end: to as i32, color: number(s.color) });
+            let (a, z) = (at.max(low), (at + s.len).min(high));
+            at += s.len;
+            if a >= z {
+                if at > high {
+                    break;
+                }
+                continue;
+            }
+            let to = chars.by_ref().nth(z - a - 1).map_or(text.len() - start, |(i, c)| i + c.len_utf8());
+            if s.color != plain {
+                spans.push(Span { row: i as i32, start: from as i32, end: to as i32, color: number(s.color) });
             }
             from = to;
         }
     }
-    let (from, to) = (b.line_start(first), b.line_end(last));
+    let (from, to) = (places[0].start, places[places.len() - 1].end);
     let mut add = |start: usize, end: usize, kind: i32| {
-        if end < from || start > to {
-            return;
-        }
-        for line in b.char_to_line(start.max(from))..=b.char_to_line(end.min(to)) {
-            let (line_start, line_end) = (b.line_start(line), b.line_end(line));
-            let more = end > line_end;
-            let (s, e) = (start.max(line_start).min(line_end), end.min(line_end));
-            if s < e || more || kind == 1 {
-                let byte = |pos| byte_in_line(b, line, pos).min(longest) as i32;
-                marks.push(Mark { line: line as i32, start: byte(s), end: byte(e), kind, more });
+        // The rows are in order: those before it are left out at once.
+        let skip = places.partition_point(|r| r.end < start);
+        for (i, r) in places.iter().enumerate().skip(skip).take_while(|(_, r)| r.start <= end) {
+            let more = r.last && end > r.end;
+            let (s, e) = (start.max(r.start), end.min(r.end));
+            // The end of a piece is the start of the next one, and a cursor is there.
+            if s < e || more || kind == 1 && (r.last || s < r.end) {
+                let first = b.rope().char_to_byte(r.start);
+                let byte = |pos| (b.rope().char_to_byte(pos) - first).min(longest) as i32;
+                marks.push(Mark { row: i as i32, start: byte(s), end: byte(e), kind, more });
             }
         }
     };
@@ -646,7 +851,7 @@ fn show(
     for m in o.matches[at..].iter().take_while(|m| m.0 <= to) {
         add(m.0, m.1, 2);
     }
-    for s in b.selections() {
+    for s in b.selections().iter().filter(|s| s.end() >= from && s.start() <= to) {
         if !s.is_empty() {
             add(s.start(), s.end(), 0);
         }

@@ -6,8 +6,8 @@ import std.gui.{Response, Theme, Ui, dark_theme, rect}
 import std.math.{max}
 import std.path
 import std.window.{Role}
-import engine.{Colors, Command, Engine, Text, colors}
-import view.{View, new_view}
+import engine.{Colors, Command, Engine, Fold, Text, colors}
+import view.{View, fold, new_view}
 
 struct Tab { path: String, text: Text, view: View }
 
@@ -23,6 +23,8 @@ pub struct App {
     start_find: Bool,
     query: String,
     regex: Bool,
+    // Whether long lines go on in the next row.
+    pub wraps: Bool,
     // The tab that somebody wants to close although it is not saved.
     closing: Option<Int>,
     leaving: Bool,
@@ -48,7 +50,7 @@ fn files_in(folder: String, before: String, depth: Int) -> String[] {
 
 pub fn new_app(engine: Engine, folder: String) -> App {
     App {
-        engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, closing: None,
+        engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, wraps: false, closing: None,
         leaving: false, listing: true, to_list: false, said: "", counted: "",
     }
 }
@@ -78,6 +80,9 @@ impl App {
     }
 
     pub fn text(self) -> Option<Text> { self.tabs.get(self.shown).map(|t| t.text) }
+
+    // The line that is first in the window, and the byte in it that its first row starts at.
+    pub fn first_shown(self) -> Option<(Int, Int)> { self.tabs.get(self.shown).map(|t| t.view.first) }
 
     fn name_of(self, i: Int) -> String { if self.tabs[i].path.is_empty() { "untitled" } else { path.name(self.tabs[i].path) } }
 
@@ -128,6 +133,7 @@ impl App {
         if ui.shortcut("Ctrl+S") { self.save() }
         if ui.shortcut("Ctrl+W") && !self.tabs.is_empty() { self.closing = Some(self.shown) }
         if ui.shortcut("Ctrl+F") { (self.finding, self.start_find) = (true, true) }
+        if ui.shortcut("Alt+Z") { self.wraps = !self.wraps }
         // Tab belongs to the text, so this is how the keyboard gets out of it, and back.
         if ui.shortcut("F6") {
             if self.tabs.is_empty() || self.tabs[self.shown].view.focused {
@@ -168,6 +174,13 @@ impl App {
                 if ui.button("Redo", shortcut: "Ctrl+Y").clicked { text.act(Command.Redo) }
                 if ui.button("Find", shortcut: "Ctrl+F").clicked { (self.finding, self.start_find) = (true, true) }
             })
+            ui.menu("View", |var ui| {
+                if ui.button("Wrap long lines", chosen: self.wraps, shortcut: "Alt+Z").clicked { self.wraps = !self.wraps }
+                let Some(text) = self.text() else { return }
+                for (name, keys, what) in [
+                    ("Fold", "Ctrl+Shift+[", Fold.Fold), ("Unfold", "Ctrl+Shift+]", Fold.Unfold), ("Fold all", "Ctrl+K Ctrl+0", Fold.All), ("Unfold all", "Ctrl+K Ctrl+J", Fold.None),
+                ] { if ui.button(name, shortcut: keys).clicked { fold(ui, text, what) } }
+            })
         })
         ui.panel_bottom("status", |var ui| self.status_line(var ui), margin: 3.0)
         if !narrow { ui.panel_left("files", |var ui| self.side(var ui), size: 230.0) }
@@ -186,7 +199,7 @@ impl App {
             if self.finding { self.find_row(var ui) }
             ui.named("text {self.shown} {self.tabs[self.shown].path}", |var ui| {
                 let text = self.tabs[self.shown].text
-                self.tabs[self.shown].view.show(var ui, text, self.colors, self.name_of(self.shown))
+                self.tabs[self.shown].view.show(var ui, text, self.colors, self.name_of(self.shown), self.wraps)
             })
         }, margin: 0.0, fill: self.colors.back)
         self.questions(var ui)

@@ -9,13 +9,16 @@ import std.gui.{Color}
 struct Handle
 
 @repr(C)
-struct CSpan { line: Int32, start: Int32, end: Int32, color: UInt32 }
+struct CSpan { row: Int32, start: Int32, end: Int32, color: UInt32 }
 
 @repr(C)
-struct CMark { line: Int32, start: Int32, end: Int32, kind: Int32, more: Bool }
+struct CMark { row: Int32, start: Int32, end: Int32, kind: Int32, more: Bool }
 
 @repr(C)
-struct CShown { text: *UInt8, spans: *CSpan, span_count: Int, marks: *CMark, mark_count: Int }
+struct CRow { line: Int32, start: Int32, hang: Int32, fold: Int32, first: Bool, last: Bool }
+
+@repr(C)
+struct CShown { text: *UInt8, rows: *CRow, row_count: Int, spans: *CSpan, span_count: Int, marks: *CMark, mark_count: Int }
 
 // What there is to know about a text, as `State` in Rust. Lines start at 0, and `byte` is the place in the line.
 @repr(C)
@@ -31,6 +34,10 @@ pub struct State {
     pub cursors: Int,
     pub selected: Int,
     pub matches: Int,
+    // How many rows there are, in which the main cursor is, and how many lines are folded away.
+    pub rows: Int,
+    pub row: Int,
+    pub folded: Int,
     pub changed: Bool,
     // Whether it has a syntax tree, and whether that is the one of the text as it is now.
     pub colored: Bool,
@@ -70,6 +77,12 @@ fn engine_do(engine: *Handle, id: Int, what: Int32, extend: Bool, amount: Int)
 @extern("C")
 fn engine_point(engine: *Handle, id: Int, line: Int, byte: Int, how: Int32)
 @extern("C")
+fn engine_wrap(engine: *Handle, id: Int, columns: Int)
+@extern("C")
+fn engine_fold(engine: *Handle, id: Int, what: Int32, line: Int)
+@extern("C")
+fn engine_row(engine: *Handle, id: Int, line: Int, byte: Int) -> Int
+@extern("C")
 fn engine_selected(engine: *Handle, id: Int) -> String
 @extern("C")
 fn engine_find(engine: *Handle, id: Int, text: String, match_case: Bool, regex: Bool) -> Int
@@ -89,14 +102,22 @@ pub enum Command {
 // What a click in a text does.
 pub enum Click { Put, Extend, Add, Word, Line }
 
+// What is folded or opened: the innermost part around the cursor, all, or the part that starts in a line.
+pub enum Fold { Fold, Unfold, Toggle, All, None, Line(Int) }
+
 pub enum MarkKind { Selected, Cursor, Match }
 
-pub struct Span { pub line: Int, pub start: Int, pub end: Int, pub color: Color }
-// `more`: what is selected goes on in the next line.
-pub struct Mark { pub line: Int, pub start: Int, pub end: Int, pub kind: MarkKind, pub more: Bool }
+// A line, or a piece of one that is wrapped: it starts at the byte `start` of the line, below `hang` empty columns. `first` and `last`
+// say whether it starts and ends the line. Something can be folded at the line, or is.
+pub struct Row { pub line: Int, pub start: Int, pub hang: Int, pub folds: Bool, pub folded: Bool, pub first: Bool, pub last: Bool }
 
-// The lines that the window shows, from `first` on.
-pub struct Shown { pub first: Int, pub lines: String[], pub spans: Span[], pub marks: Mark[] }
+// Parts of a row. Rows count from the first one that is shown.
+pub struct Span { pub row: Int, pub start: Int, pub end: Int, pub color: Color }
+// `more`: the end of the line is selected too.
+pub struct Mark { pub row: Int, pub start: Int, pub end: Int, pub kind: MarkKind, pub more: Bool }
+
+// The rows that the window shows, from `first` on, and their texts.
+pub struct Shown { pub first: Int, pub rows: Row[], pub lines: String[], pub spans: Span[], pub marks: Mark[] }
 
 pub struct Colors {
     pub back: Color, pub text: Color, pub side: Color, pub line: Color, pub weak: Color, pub number: Color, pub current: Color, pub selected: Color, pub found: Color,
@@ -157,6 +178,17 @@ impl Text {
         engine_point(self.engine, self.id, line, byte, number)
     }
 
+    // Lets lines go on in the next row after so many columns, or not if it is 0.
+    pub fn wrap(self, columns: Int) { engine_wrap(self.engine, self.id, columns) }
+
+    pub fn fold(self, what: Fold) {
+        let (number, line): (Int32, Int) = match what { Fold => (0, 0), Unfold => (1, 0), Toggle => (2, 0), All => (3, 0), None => (4, 0), Line(n) => (5, n) }
+        engine_fold(self.engine, self.id, number, line)
+    }
+
+    // The row of a place.
+    pub fn row_of(self, line: Int, byte: Int) -> Int { engine_row(self.engine, self.id, line, byte) }
+
     pub fn selected(self) -> String { engine_selected(self.engine, self.id) }
 
     // How many matches there are from now on.
@@ -170,18 +202,21 @@ impl Text {
     // Only the text of `count` lines, for a screen reader.
     pub fn lines(self, first: Int, count: Int, longest: Int = 2000) -> String { engine_lines(self.engine, self.id, first, count, longest) }
 
-    // `count` lines, each at most `longest` bytes long.
+    // `count` rows, each at most `longest` bytes long.
     pub fn show(self, first: Int, count: Int, longest: Int = 2000) -> Shown {
         let out: *CShown = c.alloc()
         engine_show(self.engine, self.id, first, count, longest, out)
         let s = out[0]
         c.free(out)
-        let spans = s.spans.read(s.span_count).map(|p| Span { line: Int(p.line), start: Int(p.start), end: Int(p.end), color: p.color })
+        let spans = s.spans.read(s.span_count).map(|p| Span { row: Int(p.row), start: Int(p.start), end: Int(p.end), color: p.color })
         let marks = s.marks.read(s.mark_count).map(|m| Mark {
-            line: Int(m.line), start: Int(m.start), end: Int(m.end), more: m.more,
+            row: Int(m.row), start: Int(m.start), end: Int(m.end), more: m.more,
             kind: if m.kind == 0 { MarkKind.Selected } else if m.kind == 1 { MarkKind.Cursor } else { MarkKind.Match },
         })
-        Shown { first, lines: c.text(s.text).split("\n"), spans, marks }
+        let rows = s.rows.read(s.row_count).map(|r| Row {
+            line: Int(r.line), start: Int(r.start), hang: Int(r.hang), folds: r.fold > 0, folded: r.fold == 2, first: r.first, last: r.last,
+        })
+        Shown { first, rows, lines: c.text(s.text).split("\n"), spans, marks }
     }
 }
 

@@ -383,6 +383,7 @@ name = "coiman-engine"
 version = "0.0.0"
 dependencies = [
  "coiman-core",
+ "ropey",
 ]
 
 [[package]]

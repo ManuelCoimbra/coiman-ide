@@ -6,8 +6,8 @@ import std.gui.{Ui}
 import std.thread
 import std.time
 import std.window.{Event, Modifiers}
-import app.{new_app}
-import engine.{Command, Engine, Text}
+import app.{App, new_app}
+import engine.{Click, Command, Engine, Fold, Text}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
 const TIMES = 1000
@@ -45,6 +45,46 @@ fn wait(engine: Engine, text: Text) {
     }
 }
 
+fn keys(var app: App, var ui: Ui, engine: Engine, text: Text, folded: Bool) {
+    let page = |var ui: Ui| app.show(var ui)
+    for _ in 0..5 { ui.frame([], page) }
+    let place = (Event.Button { button: 0, down: true, x: 500.0, y: 300.0 }, NONE)
+    ui.frame([place], page)
+    ui.frame([(Event.Button { button: 0, down: false, x: 500.0, y: 300.0 }, NONE)], page)
+    text.click(text.state().lines / 2, 0, Click.Put)
+    if folded {
+        // The engine finds out what can be folded in its thread.
+        thread.sleep(1500)
+        engine.poll()
+        text.fold(Fold.All)
+        print("  {text.state().folded} lines are folded")
+    }
+    for _ in 0..3 { ui.frame([], page) }
+    print("  {text.state().rows} rows")
+    report("nothing happens", times(|_| ui.frame([], page)))
+    report("a letter, as a whole", times(|i| ui.frame([(Event.Text(if i % 9 == 8 { " " } else { "a" }), NONE)], page)))
+    wait(engine, text)
+    report("a new line", times(|_| ui.frame([key("Enter")], page)))
+    wait(engine, text)
+    report("  of that, the text in Rust", times(|i| text.type_text(if i % 9 == 8 { " " } else { "b" })))
+    let first = text.state().row - 20
+    wait(engine, text)
+    var shows: Int[] = []
+    for _ in 0..TIMES {
+        text.type_text("c")
+        let start = time.ticks()
+        text.show(first, 40)
+        shows.push(time.ticks() - start)
+    }
+    report("  and 40 rows with their colors from Rust", shows)
+    wait(engine, text)
+    report("a line down", times(|_| ui.frame([key("Down")], page)))
+    report("a page up", times(|_| ui.frame([key("PageUp")], page)))
+    // As it was, for the next one, and not with thousands of changes that the thread did not read yet.
+    for _ in 0..6000 { text.act(Command.Undo) }
+    wait(engine, text)
+}
+
 let engine = Engine.new()
 for file in args() {
     print(file)
@@ -56,33 +96,14 @@ for file in args() {
     print("  until the syntax tree is there: {digits(time.measure(|| wait(engine, text)))} ms")
     let s = text.state()
     print("  {s.lines} lines, colored: {s.colored}")
-    let page = |var ui: Ui| app.show(var ui)
-    for _ in 0..5 { ui.frame([], page) }
-    let place = (Event.Button { button: 0, down: true, x: 500.0, y: 300.0 }, NONE)
-    ui.frame([place], page)
-    ui.frame([(Event.Button { button: 0, down: false, x: 500.0, y: 300.0 }, NONE)], page)
-    for _ in 0..s.lines / 2 / 35 { text.act(Command.Lines, amount: 35) }
-    for _ in 0..3 { ui.frame([], page) }
     let count = 1000000
     let call = time.measure(|| { for _ in 0..count { engine.poll() } })
     print("  a call that does nothing: {digits(call * 1000000.0 / Float(count))} ns")
-    report("nothing happens", times(|_| ui.frame([], page)))
-    report("a letter, as a whole", times(|i| ui.frame([(Event.Text(if i % 9 == 8 { " " } else { "a" }), NONE)], page)))
-    wait(engine, text)
-    report("  of that, the text in Rust", times(|i| text.type_text(if i % 9 == 8 { " " } else { "b" })))
-    let first = text.state().line - 20
-    wait(engine, text)
-    var shows: Int[] = []
-    for _ in 0..TIMES {
-        text.type_text("c")
-        let start = time.ticks()
-        text.show(first, 40)
-        shows.push(time.ticks() - start)
+    for what in ["", "with wrapped lines", "with wrapped lines, and what comes before folded"] {
+        if !what.is_empty() { print("  {what}:") }
+        app.wraps = !what.is_empty()
+        keys(var app, var ui, engine, text, what.ends_with("folded"))
     }
-    report("  and 40 lines with their colors from Rust", shows)
-    wait(engine, text)
-    report("a line down", times(|_| ui.frame([key("Down")], page)))
-    report("a page up", times(|_| ui.frame([key("PageUp")], page)))
     text.close()
 }
 engine.free()

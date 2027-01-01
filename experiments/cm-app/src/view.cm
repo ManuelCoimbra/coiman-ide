@@ -1,9 +1,11 @@
-// The part of the window that shows a text and takes what is typed. It asks the engine only for the lines that can be seen.
+// The part of the window that shows a text and takes what is typed. It asks the engine only for the rows that can be seen.
+// A row is a line, or a piece of one that is wrapped; what is folded has none.
 
+import std.env
 import std.gui.{Colored, Rect, Response, Typing, Ui, fade, rect}
 import std.math.{clamp, floor, max, min}
-import std.window.{Modifiers}
-import engine.{Click, Colors, Command, State, Text}
+import std.window.{Cursor, Modifiers}
+import engine.{Click, Colors, Command, Fold, Row, State, Text}
 
 // How many lines a screen reader gets at once. In a longer text it is the part around the cursor.
 const TOLD = 2000
@@ -22,12 +24,51 @@ pub struct View {
     pub focused: Bool,
     pub enter: Bool,
     told: Told,
+    // The columns that the lines are wrapped at, or 0.
+    columns: Int,
+    // The place in the text that is first in the window, its row, and how many lines were folded then.
+    pub first: (Int, Int),
+    first_row: Int,
+    folded: Int,
+    // Ctrl+K was typed, and the next key says what it is for.
+    chord: Bool,
+}
+
+// What is in the window: where the first row of the text is, which is above the window when it is scrolled, and the rows.
+struct Seen { top: Float, first: Int, rows: Row[] }
+
+// Where the text is in the window, and how large its letters are.
+struct Place { left: Float, top: Float, letter: Float, height: Float, rows: Int }
+
+impl Place {
+    fn row(self, y: Float) -> Int { clamp(Int(floor((y - self.top) / self.height)), 0, self.rows - 1) }
+    fn y(self, row: Int) -> Float { self.top + Float(row) * self.height }
+    fn x(self, r: Row) -> Float { self.left + Float(r.hang) * self.letter }
+
+    // The line and the byte in it at a point.
+    fn at(self, var ui: Ui, text: Text, x: Float, y: Float) -> (Int, Int) {
+        let shown = text.show(self.row(y), 1)
+        let (r, line) = (shown.rows[0], shown.lines[0])
+        var byte = ui.byte_at(line, x - self.x(r), code: true)
+        // The end of a piece is the start of the next one, so it is the letter before.
+        if !r.last && byte == len(line) && byte > 0 {
+            let bytes = line.bytes()
+            byte -= 1
+            while byte > 0 && is_inside(bytes, byte) { byte -= 1 }
+        }
+        (r.line, r.start + byte)
+    }
 }
 
 // What a screen reader has of the text: the lines from `first` on, where each starts, and of which version they are.
 struct Told { text: String, first: Int, starts: Int[], version: Int }
 
-pub fn new_view() -> View { View { line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false, focused: false, enter: false, told: Told { text: "", first: 0, starts: [], version: -1 } } }
+pub fn new_view() -> View {
+    View {
+        line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false, focused: false, enter: false, told: Told { text: "", first: 0, starts: [], version: -1 }, columns: 0,
+        first: (0, 0), first_row: 0, folded: 0, chord: false,
+    }
+}
 
 // What a key does, and whether it selects on the way.
 fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
@@ -82,14 +123,47 @@ impl Told {
     }
 }
 
+// Folds or opens something, and says it, as somebody who does not see it would not know.
+pub fn fold(ui: Ui, text: Text, what: Fold) {
+    let before = text.state().folded
+    text.fold(what)
+    let more = text.state().folded - before
+    if more > 0 { ui.say("{more} lines folded") }
+    if more < 0 { ui.say("{-more} lines opened") }
+}
+
 impl View {
-    fn take_keys(self, var ui: Ui, text: Text, events: Typing[]) {
+    // What a key folds, if it does. Some need Ctrl+K before them.
+    fn folding(var self, name: String, m: Modifiers) -> Option<Fold> {
+        // To let go of Ctrl and press it again is no other key.
+        if name == "Ctrl" || name == "Super" || name == "Shift" || name == "Alt" { return None }
+        let after = self.chord
+        self.chord = false
+        if !m.command { return None }
+        match name {
+            "0" if after => Some(Fold.All)
+            "J" if after => Some(Fold.None)
+            "L" if after => Some(Fold.Toggle)
+            "[" | "\{" if m.shift => Some(Fold.Fold)
+            "]" | "\}" if m.shift => Some(Fold.Unfold)
+            _ => None
+        }
+    }
+
+    fn take_keys(var self, var ui: Ui, text: Text, events: Typing[]) {
         for e in events {
             match e {
-                Text(what) => text.type_text(what)
+                // CM up to 0.24.13 writes the letter of Alt+Z too on Linux. On macOS that key is for letters.
+                Text(what) => if !ui.modifiers().alt || env.os() == "macos" { text.type_text(what) }
                 Pasted(what) => text.paste(what)
                 Key(name, m) => {
-                    if m.command && (name == "C" || name == "X") {
+                    if m.command && name == "K" && !self.chord {
+                        self.chord = true
+                        continue
+                    }
+                    if let Some(what) = self.folding(name, m) {
+                        fold(ui, text, what)
+                    } else if m.command && (name == "C" || name == "X") {
                         let all = text.selected()
                         if all.is_empty() { continue }
                         ui.copy(all)
@@ -102,25 +176,27 @@ impl View {
         }
     }
 
-    // Shows the text in all the room that is left.
-    pub fn show(var self, var ui: Ui, text: Text, colors: Colors, name: String) {
+    // Shows the text in all the room that is left. With `wraps` no line is wider than that.
+    pub fn show(var self, var ui: Ui, text: Text, colors: Colors, name: String, wraps: Bool) {
         let all = ui.available()
         let (letter, height) = ui.measure("0", code: true)
         let digits = "{text.state().lines}".len()
-        let gutter = letter * Float(max(digits, 3)) + 22.0
+        let gutter = letter * Float(max(digits, 3)) + 32.0
         ui.paint_rect(all, colors.back)
         let room = rect(all.x + gutter, all.y, max(all.w - gutter, 0.0), all.h)
-        var top = 0.0
-        ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { top = self.lines(var ui, text, colors, room, letter, height, name) }, sideways: true))
-        self.numbers(var ui, text.state(), colors, room, all, top, letter, height)
+        let columns = if wraps { max(Int((room.w - ui.theme.bar) / letter) - 1, 20) } else { 0 }
+        text.wrap(columns)
+        var seen = Seen { top: 0.0, first: 0, rows: [] }
+        ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { seen = self.lines(var ui, text, colors, room, letter, height, name, columns) }, sideways: !wraps))
+        self.numbers(var ui, text, seen, colors, room, all, letter, height)
     }
 
-    // Gives where the first line is, which is above the window when the text is scrolled.
-    fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float, name: String) -> Float {
+    fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float, name: String, columns: Int) -> Seen {
         let before = text.state()
-        // Half a page more, so that the last line can be in the middle.
-        let tall = Float(before.lines) * height + room.h / 2.0
-        let r = ui.area(max(self.wide + letter * 8.0, room.w - ui.theme.bar), tall)
+        // Half a page more, so that the last row can be in the middle.
+        let tall = Float(before.rows) * height + room.h / 2.0
+        let wide = room.w - ui.theme.bar
+        let r = ui.area(if columns > 0 { wide } else { max(self.wide + letter * 8.0, wide) }, tall)
         let top = r.rect.y
         self.page = max(Int(room.h / height) - 1, 1)
         if self.enter { ui.focus(r) }
@@ -129,58 +205,94 @@ impl View {
         let typed = ui.typed(r, tab: true)
         self.focused = typed.focused
         self.take_keys(var ui, text, typed.events)
-        self.take_pointer(var ui, text, r.pressed, r.dragged, r.double_clicked, r.triple_clicked, r.rect.x, top, height, before.lines)
-
-        self.take_menu(var ui, text, r, top, height, before.lines)
+        let place = Place { left: r.rect.x, top, letter, height, rows: text.state().rows }
+        self.take_pointer(var ui, text, r, place)
+        self.take_menu(var ui, text, r, place)
 
         let state = text.state()
-        let first = clamp(Int((room.y - top) / height), 0, state.lines - 1)
+        let first = clamp(Int((room.y - top) / height), 0, state.rows - 1)
         let shown = text.show(first, Int(room.h / height) + 2)
-        let row = |line: Int| top + Float(line) * height
-        if state.selected == 0 { ui.paint_rect(rect(room.x, row(state.line), room.w, height), colors.current) }
+        let y = |i: Int| place.y(first + i)
+        if state.selected == 0 {
+            for (i, row) in shown.rows.indexed() { if row.line == state.line { ui.paint_rect(rect(room.x, y(i), room.w, height), colors.current) } }
+        }
         // What is behind the letters, the letters, and the cursors above them.
         for m in shown.marks {
             let back = match m.kind { Selected => colors.selected, Match => fade(colors.found, 0.4), Cursor => continue }
-            for (left, right) in ui.parts_of(shown.lines[m.line - first], m.start, m.end, code: true) { ui.paint_rect(rect(r.rect.x + left, row(m.line), right - left, height), back) }
-            if m.more { ui.paint_rect(rect(r.rect.x + ui.x_of(shown.lines[m.line - first], m.end, code: true), row(m.line), letter, height), back) }
+            let x = place.x(shown.rows[m.row])
+            for (left, right) in ui.parts_of(shown.lines[m.row], m.start, m.end, code: true) { ui.paint_rect(rect(x + left, y(m.row), right - left, height), back) }
+            if m.more { ui.paint_rect(rect(x + ui.x_of(shown.lines[m.row], m.end, code: true), y(m.row), letter, height), back) }
         }
         var next = 0
         var widths: Float[] = []
         for (i, line) in shown.lines.indexed() {
             var parts: Colored[] = []
-            while next < len(shown.spans) && shown.spans[next].line == first + i {
+            while next < len(shown.spans) && shown.spans[next].row == i {
                 let s = shown.spans[next]
                 parts.push(Colored { start: s.start, end: s.end, color: s.color })
                 next += 1
             }
-            let w = ui.paint_colored(r.rect.x, row(first + i), line, parts, color: colors.text, code: true)
-            self.wide = max(self.wide, w)
+            let (row, x) = (shown.rows[i], place.x(shown.rows[i]))
+            let w = ui.paint_colored(x, y(i), line, parts, color: colors.text, code: true)
             widths.push(w)
+            if columns == 0 { self.wide = max(self.wide, w) }
+            if row.folded && row.last { self.folded_box(var ui, text, colors, row.line, rect(x + w + letter * 0.5, y(i) + 2.0, letter * 2.0, height - 4.0)) }
         }
         for m in shown.marks {
             let Cursor = m.kind else { continue }
-            let x = r.rect.x + ui.x_of(shown.lines[m.line - first], m.start, code: true)
-            if typed.focused { ui.paint_rect(rect(x - 0.5, row(m.line), 1.5, height), colors.accent) }
-            if m.line == state.line && !typed.composing.is_empty() {
+            let x = place.x(shown.rows[m.row]) + ui.x_of(shown.lines[m.row], m.start, code: true)
+            if typed.focused { ui.paint_rect(rect(x - 0.5, y(m.row), 1.5, height), colors.accent) }
+            if first + m.row == state.row && !typed.composing.is_empty() {
                 let w = ui.measure(typed.composing, code: true).0
-                ui.paint_rect(rect(x, row(m.line), w, height), colors.back)
-                ui.paint_text(x, row(m.line), typed.composing, color: colors.text, code: true)
-                ui.paint_line(x, row(m.line + 1) - 1.0, x + w, row(m.line + 1) - 1.0, colors.text)
+                ui.paint_rect(rect(x, y(m.row), w, height), colors.back)
+                ui.paint_text(x, y(m.row), typed.composing, color: colors.text, code: true)
+                ui.paint_line(x, y(m.row + 1) - 1.0, x + w, y(m.row + 1) - 1.0, colors.text)
             }
         }
         if ui.reads {
             self.tell(text, state)
-            // Of the lines in sight, those that the reader has.
+            // Of the rows in sight, those that the reader has.
             var seen: (Int, Int, Rect)[] = []
             for (i, w) in widths.indexed() {
-                let line = first + i
-                if line < self.told.first || line - self.told.first >= len(self.told.starts) { continue }
-                seen.push((self.told.place(line, 0), self.told.end_of(line), rect(r.rect.x, row(line), w, height)))
+                let row = shown.rows[i]
+                if row.line < self.told.first || row.line - self.told.first >= len(self.told.starts) { continue }
+                let end = if row.last { self.told.end_of(row.line) } else { self.told.place(row.line, row.start + len(shown.lines[i])) }
+                seen.push((self.told.place(row.line, row.start), end, rect(place.x(row), y(i), w, height)))
             }
             ui.describe_text(r, name, self.told.text, self.told.place(state.anchor_line, state.anchor_byte), self.told.place(state.line, state.byte), seen)
         }
-        self.follow(var ui, text, state, r.rect.x, top, height)
-        top
+        self.stay(var ui, text, state, columns, place, room)
+        self.follow(var ui, text, state, place)
+        let now = shown.rows[0]
+        if text.state().folded == state.folded { (self.first, self.first_row, self.folded, self.columns) = ((now.line, now.start), first, state.folded, columns) }
+        Seen { top, first, rows: shown.rows }
+    }
+
+    // What stands for the lines that are folded. A click opens them.
+    fn folded_box(var self, var ui: Ui, text: Text, colors: Colors, line: Int, r: Rect) {
+        let box = ui.interact(r, "folded {line}")
+        ui.paint_rect(r, fade(colors.weak, if box.hovered { 0.4 } else { 0.2 }), 3.0)
+        for i in 0..3 { ui.paint_circle(r.x + r.w * Float(i + 1) / 4.0, r.y + r.h / 2.0, 1.2, colors.text) }
+        if box.hovered { ui.set_cursor(Cursor.Hand) }
+        if box.clicked {
+            self.click_fold(var ui, text, line)
+        }
+    }
+
+    // The click took the keyboard from the text. Fingers did not ask for it, and would get the keyboard on the screen.
+    fn click_fold(var self, var ui: Ui, text: Text, line: Int) {
+        fold(ui, text, Fold.Line(line))
+        self.enter = !ui.is_touch()
+        ui.again()
+    }
+
+    // Lines have other rows once the window is wider or something is folded: what was first in the window stays there.
+    fn stay(self, var ui: Ui, text: Text, state: State, columns: Int, place: Place, room: Rect) {
+        if columns == self.columns && state.folded == self.folded || state.version != self.version { return }
+        let row = text.row_of(self.first.0, self.first.1)
+        // `scroll_to` leaves four points beside what it shows.
+        if row < self.first_row { ui.scroll_to(rect(place.left, place.y(row) + 4.0, 1.0, 1.0)) }
+        if row > self.first_row { ui.scroll_to(rect(place.left, place.y(row), 1.0, room.h - 4.0)) }
     }
 
     // Takes the text for the reader if it is another one, and another part of a long one if the cursor left it.
@@ -222,21 +334,20 @@ impl View {
         }
     }
 
-    fn take_pointer(self, var ui: Ui, text: Text, pressed: Bool, dragged: Bool, twice: Bool, thrice: Bool, left: Float, top: Float, height: Float, count: Int) {
+    fn take_pointer(self, var ui: Ui, text: Text, r: Response, place: Place) {
         let Some((x, y)) = ui.pointer() else { return }
-        if !pressed && !dragged && !twice && !thrice { return }
-        let line = clamp(Int(floor((y - top) / height)), 0, count - 1)
+        if !r.pressed && !r.dragged && !r.double_clicked && !r.triple_clicked { return }
+        let (line, byte) = place.at(var ui, text, x, y)
         let m = ui.modifiers()
-        let at = ui.byte_at(text.show(line, 1).lines[0], x - left, code: true)
-        let how = if thrice { Click.Line } else if twice { Click.Word } else if dragged || m.shift { Click.Extend } else if m.alt { Click.Add } else { Click.Put }
-        text.click(line, at, how)
+        let how = if r.triple_clicked { Click.Line } else if r.double_clicked { Click.Word } else if r.dragged || m.shift { Click.Extend } else if m.alt { Click.Add } else { Click.Put }
+        text.click(line, byte, how)
     }
 
     // The right button, and a finger that stays: the word there is chosen if nothing is, and a menu says what can be done with it.
-    fn take_menu(self, var ui: Ui, text: Text, r: Response, top: Float, height: Float, count: Int) {
+    fn take_menu(self, var ui: Ui, text: Text, r: Response, place: Place) {
         if r.menu_clicked && text.state().selected == 0 && let Some((x, y)) = ui.pointer() {
-            let line = clamp(Int(floor((y - top) / height)), 0, count - 1)
-            text.click(line, ui.byte_at(text.show(line, 1).lines[0], x - r.rect.x, code: true), Click.Word)
+            let (line, byte) = place.at(var ui, text, x, y)
+            text.click(line, byte, Click.Word)
         }
         ui.context_menu(r, |var ui| {
             let some = text.state().selected > 0
@@ -252,23 +363,39 @@ impl View {
         })
     }
 
-    // The numbers of the lines stay where they are when the text moves sideways.
-    fn numbers(self, var ui: Ui, state: State, colors: Colors, room: Rect, all: Rect, top: Float, letter: Float, height: Float) {
-        let first = max(Int((room.y - top) / height), 0)
-        ui.clipped(rect(all.x, all.y, room.x - all.x, all.h), |var ui| {
-            for line in first..min(first + Int(room.h / height) + 2, state.lines) {
-                let n = "{line + 1}"
-                ui.paint_text(room.x - 12.0 - letter * Float(n.len()), top + Float(line) * height, n, color: if line == state.line { colors.text } else { colors.number }, code: true)
+    // The numbers of the lines stay where they are when the text moves sideways. Beside them are arrows that fold: of what is folded
+    // always, and of the rest when the pointer is there, or always for fingers, which are nowhere before they touch.
+    fn numbers(var self, var ui: Ui, text: Text, seen: Seen, colors: Colors, room: Rect, all: Rect, letter: Float, height: Float) {
+        let side = rect(all.x, all.y, room.x - all.x, all.h)
+        let current = text.state().line
+        ui.clipped(side, |var ui| {
+            let arrows = ui.interact(rect(room.x - 20.0, all.y, 20.0, all.h), "folds")
+            let near = ui.is_touch() || ui.pointer().map(|p| side.contains(p.0, p.1)).unwrap_or(false)
+            for (i, row) in seen.rows.indexed() {
+                if !row.first { continue }
+                let y = seen.top + Float(seen.first + i) * height
+                let n = "{row.line + 1}"
+                ui.paint_text(room.x - 22.0 - letter * Float(n.len()), y, n, color: if row.line == current { colors.text } else { colors.number }, code: true)
+                if !row.folds || !near && !row.folded { continue }
+                let (x, middle) = (room.x - 10.0, y + height / 2.0)
+                let over = arrows.hovered && ui.pointer().map(|p| p.1 >= y && p.1 < y + height).unwrap_or(false)
+                let points = if row.folded { [(x - 2.0, middle - 4.0), (x + 2.0, middle), (x - 2.0, middle + 4.0)] } else { [(x - 4.0, middle - 2.0), (x, middle + 2.0), (x + 4.0, middle - 2.0)] }
+                ui.paint_lines(points, if over { colors.text } else { colors.weak }, 1.5)
+                if over { ui.set_cursor(Cursor.Hand) }
+                if over && arrows.clicked {
+                    self.click_fold(var ui, text, row.line)
+                }
             }
         })
     }
 
-    fn follow(var self, var ui: Ui, text: Text, state: State, left: Float, top: Float, height: Float) {
+    fn follow(var self, var ui: Ui, text: Text, state: State, place: Place) {
         let moved = state.line != self.line || state.byte != self.byte || state.version != self.version
         if moved || self.reveal {
             (self.line, self.byte, self.version, self.reveal) = (state.line, state.byte, state.version, false)
-            let x = left + ui.x_of(text.show(state.line, 1).lines[0], state.byte, code: true)
-            ui.scroll_to(rect(x - 20.0, top + Float(state.line) * height - height, 60.0, height * 3.0))
+            let shown = text.show(state.row, 1)
+            let x = place.x(shown.rows[0]) + ui.x_of(shown.lines[0], state.byte - shown.rows[0].start, code: true)
+            ui.scroll_to(rect(x - 20.0, place.y(state.row - 1), 60.0, place.height * 3.0))
         }
     }
 }

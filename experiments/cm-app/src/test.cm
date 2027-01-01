@@ -10,6 +10,8 @@ import engine.{Engine, State, Text}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
 const CTRL = Modifiers { shift: false, ctrl: true, alt: false, command: true }
+const ALT = Modifiers { shift: false, ctrl: false, alt: true, command: false }
+const CTRL_SHIFT = Modifiers { shift: true, ctrl: true, alt: false, command: true }
 const SHIFT = Modifiers { shift: true, ctrl: false, alt: false, command: false }
 
 struct Trial { app: App, ui: Ui, file: String }
@@ -32,6 +34,8 @@ impl Trial {
     fn step(var self, events: (Event, Modifiers)[]) { self.ui.frame(events, |var ui| self.app.show(var ui)) }
     fn look(var self) { for _ in 0..4 { self.step([]) } }
     fn key(var self, name: String, m: Modifiers = NONE) {
+        // A keyboard tells about Ctrl too.
+        if m.ctrl { self.step([(Event.Key { name: "Ctrl", down: true, again: false }, m)]) }
         self.step([(Event.Key { name, down: true, again: false }, m), (Event.Key { name, down: false, again: false }, m)])
     }
     fn write(var self, text: String) { for c in text.chars() { self.step([(Event.Text(c), NONE)]) } }
@@ -218,5 +222,143 @@ test "of a long text a reader gets the part around the cursor" {
     t.step([(Event.Asked { part: part(t, Role.Edit, "tall.txt").id, what: Ask.Select(0, 1) }, NONE)])
     t.look()
     assert(t.state().line == 99000 && t.text().selected() == "a")
+    t.end()
+}
+
+// Where the first row is. The list of files is 230 wide, and the numbers have three digits.
+const FIRST_Y = 62.0
+fn text_x(t: Trial) -> Float {
+    var ui = t.ui
+    230.0 + ui.measure("0", code: true).0 * 3.0 + 32.0
+}
+
+// Until it is known what can be folded: the arrow for it is then in the row of its line.
+fn wait_folds(var t: Trial) {
+    for _ in 0..1000 {
+        if t.text().show(0, 50).rows.any(|r| r.folds) { break }
+        t.app.engine.poll()
+        thread.sleep(2)
+    }
+    t.look()
+}
+
+test "long lines go on in the next row" {
+    let long = "word ".repeat(60)
+    var t = start("wraps.txt", "    {long}\nsecond\n")
+    let (letter, height) = t.ui.measure("0", code: true)
+    t.key("Home")
+    t.key("Z", ALT)
+    t.step([(Event.Text("z"), ALT)])
+    t.look()
+    assert(!t.state().changed)
+    let rows = t.text().show(0, 20).rows
+    let second = rows[1]
+    assert(t.app.wraps && rows[0].first && !rows[0].last && second.line == 0 && !second.first && second.hang == 4 && second.start % 5 == 4)
+    // The last row of the line, and after it the next line.
+    let count = t.state().row_count_of(0, t.text())
+    assert(rows[count - 1].last && rows[count].line == 1)
+    // Down goes to the piece below, and keeps the column.
+    t.key("Down")
+    assert(t.state().line == 0 && t.state().byte == second.start && t.state().row == 1)
+    // A click is where the letter is, and behind the end of a piece it is in that piece.
+    t.press(text_x(t) + letter * 9.1, FIRST_Y + height)
+    assert(t.state().byte == second.start + 5)
+    t.press(880.0, FIRST_Y)
+    assert(t.state().byte == second.start - 1 && t.state().row == 0)
+    // What is typed there can push a word down.
+    t.write("xxxxx")
+    t.look()
+    assert(t.text().show(1, 1).rows[0].start != second.start || t.state().row == 1)
+    t.key("End")
+    assert(t.state().row == count - 1 || t.state().row == count)
+    t.key("Z", ALT)
+    t.look()
+    assert(t.state().rows == 3)
+    t.end()
+}
+
+impl State {
+    // How many rows a line has.
+    fn row_count_of(self, line: Int, text: Text) -> Int { text.row_of(line + 1, 0) - text.row_of(line, 0) }
+}
+
+test "what was first in the window stays there when the lines are wrapped" {
+    var t = start("stays.txt", ("many words in a line " + "that is long ".repeat(12) + "\n").repeat(2000))
+    t.key("End", CTRL)
+    for _ in 0..40 { t.key("PageUp") }
+    t.look()
+    let before = t.app.first_shown().unwrap()
+    assert(before.0 > 100 && before.1 == 0)
+    t.key("Z", ALT)
+    t.look()
+    assert(t.app.first_shown() == Some(before) && t.state().rows > 4000)
+    // And in a window of another size.
+    t.ui.frame([], |var ui| t.app.show(var ui), width: 700.0, height: 600.0)
+    t.look()
+    assert(t.app.first_shown().unwrap().0 == before.0)
+    t.key("Z", ALT)
+    t.look()
+    assert(t.app.first_shown().unwrap().0 == before.0 && t.state().rows == 2001)
+    t.end()
+}
+
+test "folding with the arrow, the box and keys" {
+    var t = start("folds.rs", "fn a() \{\n    if b \{\n        c();\n    \}\n\}\n\nfn d() \{\n    e();\n\}\n")
+    let (letter, height) = t.ui.measure("0", code: true)
+    wait_folds(var t)
+    let lines = |t: Trial| t.text().show(0, 50).rows.map(|r| r.line)
+    // The arrow of the line 1, and then the box behind its text.
+    t.press(text_x(t) - 10.0, FIRST_Y + height)
+    assert(lines(t) == [0, 1, 3, 4, 5, 6, 7, 8, 9] && t.state().folded == 1)
+    t.press(text_x(t) + letter * 11.5, FIRST_Y + height)
+    assert(t.state().folded == 0 && t.state().line == 0)
+    // The same with the other arrow state.
+    t.press(text_x(t) - 10.0, FIRST_Y)
+    t.press(text_x(t) - 10.0, FIRST_Y)
+    assert(t.state().folded == 0)
+    t.key("End", CTRL)
+    t.key("K", CTRL)
+    t.key("0", CTRL)
+    assert(lines(t) == [0, 4, 5, 6, 8, 9])
+    for _ in 0..3 { t.key("Up") }
+    assert(t.state().line == 5)
+    for _ in 0..2 { t.key("Up") }
+    assert(t.state().line == 0)
+    t.key("]", CTRL_SHIFT)
+    assert(lines(t) == [0, 1, 3, 4, 5, 6, 8, 9])
+    t.key("K", CTRL)
+    t.key("J", CTRL)
+    assert(t.state().folded == 0)
+    t.key("[", CTRL_SHIFT)
+    assert(t.state().folded == 3)
+    // The keys alone do nothing of that.
+    t.key("0", CTRL)
+    t.key("J", CTRL)
+    assert(t.state().folded == 3)
+    // The copy of all has what is folded.
+    t.key("A", CTRL)
+    assert(t.text().selected().contains("c();"))
+    t.end()
+}
+
+test "a reader gets the lines that are folded or wrapped too" {
+    var t = start("parts.txt", "{"word ".repeat(40)}\none\n  two\n  three\nfour")
+    let height = t.ui.measure("0", code: true).1
+    wait_folds(var t)
+    t.ui.reads = true
+    t.key("Z", ALT)
+    t.press(text_x(t) - 10.0, FIRST_Y + height * Float(t.text().row_of(1, 0)))
+    assert(t.state().folded == 2)
+    let now = part(t, Role.Edit, "parts.txt").text.unwrap()
+    assert(now.text.ends_with("one\n  two\n  three\nfour"))
+    let said = now.lines.map(|l| now.text.slice(Int(l.start), Int(l.end)))
+    let rows = t.state().rows
+    assert(len(said) == rows && said[rows - 2] == "one" && said[rows - 1] == "four")
+    assert(said[0].starts_with("word") && said[0].ends_with("word ") && len(said[0]) < 200)
+    // What a reader chooses in there is opened.
+    let at = now.text.find("three").unwrap()
+    t.step([(Event.Asked { part: part(t, Role.Edit, "parts.txt").id, what: Ask.Select(at, at + 5) }, NONE)])
+    t.look()
+    assert(t.text().selected() == "three" && t.state().folded == 0)
     t.end()
 }
