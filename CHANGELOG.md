@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The end of a list in a pinned side bar is no longer under the bottom bar** (Extensions, and the others; the Agents panel too). The list took the
+  margins around it for room of its own. [#3](https://github.com/ManuelCoimbra/coiman-ide/issues/3)
 - **Typing in a long page or script with many `style="…"` or `fontFamily`** no longer waits for the font names. Finding them took 18 ms in a
   page with 1,000 such lines and 30 ms in a script with 4,000, after each key. It takes 2 to 3 ms now.
 - **The filter of a table finds cells with a quote in the middle**: `a"b"` reads `ab`, and typing `ab` did not find it.

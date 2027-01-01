@@ -870,7 +870,6 @@ impl CodeApp {
             let max_side = (ui.available_width() * 0.5).max(200.0);
             let gaps = dock_edges(theme::island_gaps(false, true, false, gap_below), dock, true);
             let inner = if classic { egui::Margin::symmetric(8, 6) } else { egui::Margin::symmetric(10, 8) };
-            let max_h = ui.available_height();
             let side = self
                 .layout
                 .side_panel("side_bar")
@@ -880,7 +879,6 @@ impl CodeApp {
                 .show_separator_line(classic)
                 .frame(theme::island_frame(theme::colors().sidebar_bg, inner, gaps))
                 .show_collapsible(ui, &mut true, |ui| {
-                    ui.set_max_height(max_h);
                     self.sidebar(ui);
                 });
             if let Some(side) = &side {
@@ -912,7 +910,6 @@ impl CodeApp {
             if agents_maximized {
                 agents_panel = agents_panel.exact_size(ui.available_width().max(200.0));
             }
-            let max_h = ui.available_height();
             let frame = if classic {
                 egui::Frame::new().fill(theme::colors().sidebar_bg).inner_margin(egui::Margin::symmetric(8, 6))
             } else {
@@ -920,7 +917,6 @@ impl CodeApp {
                 theme::island_frame(theme::colors().sidebar_bg, egui::Margin::symmetric(10, 8), gaps)
             };
             agents_panel.show_separator_line(classic).frame(frame).show(ui, |ui| {
-                ui.set_max_height(max_h);
                 self.agents.panel(ui);
             });
             if let Some(path) = self.agents.open_request.take() {

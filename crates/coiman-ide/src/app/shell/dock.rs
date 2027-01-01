@@ -544,3 +544,68 @@ impl CodeApp {
         clicked
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The texts of a list scrolled to its end, each with what of it can be seen: the last one is whole,
+    /// wherever the list is. Pinned or in the other layouts, its end was under the bottom bar.
+    #[test]
+    fn the_end_of_a_side_list_is_in_sight() {
+        let ctx = egui::Context::default();
+        // The first app made on a thread paints no text (its fonts come later): one to warm up.
+        for (at, (layout, pinned)) in
+            [("dock", true), ("dock", false), ("dock", true), ("islands", false), ("classic", false)].iter().enumerate()
+        {
+            let mut app = CodeApp::new(None, &ctx);
+            theme::set_dock(*layout == "dock");
+            theme::set_islands(&ctx, *layout != "classic");
+            // What it lists is partly read beside the window: it scrolls on until the end is in sight.
+            let mut last = None;
+            for frame in 0..200 {
+                if frame == 3 {
+                    app.add_doc(coiman_core::editor::document::Document::untitled(1));
+                    app.sheet_pinned = *pinned;
+                    app.sidebar_view = SidebarView::Extensions;
+                    app.sidebar_visible = true;
+                }
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))),
+                    time: Some(at as f64 * 100.0 + f64::from(frame) * 0.2),
+                    ..Default::default()
+                };
+                input.events.push(egui::Event::PointerMoved(egui::pos2(150.0, 300.0)));
+                if frame > 12 {
+                    input.events.push(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -2000.0),
+                        modifiers: egui::Modifiers::default(),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Wheel,
+                    });
+                }
+                let mut out = ctx.run_ui(input, |ui| app.draw_frame(ui));
+                out.textures_delta.clear();
+                let text = |s: &egui::epaint::ClippedShape| match &s.shape {
+                    egui::Shape::Text(t) => {
+                        Some((t.galley.text().to_owned(), t.visual_bounding_rect().bottom(), s.clip_rect.bottom()))
+                    }
+                    _ => None,
+                };
+                last = out.shapes.iter().filter_map(text).find(|(text, ..)| text.starts_with("No registry set."));
+                if frame > 20 && (at == 0 || last.as_ref().is_some_and(|(_, bottom, edge)| bottom <= edge)) {
+                    break;
+                }
+                if frame > 40 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+            if at == 0 {
+                continue;
+            }
+            let (_, bottom, edge) = last.unwrap_or_else(|| panic!("{layout}: the list's end isn't there"));
+            assert!(bottom <= edge, "{layout}, pinned {pinned}: the last text ends at {bottom}, seen to {edge}");
+        }
+    }
+}
