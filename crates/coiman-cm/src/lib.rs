@@ -241,7 +241,7 @@ fn css_color(n: &[f64]) -> CssColor {
 
 fn css_found(f: impl FnOnce() -> List<f64>) -> Result<Vec<CssFound>, String> {
     let found = |n: &[f64]| CssFound { start: n[0] as usize, end: n[1] as usize, color: css_color(&n[2..]) };
-    Ok(floats(f)?.chunks_exact(7).map(found).collect())
+    Ok(floats(f)?.as_chunks::<7>().0.iter().map(|n| found(n)).collect())
 }
 
 // SAFETY, for all of these: CM copies the texts that it gets.
@@ -269,7 +269,7 @@ pub fn css_counterpart(text: &str, pos: usize) -> Result<Option<CssColor>, Strin
 /// The first color of each line that has one, as bytes.
 pub fn css_color_lines(text: &str) -> Result<Vec<(usize, [u8; 4])>, String> {
     let n = ints(|| unsafe { coiman_css_color_lines(given(text)) })?;
-    Ok(n.chunks_exact(5).map(|n| (n[0] as usize, [n[1] as u8, n[2] as u8, n[3] as u8, n[4] as u8])).collect())
+    Ok(n.as_chunks::<5>().0.iter().map(|n| (n[0] as usize, [n[1] as u8, n[2] as u8, n[3] as u8, n[4] as u8])).collect())
 }
 
 /// How many ids, classes and elements a selector has.
@@ -682,7 +682,9 @@ impl DbgValues {
         let places = ints(|| unsafe { coiman_dbg_found(self.handle) })?;
         let part = |from: i64, to: i64| self.text.get(from as usize..to as usize);
         let values = places
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|p| Some((part(p[2], p[3])?, p[0] as usize, p[1] as usize, part(p[4], p[5])?, part(p[6], p[7])?)));
         values.collect::<Option<_>>().ok_or_else(|| "a place outside the text".to_owned())
     }
