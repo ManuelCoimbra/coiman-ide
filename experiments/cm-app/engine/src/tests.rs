@@ -55,6 +55,23 @@ fn shown(engine: &Made, id: i64, first: i64, count: i64, longest: i64) -> (Strin
     }
 }
 
+#[test]
+fn a_reader_gets_lines_and_where_the_selection_starts() {
+    let (e, id, _) = open("lines.txt", "one\nzwei ü\n\nfour");
+    let lines = |first, count, longest| read(unsafe { engine_lines(e.0, id, first, count, longest) });
+    assert_eq!(lines(0, 100, 100), "one\nzwei ü\n\nfour");
+    assert_eq!(lines(1, 2, 6), "zwei \n");
+    assert_eq!(lines(-5, 0, 100), "one");
+    assert_eq!(lines(99, i64::MAX, 100), "four");
+    unsafe {
+        engine_point(e.0, id, 1, 7, 0);
+        engine_point(e.0, id, 0, 1, 1);
+    }
+    let s = state(&e, id);
+    assert_eq!((s.anchor_line, s.anchor_byte, s.line, s.byte), (1, 7, 0, 1));
+    assert_eq!(read(unsafe { engine_lines(std::ptr::null_mut(), id, 0, 1, 1) }), "");
+}
+
 /// Waits for the other thread.
 fn wait(engine: &Made, id: i64) {
     for _ in 0..2000 {

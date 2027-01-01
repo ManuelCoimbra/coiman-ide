@@ -8,13 +8,14 @@ It is a small editor: a list of files, tabs, a text with colors and line numbers
 
 | Part | Language | Lines, without tests |
 |---|---|---|
-| Window, tabs, search row, drawing the text, keys and pointer: `src/app.cm`, `view.cm`, `main.cm` | CM | 473 |
-| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 185 |
-| The engine: `engine/src/lib.rs`, on top of `coiman-core` with its buffer, grammars, search and safe saving | Rust | 611 |
+| Window, tabs, search row, drawing the text, keys and pointer: `src/app.cm`, `view.cm`, `main.cm` | CM | 610 |
+| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 193 |
+| The engine: `engine/src/lib.rs`, on top of `coiman-core` with its buffer, grammars, search and safe saving | Rust | 658 |
 
 ## Trying it
 
-It needs CM in the version of `cm-version`, and Cargo. Linux, macOS and Windows use the same scripts; on Windows they need a shell like that of Git.
+It needs CM in the version of `cm-version`, and Cargo. Until the release after 0.24.12 that is not enough: what a screen reader needs (CM's D-136) is only on CM's branch
+`claude/wonderful-lamport-a7ekhq`, and `.github/workflows/cm-app.yml` cannot build it before that release. Linux, macOS and Windows use the same scripts; on Windows they need a shell like that of Git.
 
 ```sh
 sh test.sh                      # builds it and runs all tests
@@ -27,11 +28,22 @@ build/bench some/file.rs        # how long keys take
 
 ## How the two talk
 
-- The engine is a library with 17 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
-- For each picture CM asks for the lines that can be seen, and gets their text, colors and marks in one call. The text itself never leaves Rust as a whole.
+- The engine is a library with 18 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
+- For each picture CM asks for the lines that can be seen, and gets their text, colors and marks in one call. The text itself never leaves Rust as a whole. Only a screen reader gets more: 2,000 lines around the cursor.
 - Syntax trees are made in a thread of the engine. It wakes the window when one is ready (`gui.wake`).
 - A panic in Rust becomes an error that the status line shows. Numbers and places that do not exist do nothing.
 - Only `src/engine.cm` knows pointers.
+
+## With a screen reader
+
+`std.gui` says what buttons, lists and menus are. The editor adds its text, the tabs, and what it says aloud: how many matches there are, the line of a match, what was opened, saved or went wrong.
+
+- Tab writes spaces in the text, so F6 leaves it for the list of files, and goes back.
+- A reader can choose a part of the text and change it. Only what is different is written, so that it can be undone as usual.
+- A text of more than 2,000 lines is given as the part around the cursor. When the cursor leaves that, the reader gets another part, and its numbers of lines are those in the part.
+- It was used with Orca on Linux. In Wine the parts, names and places are right through UI Automation. Nobody tried Narrator or NVDA yet.
+- While a reader listens, a letter in a text of 200,000 lines takes up to 2 ms and not 0.3 (without a window, `Ui.frame`). Without a reader nothing changes.
+- Left: the arrows do not go through the list of files, only Tab does, and the line numbers are not told, except in the line at the bottom.
 
 ## Results
 
@@ -95,7 +107,7 @@ The engine must not be built as an `rlib` besides the other two kinds. Cargo the
 
 - Nobody compared it with Coiman's own window in the same way. Coiman's start in BASELINE.md, 78 to 88 ms until the first picture, was measured differently.
 - Nobody used it on a real Windows, Mac or phone yet: see [the other systems](#the-other-systems).
-- Screen readers cannot read it: `std.gui` has nothing for them yet. Coiman has that from egui.
+- Screen readers can read it on Linux and Windows only. Coiman has that from egui on macOS too.
 - Missing against Coiman's editor: folding, wrapped lines, the map at the side, suggestions, errors in the text, text from right to left as Coiman lays it out, and much more.
 - Lines are cut after 2,000 bytes on the screen.
 

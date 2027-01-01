@@ -25,6 +25,9 @@ pub struct State {
     pub line: Int,
     pub byte: Int,
     pub column: Int,
+    // Where what the main cursor selects starts, or the cursor.
+    pub anchor_line: Int,
+    pub anchor_byte: Int,
     pub cursors: Int,
     pub selected: Int,
     pub matches: Int,
@@ -72,6 +75,8 @@ fn engine_selected(engine: *Handle, id: Int) -> String
 fn engine_find(engine: *Handle, id: Int, text: String, match_case: Bool, regex: Bool) -> Int
 @extern("C")
 fn engine_next(engine: *Handle, id: Int, forward: Bool)
+@extern("C")
+fn engine_lines(engine: *Handle, id: Int, first: Int, count: Int, longest: Int) -> String
 @extern("C")
 fn engine_show(engine: *Handle, id: Int, first: Int, count: Int, longest: Int, out: *CShown)
 
@@ -161,6 +166,9 @@ impl Text {
     }
 
     pub fn next(self, forward: Bool = true) { engine_next(self.engine, self.id, forward) }
+
+    // Only the text of `count` lines, for a screen reader.
+    pub fn lines(self, first: Int, count: Int, longest: Int = 2000) -> String { engine_lines(self.engine, self.id, first, count, longest) }
 
     // `count` lines, each at most `longest` bytes long.
     pub fn show(self, first: Int, count: Int, longest: Int = 2000) -> Shown {

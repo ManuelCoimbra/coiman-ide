@@ -71,6 +71,9 @@ pub struct State {
     pub line: i64,
     pub byte: i64,
     pub column: i64,
+    /// Where what the main cursor selects starts. It is the cursor itself if nothing is selected.
+    pub anchor_line: i64,
+    pub anchor_byte: i64,
     pub cursors: i64,
     pub selected: i64,
     pub matches: i64,
@@ -334,6 +337,8 @@ pub unsafe extern "C" fn engine_state(engine: *mut Engine, id: i64, out: *mut St
             let b = &o.doc.buffer;
             let head = b.primary().head;
             let line = b.char_to_line(head);
+            let anchor = b.primary().anchor;
+            let anchor_line = b.char_to_line(anchor);
             let tree = o.doc.ts.as_ref().and_then(|ts| ts.tree_version());
             State {
                 lines: b.len_lines() as i64,
@@ -341,6 +346,8 @@ pub unsafe extern "C" fn engine_state(engine: *mut Engine, id: i64, out: *mut St
                 line: line as i64,
                 byte: byte_in_line(b, line, head) as i64,
                 column: b.visual_col(head) as i64,
+                anchor_line: anchor_line as i64,
+                anchor_byte: byte_in_line(b, anchor_line, anchor) as i64,
                 cursors: b.selections().len() as i64,
                 selected: b.selections().iter().map(|s| s.end() - s.start()).sum::<usize>() as i64,
                 matches: o.matches.len() as i64,
@@ -501,6 +508,52 @@ pub unsafe extern "C" fn engine_next(engine: *mut Engine, id: i64, forward: bool
     }
 }
 
+/// Only the text of `count` lines from `first` on, each at most `longest` bytes long, for a screen reader.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_lines(
+    engine: *mut Engine,
+    id: i64,
+    first: i64,
+    count: i64,
+    longest: i64,
+) -> *const c_char {
+    unsafe {
+        with(engine, c"".as_ptr(), |e| {
+            let mut text = String::new();
+            if let Some(o) = e.get(id) {
+                let b = &o.doc.buffer;
+                let (first, last) = lines(b, first, count);
+                let longest = usize::try_from(longest).unwrap_or(0);
+                for line in first..=last {
+                    if line > first {
+                        text.push('\n');
+                    }
+                    push_line(b, line, longest, &mut text);
+                }
+            }
+            e.text = c_text(text);
+            e.text.as_ptr()
+        })
+    }
+}
+
+/// The first and the last of `count` lines from `first` on, as far as they are there.
+fn lines(b: &Buffer, first: i64, count: i64) -> (usize, usize) {
+    let first = usize::try_from(first).unwrap_or(0).min(b.len_lines() - 1);
+    (first, first.saturating_add(usize::try_from(count).unwrap_or(0).max(1)).min(b.len_lines()) - 1)
+}
+
+/// Adds a line to a text, without its end and at most `longest` bytes of it.
+fn push_line(b: &Buffer, line: usize, longest: usize, text: &mut String) {
+    let start = text.len();
+    for c in b.rope().slice(b.line_start(line)..b.line_end(line)).chars() {
+        if text.len() - start + c.len_utf8() > longest {
+            break;
+        }
+        text.push(c);
+    }
+}
+
 /// All that the window shows of `count` lines from `first` on, each at most `longest` bytes long.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_show(
@@ -552,8 +605,7 @@ fn show(
     // A search in a large text takes a while: after a change it is done once the lines are asked for.
     let _ = o.find();
     let b = &o.doc.buffer;
-    let first = usize::try_from(first).unwrap_or(0).min(b.len_lines() - 1);
-    let last = (first + usize::try_from(count).unwrap_or(0).max(1)).min(b.len_lines()) - 1;
+    let (first, last) = lines(b, first, count);
     if let Some(ts) = &mut o.doc.ts {
         ts.prepare(b, first, last, false);
     }
@@ -563,12 +615,7 @@ fn show(
             text.push('\n');
         }
         let start = text.len();
-        for c in b.rope().slice(b.line_start(line)..b.line_end(line)).chars() {
-            if text.len() - start + c.len_utf8() > longest {
-                break;
-            }
-            text.push(c);
-        }
+        push_line(b, line, longest, text);
         let Some(colors) = o.doc.ts.as_ref().and_then(|ts| ts.lines.get(&line)) else { continue };
         let mut chars = text[start..].char_indices();
         let mut from = 0;

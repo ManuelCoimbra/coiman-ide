@@ -4,7 +4,7 @@ import std.env
 import std.gui.{Ui}
 import std.path
 import std.thread
-import std.window.{Event, Modifiers}
+import std.window.{Ask, Event, Modifiers, Part, Role}
 import app.{App, new_app}
 import engine.{Engine, State, Text}
 
@@ -121,6 +121,15 @@ test "search goes from match to match" {
     assert(t.state().line == 601)
     t.key("F3")
     assert(t.state().line == 300)
+    // Without the search the keyboard is in the text again.
+    t.key("F", CTRL)
+    t.look()
+    t.key("Escape")
+    t.look()
+    t.key("Home")
+    assert(t.state().line == 300 && t.state().byte == 0)
+    t.key("F", CTRL)
+    t.look()
     let shown = t.text().show(300, 1)
     assert(shown.lines == ["Needle"] && shown.marks.any(|m| if let Match = m.kind { true } else { false }))
     t.end()
@@ -154,5 +163,60 @@ test "a file that is not there is told, and a long text is fast to the end" {
     assert(t.state().line == 200000)
     t.write("end")
     assert(t.saved().ends_with("text\nend"))
+    t.end()
+}
+
+fn part(t: Trial, role: Role, name: String) -> Part { t.ui.parts.find(|p| p.role == role && p.name == name).expect("{name} is not there") }
+
+test "somebody who cannot see it reads, changes and leaves the text" {
+    var t = start("reader.txt", "one\nzwei ü\n\nfour")
+    t.ui.reads = true
+    t.look()
+    let asks = |var t: Trial, what: Ask| {
+        t.step([(Event.Asked { part: part(t, Role.Edit, "reader.txt").id, what }, NONE)])
+        t.look()
+    }
+    let words = |t: Trial| part(t, Role.Edit, "reader.txt").text.unwrap()
+    let now = words(t)
+    assert(now.text == "one\nzwei ü\n\nfour" && now.cursor == 3 && now.anchor == 3)
+    assert(now.lines.map(|l| (Int(l.start), Int(l.end))) == [(0, 3), (4, 11), (12, 12), (13, 17)])
+    t.key("Down", SHIFT)
+    assert(words(t).anchor == 3 && words(t).cursor == 7)
+    // What is chosen, from behind to the front too.
+    asks(var t, Ask.Select(11, 9))
+    assert(t.text().selected() == "ü" && words(t).anchor == 11 && words(t).cursor == 9)
+    // Another text is written as the part that is different, and can be undone.
+    asks(var t, Ask.Text("one\nzwei öh\n\nfour"))
+    assert(words(t).text == "one\nzwei öh\n\nfour" && words(t).cursor == 12)
+    asks(var t, Ask.Text("one\nzwei öh"))
+    assert(t.text().lines(0, 9) == "one\nzwei öh")
+    for _ in 0..9 { t.key("Z", CTRL) }
+    assert(words(t).text == "one\nzwei ü\n\nfour" && !t.state().changed)
+    // The tab says whether it is saved.
+    assert(part(t, Role.Tab, "reader.txt").chosen == Some(true))
+    t.write("x")
+    t.look()
+    assert(part(t, Role.Tab, "reader.txt, not saved").count == 1)
+    // Tab is for the text, and F6 goes to the files and back.
+    t.key("F6")
+    t.look()
+    assert(t.ui.parts.any(|p| p.focused && p.role == Role.ListItem && p.name == "reader.txt"))
+    t.key("F6")
+    t.look()
+    assert(part(t, Role.Edit, "reader.txt").focused)
+    t.end()
+}
+
+test "of a long text a reader gets the part around the cursor" {
+    var t = start("tall.txt", "a line\n".repeat(100000))
+    t.ui.reads = true
+    t.look()
+    t.key("End", CTRL)
+    t.look()
+    let p = part(t, Role.Edit, "tall.txt").text.unwrap()
+    assert(len(p.text) < 20000 && p.cursor == len(p.text) && !p.lines.is_empty())
+    t.step([(Event.Asked { part: part(t, Role.Edit, "tall.txt").id, what: Ask.Select(0, 1) }, NONE)])
+    t.look()
+    assert(t.state().line == 99000 && t.text().selected() == "a")
     t.end()
 }

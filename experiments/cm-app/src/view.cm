@@ -5,6 +5,9 @@ import std.math.{clamp, floor, max, min}
 import std.window.{Modifiers}
 import engine.{Click, Colors, Command, State, Text}
 
+// How many lines a screen reader gets at once. In a longer text it is the part around the cursor.
+const TOLD = 2000
+
 pub struct View {
     // The cursor and the text that were shown last, to follow the cursor when it moves.
     line: Int,
@@ -15,9 +18,16 @@ pub struct View {
     page: Int,
     // Show the cursor the next time, wherever it is.
     pub reveal: Bool,
+    // The keyboard is in the text, and it has to go there.
+    pub focused: Bool,
+    pub enter: Bool,
+    told: Told,
 }
 
-pub fn new_view() -> View { View { line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false } }
+// What a screen reader has of the text: the lines from `first` on, where each starts, and of which version they are.
+struct Told { text: String, first: Int, starts: Int[], version: Int }
+
+pub fn new_view() -> View { View { line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false, focused: false, enter: false, told: Told { text: "", first: 0, starts: [], version: -1 } } }
 
 // What a key does, and whether it selects on the way.
 fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
@@ -47,6 +57,31 @@ fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
     Some(what)
 }
 
+fn is_inside(bytes: UInt8[], i: Int) -> Bool { i < len(bytes) && bytes[i] & 0xC0 == 0x80 }
+
+impl Told {
+    // The byte in its text of a place in the whole one, or the nearest one.
+    fn place(self, line: Int, byte: Int) -> Int {
+        if line < self.first { return 0 }
+        if line - self.first >= len(self.starts) { return len(self.text) }
+        min(self.starts[line - self.first] + byte, self.end_of(line))
+    }
+    fn end_of(self, line: Int) -> Int { self.starts.get(line - self.first + 1).map(|s| s - 1).unwrap_or(len(self.text)) }
+
+    fn choose(self, text: Text, from: Int, to: Int) {
+        if self.starts.is_empty() { return }
+        for (at, how) in [(from, Click.Put), (to, Click.Extend)] {
+            // The last line that starts there or before.
+            var (low, high) = (0, len(self.starts) - 1)
+            while low < high {
+                let middle = (low + high + 1) / 2
+                if self.starts[middle] <= at { low = middle } else { high = middle - 1 }
+            }
+            text.click(self.first + low, max(at - self.starts[low], 0), how)
+        }
+    }
+}
+
 impl View {
     fn take_keys(self, var ui: Ui, text: Text, events: Typing[]) {
         for e in events {
@@ -68,7 +103,7 @@ impl View {
     }
 
     // Shows the text in all the room that is left.
-    pub fn show(var self, var ui: Ui, text: Text, colors: Colors) {
+    pub fn show(var self, var ui: Ui, text: Text, colors: Colors, name: String) {
         let all = ui.available()
         let (letter, height) = ui.measure("0", code: true)
         let digits = "{text.state().lines}".len()
@@ -76,19 +111,23 @@ impl View {
         ui.paint_rect(all, colors.back)
         let room = rect(all.x + gutter, all.y, max(all.w - gutter, 0.0), all.h)
         var top = 0.0
-        ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { top = self.lines(var ui, text, colors, room, letter, height) }, sideways: true))
+        ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { top = self.lines(var ui, text, colors, room, letter, height, name) }, sideways: true))
         self.numbers(var ui, text.state(), colors, room, all, top, letter, height)
     }
 
     // Gives where the first line is, which is above the window when the text is scrolled.
-    fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float) -> Float {
+    fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float, name: String) -> Float {
         let before = text.state()
         // Half a page more, so that the last line can be in the middle.
         let tall = Float(before.lines) * height + room.h / 2.0
         let r = ui.area(max(self.wide + letter * 8.0, room.w - ui.theme.bar), tall)
         let top = r.rect.y
         self.page = max(Int(room.h / height) - 1, 1)
+        if self.enter { ui.focus(r) }
+        self.enter = false
+        self.take_asks(ui, text, r)
         let typed = ui.typed(r, tab: true)
+        self.focused = typed.focused
         self.take_keys(var ui, text, typed.events)
         self.take_pointer(var ui, text, r.pressed, r.dragged, r.double_clicked, r.triple_clicked, r.rect.x, top, height, before.lines)
 
@@ -106,6 +145,7 @@ impl View {
             if m.more { ui.paint_rect(rect(r.rect.x + ui.x_of(shown.lines[m.line - first], m.end, code: true), row(m.line), letter, height), back) }
         }
         var next = 0
+        var widths: Float[] = []
         for (i, line) in shown.lines.indexed() {
             var parts: Colored[] = []
             while next < len(shown.spans) && shown.spans[next].line == first + i {
@@ -113,7 +153,9 @@ impl View {
                 parts.push(Colored { start: s.start, end: s.end, color: s.color })
                 next += 1
             }
-            self.wide = max(self.wide, ui.paint_colored(r.rect.x, row(first + i), line, parts, color: colors.text, code: true))
+            let w = ui.paint_colored(r.rect.x, row(first + i), line, parts, color: colors.text, code: true)
+            self.wide = max(self.wide, w)
+            widths.push(w)
         }
         for m in shown.marks {
             let Cursor = m.kind else { continue }
@@ -126,8 +168,58 @@ impl View {
                 ui.paint_line(x, row(m.line + 1) - 1.0, x + w, row(m.line + 1) - 1.0, colors.text)
             }
         }
+        if ui.reads {
+            self.tell(text, state)
+            // Of the lines in sight, those that the reader has.
+            var seen: (Int, Int, Rect)[] = []
+            for (i, w) in widths.indexed() {
+                let line = first + i
+                if line < self.told.first || line - self.told.first >= len(self.told.starts) { continue }
+                seen.push((self.told.place(line, 0), self.told.end_of(line), rect(r.rect.x, row(line), w, height)))
+            }
+            ui.describe_text(r, name, self.told.text, self.told.place(state.anchor_line, state.anchor_byte), self.told.place(state.line, state.byte), seen)
+        }
         self.follow(var ui, text, state, r.rect.x, top, height)
         top
+    }
+
+    // Takes the text for the reader if it is another one, and another part of a long one if the cursor left it.
+    fn tell(var self, text: Text, state: State) {
+        let old = self.told
+        let inside = state.line >= old.first && state.line < old.first + TOLD
+        if inside && old.version == state.version { return }
+        let first = if inside && old.version >= 0 { old.first } else if state.lines <= TOLD { 0 } else { max(state.line - TOLD / 2, 0) }
+        let all = text.lines(first, TOLD)
+        var starts = [0]
+        for line in all.split("\n") { starts.push(starts[len(starts) - 1] + len(line) + 1) }
+        let _ = starts.pop()
+        self.told = Told { text: all, first, starts, version: state.version }
+    }
+
+    // What somebody does who uses the text through a screen reader.
+    fn take_asks(self, ui: Ui, text: Text, r: Response) {
+        for a in ui.asked(r) {
+            match a {
+                Select(from, to) => self.told.choose(text, from, to)
+                Text(all) => {
+                    // Only what is different is written, so that it can be undone like anything else.
+                    let (old, new) = (self.told.text.bytes(), all.bytes())
+                    let most = min(len(old), len(new))
+                    var start = 0
+                    while start < most && old[start] == new[start] { start += 1 }
+                    var end = 0
+                    while end < most - start && old[len(old) - 1 - end] == new[len(new) - 1 - end] { end += 1 }
+                    // Not in the middle of a letter.
+                    while start > 0 && (is_inside(old, start) || is_inside(new, start)) { start -= 1 }
+                    while end > 0 && (is_inside(old, len(old) - end) || is_inside(new, len(new) - end)) { end -= 1 }
+                    if start == len(old) && start == len(new) { continue }
+                    self.told.choose(text, start, len(old) - end)
+                    if start < len(old) - end { text.act(Command.Delete) }
+                    if start < len(new) - end { text.paste(all.slice(start, len(new) - end)) }
+                }
+                _ => {}
+            }
+        }
     }
 
     fn take_pointer(self, var ui: Ui, text: Text, pressed: Bool, dragged: Bool, twice: Bool, thrice: Bool, left: Float, top: Float, height: Float, count: Int) {

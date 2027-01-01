@@ -2,9 +2,10 @@
 
 import std.dialog
 import std.env
-import std.gui.{Theme, Ui, dark_theme, rect}
+import std.gui.{Response, Theme, Ui, dark_theme, rect}
 import std.math.{max}
 import std.path
+import std.window.{Role}
 import engine.{Colors, Command, Engine, Text, colors}
 import view.{View, new_view}
 
@@ -27,6 +28,11 @@ pub struct App {
     leaving: Bool,
     // Whether the list of files is open where there is no room for it beside the text.
     listing: Bool,
+    // The keyboard has to go to the list of files.
+    to_list: Bool,
+    // What a screen reader said last of these, to say it only when it is another.
+    said: String,
+    counted: String,
 }
 
 // The files of a folder and those in its folders, as far as an editor shows them.
@@ -43,7 +49,7 @@ fn files_in(folder: String, before: String, depth: Int) -> String[] {
 pub fn new_app(engine: Engine, folder: String) -> App {
     App {
         engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, closing: None,
-        leaving: false, listing: true,
+        leaving: false, listing: true, to_list: false, said: "", counted: "",
     }
 }
 
@@ -122,14 +128,25 @@ impl App {
         if ui.shortcut("Ctrl+S") { self.save() }
         if ui.shortcut("Ctrl+W") && !self.tabs.is_empty() { self.closing = Some(self.shown) }
         if ui.shortcut("Ctrl+F") { (self.finding, self.start_find) = (true, true) }
-        if ui.shortcut("F3") { self.go(true) }
-        if ui.shortcut("Shift+F3") { self.go(false) }
+        // Tab belongs to the text, so this is how the keyboard gets out of it, and back.
+        if ui.shortcut("F6") {
+            if self.tabs.is_empty() || self.tabs[self.shown].view.focused {
+                (self.to_list, self.listing) = (true, true)
+            } else {
+                self.tabs[self.shown].view.enter = true
+                self.listing = false
+            }
+        }
+        if ui.shortcut("F3") { self.go(ui, true) }
+        if ui.shortcut("Shift+F3") { self.go(ui, false) }
     }
 
-    fn go(var self, forward: Bool) {
+    fn go(var self, ui: Ui, forward: Bool) {
         if let Some(text) = self.text() {
             text.next(forward)
             self.tabs[self.shown].view.reveal = true
+            let s = text.state()
+            if s.matches > 0 { ui.say("Line {s.line + 1}: {text.lines(s.line, 1)}") }
         }
     }
 
@@ -169,32 +186,48 @@ impl App {
             if self.finding { self.find_row(var ui) }
             ui.named("text {self.shown} {self.tabs[self.shown].path}", |var ui| {
                 let text = self.tabs[self.shown].text
-                self.tabs[self.shown].view.show(var ui, text, self.colors)
+                self.tabs[self.shown].view.show(var ui, text, self.colors, self.name_of(self.shown))
             })
         }, margin: 0.0, fill: self.colors.back)
         self.questions(var ui)
         let why = self.engine.error()
         if !why.is_empty() { self.status = why }
+        if self.status != self.said {
+            if !self.status.is_empty() { ui.say(self.status) }
+            self.said = self.status
+        }
     }
 
     fn side(var self, var ui: Ui) {
         ui.strong(if self.folder == "." { "Files" } else { path.name(self.folder) })
+        var first: Option<Response> = None
+        var current: Option<Response> = None
         ui.rows("list", len(self.files), ui.theme.row, |var ui, i| ui.stretched(|var ui| {
             let full = path.join(self.folder, self.files[i])
             let here = !self.tabs.is_empty() && self.tabs[self.shown].path == full
-            if ui.selectable(here, self.files[i]).clicked { self.open(full) }
+            let file = ui.selectable(here, self.files[i])
+            if first.is_none() { first = Some(file) }
+            if here { current = Some(file) }
+            if file.clicked {
+                self.open(full)
+                if self.text().is_some() && self.tabs[self.shown].path == full { ui.say("{self.name_of(self.shown)} is open") }
+            }
         }))
+        if self.to_list && let Some(file) = current.or(first) { ui.focus(file) }
+        self.to_list = false
     }
 
     fn tab_row(var self, var ui: Ui) {
-        ui.horizontal(|var ui| {
+        ui.horizontal(|var ui| ui.grouped(Role.Tabs, "Open files", |var ui| {
             for i in 0..len(self.tabs) {
-                let tab = ui.selectable(i == self.shown, self.name_of(i) + if self.tabs[i].text.state().changed { " •" } else { "" })
+                let changed = self.tabs[i].text.state().changed
+                let tab = ui.selectable(i == self.shown, self.name_of(i) + if changed { " •" } else { "" })
+                ui.describe(tab, Role.Tab, self.name_of(i) + if changed { ", not saved" } else { "" }, chosen: Some(i == self.shown), place: i + 1, count: len(self.tabs))
                 ui.tooltip(tab, self.tabs[i].path)
                 if tab.clicked { self.shown = i }
                 if tab.middle_clicked { self.closing = Some(i) }
             }
-        })
+        }))
     }
 
     fn find_row(var self, var ui: Ui) {
@@ -206,16 +239,28 @@ impl App {
             ui.checkbox("Regular expression", var self.regex)
             let found = text.find(self.query, regex: self.regex)
             let enter = (field.focused || field.lost_focus) && ui.key("Enter")
-            if ui.button("Before").clicked { self.go(false) }
-            if ui.button("Next").clicked || enter { self.go(true) }
+            if ui.button("Before").clicked { self.go(ui, false) }
+            if ui.button("Next").clicked || enter { self.go(ui, true) }
             if enter { ui.focus(field) }
             if ui.button("Close").clicked || field.focused && ui.key("Escape") {
                 self.finding = false
+                self.tabs[self.shown].view.enter = true
                 let _ = text.find("")
             }
+            var result = ""
             match found {
-                Ok(count) => if !self.query.is_empty() { ui.weak(if count == 0 { "Nothing found" } else { "{count} found" }) }
-                Err(why) => ui.error(why)
+                Ok(count) => if !self.query.is_empty() {
+                    result = if count == 0 { "Nothing found" } else { "{count} found" }
+                    ui.weak(result)
+                }
+                Err(why) => {
+                    result = why
+                    ui.error(why)
+                }
+            }
+            if result != self.counted {
+                if !result.is_empty() { ui.say(result) }
+                self.counted = result
             }
         })
     }
