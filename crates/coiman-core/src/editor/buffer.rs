@@ -8,6 +8,7 @@ use ropey::Rope;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::editor::auto_tags::{self, TagMode};
+use crate::editor::changed::{Changed, changed};
 use crate::editor::edit_ops::{Edit, Sel};
 use crate::editor::indent_rules::{self, IndentRules};
 use tree_sitter::{InputEdit, Point};
@@ -336,13 +337,6 @@ impl Buffer {
     /// Edits recorded but not yet taken.
     pub fn peek_syntax_edits(&self) -> &[SyntaxEdit] {
         self.syntax_edits.as_deref().unwrap_or(&[])
-    }
-
-    fn record_reset(&mut self) {
-        if let Some(edits) = &mut self.syntax_edits {
-            edits.clear();
-            edits.push(SyntaxEdit::Reset);
-        }
     }
 
     /// Tree-sitter position of a byte offset (row, byte column).
@@ -1498,6 +1492,7 @@ impl Buffer {
     }
 
     fn restore(&mut self, snap: Snapshot) {
+        self.record_other_text(&snap.rope);
         self.rope = snap.rope;
         self.selections = snap.selections;
         self.primary = snap.primary;
@@ -1506,7 +1501,25 @@ impl Buffer {
         self.last_edit = EditKind::None;
         // Undo can change any line; re-highlight everything after the first line.
         self.edited_from_line = Some(0);
-        self.record_reset();
+    }
+
+    /// Tells the syntax parser that `new` takes the place of the text. Parsing only what is different
+    /// keeps the colors, and undo in a large file fast.
+    fn record_other_text(&mut self, new: &Rope) {
+        let Some(edits) = &mut self.syntax_edits else { return };
+        let Changed { start, old_end, new_end } = changed(&self.rope, new);
+        let point = |rope: &Rope, byte: usize| {
+            let row = rope.byte_to_line(byte);
+            Point { row, column: byte - rope.line_to_byte(row) }
+        };
+        edits.push(SyntaxEdit::Edit(InputEdit {
+            start_byte: start,
+            old_end_byte: old_end,
+            new_end_byte: new_end,
+            start_position: point(new, start),
+            old_end_position: point(&self.rope, old_end),
+            new_end_position: point(new, new_end),
+        }));
     }
 
     /// What's typed next is an undo step of its own.

@@ -32,6 +32,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Home in the project tree scrolls to the project's row.** It was picked, but stayed out of view.
 - **Typing in a long page or script with many `style="…"` or `fontFamily`** no longer waits for the font names. Finding them took 18 ms in a
   page with 1,000 such lines and 30 ms in a script with 4,000, after each key. It takes 5 ms now.
+- **Undo and redo in a large file keep the colors and no longer stop the editor for a moment.** All of the file was read again after each, and letting go of
+  what was known before took 0.15 s with 99,000 lines. Now only what is different is read.
+- **Typing no longer stops for up to 20 ms now and then** when a change makes much of the syntax tree new. The old one is let go in the background.
 - **The filter of a table finds cells with a quote in the middle**: `a"b"` reads `ab`, and typing `ab` did not find it.
 
 ## [0.11.3] - 2026-12-26

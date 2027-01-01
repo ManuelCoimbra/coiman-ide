@@ -519,6 +519,21 @@ fn worker_loop(jobs: &Receiver<Msg>, done: &Sender<Parsed>, notify: &dyn Fn()) {
     }
 }
 
+/// Frees trees on a thread of its own. Where little of a large file's tree was used again, that takes
+/// 20 ms and more, which one would notice while typing.
+fn free_later(trees: Trees) {
+    static OLD: OnceLock<Option<Sender<Trees>>> = OnceLock::new();
+    let old = OLD.get_or_init(|| {
+        let (tx, rx) = channel::<Trees>();
+        let thread = std::thread::Builder::new().name("old trees".to_owned());
+        thread.spawn(move || rx.into_iter().for_each(drop)).ok().map(|_| tx)
+    });
+    // Without the thread they are freed here.
+    if let Some(tx) = old {
+        let _ = tx.send(trees);
+    }
+}
+
 /// The rope's text from `byte` to the end of its chunk.
 fn chunk_at(rope: &Rope, byte: usize) -> &[u8] {
     if byte >= rope.len_bytes() {
@@ -636,9 +651,13 @@ impl TsState {
     pub fn accept(&mut self, parsed: Parsed) {
         // Versions only increase within a session except through undo, so match
         // by position in the in-flight list rather than by comparing numbers.
-        let Some(idx) = self.inflight.iter().position(|(v, _)| *v == parsed.version) else { return };
+        let Some(idx) = self.inflight.iter().position(|(v, _)| *v == parsed.version) else {
+            return free_later(parsed.trees);
+        };
         self.inflight.drain(..=idx);
-        self.trees = Some((parsed.version, parsed.trees));
+        if let Some((_, old)) = self.trees.replace((parsed.version, parsed.trees)) {
+            free_later(old);
+        }
     }
 
     /// Version of the latest parsed tree.
@@ -1177,6 +1196,11 @@ mod tests {
             }
             // Sometimes two edits before the parse, as when typing is faster than it.
             for _ in 0..=next(2) {
+                match next(8) {
+                    0 | 1 => drop(buf.undo()),
+                    2 => drop(buf.redo()),
+                    _ => {}
+                }
                 let at = next(buf.len_chars() + 1);
                 let to = (at + next(4)).min(buf.len_chars());
                 buf.set_single(crate::editor::buffer::Selection::new(at, to));

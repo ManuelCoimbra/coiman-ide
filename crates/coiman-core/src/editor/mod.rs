@@ -3,6 +3,7 @@
 pub mod auto_tags;
 pub mod bookmarks;
 pub mod buffer;
+pub mod changed;
 pub mod commands;
 pub mod doc_comment;
 pub mod document;
