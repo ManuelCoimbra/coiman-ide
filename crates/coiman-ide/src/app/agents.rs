@@ -3447,7 +3447,7 @@ mod tests {
 
     #[test]
     fn at_entries_match_the_prefix() {
-        let dir = std::env::temp_dir().join("coiman_at_entries_test");
+        let dir = std::env::temp_dir().join(format!("coiman_at_entries_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "x").unwrap();

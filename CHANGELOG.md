@@ -21,6 +21,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The end of a list in a pinned side bar is no longer under the bottom bar** (Extensions, and the others; the Agents panel too). The list took the
+  margins around it for room of its own. [#3](https://github.com/ManuelCoimbra/coiman-ide/issues/3)
 - **Run, and tests, in a Maven project whose `pom.xml` says its Java only as `maven.compiler.release`, or not at all.** Older Mavens, such as the one on Android, took it
   for Java 5, which today's Java refuses ("Source option 5 is no longer supported"). It is now the release the pom has, or else this computer's own Java.
 - **Android: Run says when JavaFX or Java isn't set up**, and shows the page to install it, instead of failing later.
