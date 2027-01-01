@@ -21,11 +21,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      # CM 0.24.12, the version in experiments/cm-app/cm-version.
+      # CM 0.24.13, the version in experiments/cm-app/cm-version.
       - uses: actions/checkout@v4
         with:
           repository: ManuelCoimbra/cm-language
-          ref: 40a1cb3327cceed4b5d54e57440eb65c020c8fa5
+          ref: 85dd86d9eff0439f790fca5bdcf8d1319bf0ec9c
           path: cm-language
       - name: Rust toolchain
         run: |

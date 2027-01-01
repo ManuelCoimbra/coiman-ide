@@ -14,8 +14,7 @@ It is a small editor: a list of files, tabs, a text with colors and line numbers
 
 ## Trying it
 
-It needs CM in the version of `cm-version`, and Cargo. Until the release after 0.24.12 that is not enough: what a screen reader needs (CM's D-136) is only on CM's branch
-`claude/wonderful-lamport-a7ekhq`, and `.github/workflows/cm-app.yml` cannot build it before that release. Linux, macOS and Windows use the same scripts; on Windows they need a shell like that of Git.
+It needs CM in the version of `cm-version`, and Cargo. Linux, macOS and Windows use the same scripts; on Windows they need a shell like that of Git.
 
 ```sh
 sh test.sh                      # builds it and runs all tests
@@ -113,6 +112,6 @@ The engine must not be built as an `rlib` besides the other two kinds. Cargo the
 
 ## What CM should get
 
-- It did not ask the linker to leave out what is never called. As one file the program had 113 MB instead of 27.6. CM does that after 0.24.12 (D-135); `build.sh` gives the option itself until then.
+- It did not ask the linker to leave out what is never called. As one file the program had 113 MB instead of 27.6. CM does that since 0.24.13 (D-135).
 - There is no way to say that a library is beside the program. `build.sh` does that too.
 - `cm build` cannot build the library in Rust. It has to be built first.

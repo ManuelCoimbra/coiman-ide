@@ -41,8 +41,8 @@ fi
 (cd engine && cargo build --release --locked)
 cp "$target/release/libcoiman_engine.a" build/static/
 case $(uname -s) in
-    Linux) library=libcoiman_engine.so; options="-Wl,--gc-sections '-Wl,-rpath,\$ORIGIN/shared'" ;;
-    Darwin) library=libcoiman_engine.dylib; options="-Wl,-dead_strip '-Wl,-rpath,@executable_path/shared'" ;;
+    Linux) library=libcoiman_engine.so; options="'-Wl,-rpath,\$ORIGIN/shared'" ;;
+    Darwin) library=libcoiman_engine.dylib; options="'-Wl,-rpath,@executable_path/shared'" ;;
     *)
         "$cm" build -L build/static src/main.cm -o build/editor.exe
         "$cm" build -L build/static src/bench.cm -o build/bench.exe
@@ -52,7 +52,7 @@ esac
 cp "$target/release/$library" build/shared/
 if [ "$library" = libcoiman_engine.dylib ]; then install_name_tool -id "@rpath/$library" "build/shared/$library"; fi
 
-# Leaves out what is never called, which CM asks for only after 0.24.12, and finds the library beside the program.
+# The program finds the library beside it.
 # Clang needs less time than GCC.
 c=cc
 if command -v clang > /dev/null; then c=clang; fi
