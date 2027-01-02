@@ -8,6 +8,7 @@ pub mod discovery;
 pub mod registry;
 pub mod servers;
 pub mod status;
+pub mod suggest;
 pub mod transport;
 
 pub use client::{Client, Event, language_id, wait_for_stopped};

@@ -11,6 +11,7 @@
 
 #![allow(clippy::missing_safety_doc, reason = "what each pointer has to be is the same everywhere, and is said above")]
 
+mod language;
 mod rows;
 
 use std::collections::HashMap;
@@ -25,7 +26,9 @@ use coiman_core::editor::document::Document;
 use coiman_core::editor::find::{FindOptions, find_all};
 use coiman_core::editor::structure::{self, FoldRange};
 use coiman_core::language::highlight::Span as Colored;
+use coiman_core::language::lsp::{suggest, types as lt};
 use coiman_core::language::syntax::SyntaxWorker;
+use language::{Ask, Help, Language, Told};
 use ropey::Rope;
 use rows::Rows;
 
@@ -39,8 +42,10 @@ pub struct Engine {
     open: Vec<Option<Open>>,
     worker: SyntaxWorker,
     folds: FoldWorker,
+    language: Language,
     error: CString,
     text: CString,
+    notes: CString,
     spans: Vec<Span>,
     marks: Vec<Mark>,
     rows: Vec<Line>,
@@ -58,6 +63,7 @@ struct Open {
     /// The colors of lines, and of which text and tree they are.
     colors: HashMap<usize, Vec<Colored>>,
     colors_of: (u64, Option<u64>),
+    help: Help,
 }
 
 /// Finds what can be folded in a thread, as it goes through the whole text.
@@ -94,7 +100,8 @@ impl FoldWorker {
 
 /// A row that the window shows: a line, or a piece of one that is wrapped. `start` is the byte in the line that it starts at,
 /// and `hang` the columns that are empty before it. `first` and `last` say whether it starts and ends its line.
-/// `fold` is 0 if nothing can be folded at the line, 1 if something can, and 2 if it is.
+/// `fold` is 0 if nothing can be folded at the line, 1 if something can, and 2 if it is. `note` is how bad the worst problem is that
+/// starts in the line, if the row ends it: 1 for an error, 2 for a warning, and 0 for none.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Line {
@@ -102,6 +109,7 @@ pub struct Line {
     pub start: i32,
     pub hang: i32,
     pub fold: i32,
+    pub note: i32,
     pub first: bool,
     pub last: bool,
 }
@@ -116,7 +124,7 @@ pub struct Span {
     pub color: u32,
 }
 
-/// A part of a row that is selected (0), a cursor (1) or a match (2). `more` says that the end of the line is selected too.
+/// A part of a row that is selected (0), a cursor (1), a match (2), or where an error (3), a warning (4) or a hint (5) is. `more` says that the end of the line is selected too.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mark {
@@ -162,6 +170,40 @@ pub struct Shown {
     pub span_count: i64,
     pub marks: *const Mark,
     pub mark_count: i64,
+    /// What the problems are that `note` of the rows tells of, a line for each of them.
+    pub notes: *const c_char,
+}
+
+/// What the language server of a text has to say. `state` is one of `language::state`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Helped {
+    pub state: i32,
+    /// The text is written to be read, and is no code.
+    pub prose: bool,
+    pub errors: i64,
+    pub warnings: i64,
+    /// Whether there is a list of suggestions or one was asked for, whether an answer is still to come, whether any are there, and
+    /// whether there can be others once more is typed.
+    pub open: bool,
+    pub waiting: bool,
+    pub empty: bool,
+    pub incomplete: bool,
+    /// How many suggestions fit, and which of them is chosen.
+    pub count: i64,
+    pub chosen: i64,
+    /// How many letters the word has before the cursor.
+    pub word: i64,
+}
+
+/// The texts that `engine_help_text` gives.
+mod about {
+    /// What the server does at the moment, or why there is none.
+    pub const SERVER: i32 = 0;
+    /// The characters after which the server has suggestions.
+    pub const TRIGGERS: i32 = 1;
+    /// More about the suggestion that is chosen.
+    pub const CHOSEN: i32 = 2;
 }
 
 /// What `engine_do` does. The numbers are the same in `src/engine.cm`.
@@ -239,10 +281,43 @@ impl Engine {
         let Some(Some(o)) = self.open.get_mut(at) else { return };
         o.rows.update(&o.doc.buffer);
         o.rows.open_at_cursors(&o.doc.buffer);
+        o.help.sync(at, &o.doc, &self.language.ask);
         if let Some(ts) = &mut o.doc.ts {
             ts.sync(uid(at), &mut o.doc.buffer, &self.worker);
         }
         self.ask_folds(at);
+    }
+
+    fn take(&mut self, told: Told) {
+        let at = match &told {
+            Told::Server { id, .. }
+            | Told::Problems { id, .. }
+            | Told::Suggested { id, .. }
+            | Told::Resolved { id, .. } => *id,
+            Told::Error(why) => {
+                self.error = c_text(why.clone());
+                return;
+            }
+        };
+        let Some(Some(o)) = self.open.get_mut(at) else { return };
+        let b = &mut o.doc.buffer;
+        match told {
+            Told::Server { server, .. } => o.help.server = server,
+            Told::Problems { rope, all, .. } => o.help.take_problems(rope, all, b.rope()),
+            Told::Suggested { number, items, incomplete, .. } => o.help.suggested(number, items, incomplete, b),
+            Told::Resolved { item, line_start: None, .. } => o.help.filled_in(*item),
+            Told::Resolved { item, line_start: Some(line_start), .. } => {
+                let edits = suggest::imports(b.rope(), b.line_ending, &item, line_start);
+                if !edits.is_empty() {
+                    let now = b.primary();
+                    let (anchor, head) = (suggest::moved(now.anchor, &edits), suggest::moved(now.head, &edits));
+                    b.apply_edits(edits);
+                    b.set_single(Selection::new(anchor, head));
+                    self.sync(at as i64);
+                }
+            }
+            Told::Error(_) => {}
+        }
     }
 
     /// Asks what can be folded, if that is not known and a tree of the text as it is now is there.
@@ -324,8 +399,10 @@ pub extern "C" fn engine_new(wake: Option<extern "C" fn()>) -> *mut Engine {
         open: Vec::new(),
         worker: SyntaxWorker::spawn(wake),
         folds: FoldWorker::spawn(wake),
+        language: Language::spawn(wake),
         error: CString::default(),
         text: CString::default(),
+        notes: CString::default(),
         spans: Vec::new(),
         marks: Vec::new(),
         rows: Vec::new(),
@@ -400,6 +477,7 @@ pub unsafe extern "C" fn engine_open(engine: *mut Engine, path: *const c_char) -
                 asked: false,
                 colors: HashMap::new(),
                 colors_of: (0, None),
+                help: Help::default(),
             }));
             e.sync(id as i64);
             id as i64
@@ -414,6 +492,7 @@ pub unsafe extern "C" fn engine_close(engine: *mut Engine, id: i64) {
             if e.get(id).is_some() {
                 e.open[id as usize] = None;
                 e.worker.close(uid(id as usize));
+                let _ = e.language.ask.send(Ask::Close(id as usize));
             }
         })
     }
@@ -429,6 +508,9 @@ pub unsafe extern "C" fn engine_save(engine: *mut Engine, id: i64, path: *const 
             let done =
                 if path.is_empty() { o.doc.save().map(|_| ()) } else { o.doc.save_as(Path::new(&*path).to_path_buf()) };
             e.sync(id);
+            if done.is_ok() {
+                let _ = e.language.ask.send(Ask::Saved(id as usize));
+            }
             if let Err(why) = &done {
                 e.error = c_text(format!("cannot save: {why}"));
             }
@@ -437,7 +519,7 @@ pub unsafe extern "C" fn engine_save(engine: *mut Engine, id: i64, path: *const 
     }
 }
 
-/// Takes the syntax trees and what can be folded, as far as they are ready. Says whether there were any.
+/// Takes the syntax trees, what can be folded, and what the language servers said, as far as they are ready. Says whether there were any.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_poll(engine: *mut Engine) -> bool {
     unsafe {
@@ -458,6 +540,10 @@ pub unsafe extern "C" fn engine_poll(engine: *mut Engine) -> bool {
                 o.rows.take_folds(&found, &rope);
                 o.asked = false;
                 e.ask_folds(at);
+                any = true;
+            }
+            while let Ok(told) = e.language.told.try_recv() {
+                e.take(told);
                 any = true;
             }
             any
@@ -624,6 +710,230 @@ pub unsafe extern "C" fn engine_row(engine: *mut Engine, id: i64, line: i64, byt
     }
 }
 
+/// Turns the language servers on, for a folder of files. `commands` has a line `kind=command` for each that is not where it usually
+/// is, like `rust=tcp://127.0.0.1:9000`. With `guard` they only start in folders that somebody trusts, which are those of Coiman.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_serve(
+    engine: *mut Engine,
+    folder: *const c_char,
+    commands: *const c_char,
+    guard: bool,
+) {
+    unsafe {
+        with(engine, (), |e| {
+            let folder = std::path::absolute(&*given(folder)).unwrap_or_default();
+            let commands = given(commands);
+            let commands = commands.lines().filter_map(|l| l.split_once('='));
+            let commands = commands.map(|(kind, command)| (kind.to_owned(), command.to_owned())).collect();
+            let _ = e.language.ask.send(Ask::Serve { folder, commands, guard });
+        })
+    }
+}
+
+/// Trusts the folder of the project that a text belongs to, and remembers it. The server starts then.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_trust(engine: *mut Engine, id: i64) {
+    unsafe {
+        with(engine, (), |e| {
+            if e.get(id).is_some() {
+                let _ = e.language.ask.send(Ask::Trust(id as usize));
+            }
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_help(engine: *mut Engine, id: i64, out: *mut Helped) {
+    unsafe {
+        let helped = with(engine, Helped::default(), |e| {
+            let Some(Some(o)) = usize::try_from(id).ok().and_then(|at| e.open.get_mut(at)) else {
+                return Helped::default();
+            };
+            let (b, h) = (&o.doc.buffer, &mut o.help);
+            h.fit(b);
+            h.fill_in(id as usize, &e.language.ask);
+            let count = |severity| h.problems.iter().filter(|p| p.severity == severity).count() as i64;
+            let (head, list) = (b.primary().head, h.list.as_ref());
+            Helped {
+                state: h.server.state,
+                prose: is_prose(&o.doc),
+                errors: count(1),
+                warnings: count(2),
+                open: list.is_some(),
+                waiting: list.is_some_and(|l| l.waiting),
+                empty: list.is_none_or(language::List::is_empty),
+                incomplete: list.is_some_and(|l| l.incomplete),
+                count: list.map_or(0, |l| l.count() as i64),
+                chosen: list.map_or(0, |l| l.chosen as i64),
+                word: (head - language::word_start(b.rope(), head)) as i64,
+            }
+        });
+        out.write(helped);
+    }
+}
+
+/// As in Coiman: in such files words are only suggested when somebody asks.
+fn is_prose(doc: &Document) -> bool {
+    let all = ["", "txt", "text", "md", "markdown", "rst", "adoc", "log", "csv", "tsv"];
+    all.contains(&doc.extension().as_str())
+}
+
+/// A text about the server or the suggestions. See `about`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_help_text(engine: *mut Engine, id: i64, what: i32) -> *const c_char {
+    unsafe {
+        with(engine, c"".as_ptr(), |e| {
+            let text = e.get(id).map(|o| {
+                let h = &o.help;
+                match what {
+                    about::SERVER => h.server.line.clone(),
+                    about::TRIGGERS => h.server.triggers.clone(),
+                    about::CHOSEN => h.list.as_ref().and_then(|l| l.item(l.chosen)).map(more).unwrap_or_default(),
+                    _ => String::new(),
+                }
+            });
+            e.text = c_text(text.unwrap_or_default());
+            e.text.as_ptr()
+        })
+    }
+}
+
+/// What a server tells about a suggestion: its type in the first line, which can be empty, and then the documentation.
+fn more(item: &lt::CompletionItem) -> String {
+    let of_label = item.label_details.as_ref();
+    let of_label =
+        of_label.map(|d| [d.detail.as_deref(), d.description.as_deref()].into_iter().flatten().collect::<Vec<_>>());
+    let detail = item.detail.clone().filter(|d| !d.trim().is_empty());
+    let detail = detail.or_else(|| Some(of_label?.join(" "))).unwrap_or_default();
+    let documented = match &item.documentation {
+        Some(lt::Documentation::String(s)) => s,
+        Some(lt::Documentation::MarkupContent(m)) => &m.value,
+        None => "",
+    };
+    format!("{}\n{}", detail.trim().replace('\n', " "), documented.trim())
+}
+
+/// The problems at a place, the worst first, with the character 1 between them. Each starts with the number of its kind.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_problem(engine: *mut Engine, id: i64, line: i64, byte: i64) -> *const c_char {
+    unsafe {
+        with(engine, c"".as_ptr(), |e| {
+            let text = e.get(id).filter(|o| !o.help.problems.is_empty()).map(|o| {
+                let pos = o.place(line, byte);
+                let here = o.help.problems.iter().filter(|p| p.start <= pos && pos <= p.end.max(p.start + 1));
+                let mut here: Vec<_> = here.collect();
+                here.sort_by_key(|p| p.severity);
+                here.iter().map(|p| format!("{}{}", p.severity, p.message.trim())).collect::<Vec<_>>().join("\u{1}")
+            });
+            e.text = c_text(text.unwrap_or_default());
+            e.text.as_ptr()
+        })
+    }
+}
+
+/// Puts the cursor at the next problem, or the one before, and starts over at the end. Says whether there is any.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_next_problem(engine: *mut Engine, id: i64, forward: bool) -> bool {
+    unsafe {
+        with(engine, false, |e| {
+            let Some(o) = e.get(id) else { return false };
+            let (all, head) = (&o.help.problems, o.doc.buffer.primary().head);
+            let next = if forward {
+                all.iter().find(|p| p.start > head).or(all.first())
+            } else {
+                all.iter().rev().find(|p| p.start < head).or(all.last())
+            };
+            let Some(pos) = next.map(|p| p.start) else { return false };
+            o.doc.buffer.set_single(Selection::cursor(pos));
+            e.sync(id);
+            true
+        })
+    }
+}
+
+/// Asks for suggestions at the cursor. They come later, as `engine_poll` tells. `trigger` is the character that was typed if it is one
+/// of those after which the server has suggestions, and else empty.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_suggest(engine: *mut Engine, id: i64, trigger: *const c_char) {
+    unsafe {
+        with(engine, (), |e| {
+            let Some(Some(o)) = usize::try_from(id).ok().and_then(|at| e.open.get_mut(at)) else { return };
+            o.help.suggest(id as usize, &o.doc.buffer, given(trigger).chars().next(), &e.language.ask);
+        })
+    }
+}
+
+/// One of the suggestions that fit: the number of its kind in the protocol, whether it is deprecated (`1`), its color as
+/// `#rrggbb` if it is for one, its name, what it takes, and what it gives, with tabs between them.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_suggestion(engine: *mut Engine, id: i64, i: i64) -> *const c_char {
+    unsafe {
+        with(engine, c"".as_ptr(), |e| {
+            let item = e.get(id).and_then(|o| o.help.list.as_ref()?.item(usize::try_from(i).ok()?));
+            e.text = c_text(item.map(row).unwrap_or_default());
+            e.text.as_ptr()
+        })
+    }
+}
+
+fn row(item: &lt::CompletionItem) -> String {
+    let kind = serde_json::to_value(item.kind).ok().and_then(|k| k.as_i64()).unwrap_or(0);
+    let color = suggest::color(item).map(|[r, g, b, _]| format!("#{r:02x}{g:02x}{b:02x}")).unwrap_or_default();
+    let detail = suggest::detail(item);
+    let of_label = item.label_details.as_ref();
+    let parts = of_label.map(|d| [d.detail.as_deref(), d.description.as_deref()]).unwrap_or_default();
+    // What the end of the row says is not said twice.
+    let middle: Vec<&str> = parts.into_iter().flatten().filter(|p| *p != detail).collect();
+    let middle = middle.join(" ");
+    let fields = [
+        kind.to_string(),
+        i32::from(suggest::deprecated(item)).to_string(),
+        color,
+        item.label.clone(),
+        middle.trim().to_owned(),
+        detail,
+    ];
+    fields.map(|f| f.replace(['\t', '\n', '\r'], " ")).join("\t")
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_choose(engine: *mut Engine, id: i64, i: i64) {
+    unsafe {
+        with(engine, (), |e| {
+            if let Some(list) = e.get(id).and_then(|o| o.help.list.as_mut()) {
+                list.choose(usize::try_from(i).unwrap_or(0));
+            }
+        })
+    }
+}
+
+/// Writes the suggestion that is chosen. If `commit` is not empty, only if that is a character that takes it, and with that behind it.
+/// Says whether it did.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_accept(engine: *mut Engine, id: i64, commit: *const c_char) -> bool {
+    unsafe {
+        with(engine, false, |e| {
+            let Some(Some(o)) = usize::try_from(id).ok().and_then(|at| e.open.get_mut(at)) else { return false };
+            o.help.fit(&o.doc.buffer);
+            let done = o.help.accept(id as usize, &mut o.doc.buffer, &given(commit), &e.language.ask);
+            e.sync(id);
+            done
+        })
+    }
+}
+
+/// Closes the list of suggestions.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_dismiss(engine: *mut Engine, id: i64) {
+    unsafe {
+        with(engine, (), |e| {
+            if let Some(o) = e.get(id) {
+                o.help.list = None;
+            }
+        })
+    }
+}
+
 /// The selected texts, with a new line between them.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_selected(engine: *mut Engine, id: i64) -> *const c_char {
@@ -753,22 +1063,20 @@ pub unsafe extern "C" fn engine_show(
             span_count: 0,
             marks: std::ptr::null(),
             mark_count: 0,
+            notes: c"".as_ptr(),
         };
         let shown = with(engine, none, |e| {
-            let (mut rows, mut spans, mut marks, mut text) = (
-                std::mem::take(&mut e.rows),
-                std::mem::take(&mut e.spans),
-                std::mem::take(&mut e.marks),
-                String::new(),
-            );
+            let (mut rows, mut spans, mut marks) =
+                (std::mem::take(&mut e.rows), std::mem::take(&mut e.spans), std::mem::take(&mut e.marks));
+            let (mut text, mut notes) = (String::new(), String::new());
             rows.clear();
             spans.clear();
             marks.clear();
             if let Some(o) = e.get(id) {
-                let all = (&mut text, &mut rows, &mut spans, &mut marks);
+                let all = (&mut text, &mut rows, &mut spans, &mut marks, &mut notes);
                 show(o, first, count, usize::try_from(longest).unwrap_or(0), all);
             }
-            (e.rows, e.spans, e.marks, e.text) = (rows, spans, marks, c_text(text));
+            (e.rows, e.spans, e.marks, e.text, e.notes) = (rows, spans, marks, c_text(text), c_text(notes));
             Shown {
                 text: e.text.as_ptr(),
                 rows: e.rows.as_ptr(),
@@ -777,15 +1085,16 @@ pub unsafe extern "C" fn engine_show(
                 span_count: e.spans.len() as i64,
                 marks: e.marks.as_ptr(),
                 mark_count: e.marks.len() as i64,
+                notes: e.notes.as_ptr(),
             }
         });
         out.write(shown);
     }
 }
 
-type Out<'a> = (&'a mut String, &'a mut Vec<Line>, &'a mut Vec<Span>, &'a mut Vec<Mark>);
+type Out<'a> = (&'a mut String, &'a mut Vec<Line>, &'a mut Vec<Span>, &'a mut Vec<Mark>, &'a mut String);
 
-fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans, marks): Out) {
+fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans, marks, notes): Out) {
     // A search in a large text takes a while: after a change it is done once the lines are asked for.
     let _ = o.find();
     let all = o.rows.count();
@@ -793,11 +1102,27 @@ fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans
     let end = first.saturating_add(usize::try_from(count).unwrap_or(0).max(1)).min(all);
     let b = &o.doc.buffer;
     let places: Vec<rows::Row> = (first..end).map(|row| o.rows.row(b, row)).collect();
+    // The worst problem of each line is told behind it, but not what is only a hint.
+    let mut worst: HashMap<usize, &language::Problem> = HashMap::new();
+    let (low, high) = (b.line_start(places[0].line), places[places.len() - 1].end);
+    for p in o.help.problems.iter().filter(|p| p.severity <= 2 && (low..=high).contains(&p.start)) {
+        let known = worst.entry(b.char_to_line(p.start)).or_insert(p);
+        if p.severity < known.severity {
+            *known = p;
+        }
+    }
+    let mut note = |r: &rows::Row| {
+        let Some(p) = worst.get(&r.line).filter(|_| r.last) else { return 0 };
+        notes.extend(p.message.lines().next());
+        notes.push('\n');
+        i32::from(p.severity)
+    };
     rows.extend(places.iter().map(|r| Line {
         line: r.line as i32,
         start: byte_in_line(b, r.line, r.start) as i32,
         hang: r.hang as i32,
         fold: i32::from(o.rows.can_fold(r.line)) + i32::from(o.rows.is_folded(r.line)),
+        note: note(r),
         first: r.first,
         last: r.last,
     }));
@@ -840,7 +1165,7 @@ fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans
             let more = r.last && end > r.end;
             let (s, e) = (start.max(r.start), end.min(r.end));
             // The end of a piece is the start of the next one, and a cursor is there.
-            if s < e || more || kind == 1 && (r.last || s < r.end) {
+            if s < e || more && kind < 3 || (kind == 1 || start == end) && (r.last || s < r.end) {
                 let first = b.rope().char_to_byte(r.start);
                 let byte = |pos| (b.rope().char_to_byte(pos) - first).min(longest) as i32;
                 marks.push(Mark { row: i as i32, start: byte(s), end: byte(e), kind, more });
@@ -850,6 +1175,9 @@ fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans
     let at = o.matches.partition_point(|m| m.1 < from);
     for m in o.matches[at..].iter().take_while(|m| m.0 <= to) {
         add(m.0, m.1, 2);
+    }
+    for p in o.help.problems.iter().filter(|p| p.end >= from && p.start <= to) {
+        add(p.start, p.end, 2 + i32::from(p.severity));
     }
     for s in b.selections().iter().filter(|s| s.end() >= from && s.start() <= to) {
         if !s.is_empty() {

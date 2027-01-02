@@ -7,7 +7,8 @@ import std.thread
 import std.time
 import std.window.{Event, Modifiers}
 import app.{App, new_app}
-import engine.{Click, Command, Engine, Fold, Text}
+import engine.{Click, Command, Engine, Fold, Server, Text}
+import fake.{named, serve}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
 const TIMES = 1000
@@ -85,6 +86,41 @@ fn keys(var app: App, var ui: Ui, engine: Engine, text: Text, folded: Bool) {
     wait(engine, text)
 }
 
+// With a language server that finds something in every line with `bad`, and has thousands of suggestions.
+fn helped(var app: App, var ui: Ui, engine: Engine, text: Text) {
+    let page = |var ui: Ui| app.show(var ui)
+    let until = |done: fn() -> Bool| {
+        for _ in 0..3000 {
+            engine.poll()
+            ui.frame([], page)
+            if done() { return }
+            thread.sleep(10)
+        }
+        panic("the server did not tell it")
+    }
+    for _ in 0..5 { ui.frame([], page) }
+    for down in [true, false] { ui.frame([(Event.Button { button: 0, down, x: 500.0, y: 300.0 }, NONE)], page) }
+    var names: String[] = []
+    let words = ["get", "set", "read", "write", "user", "name", "line", "count", "index", "value", "parse", "open", "close", "first", "last", "into", "with"]
+    for i in 0..5000 { names.push("{words[i % 17]}_{words[i / 17 % 17]}_{words[i / 289 % 17]}{i % 10}") }
+    text.click(text.state().lines / 2, 0, Click.Put)
+    text.type_text("bad bad bad\n".repeat(900))
+    let _ = serve(engine, named(names))
+    until(|| text.help().server == Server.Ready && text.help().errors >= 900)
+    print("  with a server, {text.help().errors} problems and a list of {len(names)} suggestions:")
+    ui.frame([(Event.Text("r"), NONE)], page)
+    until(|| text.help().count > 0)
+    report("the list is open", times(|_| ui.frame([], page)))
+    report("a key down in it", times(|_| ui.frame([key("Down")], page)))
+    // A whole name, and back to its first letter, while the list stays open.
+    let rest = "ead_user_name".chars()
+    report("a letter, as a whole", times(|i| {
+        let at = i % (2 * len(rest))
+        ui.frame([if at < len(rest) { (Event.Text(rest[at]), NONE) } else { key("Backspace") }], page)
+    }))
+    if text.help().count == 0 { panic("the list is gone") }
+}
+
 let engine = Engine.new()
 for file in args() {
     print(file)
@@ -105,5 +141,10 @@ for file in args() {
         keys(var app, var ui, engine, text, what.ends_with("folded"))
     }
     text.close()
+    // As it is in the file: one with more than 100,000 lines gets no server.
+    var again = new_app(engine, ".")
+    again.open(file)
+    helped(var again, var ui, engine, again.text().unwrap())
+    again.text().unwrap().close()
 }
 engine.free()

@@ -1,0 +1,217 @@
+// The suggestions while one types: when they are asked for, the list below the cursor, and the keys that it takes. Which of them fit
+// is found in the engine. The rules are those of Coiman's editor.
+
+import std.gui.{Color, Rect, Ui, rect, rgb}
+import std.math.{clamp, max, min}
+import std.regex.{Regex}
+import std.window.{Modifiers, Role}
+import engine.{Colors, Suggestion, Text, Worry}
+
+// So many can be seen at once. The rest is there by scrolling.
+const ROWS = 12
+// The list stays narrow, so that it does not cover the line that is typed.
+const WIDE = 360.0
+const MORE_WIDE = 396.0
+const MORE_TALL = 300.0
+
+pub struct Suggest {
+    // What is chosen in the list that was shown last, to scroll to it and say it when it is another. It is empty without a list.
+    name: String,
+    // What there is to read about it: its type and its documentation as they came, and that without its marks.
+    from: (String, String),
+    more: String,
+    // Where the list is.
+    place: Rect,
+}
+
+pub fn new_suggest() -> Suggest { Suggest { name: "", from: ("", ""), more: "", place: rect(0.0, 0.0, 0.0, 0.0) } }
+
+pub fn worry_color(worry: Worry) -> Color { match worry { Error => rgb(0xF1, 0x4C, 0x4C), Warning => rgb(0xCC, 0xA7, 0x00), Hint => rgb(0x37, 0x94, 0xFF) } }
+
+// Asks for suggestions, or closes the list, after something was typed.
+pub fn after(text: Text, typed: String) {
+    let h = text.help()
+    let word = h.word > 0
+    match h.server {
+        Ready => {
+            let letters = typed.chars()
+            let last = letters[len(letters) - 1]
+            if text.triggers().contains(last) {
+                text.suggest(last)
+            } else if word {
+                // The list that is there already fits while the word grows, if it was all that there is.
+                if !h.open || h.waiting || h.empty || h.incomplete { text.suggest() }
+            } else if h.open {
+                text.dismiss()
+            }
+        }
+        // The words of the file, from the third letter on.
+        None => if word && h.word >= 3 && !h.prose { text.suggest() } else if h.open && !word { text.dismiss() }
+        _ => if h.open && !word { text.dismiss() }
+    }
+}
+
+// Whether a key was for the list.
+pub fn take_key(text: Text, name: String, m: Modifiers) -> Bool {
+    if name == "Space" && m.ctrl {
+        text.suggest()
+        return true
+    }
+    if m.command || m.alt || m.shift || m.ctrl { return false }
+    let h = text.help()
+    if h.count == 0 { return false }
+    match name {
+        "Up" => text.choose(if h.chosen == 0 { h.count - 1 } else { h.chosen - 1 })
+        "Down" => text.choose((h.chosen + 1) % h.count)
+        "PageUp" => text.choose(max(h.chosen - ROWS, 0))
+        "PageDown" => text.choose(min(h.chosen + ROWS, h.count - 1))
+        "Enter" | "Tab" => { let _ = text.accept() }
+        "Escape" => text.dismiss()
+        _ => return false
+    }
+    true
+}
+
+// The list is below the line of the cursor, or above it if there is no room, and has the rows that fit there.
+pub fn place_of(cursor: Rect, width: Float, height: Float, count: Int, row: Float) -> Rect {
+    let space = max(height - cursor.bottom(), cursor.y) - 10.0
+    let rows = min(min(count, ROWS), max(Int(space / row), 2))
+    let (wide, tall) = (min(WIDE, width - 16.0), Float(rows) * row + 6.0)
+    let y = if cursor.bottom() + 2.0 + tall <= height { cursor.bottom() + 2.0 } else { cursor.y - tall - 2.0 }
+    rect(clamp(cursor.x, 0.0, max(width - wide, 0.0)), y, wide, tall)
+}
+
+// The letter for a kind of suggestion, and its color.
+fn sign_of(kind: Int) -> (String, Color) {
+    let (purple, blue, orange, gray) = (rgb(0xB1, 0x80, 0xD7), rgb(0x75, 0xBE, 0xFF), rgb(0xEE, 0x9D, 0x28), rgb(0xAA, 0xAA, 0xAA))
+    match kind {
+        2 => ("m", purple), 3 => ("f", purple), 4 => ("c", purple), 5 => ("F", blue), 6 => ("v", blue), 7 | 22 => (if kind == 7 { "C" } else { "S" }, rgb(0x54, 0x8A, 0xF7)),
+        8 => ("I", rgb(0x57, 0x96, 0x5C)), 9 => ("M", gray), 10 => ("p", blue), 11 => ("u", blue), 12 => ("=", blue), 13 => ("E", purple), 14 => ("k", gray), 15 => ("s", gray),
+        16 => ("c", orange), 17 => ("f", gray), 18 => ("r", gray), 19 => ("D", gray), 20 => ("e", blue), 21 => ("K", blue), 23 => ("!", orange), 24 => ("o", gray), 25 => ("t", orange),
+        _ => ("·", gray)
+    }
+}
+
+// The text of a documentation, without the marks for how it looks.
+fn plain(markdown: String) -> String {
+    let links = Regex.new("\\[([^\\]\\n]*)\\]\\([^)\\n]*\\)").unwrap()
+    var lines: String[] = []
+    for line in links.replace(markdown, "$1").lines() {
+        if line.trim().starts_with("```") { continue }
+        let text = if line.starts_with("#") { line.trim_start("#").trim_start() } else { line }
+        lines.push(text.replace("**", "").replace("`", ""))
+    }
+    lines.join("\n").trim()
+}
+
+impl Suggest {
+    pub fn is_over(self, ui: Ui) -> Bool { ui.pointer().map(|p| self.place.contains(p.0, p.1)).unwrap_or(false) }
+
+    // Shows the list, if there is one. Says whether something was taken by a click.
+    pub fn show(var self, var ui: Ui, text: Text, colors: Colors, cursor: Rect) -> Bool {
+        let h = text.help()
+        if h.count == 0 {
+            self.name = ""
+            return false
+        }
+        let chosen = text.suggestion(h.chosen)
+        let moved = self.name != chosen.name
+        if moved && ui.reads { ui.say(chosen.words()) }
+        self.name = chosen.name
+        let size = ui.theme.code_size * 0.9
+        let row = if ui.is_touch() { ui.theme.row } else { ui.measure("0", size: size, code: true).1 + 2.0 }
+        let (width, height) = ui.size()
+        let all = place_of(cursor, width, height, h.count, row)
+        self.place = all
+        var taken = false
+        let gap = ui.theme.gap_y
+        ui.theme.gap_y = 0.0
+        ui.above("suggestions", all.x, all.y, |var ui| {
+            let back = ui.area(all.w, all.h).rect
+            ui.paint_rect(back, colors.side, 3.0, border: colors.line)
+            ui.in_rect(back.shrink(3.0), |var ui| {
+                var first = true
+                ui.rows("list", h.count, row, |var ui, i| {
+                    let s = text.suggestion(i)
+                    let r = ui.area(ui.available().w, row)
+                    if moved && first { ui.scroll_to(rect(r.rect.x, r.rect.y + Float(h.chosen - i) * row, 1.0, row)) }
+                    first = false
+                    let back = if i == h.chosen { colors.selected } else if r.hovered { ui.theme.button } else { 0 }
+                    if back != 0 { ui.paint_rect(r.rect, back, 2.0) }
+                    self.row(var ui, colors, s, r.rect, size)
+                    ui.describe(r, Role.ListItem, s.words(), chosen: Some(i == h.chosen))
+                    if r.clicked {
+                        text.choose(i)
+                        taken = text.accept()
+                    }
+                })
+            })
+        }, width: all.w)
+        ui.theme.gap_y = gap
+        if taken { ui.again() } else { self.about(var ui, text, colors, all, cursor) }
+        taken
+    }
+
+    fn row(self, var ui: Ui, colors: Colors, s: Suggestion, r: Rect, size: Float) {
+        let (sign, color) = sign_of(s.kind)
+        let (wide, tall) = ui.measure(sign, size: size * 0.85, code: true)
+        let (x, middle) = (r.x + 11.0, r.y + r.h / 2.0)
+        if let Some(own) = s.color { ui.paint_circle(x, middle, size * 0.5, own) } else {
+            ui.paint_circle(x, middle, size * 0.6, 0, border: color)
+            ui.paint_text(x - wide / 2.0, middle - tall / 2.0, sign, color: color, size: size * 0.85, code: true)
+        }
+        let y = r.y + (r.h - ui.measure("0", size: size, code: true).1) / 2.0
+        let shade = if s.deprecated { colors.weak } else { colors.text }
+        let left = r.x + 24.0
+        let name = ui.shortened(s.name, r.right() - left - 4.0, size: size, code: true)
+        let end = left + ui.paint_text(left, y, name, color: shade, size: size, code: true)
+        if s.deprecated { ui.paint_line(left, middle, end, middle, shade) }
+        // The end of the row gets what the name leaves, but only half if something stands behind the name too.
+        let small = size * 0.9
+        let free = r.right() - 6.0 - end - 6.0
+        let most = if s.takes.is_empty() { free } else { min(free, r.w / 2.0) }
+        var right = 0.0
+        let low = r.y + (r.h - ui.measure("0", size: small).1) / 2.0
+        if !s.gives.is_empty() && most > small * 2.0 {
+            let gives = ui.shortened(s.gives, most, size: small)
+            right = ui.measure(gives, size: small).0 + 6.0
+            ui.paint_text(r.right() - right, low, gives, color: colors.weak, size: small)
+        }
+        if !s.takes.is_empty() && free - right > small * 2.0 { ui.paint_text(end + 4.0, low, ui.shortened(s.takes, free - right, size: small), color: colors.weak, size: small) }
+    }
+
+    // What the server tells about the one that is chosen, right of the list, or left of it, or where there is more room above or below.
+    fn about(var self, var ui: Ui, text: Text, colors: Colors, list: Rect, cursor: Rect) {
+        let now = text.about_suggestion()
+        if now != self.from { (self.from, self.more) = (now, plain(now.1)) }
+        let (kind, more) = (now.0, self.more)
+        if kind.is_empty() && more.is_empty() { return }
+        let (width, height) = ui.size()
+        let wide = min(MORE_WIDE, width - 16.0)
+        let inner = wide - 16.0
+        let (code, normal) = (ui.theme.code_size * 0.95, ui.theme.text_size * 0.95)
+        let gap = if kind.is_empty() || more.is_empty() { 0.0 } else { 6.0 }
+        let kind_tall = if kind.is_empty() { 0.0 } else { ui.measure(kind, size: code, code: true, room: inner).1 }
+        let tall = 16.0 + gap + kind_tall + if more.is_empty() { 0.0 } else { ui.measure(more, size: normal, room: inner - ui.theme.bar).1 }
+        var at = rect(0.0, 0.0, 0.0, 0.0)
+        if list.right() + 4.0 + wide <= width || list.x - 4.0 - wide >= 0.0 {
+            let x = if list.right() + 4.0 + wide <= width { list.right() + 4.0 } else { list.x - 4.0 - wide }
+            let most = min(tall, MORE_TALL)
+            at = rect(x, clamp(list.y, 0.0, max(height - most, 0.0)), wide, most)
+        } else {
+            let (over, under) = (min(list.y, cursor.y) - 4.0, max(list.bottom(), cursor.bottom()) + 4.0)
+            let most = min(min(tall, MORE_TALL), max(over, height - under) - 4.0)
+            if most < 30.0 { return }
+            at = rect(clamp(list.x, 0.0, max(width - wide, 0.0)), if height - under >= over { under } else { over - most }, wide, most)
+        }
+        ui.above("about suggestion", at.x, at.y, |var ui| {
+            let back = ui.area(at.w, at.h).rect
+            ui.paint_rect(back, colors.side, 3.0, border: colors.line)
+            ui.in_rect(back.shrink(8.0), |var ui| ui.scroll("more {self.name}", |var ui| {
+                if !kind.is_empty() { ui.label(kind, size: code, code: true) }
+                if gap > 0.0 { ui.space(gap - ui.theme.gap_y) }
+                if !more.is_empty() { ui.label(more, size: normal) }
+            }))
+        }, width: at.w)
+    }
+}

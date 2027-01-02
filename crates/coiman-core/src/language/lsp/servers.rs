@@ -879,6 +879,30 @@ pub fn install(kind: ServerKind, installer: &Installer) -> Result<(), String> {
     }
 }
 
+/// The folder rust-analyzer should be started in for `path`: the open folder if
+/// it is a Cargo project containing the file, else the outermost Cargo
+/// workspace above the file, else the nearest Cargo package, else its folder.
+pub fn workspace_root(path: &Path, open_folder: Option<&Path>) -> PathBuf {
+    if let Some(root) = open_folder.filter(|r| path.starts_with(r) && r.join("Cargo.toml").exists()) {
+        return root.to_path_buf();
+    }
+    let mut nearest = None;
+    let mut workspace = None;
+    for dir in path.ancestors().skip(1) {
+        let manifest = dir.join("Cargo.toml");
+        if manifest.exists() {
+            nearest.get_or_insert_with(|| dir.to_path_buf());
+            if std::fs::read_to_string(&manifest).is_ok_and(|t| t.lines().any(|l| l.trim() == "[workspace]")) {
+                workspace = Some(dir.to_path_buf());
+            }
+        }
+        if open_folder.is_some_and(|r| dir == r) {
+            break;
+        }
+    }
+    workspace.or(nearest).unwrap_or_else(|| path.parent().unwrap_or(path).to_path_buf())
+}
+
 /// The folder a server should start in for `path`: the open folder if it
 /// contains the file and a root marker, else the outermost (Rust: workspace)
 /// or nearest folder with a marker above the file, else the open folder if

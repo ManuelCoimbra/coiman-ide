@@ -1,12 +1,14 @@
 // The editor without a window: keys and the pointer go in, and the file and the picture are what comes out.
 
 import std.env
-import std.gui.{Ui}
+import std.gui.{Ui, rect}
 import std.path
 import std.thread
 import std.window.{Ask, Event, Modifiers, Part, Role}
 import app.{App, new_app}
-import engine.{Engine, State, Text}
+import engine.{Engine, Help, Server, State, Text}
+import fake.{named, serve}
+import suggest.{place_of}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
 const CTRL = Modifiers { shift: false, ctrl: true, alt: false, command: true }
@@ -360,5 +362,169 @@ test "a reader gets the lines that are folded or wrapped too" {
     t.step([(Event.Asked { part: part(t, Role.Edit, "parts.txt").id, what: Ask.Select(at, at + 5) }, NONE)])
     t.look()
     assert(t.text().selected() == "three" && t.state().folded == 0)
+    t.end()
+}
+
+// Until the server has told enough.
+fn until(var t: Trial, what: fn(Help) -> Bool) {
+    t.ui.reads = true
+    for _ in 0..1000 {
+        t.app.engine.poll()
+        if what(t.text().help()) {
+            t.look()
+            return
+        }
+        t.step([])
+        thread.sleep(10)
+    }
+    panic("the server did not tell it")
+}
+
+// Until an answer that came can have been taken, to see that nothing comes.
+fn a_while(var t: Trial) {
+    for _ in 0..30 {
+        t.app.engine.poll()
+        t.step([])
+        thread.sleep(10)
+    }
+}
+
+// The names of the suggestions that are drawn.
+fn suggested(t: Trial) -> String[] { t.ui.parts.filter(|p| p.role == Role.ListItem && p.name.ends_with("fn()")).map(|p| p.name.slice(0, len(p.name) - 5)) }
+
+fn many(count: Int) -> String {
+    var names: String[] = []
+    for i in 0..count { names.push("put{i + 10}") }
+    named(names)
+}
+
+test "problems have a line below them, a text behind and a key" {
+    var t = start("problems.rs", "fn main() \{\n    bad; odd;\n    dull\n\}\n")
+    let _ = serve(t.app.engine, "[]")
+    until(var t, |h| h.errors == 1 && h.warnings == 1)
+    let shown = t.text().show(0, 5)
+    assert(shown.rows[1].problem.unwrap().text == "this is bad")
+    assert(shown.rows[0].problem.is_none())
+    assert(shown.rows[2].problem.is_none(), "a remark is only underlined")
+    assert(shown.marks.filter(|m| match m.kind { Problem(_) => true, _ => false }).map(|m| (m.row, m.start, m.end)) == [(1, 4, 7), (1, 9, 12), (2, 4, 8)])
+    assert(t.text().problems_at(1, 10).map(|p| p.text) == ["this is odd"])
+    part(t, Role.Link, "1 error, 1 warning")
+    t.key("F8")
+    assert((t.state().line, t.state().byte) == (1, 4))
+    t.key("F8")
+    assert((t.state().line, t.state().byte) == (1, 9))
+    t.key("F8", SHIFT)
+    assert((t.state().line, t.state().byte) == (1, 4))
+    // The problems move with the text before the server says so, and are gone with it.
+    t.key("Home")
+    t.write("x")
+    assert(t.text().problems_at(1, 6).map(|p| p.text) == ["this is bad"])
+    t.key("A", CTRL)
+    t.key("Backspace")
+    until(var t, |h| h.errors == 0 && h.warnings == 0)
+    t.key("F8")
+    t.end()
+}
+
+test "twelve suggestions are seen, and the keys go around" {
+    var t = start("list.rs", "fn main() \{\n    \n\}\n")
+    let _ = serve(t.app.engine, many(40))
+    until(var t, |h| h.server == Server.Ready)
+    t.key("Down")
+    t.key("End")
+    t.write("p")
+    until(var t, |h| h.count == 40)
+    assert(len(suggested(t)) == 12 || len(suggested(t)) == 13, suggested(t).join(" "))
+    assert(suggested(t)[0] == "put10")
+    t.key("Up")
+    t.look()
+    assert(t.text().help().chosen == 39 && suggested(t).contains("put49"), "the last one is in sight")
+    t.key("PageUp")
+    t.key("Down")
+    assert(t.text().help().chosen == 28)
+    t.key("Escape")
+    t.look()
+    assert(!t.text().help().open && suggested(t).is_empty())
+    // The arrows are for the text again.
+    t.key("Up")
+    assert(t.state().line == 0)
+    t.key("Down")
+    t.key("End")
+    t.key("Space", CTRL)
+    until(var t, |h| h.count == 40)
+    t.key("Down")
+    t.key("Enter")
+    assert(t.saved() == "fn main() \{\n    put11\n\}\n")
+    t.key("Z", CTRL)
+    assert(t.saved() == "fn main() \{\n    p\n\}\n")
+    t.end()
+}
+
+test "a click takes a suggestion and the text keeps the keyboard" {
+    var t = start("taken.rs", "\n")
+    let _ = serve(t.app.engine, many(5))
+    until(var t, |h| h.server == Server.Ready)
+    t.write("pu")
+    until(var t, |h| h.count == 5)
+    let r = t.ui.parts.find(|p| p.name == "put12 fn()").expect("it is there")
+    t.press(r.x + 40.0, r.y + r.height / 2.0)
+    t.write("(")
+    assert(t.saved() == "put12()\n")
+    // A click elsewhere closes it.
+    t.write("pu")
+    until(var t, |h| h.count == 5)
+    t.press(700.0, 300.0)
+    assert(!t.text().help().open)
+    t.end()
+}
+
+test "a list is asked for once while the word grows, and again if it was not all" {
+    for incomplete in [false, true] {
+        var t = start("asked.rs", "\n")
+        let server = serve(t.app.engine, many(5), incomplete: incomplete)
+        until(var t, |h| h.server == Server.Ready)
+        for c in ["p", "u", "t"] {
+            t.write(c)
+            until(var t, |h| h.count == 5 && !h.waiting)
+        }
+        assert(server.times() == if incomplete { 3 } else { 1 })
+        t.write("zz")
+        a_while(var t)
+        assert(suggested(t).is_empty(), "nothing fits")
+        // What ends the word closes the list, and the server's own character opens another.
+        t.write(" ")
+        a_while(var t)
+        assert(!t.text().help().open)
+        t.write(".")
+        until(var t, |h| h.count == 5)
+        t.end()
+    }
+}
+
+test "the list is below the line, or above where there is more room" {
+    let at = |x: Float, y: Float, width: Float, height: Float, count: Int| {
+        let r = place_of(rect(x, y, 1.0, 16.0), width, height, count, 18.0)
+        (r.x, r.y, r.w, r.h)
+    }
+    assert(at(100.0, 100.0, 900.0, 600.0, 40) == (100.0, 118.0, 360.0, 222.0))
+    assert(at(100.0, 500.0, 900.0, 600.0, 40) == (100.0, 276.0, 360.0, 222.0))
+    assert(at(100.0, 500.0, 900.0, 600.0, 3) == (100.0, 518.0, 360.0, 60.0))
+    // Only as many rows as fit, and all of it inside the window.
+    assert(at(100.0, 100.0, 300.0, 200.0, 40) == (16.0, 2.0, 284.0, 96.0))
+    assert(at(880.0, 10.0, 900.0, 600.0, 4).0 == 540.0)
+}
+
+test "without a server the words of the file are suggested from the third letter" {
+    var t = start("words.xyz.py", "elephant = 1\n")
+    t.app.engine.serve("", commands: "python=/nowhere/at/all", guard: false)
+    a_while(var t)
+    t.key("End", CTRL)
+    t.key("Space", CTRL)
+    a_while(var t)
+    t.write("ele")
+    t.key("Space", CTRL)
+    until(var t, |h| h.count == 1)
+    t.key("Tab")
+    assert(t.saved() == "elephant = 1\nelephant")
     t.end()
 }

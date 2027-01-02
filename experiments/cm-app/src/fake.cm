@@ -1,0 +1,83 @@
+// A language server for the tests, in a thread of its own. It finds an error in each `bad`, a warning in each `odd` and a remark in each
+// `dull`, and has the same suggestions at every place.
+
+import std.io
+import std.json.{Json, parse}
+import std.net
+import std.thread.{Channel, spawn}
+import engine.{Engine}
+
+pub struct Fake {
+    // What was asked for, one after the other.
+    pub asked: Channel<String>,
+}
+
+// Turns the servers of an engine on, with this one for Rust. `items` are its suggestions as JSON, and `incomplete` says that there are
+// others for more letters.
+pub fn serve(engine: Engine, items: String, incomplete: Bool = false) -> Fake {
+    let listener = net.listen("127.0.0.1", 0).unwrap()
+    // Before the other thread waits for somebody: it has the listener until then.
+    let port = listener.port()
+    let asked: Channel<String> = Channel.new()
+    spawn(|| {
+        let Ok(c) = listener.accept() else { return }
+        let send = |body: String| {
+            let _ = c.output.write("Content-Length: {len(body)}\r\n\r\n{body}")
+            let _ = c.output.flush()
+        }
+        while let Some(text) = next(c.input) {
+            let Ok(m) = parse(text) else { continue }
+            let what = m.get("method").and_then(|w| w.as_text()).unwrap_or("")
+            if what == "textDocument/didOpen" || what == "textDocument/didChange" { send(problems(m)) }
+            let Some(id) = m.get("id") else { continue }
+            if what.is_empty() { continue }
+            asked.send(what)
+            let answer = match what {
+                "initialize" => "\{\"capabilities\": \{\"textDocumentSync\": 1, \"completionProvider\": \{\"triggerCharacters\": [\".\"]\}\}\}"
+                "textDocument/completion" => "\{\"isIncomplete\": {incomplete}, \"items\": {items}\}"
+                _ => "null"
+            }
+            send("\{\"jsonrpc\": \"2.0\", \"id\": {id}, \"result\": {answer}\}")
+        }
+    })
+    engine.serve("", commands: "rust=tcp://127.0.0.1:{port}", guard: false)
+    Fake { asked }
+}
+
+fn next(input: io.Reader) -> Option<String> {
+    var size = 0
+    while true {
+        let Ok(Some(line)) = input.read_line() else { return None }
+        if line.trim().is_empty() { break }
+        if line.starts_with("Content-Length:") { size = line.slice(15, len(line)).trim().to_int().unwrap_or(0) }
+    }
+    let Ok(all) = input.read_bytes(size) else { return None }
+    String.from_bytes(all)
+}
+
+fn problems(m: Json) -> String {
+    let text = m.get("params").unwrap()
+    let document = text.get("textDocument").unwrap()
+    let now = document.get("text").or(text.get("contentChanges").and_then(|c| c.at(0)).and_then(|c| c.get("text"))).unwrap().as_text().unwrap()
+    var all: String[] = []
+    for (i, line) in now.lines().indexed() {
+        for (word, severity) in [("bad", 1), ("odd", 2), ("dull", 3)] {
+            let Some(at) = line.find(word) else { continue }
+            let range = "\{\"start\": \{\"line\": {i}, \"character\": {at}\}, \"end\": \{\"line\": {i}, \"character\": {at + len(word)}\}\}"
+            all.push("\{\"range\": {range}, \"severity\": {severity}, \"message\": \"this is {word}\"\}")
+        }
+    }
+    "\{\"jsonrpc\": \"2.0\", \"method\": \"textDocument/publishDiagnostics\", \"params\": \{\"uri\": {document.get("uri").unwrap()}, \"diagnostics\": [{all.join(", ")}]\}\}"
+}
+
+// Plain suggestions with these names.
+pub fn named(names: String[]) -> String { "[" + names.map(|n| "\{\"label\": \"{n}\", \"kind\": 3, \"detail\": \"fn()\"\}").join(", ") + "]" }
+
+impl Fake {
+    // How often it was asked for suggestions since the last time.
+    pub fn times(self) -> Int {
+        var count = 0
+        while let Some(what) = self.asked.try_receive() { if what == "textDocument/completion" { count += 1 } }
+        count
+    }
+}

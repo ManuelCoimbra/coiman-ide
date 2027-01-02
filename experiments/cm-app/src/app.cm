@@ -145,6 +145,8 @@ impl App {
         }
         if ui.shortcut("F3") { self.go(ui, true) }
         if ui.shortcut("Shift+F3") { self.go(ui, false) }
+        if ui.shortcut("F8") { self.go_to_problem(ui, true) }
+        if ui.shortcut("Shift+F8") { self.go_to_problem(ui, false) }
     }
 
     fn go(var self, ui: Ui, forward: Bool) {
@@ -154,6 +156,11 @@ impl App {
             let s = text.state()
             if s.matches > 0 { ui.say("Line {s.line + 1}: {text.lines(s.line, 1)}") }
         }
+    }
+
+    fn go_to_problem(var self, ui: Ui, forward: Bool) {
+        let Some(text) = self.text() else { return }
+        self.tabs[self.shown].view.go_to_problem(ui, text, forward)
     }
 
     pub fn show(var self, var ui: Ui) {
@@ -173,6 +180,12 @@ impl App {
                 if ui.button("Undo", shortcut: "Ctrl+Z").clicked { text.act(Command.Undo) }
                 if ui.button("Redo", shortcut: "Ctrl+Y").clicked { text.act(Command.Redo) }
                 if ui.button("Find", shortcut: "Ctrl+F").clicked { (self.finding, self.start_find) = (true, true) }
+                if ui.button("Suggest", shortcut: "Ctrl+Space").clicked {
+                    text.suggest()
+                    self.tabs[self.shown].view.enter = true
+                }
+                if ui.button("Next problem", shortcut: "F8").clicked { self.go_to_problem(ui, true) }
+                if ui.button("Problem before", shortcut: "Shift+F8").clicked { self.go_to_problem(ui, false) }
             })
             ui.menu("View", |var ui| {
                 if ui.button("Wrap long lines", chosen: self.wraps, shortcut: "Alt+Z").clicked { self.wraps = !self.wraps }
@@ -278,7 +291,7 @@ impl App {
         })
     }
 
-    fn status_line(self, var ui: Ui) {
+    fn status_line(var self, var ui: Ui) {
         ui.horizontal(|var ui| {
             ui.small(if self.status.is_empty() { self.tabs.get(self.shown).map(|t| t.path).unwrap_or("") } else { self.status })
             let Some(text) = self.text() else { return }
@@ -288,6 +301,23 @@ impl App {
                 ui.small("Line {s.line + 1}, column {s.column + 1}")
                 if s.cursors > 1 { ui.small("{s.cursors} cursors") }
                 if s.selected > 0 { ui.small("{s.selected} selected") }
+                let h = text.help()
+                if h.errors + h.warnings > 0 {
+                    let all = [(h.errors, "error"), (h.warnings, "warning")].filter(|c| c.0 > 0).map(|c| if c.0 == 1 { "1 {c.1}" } else { "{c.0} {c.1}s" })
+                    if ui.link(all.join(", ")).clicked {
+                        self.go_to_problem(ui, true)
+                        self.tabs[self.shown].view.enter = true
+                    }
+                }
+                match h.server {
+                    Untrusted => {
+                        let trust = ui.button("Trust this project")
+                        ui.tooltip(trust, "Its language server finds errors and has suggestions, and for that it runs code of the project: {text.about_server()}")
+                        if trust.clicked { text.trust() }
+                    }
+                    None => {}
+                    _ => ui.label(text.about_server(), color: ui.theme.weak, size: ui.theme.small_size, cut: true)
+                }
             })
         })
     }

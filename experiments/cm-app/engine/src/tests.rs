@@ -1,6 +1,9 @@
 //! The functions as C calls them, with what CM would never give too.
 
 use super::*;
+use crate::language::state;
+use coiman_core::language::lsp::{convert, transport};
+use serde_json::{Value, json};
 
 struct Made(*mut Engine);
 
@@ -45,6 +48,7 @@ fn shown(engine: &Made, id: i64, first: i64, count: i64, longest: i64) -> (Strin
         span_count: 0,
         marks: std::ptr::null(),
         mark_count: 0,
+        notes: std::ptr::null(),
     };
     unsafe {
         engine_show(engine.0, id, first, count, longest, &mut out);
@@ -232,6 +236,7 @@ fn rows_of(engine: &Made, id: i64) -> Vec<(i32, i32)> {
         span_count: 0,
         marks: std::ptr::null(),
         mark_count: 0,
+        notes: std::ptr::null(),
     };
     unsafe {
         engine_show(engine.0, id, 0, 1000, 2000, &mut out);
@@ -459,4 +464,343 @@ fn only_changed_lines_are_wrapped_again_and_nothing_is_missed() {
             }
         }
     }
+}
+
+/// A language server that the test plays itself: it reads what the engine asks, and writes the answers.
+struct Fake {
+    got: Receiver<Value>,
+    out: std::net::TcpStream,
+}
+
+const WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+impl Fake {
+    /// Starts one, and turns the servers of the engine on with it.
+    fn new(engine: &Made, capabilities: Value) -> Self {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let command = format!("rust=tcp://{}", listener.local_addr().unwrap());
+        unsafe { engine_serve(engine.0, c("").as_ptr(), c(&command).as_ptr(), false) };
+        let out = listener.accept().unwrap().0;
+        let (tell, got) = channel();
+        let read = out.try_clone().unwrap();
+        std::thread::spawn(move || {
+            let mut read = std::io::BufReader::new(read);
+            while let Ok(Some(message)) = transport::read_message(&mut read) {
+                if tell.send(message).is_err() {
+                    break;
+                }
+            }
+        });
+        let fake = Self { got, out };
+        let start = fake.next("initialize");
+        fake.answer(&start, json!({ "capabilities": capabilities }));
+        fake.next("initialized");
+        fake
+    }
+
+    /// The next message with that method. Those before it are left out.
+    fn next(&self, method: &str) -> Value {
+        loop {
+            let message = self.got.recv_timeout(WAIT).unwrap_or_else(|_| panic!("no {method}"));
+            if message["method"] == method {
+                return message;
+            }
+        }
+    }
+
+    fn write(&self, message: &Value) {
+        use std::io::Write;
+        (&self.out).write_all(&transport::encode(message)).unwrap();
+    }
+
+    fn answer(&self, to: &Value, result: Value) {
+        self.write(&json!({ "jsonrpc": "2.0", "id": to["id"], "result": result }));
+    }
+
+    fn problems(&self, path: &Path, all: Value) {
+        let uri = convert::uri_from_path(path).unwrap();
+        let params = json!({ "uri": uri, "diagnostics": all });
+        self.write(&json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": params }));
+    }
+}
+
+fn helped(engine: &Made, id: i64) -> Helped {
+    let mut out = Helped::default();
+    unsafe { engine_help(engine.0, id, &mut out) };
+    out
+}
+
+/// Waits until what the server says has arrived.
+#[track_caller]
+fn until(engine: &Made, id: i64, what: impl Fn(&Helped) -> bool) -> Helped {
+    let start = std::time::Instant::now();
+    while start.elapsed() < WAIT {
+        unsafe { engine_poll(engine.0) };
+        let now = helped(engine, id);
+        if what(&now) {
+            return now;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("it did not come: {:?}", helped(engine, id));
+}
+
+fn range(line: u32, from: u32, to: u32) -> Value {
+    json!({ "start": { "line": line, "character": from }, "end": { "line": line, "character": to } })
+}
+
+fn names(engine: &Made, id: i64) -> Vec<String> {
+    let all = 0..helped(engine, id).count;
+    all.map(|i| read(unsafe { engine_suggestion(engine.0, id, i) }).split('\t').nth(3).unwrap().to_owned()).collect()
+}
+
+fn all_text(engine: &Made, id: i64) -> String {
+    read(unsafe { engine_lines(engine.0, id, 0, 1000, 1000) })
+}
+
+fn type_in(engine: &Made, id: i64, text: &str) {
+    for letter in text.chars() {
+        unsafe { engine_type(engine.0, id, c(&letter.to_string()).as_ptr()) };
+    }
+}
+
+fn problem(engine: &Made, id: i64, line: i64, byte: i64) -> String {
+    read(unsafe { engine_problem(engine.0, id, line, byte) })
+}
+
+#[test]
+fn problems_stay_at_their_words_until_there_are_new_ones() {
+    let (e, id, path) = open("problems.rs", "fn é() {\n    bad(😀, worse);\n}\n\nlast\n");
+    let fake = Fake::new(&e, json!({ "textDocumentSync": 2 }));
+    assert_eq!(fake.next("textDocument/didOpen")["params"]["textDocument"]["languageId"], "rust");
+    assert_eq!(until(&e, id, |h| h.state == state::READY).errors, 0);
+    // The server counts as UTF-16 does.
+    fake.problems(
+        &path,
+        json!([
+            { "range": range(1, 12, 17), "severity": 1, "message": "worse is unknown\nmore about it" },
+            { "range": range(1, 4, 7), "severity": 2, "message": "bad is not good" },
+            { "range": range(4, 4, 4), "severity": 3, "message": "the end" },
+            { "range": range(0, 0, 2), "severity": 4, "message": "only a hint" },
+        ]),
+    );
+    let h = until(&e, id, |h| h.errors > 0);
+    assert_eq!((h.errors, h.warnings), (1, 1));
+    let marks = |e: &Made| -> Vec<(i32, i32, i32, i32)> {
+        let all = shown(e, id, 0, 10, 2000).2;
+        all.iter().filter(|m| m.kind >= 3).map(|m| (m.row, m.start, m.end, m.kind)).collect()
+    };
+    assert_eq!(marks(&e), [(1, 4, 7, 4), (1, 14, 19, 3), (4, 4, 4, 5)]);
+    assert_eq!(problem(&e, id, 1, 15), "1worse is unknown\nmore about it");
+    assert_eq!(problem(&e, id, 1, 4), "2bad is not good");
+    assert_eq!(problem(&e, id, 1, 10), "");
+    unsafe {
+        // The line tells its worst one behind it, in its last row.
+        let mut out: Shown = std::mem::zeroed();
+        engine_show(e.0, id, 0, 10, 2000, &mut out);
+        let rows = std::slice::from_raw_parts(out.rows, out.row_count as usize);
+        assert_eq!(rows.iter().map(|r| r.note).collect::<Vec<_>>(), [0, 1, 0, 0, 0, 0]);
+        assert_eq!(read(out.notes), "worse is unknown\n");
+        // What is typed before one moves it, and behind it does not make it longer.
+        engine_point(e.0, id, 0, 0, 0);
+        engine_do(e.0, id, command::NEW_LINE, false, 0);
+        engine_point(e.0, id, 2, 4, 0);
+        type_in(&e, id, "x");
+        engine_point(e.0, id, 2, 8, 0);
+        type_in(&e, id, "y");
+        assert_eq!(marks(&e), [(2, 5, 8, 4), (2, 16, 21, 3), (5, 4, 4, 5)]);
+        // In the middle of one it does, and one whose words are deleted is gone.
+        engine_point(e.0, id, 2, 18, 0);
+        type_in(&e, id, "é");
+        engine_point(e.0, id, 2, 4, 0);
+        engine_point(e.0, id, 2, 9, 1);
+        engine_do(e.0, id, command::BACK, false, 0);
+        assert_eq!(marks(&e), [(2, 11, 18, 3), (5, 4, 4, 5)]);
+        // From one to the next, and around.
+        engine_point(e.0, id, 0, 0, 0);
+        let mut at = Vec::new();
+        for forward in [true, true, true, false] {
+            assert!(engine_next_problem(e.0, id, forward));
+            at.push((state(&e, id).line, state(&e, id).byte));
+        }
+        assert_eq!(at, [(2, 11), (5, 4), (2, 11), (5, 4)]);
+        fake.next("textDocument/didChange");
+        fake.problems(&path, json!([]));
+        until(&e, id, |h| h.errors == 0);
+        assert!(marks(&e).is_empty() && !engine_next_problem(e.0, id, true));
+    }
+}
+
+#[test]
+fn problems_that_the_server_tells_when_it_is_asked() {
+    let (e, id, _) = open("pulled.rs", "bad\n");
+    let fake = Fake::new(
+        &e,
+        json!({ "diagnosticProvider": { "interFileDependencies": true, "workspaceDiagnostics": false } }),
+    );
+    let item = json!({ "range": range(0, 0, 3), "message": "no" });
+    fake.answer(&fake.next("textDocument/diagnostic"), json!({ "kind": "full", "items": [item] }));
+    until(&e, id, |h| h.errors == 1);
+    type_in(&e, id, "x");
+    fake.answer(&fake.next("textDocument/diagnostic"), json!({ "kind": "full", "items": [] }));
+    until(&e, id, |h| h.errors == 0);
+}
+
+#[test]
+fn suggestions_fit_what_is_typed_and_bring_their_imports() {
+    let (e, id, path) = open("suggest.rs", "fn main() {\n    \n}\n");
+    let can = json!({ "completionProvider": { "triggerCharacters": [".", ":"], "resolveProvider": true }, "textDocumentSync": 2 });
+    let fake = Fake::new(&e, can);
+    until(&e, id, |h| h.state == state::READY);
+    assert_eq!(read(unsafe { engine_help_text(e.0, id, about::TRIGGERS) }), ".:");
+    unsafe {
+        engine_point(e.0, id, 1, 4, 0);
+        type_in(&e, id, "H");
+        engine_suggest(e.0, id, c("").as_ptr());
+        let first = fake.next("textDocument/completion");
+        assert_eq!(first["params"]["position"], json!({ "line": 1, "character": 5 }));
+        // A second question before the first answer: only that one counts.
+        type_in(&e, id, "a");
+        engine_suggest(e.0, id, c("").as_ptr());
+        let second = fake.next("textDocument/completion");
+        fake.answer(&first, json!([{ "label": "Hag" }]));
+        let map = json!({
+            "label": "HashMap", "kind": 22, "sortText": "2", "labelDetails": { "description": "std::collections" },
+            "textEdit": { "range": range(1, 4, 6), "newText": "HashMap" }, "commitCharacters": [":"],
+        });
+        let all = json!([{ "label": "Hash", "kind": 8, "sortText": "3", "deprecated": true }, map, { "label": "hat", "sortText": "1" }, { "label": "other" }]);
+        fake.answer(&second, json!({ "isIncomplete": false, "items": all }));
+        let h = until(&e, id, |h| h.open && !h.waiting);
+        assert_eq!((h.chosen, h.word, h.empty), (0, 2, false));
+        assert_eq!(names(&e, id), ["hat", "HashMap", "Hash"]);
+        assert_eq!(read(engine_suggestion(e.0, id, 2)), "8\t1\t\tHash\t\t");
+        assert_eq!(read(engine_suggestion(e.0, id, 1)), "22\t0\t\tHashMap\t\tstd::collections");
+        // What somebody chose stays chosen while more is typed.
+        engine_choose(e.0, id, 1);
+        type_in(&e, id, "s");
+        assert_eq!((names(&e, id), helped(&e, id).chosen), (vec!["HashMap".to_owned(), "Hash".to_owned()], 0));
+        // The server tells more about it.
+        let asked = loop {
+            let asked = fake.next("completionItem/resolve");
+            if asked["params"]["label"] == "HashMap" {
+                break asked;
+            }
+        };
+        let mut told = map.clone();
+        told["documentation"] = json!({ "kind": "markdown", "value": "A **map**." });
+        told["detail"] = json!("struct");
+        fake.answer(&asked, told);
+        until(&e, id, |_| !read(engine_help_text(e.0, id, about::CHOSEN)).starts_with("std"));
+        assert_eq!(read(engine_help_text(e.0, id, about::CHOSEN)), "struct\nA **map**.");
+        // `.` is for the text, and `:` takes it.
+        assert!(!engine_accept(e.0, id, c(".").as_ptr()));
+        assert!(engine_accept(e.0, id, c(":").as_ptr()));
+        assert_eq!(all_text(&e, id), "fn main() {\n    HashMap:\n}\n");
+        assert_eq!(state(&e, id).byte, 12);
+        assert!(!helped(&e, id).open && !engine_accept(e.0, id, c("").as_ptr()));
+
+        // One that is taken before the server told more gets its import later, as one step to undo.
+        engine_suggest(e.0, id, c(":").as_ptr());
+        let asked = fake.next("textDocument/completion");
+        assert_eq!(asked["params"]["context"], json!({ "triggerKind": 2, "triggerCharacter": ":" }));
+        let new = json!({ "label": "new()", "insertText": "new(${1:size})$0", "insertTextFormat": 2 });
+        fake.answer(&asked, json!([new]));
+        until(&e, id, |h| h.count == 1);
+        assert!(engine_accept(e.0, id, c("").as_ptr()));
+        assert_eq!(read(engine_selected(e.0, id)), "size");
+        let mut told = new.clone();
+        told["additionalTextEdits"] = json!([{ "range": range(0, 0, 0), "newText": "use x;\n" }]);
+        // Once for the list, and once as it was taken.
+        for _ in 0..2 {
+            let asked = fake.next("completionItem/resolve");
+            assert_eq!(asked["params"]["label"], "new()");
+            fake.answer(&asked, told.clone());
+        }
+        until(&e, id, |_| state(&e, id).line == 2);
+        assert_eq!(all_text(&e, id), "use x;\nfn main() {\n    HashMap:new(size)\n}\n");
+        assert_eq!(read(engine_selected(e.0, id)), "size");
+
+        // The list closes when the cursor leaves the word, and when nothing fits.
+        for leave in [command::LEFT, command::NEW_LINE] {
+            engine_do(e.0, id, command::FINISH, false, 0);
+            type_in(&e, id, " ab");
+            engine_suggest(e.0, id, c("").as_ptr());
+            fake.answer(&fake.next("textDocument/completion"), json!([{ "label": "abc" }]));
+            until(&e, id, |h| h.count == 1);
+            for _ in 0..3 {
+                engine_do(e.0, id, leave, false, 0);
+            }
+            assert!(!helped(&e, id).open);
+        }
+        assert!(engine_save(e.0, id, c("").as_ptr()));
+        let saved = fake.next("textDocument/didSave");
+        assert_eq!(saved["params"]["textDocument"]["uri"], json!(convert::uri_from_path(&path).unwrap()));
+    }
+}
+
+#[test]
+fn without_a_server_the_words_of_the_file_are_suggested() {
+    let (e, id, _) = open("words.hc", "parser parsed parser\n\n");
+    unsafe {
+        engine_point(e.0, id, 1, 0, 0);
+        type_in(&e, id, "pars");
+        assert_eq!((helped(&e, id).state, helped(&e, id).word), (state::NONE, 4));
+        engine_suggest(e.0, id, c("").as_ptr());
+        until(&e, id, |h| h.count == 2);
+        assert_eq!(names(&e, id), ["parser", "parsed"]);
+        engine_choose(e.0, id, 1);
+        assert!(engine_accept(e.0, id, c("").as_ptr()));
+        assert_eq!(all_text(&e, id), "parser parsed parser\nparsed\n");
+        engine_suggest(e.0, id, c("").as_ptr());
+        engine_dismiss(e.0, id);
+        // What was asked for before it was closed does not open it again.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!until(&e, id, |_| true).open);
+        engine_help(std::ptr::null_mut(), id, &mut Helped::default());
+        engine_choose(e.0, 99, -1);
+        assert_eq!(read(engine_suggestion(e.0, id, -1)), "");
+        assert_eq!(read(engine_help_text(e.0, id, 77)), "");
+    }
+}
+
+#[test]
+fn a_server_that_is_gone_is_started_again_and_then_not_any_more() {
+    let (e, id, path) = open("gone.rs", "bad\n");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let command = format!("rust=tcp://{}", listener.local_addr().unwrap());
+    unsafe { engine_serve(e.0, c("").as_ptr(), c(&command).as_ptr(), false) };
+    for i in 0..3 {
+        use std::io::Write;
+        let mut read = std::io::BufReader::new(listener.accept().unwrap().0);
+        let start = transport::read_message(&mut read).unwrap().unwrap();
+        let answer = json!({ "jsonrpc": "2.0", "id": start["id"], "result": { "capabilities": {} } });
+        read.get_mut().write_all(&transport::encode(&answer)).unwrap();
+        let uri = convert::uri_from_path(&path).unwrap();
+        let params = json!({ "uri": uri, "diagnostics": [{ "range": range(0, 0, 3), "message": format!("no {i}") }] });
+        // The text is there before its problems are told.
+        while transport::read_message(&mut read).unwrap().unwrap()["method"] != "textDocument/didOpen" {}
+        let told = json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": params });
+        read.get_mut().write_all(&transport::encode(&told)).unwrap();
+        until(&e, id, |_| problem(&e, id, 0, 1) == format!("1no {i}"));
+    }
+    let h = until(&e, id, |h| h.state == state::STOPPED);
+    assert!(read(unsafe { engine_help_text(e.0, id, about::SERVER) }).contains("stopped"));
+    until(&e, id, |h| h.errors == 0);
+    assert!(!h.open);
+}
+
+#[test]
+fn old_requests_for_words_do_not_hold_up_the_new_one() {
+    let (e, id, _) = open("many_words.xyz", &"alpha beta gamma delta epsilon zeta\n".repeat(60_000));
+    let start = std::time::Instant::now();
+    unsafe { engine_suggest(e.0, id, c("").as_ptr()) };
+    until(&e, id, |h| !h.waiting);
+    let one = start.elapsed();
+    let start = std::time::Instant::now();
+    type_in(&e, id, "al");
+    for _ in 0..200 {
+        unsafe { engine_suggest(e.0, id, c("").as_ptr()) };
+    }
+    until(&e, id, |h| h.count > 0 && !h.waiting);
+    assert!(start.elapsed() < one * 40, "{:?} for 200, {one:?} for one", start.elapsed());
 }

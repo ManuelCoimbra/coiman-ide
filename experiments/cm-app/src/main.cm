@@ -19,6 +19,8 @@ if env.os() == "android" && !file_exists("hello.rs") {
     let _ = write_file("hello.py", "def hello(name):\n    \"\"\"Says hello.\"\"\"\n    print(f\"Hello, \{name\}!\")\n\nhello(\"Coiman\")\n" + "# A longer file, to scroll in.\nnumbers = [1, 2, 3]\n\n".repeat(60))
 }
 let engine = Engine.new()
+// What `--once` measures is the editor alone.
+if !once { engine.serve(given.get(0).unwrap_or(".")) }
 var app = new_app(engine, given.get(0).unwrap_or("."))
 for file in given.slice(min(1, given.len()), given.len()) { app.open(file) }
 let page = |var ui: Ui| {

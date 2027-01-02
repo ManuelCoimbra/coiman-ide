@@ -2,10 +2,12 @@
 // A row is a line, or a piece of one that is wrapped; what is folded has none.
 
 import std.env
-import std.gui.{Colored, Rect, Response, Typing, Ui, fade, rect}
+import std.gui.{Color, Colored, Rect, Response, Typing, Ui, fade, rect}
 import std.math.{clamp, floor, max, min}
+import std.time
 import std.window.{Cursor, Modifiers}
 import engine.{Click, Colors, Command, Fold, Row, State, Text}
+import suggest.{Suggest, after, new_suggest, take_key, worry_color}
 
 // How many lines a screen reader gets at once. In a longer text it is the part around the cursor.
 const TOLD = 2000
@@ -32,10 +34,14 @@ pub struct View {
     folded: Int,
     // Ctrl+K was typed, and the next key says what it is for.
     chord: Bool,
+    suggest: Suggest,
+    // The problems that the pointer is on, and since when, and the place and version of the text whose problems a key asked for.
+    rest: (String, Int),
+    told_at: Option<(Int, Int, Int)>,
 }
 
 // What is in the window: where the first row of the text is, which is above the window when it is scrolled, and the rows.
-struct Seen { top: Float, first: Int, rows: Row[] }
+struct Seen { top: Float, first: Int, rows: Row[], cursor: Option<Rect> }
 
 // Where the text is in the window, and how large its letters are.
 struct Place { left: Float, top: Float, letter: Float, height: Float, rows: Int }
@@ -66,7 +72,7 @@ struct Told { text: String, first: Int, starts: Int[], version: Int }
 pub fn new_view() -> View {
     View {
         line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false, focused: false, enter: false, told: Told { text: "", first: 0, starts: [], version: -1 }, columns: 0,
-        first: (0, 0), first_row: 0, folded: 0, chord: false,
+        first: (0, 0), first_row: 0, folded: 0, chord: false, suggest: new_suggest(), rest: ("", 0), told_at: None,
     }
 }
 
@@ -96,6 +102,17 @@ fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
         _ => return None
     }
     Some(what)
+}
+
+// A wavy line below words.
+fn wave(var ui: Ui, from: Float, to: Float, y: Float, color: Color) {
+    var points: (Float, Float)[] = []
+    var x = from
+    while x <= to + 0.5 {
+        points.push((x, if len(points) % 2 == 0 { y - 1.0 } else { y + 1.0 }))
+        x += 2.0
+    }
+    if len(points) > 1 { ui.paint_lines(points, color) }
 }
 
 fn is_inside(bytes: UInt8[], i: Int) -> Bool { i < len(bytes) && bytes[i] & 0xC0 == 0x80 }
@@ -151,12 +168,19 @@ impl View {
     }
 
     fn take_keys(var self, var ui: Ui, text: Text, events: Typing[]) {
+        var typed = ""
         for e in events {
             match e {
                 // CM up to 0.24.13 writes the letter of Alt+Z too on Linux. On macOS that key is for letters.
-                Text(what) => if !ui.modifiers().alt || env.os() == "macos" { text.type_text(what) }
+                Text(what) => if !ui.modifiers().alt || env.os() == "macos" {
+                    // A character can take the suggestion that is chosen.
+                    if text.help().count == 0 || !text.accept(what) { text.type_text(what) }
+                    typed = what
+                }
                 Pasted(what) => text.paste(what)
                 Key(name, m) => {
+                    if name == "Escape" { self.told_at = None }
+                    if take_key(text, name, m) { continue }
                     if m.command && name == "K" && !self.chord {
                         self.chord = true
                         continue
@@ -174,6 +198,18 @@ impl View {
                 }
             }
         }
+        if !typed.is_empty() { after(text, typed) }
+    }
+
+    // Goes to the next problem, or the one before, and shows what it is.
+    pub fn go_to_problem(var self, ui: Ui, text: Text, forward: Bool) {
+        if !text.next_problem(forward) {
+            ui.say("There are no problems")
+            return
+        }
+        let s = text.state()
+        (self.reveal, self.told_at) = (true, Some((s.line, s.byte, s.version)))
+        for p in text.problems_at(s.line, s.byte) { ui.say("Line {s.line + 1}: {p.text}") }
     }
 
     // Shows the text in all the room that is left. With `wraps` no line is wider than that.
@@ -186,9 +222,59 @@ impl View {
         let room = rect(all.x + gutter, all.y, max(all.w - gutter, 0.0), all.h)
         let columns = if wraps { max(Int((room.w - ui.theme.bar) / letter) - 1, 20) } else { 0 }
         text.wrap(columns)
-        var seen = Seen { top: 0.0, first: 0, rows: [] }
+        var seen = Seen { top: 0.0, first: 0, rows: [], cursor: None }
         ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { seen = self.lines(var ui, text, colors, room, letter, height, name, columns) }, sideways: !wraps))
         self.numbers(var ui, text, seen, colors, room, all, letter, height)
+        // The list belongs to the cursor, so it goes when that is not in sight, or the keyboard goes elsewhere. A click in the list takes
+        // the keyboard, and the text gets it back.
+        let over = text.help().open && self.suggest.is_over(ui)
+        if over && !self.focused { self.enter = true }
+        if let Some(cursor) = seen.cursor && (self.focused || over) && room.contains(cursor.x, cursor.y + height / 2.0) {
+            if self.suggest.show(var ui, text, colors, cursor) { self.enter = true }
+            self.tell_problem(var ui, text, colors, cursor)
+        } else if !self.enter && !self.focused && text.help().open {
+            text.dismiss()
+        }
+    }
+
+    // What the problem is that a key went to, until the cursor moves or Escape.
+    fn tell_problem(var self, var ui: Ui, text: Text, colors: Colors, cursor: Rect) {
+        let Some(at) = self.told_at else { return }
+        let s = text.state()
+        if at != (s.line, s.byte, s.version) || text.help().count > 0 {
+            self.told_at = None
+            return
+        }
+        let all = text.problems_at(s.line, s.byte)
+        let wide = min(ui.size().0 - 16.0, 460.0)
+        let tall = all.fold(18.0, |sum, p| sum + ui.measure(p.text, room: wide - 18.0).1 + ui.theme.gap_y)
+        let y = if cursor.bottom() + 2.0 + tall > ui.size().1 { cursor.y - tall - 2.0 } else { cursor.bottom() + 2.0 }
+        ui.above("problem", clamp(cursor.x, 4.0, max(ui.size().0 - wide - 4.0, 4.0)), y, |var ui| {
+            ui.framed(|var ui| { for p in all { ui.label(p.text, color: worry_color(p.worry)) } }, fill: colors.side, border: colors.line)
+        }, width: wide)
+    }
+
+    // Tells the problems where the pointer rests.
+    fn hover(var self, var ui: Ui, text: Text, r: Response, place: Place) {
+        let Some((x, y)) = ui.pointer() else { return }
+        if !r.hovered || ui.pointer_down() || ui.is_touch() || text.help().count > 0 {
+            self.rest = ("", 0)
+            return
+        }
+        let (line, byte) = place.at(var ui, text, x, y)
+        // Right of the text there is nothing.
+        let shown = text.show(place.row(y), 1)
+        let end = place.x(shown.rows[0]) + ui.x_of(shown.lines[0], len(shown.lines[0]), code: true) + place.letter
+        let all = if x < end { text.problems_at(line, byte) } else { [] }
+        let what = "{line} " + all.map(|p| p.text).join("\n")
+        if what != self.rest.0 { self.rest = (what, time.ticks()) }
+        if all.is_empty() { return }
+        let waited = Float(time.ticks() - self.rest.1) / 1.0e9
+        if waited < 0.35 {
+            ui.again(0.36 - waited)
+            return
+        }
+        ui.tooltip_with(r, |var ui| { for p in all { ui.label(p.text, color: worry_color(p.worry)) } })
     }
 
     fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float, name: String, columns: Int) -> Seen {
@@ -218,7 +304,7 @@ impl View {
         }
         // What is behind the letters, the letters, and the cursors above them.
         for m in shown.marks {
-            let back = match m.kind { Selected => colors.selected, Match => fade(colors.found, 0.4), Cursor => continue }
+            let back = match m.kind { Selected => colors.selected, Match => fade(colors.found, 0.4), _ => continue }
             let x = place.x(shown.rows[m.row])
             for (left, right) in ui.parts_of(shown.lines[m.row], m.start, m.end, code: true) { ui.paint_rect(rect(x + left, y(m.row), right - left, height), back) }
             if m.more { ui.paint_rect(rect(x + ui.x_of(shown.lines[m.row], m.end, code: true), y(m.row), letter, height), back) }
@@ -237,10 +323,18 @@ impl View {
             widths.push(w)
             if columns == 0 { self.wide = max(self.wide, w) }
             if row.folded && row.last { self.folded_box(var ui, text, colors, row.line, rect(x + w + letter * 0.5, y(i) + 2.0, letter * 2.0, height - 4.0)) }
+            if let Some(p) = row.problem { ui.paint_text(x + w + letter * 3.0, y(i), p.text, color: fade(worry_color(p.worry), 0.8), code: true) }
         }
+        var cursor: Option<Rect> = None
         for m in shown.marks {
+            if let Problem(worry) = m.kind {
+                let x = place.x(shown.rows[m.row])
+                let parts = if m.start == m.end { [(ui.x_of(shown.lines[m.row], m.start, code: true), ui.x_of(shown.lines[m.row], m.start, code: true) + letter)] } else { ui.parts_of(shown.lines[m.row], m.start, m.end, code: true) }
+                for (left, right) in parts { wave(var ui, max(x + left, room.x), min(x + right, room.right()), y(m.row + 1) - 2.0, worry_color(worry)) }
+            }
             let Cursor = m.kind else { continue }
             let x = place.x(shown.rows[m.row]) + ui.x_of(shown.lines[m.row], m.start, code: true)
+            if first + m.row == state.row { cursor = Some(rect(x, y(m.row), 1.5, height)) }
             if typed.focused { ui.paint_rect(rect(x - 0.5, y(m.row), 1.5, height), colors.accent) }
             if first + m.row == state.row && !typed.composing.is_empty() {
                 let w = ui.measure(typed.composing, code: true).0
@@ -261,11 +355,12 @@ impl View {
             }
             ui.describe_text(r, name, self.told.text, self.told.place(state.anchor_line, state.anchor_byte), self.told.place(state.line, state.byte), seen)
         }
+        self.hover(var ui, text, r, place)
         self.stay(var ui, text, state, columns, place, room)
         self.follow(var ui, text, state, place)
         let now = shown.rows[0]
         if text.state().folded == state.folded { (self.first, self.first_row, self.folded, self.columns) = ((now.line, now.start), first, state.folded, columns) }
-        Seen { top, first, rows: shown.rows }
+        Seen { top, first, rows: shown.rows, cursor }
     }
 
     // What stands for the lines that are folded. A click opens them.

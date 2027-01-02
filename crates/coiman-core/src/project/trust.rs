@@ -62,7 +62,8 @@ pub(crate) fn normalize(path: &Path) -> PathBuf {
 
 fn covered(list: &[PathBuf], path: &Path) -> bool {
     let path = normalize(path);
-    list.iter().any(|t| path.starts_with(normalize(t)))
+    // Every path starts with an empty one.
+    list.iter().filter(|t| !t.as_os_str().is_empty()).any(|t| path.starts_with(normalize(t)))
 }
 
 /// Toolchain sources and downloaded crates, opened through go to definition.
@@ -102,6 +103,7 @@ fn save(list: &[PathBuf]) -> Result<(), String> {
 
 /// Trusts a folder and everything under it, and remembers that.
 pub fn trust(folder: &Path) -> Result<(), String> {
+    let folder = &std::path::absolute(folder).map_err(|e| e.to_string())?;
     let mut guard = TRUSTED.write().unwrap_or_else(|e| e.into_inner());
     let list = guard.get_or_insert_with(Vec::new);
     if !covered(list, folder) {
@@ -153,6 +155,7 @@ mod tests {
         // `..` can't climb out of a trusted folder.
         assert!(!covered(&list, &a.join("..").join("ab")));
         assert!(!covered(&[], &a));
+        assert!(!covered(&[PathBuf::new()], &a), "an empty entry covers nothing");
         let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -4,13 +4,14 @@ The other way round from the other experiments: here CM is the program, and call
 It is the trial of [DEC-030](../../docs/cm-integration/DECISIONS.md#dec-030-cm-as-the-program-rust-as-its-engine), and the plan that it belongs to is
 [CM_APP_PLAN.md](../../docs/cm-integration/CM_APP_PLAN.md). Coiman does not use it.
 
-It is a small editor: a list of files, tabs, a text with colors and line numbers, several cursors, wrapped and folded lines, undo, search, saving, and questions about what is not saved.
+It is a small editor: a list of files, tabs, a text with colors and line numbers, several cursors, wrapped and folded lines, errors and suggestions of
+language servers, undo, search, saving, and questions about what is not saved.
 
 | Part | Language | Lines, without tests |
 |---|---|---|
-| Window, tabs, search row, drawing the text, keys and pointer: `src/app.cm`, `view.cm`, `main.cm` | CM | 750 |
-| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 228 |
-| The engine: `engine/src/lib.rs` and `rows.rs`, on top of `coiman-core` with its buffer, grammars, search and safe saving | Rust | 1,325 |
+| Window, tabs, search row, drawing the text, keys and pointer, suggestions: `src/app.cm`, `view.cm`, `suggest.cm`, `main.cm` | CM | 1,094 |
+| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 361 |
+| The engine: `engine/src/lib.rs`, `rows.rs` and `language.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers and safe saving | Rust | 2,574 |
 
 ## Trying it
 
@@ -27,9 +28,9 @@ build/bench some/file.rs        # how long keys take
 
 ## How the two talk
 
-- The engine is a library with 21 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
+- The engine is a library with 32 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
 - For each picture CM asks for the rows that can be seen, which are lines or pieces of wrapped ones, and gets their text, colors and marks in one call. The text itself never leaves Rust as a whole. Only a screen reader gets more: 2,000 lines around the cursor.
-- Syntax trees are made in a thread of the engine, and what can be folded is found in another one. They wake the window when something is ready (`gui.wake`).
+- Syntax trees are made in a thread of the engine, what can be folded is found in another one, and a third one talks to the language servers. They wake the window when something is ready (`gui.wake`).
 - A panic in Rust becomes an error that the status line shows. Numbers and places that do not exist do nothing.
 - Only `src/engine.cm` knows pointers.
 
@@ -45,6 +46,22 @@ The rules are those of Coiman's editor, and its tests for them have counterparts
 - A screen reader has the folded lines too. It is told how many lines were folded or opened.
 
 Coiman counts the rows of the whole text again after each change. Here only the lines that changed are wrapped again, and a test changes texts 1,600 times and compares with counting all.
+
+## Errors and suggestions
+
+They come from the language servers that Coiman uses, with its client and its rules. The rules that were in Coiman's window are in `coiman-core` now
+(`language/lsp/suggest.rs`), so both use the same ones.
+
+- Errors, warnings and remarks have a wavy line below them, and the worst of a line is told behind it. The pointer shows all of it, and so do F8 and Shift+F8, which go to the next one
+  and the one before. The line at the bottom counts them. They move with the text until the server tells new ones.
+- Suggestions come while one types, and with Ctrl+Space. The arrows and pages choose, Enter and Tab take one, a click too, and Escape closes the list. Beside it is what the server says
+  about the one that is chosen. What fits is found again for each letter, without asking the server again unless it said that there is more.
+- Without a server the words of the file are suggested, from the third letter on.
+- A server runs code of the project, so it starts only in folders that somebody trusts. The button for that is at the bottom, and the list of folders is Coiman's.
+- A screen reader is told the problem that F8 goes to, and each suggestion that is chosen.
+- It was used with the real rust-analyzer. The tests play the server themselves: `engine/src/tests.rs`, and `src/fake.cm` for those in CM.
+- Left: what stands below the pointer, the parameters of a call, quick fixes, a list of all problems, problems of files that are not open, names of files in texts, and
+  suggestions for HTML and CSS without a server.
 
 ## With a screen reader
 
@@ -67,15 +84,20 @@ Time from a key to the finished list of what to draw, in milliseconds, 1,000 tim
 |---|---|---|---|
 | Open | 20 | 21 | 76 |
 | Until the colors are there, in a thread | 47 | 549 | no colors: too large for Coiman too |
-| A letter: median, 99 of 100 stay below, longest | 0.5, 0.7, 0.9 | 0.8, 1.0, 1.3 | 1.8, 2.1, 3.9 |
+| A letter: median, 99 of 100 stay below, longest | 0.7, 0.9, 1.0 | 1.0, 1.6, 1.8 | 1.5, 1.8, 3.6 |
 | Of that, changing the text, in Rust | 0.01 | 0.05 | 1.6 |
 | A new line | 0.3, 0.6, 0.9 | 0.5, 0.9, 1.1 | 1.8, 2.1, 2.7 |
 | A line down | 0.3, 0.4, 0.6 | 0.4, 0.5, 17 | 0.4, 0.4, 0.6 |
 | A page up | 0.2, 0.6, 16 | 0.6, 0.8, 1.0 | 0.4, 0.4, 0.6 |
-| With wrapped lines, a letter | 0.4, 0.6, 0.6 | 0.5, 0.7, 0.8 | 1.9, 2.9, 3.7 |
+| With wrapped lines, a letter | 0.5, 0.9, 1.8 | 0.6, 0.9, 1.1 | 1.5, 2.9, 6.5 |
 | With wrapped lines, a new line | 0.3, 0.5, 1.2 | 0.7, 0.9, 16 | 2.6, 3.0, 5.0 |
-| Wrapped and all folded that can be, a letter | 0.9, 1.2, 1.4 | 0.8, 1.3, 1.5 | nothing can be folded without colors |
+| Wrapped and all folded that can be, a letter | 1.1, 1.7, 2.1 | 1.1, 1.9, 8.0 | nothing can be folded without colors |
 | Wrapped and all folded that can be, a new line | 0.3, 0.8, 1.5 | 1.4, 1.8, 17 | |
+| With a server, 900 problems and a list of 5,000 suggestions, a letter | 1.8, 3.5, 4.6 | 1.4, 3.3, 5.5 | no server: too large for Coiman too |
+| The same, a key down in the list | 0.8, 1.4, 1.5 | 0.8, 1.5, 4.6 | |
+
+The rows with a letter or with a server are from 2027-01-02, with errors and suggestions in the program; the others are from the day before. With the long list a few letters
+of 1,000 took more than 4 ms: for the first ones of a word most of the 5,000 have to be looked at. After that only those that fitted before are.
 
 Single pictures, one of 1,000, took 10 to 60 ms in some runs, for two reasons. The first time that a letter needs another font, here `├`, that font is loaded: 12 to 20 ms,
 once. And the first picture after a new syntax tree has to find the colors again. That is code of `coiman-core`, so Coiman has it too.
@@ -129,7 +151,7 @@ The engine must not be built as an `rlib` besides the other two kinds. Cargo the
 - Nobody compared it with Coiman's own window in the same way. Coiman's start in BASELINE.md, 78 to 88 ms until the first picture, was measured differently.
 - Nobody used it on a real Windows, Mac or phone yet: see [the other systems](#the-other-systems).
 - Screen readers can read it on Linux and Windows only. Coiman has that from egui on macOS too.
-- Missing against Coiman's editor: the map at the side, suggestions, errors in the text, text from right to left as Coiman lays it out, and much more.
+- Missing against Coiman's editor: the map at the side, [parts of what servers can do](#errors-and-suggestions), text from right to left as Coiman lays it out, and much more.
 - Rows are cut after 2,000 bytes on the screen. Without wrapping that is the line.
 
 ## What CM should get
@@ -137,4 +159,5 @@ The engine must not be built as an `rlib` besides the other two kinds. Cargo the
 - On Linux, Alt and a letter wrote that letter too. The fix is on CM's development branch, and until it is released `view.cm` leaves such letters out.
 - It did not ask the linker to leave out what is never called. As one file the program had 113 MB instead of 27.6. CM does that since 0.24.13 (D-135).
 - There is no way to say that a library is beside the program. `build.sh` does that too.
+- While a thread waits in `Listener.accept`, `Listener.port` waits too, maybe for ever.
 - `cm build` cannot build the library in Rust. It has to be built first.

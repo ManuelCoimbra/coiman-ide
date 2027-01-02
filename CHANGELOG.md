@@ -21,6 +21,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Suggestions of several lines**, such as `match` behind a value in Rust, go as far in as the line that they are written in. In files with Windows line ends the cursor
+  is at the right place after them.
 - **The end of a list in a pinned side bar is no longer under the bottom bar** (Extensions, and the others; the Agents panel too). The list took the
   margins around it for room of its own. [#3](https://github.com/ManuelCoimbra/coiman-ide/issues/3)
 - **Run, and tests, in a Maven project whose `pom.xml` says its Java only as `maven.compiler.release`, or not at all.** Older Mavens, such as the one on Android, took it

@@ -4,6 +4,7 @@
 import std.c
 import std.gui
 import std.gui.{Color}
+import std.math.{min}
 
 @extern("C")
 struct Handle
@@ -15,10 +16,15 @@ struct CSpan { row: Int32, start: Int32, end: Int32, color: UInt32 }
 struct CMark { row: Int32, start: Int32, end: Int32, kind: Int32, more: Bool }
 
 @repr(C)
-struct CRow { line: Int32, start: Int32, hang: Int32, fold: Int32, first: Bool, last: Bool }
+struct CRow { line: Int32, start: Int32, hang: Int32, fold: Int32, note: Int32, first: Bool, last: Bool }
 
 @repr(C)
-struct CShown { text: *UInt8, rows: *CRow, row_count: Int, spans: *CSpan, span_count: Int, marks: *CMark, mark_count: Int }
+struct CShown { text: *UInt8, rows: *CRow, row_count: Int, spans: *CSpan, span_count: Int, marks: *CMark, mark_count: Int, notes: *UInt8 }
+
+@repr(C)
+struct CHelp {
+    state: Int32, prose: Bool, errors: Int, warnings: Int, open: Bool, waiting: Bool, empty: Bool, incomplete: Bool, count: Int, chosen: Int, word: Int,
+}
 
 // What there is to know about a text, as `State` in Rust. Lines start at 0, and `byte` is the place in the line.
 @repr(C)
@@ -83,6 +89,28 @@ fn engine_fold(engine: *Handle, id: Int, what: Int32, line: Int)
 @extern("C")
 fn engine_row(engine: *Handle, id: Int, line: Int, byte: Int) -> Int
 @extern("C")
+fn engine_serve(engine: *Handle, folder: String, commands: String, guard: Bool)
+@extern("C")
+fn engine_trust(engine: *Handle, id: Int)
+@extern("C")
+fn engine_help(engine: *Handle, id: Int, out: *CHelp)
+@extern("C")
+fn engine_help_text(engine: *Handle, id: Int, what: Int32) -> String
+@extern("C")
+fn engine_problem(engine: *Handle, id: Int, line: Int, byte: Int) -> String
+@extern("C")
+fn engine_next_problem(engine: *Handle, id: Int, forward: Bool) -> Bool
+@extern("C")
+fn engine_suggest(engine: *Handle, id: Int, trigger: String)
+@extern("C")
+fn engine_suggestion(engine: *Handle, id: Int, i: Int) -> String
+@extern("C")
+fn engine_choose(engine: *Handle, id: Int, i: Int)
+@extern("C")
+fn engine_accept(engine: *Handle, id: Int, commit: String) -> Bool
+@extern("C")
+fn engine_dismiss(engine: *Handle, id: Int)
+@extern("C")
 fn engine_selected(engine: *Handle, id: Int) -> String
 @extern("C")
 fn engine_find(engine: *Handle, id: Int, text: String, match_case: Bool, regex: Bool) -> Int
@@ -105,11 +133,40 @@ pub enum Click { Put, Extend, Add, Word, Line }
 // What is folded or opened: the innermost part around the cursor, all, or the part that starts in a line.
 pub enum Fold { Fold, Unfold, Toggle, All, None, Line(Int) }
 
-pub enum MarkKind { Selected, Cursor, Match }
+pub enum MarkKind { Selected, Cursor, Match, Problem(Worry) }
+
+// How bad a problem is.
+pub enum Worry { Error, Warning, Hint }
 
 // A line, or a piece of one that is wrapped: it starts at the byte `start` of the line, below `hang` empty columns. `first` and `last`
-// say whether it starts and ends the line. Something can be folded at the line, or is.
-pub struct Row { pub line: Int, pub start: Int, pub hang: Int, pub folds: Bool, pub folded: Bool, pub first: Bool, pub last: Bool }
+// say whether it starts and ends the line. Something can be folded at the line, or is. `problem` is the worst one that starts in the
+// line, if this is its last row.
+pub struct Row {
+    pub line: Int, pub start: Int, pub hang: Int, pub folds: Bool, pub folded: Bool, pub first: Bool, pub last: Bool, pub problem: Option<Problem>,
+}
+
+pub struct Problem { pub worry: Worry, pub text: String }
+
+// The language server of a text: there is none, it starts, it is there, it may not start as nobody trusts the folder, it is not
+// installed, or it stopped.
+pub enum Server { None, Starting, Ready, Untrusted, Missing, Stopped }
+
+// What the server has to say about a text. Of the suggestions: whether the list is open, which it is too while an answer is `waiting`,
+// whether there is none yet, whether there can be others once more is typed, how many fit, and which is chosen.
+// `word` is how many letters the word has before the cursor, and `prose` tells a text that is no code.
+pub struct Help {
+    pub server: Server, pub prose: Bool, pub errors: Int, pub warnings: Int, pub open: Bool, pub waiting: Bool, pub empty: Bool, pub incomplete: Bool, pub count: Int,
+    pub chosen: Int, pub word: Int,
+}
+
+// `kind` is the number that the protocol has for it. `color` is there if it is for one, `takes` what stands behind the name, and
+// `gives` at the end of the row.
+pub struct Suggestion { pub kind: Int, pub deprecated: Bool, pub color: Option<Color>, pub name: String, pub takes: String, pub gives: String }
+
+impl Suggestion {
+    // All of it, for somebody who listens.
+    pub fn words(self) -> String { [self.name, self.takes, self.gives, if self.deprecated { "deprecated" } else { "" }].filter(|w| !w.is_empty()).join(" ") }
+}
 
 // Parts of a row. Rows count from the first one that is shown.
 pub struct Span { pub row: Int, pub start: Int, pub end: Int, pub color: Color }
@@ -147,6 +204,10 @@ impl Engine {
         let id = engine_open(self.handle, path)
         if id < 0 { Err(engine_error(self.handle)) } else { Ok(Text { engine: self.handle, id }) }
     }
+
+    // Turns the language servers on for the files in a folder. `commands` has a line like `rust=tcp://127.0.0.1:9000` for each that is not
+    // where it usually is. With `guard` they only start in folders that somebody trusts, as they run code of the project.
+    pub fn serve(self, folder: String, commands: String = "", guard: Bool = true) { engine_serve(self.handle, folder, commands, guard) }
 
     // Takes the syntax trees that are ready, and says whether there were any.
     pub fn poll(self) -> Bool { engine_poll(self.handle) }
@@ -199,6 +260,62 @@ impl Text {
 
     pub fn next(self, forward: Bool = true) { engine_next(self.engine, self.id, forward) }
 
+    pub fn help(self) -> Help {
+        let out: *CHelp = c.alloc()
+        engine_help(self.engine, self.id, out)
+        let h = out[0]
+        c.free(out)
+        let server = match h.state { 1 => Server.Starting, 2 => Server.Ready, 3 => Server.Untrusted, 4 => Server.Missing, 5 => Server.Stopped, _ => Server.None }
+        Help {
+            server, prose: h.prose, errors: h.errors, warnings: h.warnings, open: h.open, waiting: h.waiting, empty: h.empty, incomplete: h.incomplete, count: h.count,
+            chosen: h.chosen, word: h.word,
+        }
+    }
+
+    // What the server does, why there is none, or the folder that nobody trusts yet.
+    pub fn about_server(self) -> String { engine_help_text(self.engine, self.id, 0) }
+    // Lets the server of its project start, now and the next time.
+    pub fn trust(self) { engine_trust(self.engine, self.id) }
+
+    // The problems at a place, the worst first.
+    pub fn problems_at(self, line: Int, byte: Int) -> Problem[] {
+        let all = engine_problem(self.engine, self.id, line, byte)
+        if all.is_empty() { return [] }
+        all.split("\u{1}").map(|p| Problem { worry: worry(p.slice(0, 1).to_int().unwrap_or(1)), text: p.slice(1, len(p)) })
+    }
+
+    // Puts the cursor at the next problem. Says whether there is any.
+    pub fn next_problem(self, forward: Bool = true) -> Bool { engine_next_problem(self.engine, self.id, forward) }
+
+    // The characters after which the server has suggestions.
+    pub fn triggers(self) -> String { engine_help_text(self.engine, self.id, 1) }
+
+    // Asks for suggestions at the cursor, which come later. `trigger` is what was typed, if it is one of `triggers`.
+    pub fn suggest(self, trigger: String = "") { engine_suggest(self.engine, self.id, trigger) }
+
+    pub fn suggestion(self, i: Int) -> Suggestion {
+        let all = engine_suggestion(self.engine, self.id, i).split("\t")
+        let at = |i: Int| all.get(i).unwrap_or("")
+        let color: Option<Color> = if at(2).is_empty() { None } else { Some(gui.rgb(hex(at(2), 1), hex(at(2), 3), hex(at(2), 5))) }
+        Suggestion { kind: at(0).to_int().unwrap_or(0), deprecated: at(1) == "1", color, name: at(3), takes: at(4), gives: at(5) }
+    }
+
+    // More about the suggestion that is chosen: its type, and its documentation.
+    pub fn about_suggestion(self) -> (String, String) {
+        let all = engine_help_text(self.engine, self.id, 2)
+        let end = all.find("\n").unwrap_or(len(all))
+        (all.slice(0, end), all.slice(min(end + 1, len(all)), len(all)))
+    }
+
+    pub fn choose(self, i: Int) { engine_choose(self.engine, self.id, i) }
+
+    // Writes the suggestion that is chosen. With `commit`, which was typed, only if that takes it, and with that behind it. Says
+    // whether it did.
+    pub fn accept(self, commit: String = "") -> Bool { engine_accept(self.engine, self.id, commit) }
+
+    // Closes the list of suggestions.
+    pub fn dismiss(self) { engine_dismiss(self.engine, self.id) }
+
     // Only the text of `count` lines, for a screen reader.
     pub fn lines(self, first: Int, count: Int, longest: Int = 2000) -> String { engine_lines(self.engine, self.id, first, count, longest) }
 
@@ -211,13 +328,29 @@ impl Text {
         let spans = s.spans.read(s.span_count).map(|p| Span { row: Int(p.row), start: Int(p.start), end: Int(p.end), color: p.color })
         let marks = s.marks.read(s.mark_count).map(|m| Mark {
             row: Int(m.row), start: Int(m.start), end: Int(m.end), more: m.more,
-            kind: if m.kind == 0 { MarkKind.Selected } else if m.kind == 1 { MarkKind.Cursor } else { MarkKind.Match },
+            kind: match m.kind { 0 => MarkKind.Selected, 1 => MarkKind.Cursor, 2 => MarkKind.Match, n => MarkKind.Problem(worry(Int(n) - 2)) },
         })
+        let notes = c.text(s.notes).split("\n")
+        var next = 0
+        let note = |kind: Int| -> Option<Problem> {
+            if kind == 0 { return None }
+            next += 1
+            Some(Problem { worry: worry(kind), text: notes[next - 1] })
+        }
         let rows = s.rows.read(s.row_count).map(|r| Row {
             line: Int(r.line), start: Int(r.start), hang: Int(r.hang), folds: r.fold > 0, folded: r.fold == 2, first: r.first, last: r.last,
+            problem: note(Int(r.note)),
         })
         Shown { first, rows, lines: c.text(s.text).split("\n"), spans, marks }
     }
+}
+
+fn worry(number: Int) -> Worry { if number == 1 { Worry.Error } else if number == 2 { Worry.Warning } else { Worry.Hint } }
+
+// Two digits of a color like `#a0b1c2`.
+fn hex(text: String, at: Int) -> Int {
+    let digit = |i: Int| "0123456789abcdef".find(text.slice(i, i + 1)).unwrap_or(0)
+    digit(at) * 16 + digit(at + 1)
 }
 
 fn number_of(what: Command) -> Int32 {

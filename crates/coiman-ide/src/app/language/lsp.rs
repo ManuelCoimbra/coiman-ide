@@ -12,12 +12,10 @@ use coiman_core::language::html_complete;
 use coiman_core::language::lsp::servers::{self, Found, Installer, Launch, ServerKind};
 use coiman_core::language::lsp::status::{Health, ServerStatus};
 use coiman_core::language::lsp::types as lt;
-use coiman_core::language::lsp::{Client, Event, convert, language_id};
+use coiman_core::language::lsp::{Client, Event, convert, language_id, suggest};
 use coiman_core::platform::SMALL;
 use coiman_core::project::trust;
 use egui::{Align, Key, Modifiers, Pos2, Rect, RichText, Sense};
-use nucleo::pattern::{CaseMatching, Normalization, Pattern};
-use nucleo::{Config, Matcher, Utf32Str};
 use serde_json::{Value, json};
 
 use crate::document::Document;
@@ -319,38 +317,7 @@ pub(crate) fn path_key(path: &Path) -> PathBuf {
     if cfg!(windows) { PathBuf::from(path.to_string_lossy().to_lowercase()) } else { path.to_path_buf() }
 }
 
-/// The folder a server should be started in for `path`: the open folder if
-/// it is a Cargo project containing the file, else the outermost Cargo
-/// workspace above the file, else the nearest Cargo package, else its folder.
-fn workspace_root(path: &Path, open_folder: Option<&Path>) -> PathBuf {
-    if let Some(root) = open_folder.filter(|r| path.starts_with(r) && r.join("Cargo.toml").exists()) {
-        return root.to_path_buf();
-    }
-    let mut nearest = None;
-    let mut workspace = None;
-    for dir in path.ancestors().skip(1) {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.exists() {
-            nearest.get_or_insert_with(|| dir.to_path_buf());
-            if std::fs::read_to_string(&manifest).is_ok_and(|t| t.lines().any(|l| l.trim() == "[workspace]")) {
-                workspace = Some(dir.to_path_buf());
-            }
-        }
-        if open_folder.is_some_and(|r| dir == r) {
-            break;
-        }
-    }
-    workspace.or(nearest).unwrap_or_else(|| path.parent().unwrap_or(path).to_path_buf())
-}
-
-pub(crate) fn severity_of(d: &lt::Diagnostic) -> Severity {
-    match d.severity {
-        Some(s) if s == lt::DiagnosticSeverity::WARNING => 2,
-        Some(s) if s == lt::DiagnosticSeverity::INFORMATION => 3,
-        Some(s) if s == lt::DiagnosticSeverity::HINT => 4,
-        _ => 1,
-    }
-}
+pub(crate) use coiman_core::language::lsp::suggest::severity as severity_of;
 
 fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -403,12 +370,6 @@ fn completion_rows_that_fit(cursor: Rect, room: Rect, row_h: f32) -> usize {
 fn completion_anchor(cursor: Rect, screen: Rect, height: f32) -> Pos2 {
     let below = cursor.left_bottom() + egui::vec2(0.0, 2.0);
     if below.y + height <= screen.bottom() { below } else { cursor.left_top() - egui::vec2(0.0, height + 2.0) }
-}
-
-/// Whether a completion item is marked deprecated by the server.
-fn completion_deprecated(item: &lt::CompletionItem) -> bool {
-    item.deprecated == Some(true)
-        || item.tags.as_ref().is_some_and(|tags| tags.contains(&lt::CompletionItemTag::DEPRECATED))
 }
 
 pub(crate) fn hover_markdown(value: Value) -> String {
@@ -662,7 +623,7 @@ impl CodeApp {
         launch: &Launch,
     ) -> Option<PathBuf> {
         let (root, options) = if kind == ServerKind::RustAnalyzer {
-            let root = workspace_root(path, self.explorer.root.as_deref());
+            let root = servers::workspace_root(path, self.explorer.root.as_deref());
             (root, self.rust_analyzer_settings())
         } else {
             let root = servers::root_for(kind, path, self.explorer.root.as_deref());
@@ -1076,13 +1037,7 @@ impl CodeApp {
         let k = path_key(path);
         let mut all = self.lsp.diagnostics.get(&k).map(|(_, d)| d.clone()).unwrap_or_default();
         all.extend(self.lsp.pulled_diagnostics.get(&k).into_iter().flat_map(|(_, d)| d.iter().cloned()));
-        // rust-analyzer passes on `rustc`'s word as well as its own, which says more.
-        let own: Vec<(u32, Option<lt::NumberOrString>)> = all
-            .iter()
-            .filter(|d| d.source.as_deref() == Some("rust-analyzer") && d.code.is_some())
-            .map(|d| (d.range.start.line, d.code.clone()))
-            .collect();
-        all.retain(|d| d.source.as_deref() != Some("rustc") || !own.contains(&(d.range.start.line, d.code.clone())));
+        suggest::without_repeats(&mut all);
         all.extend(self.plugin_problems(&k));
         all.extend(self.run_problems(&k));
         all.extend(self.constant_problems(&k));
@@ -1592,12 +1547,7 @@ impl CodeApp {
         c.entries = items
             .into_iter()
             .map(|item| {
-                let detail = item
-                    .label_details
-                    .as_ref()
-                    .and_then(|d| d.description.clone().or_else(|| d.detail.clone()))
-                    .or_else(|| item.detail.clone())
-                    .unwrap_or_default();
+                let detail = suggest::detail(&item);
                 // Filled in before, for an earlier list: keep what the server said.
                 match resolved.get(&item.label) {
                     Some(done) => CompletionEntry {
@@ -1639,37 +1589,8 @@ impl CodeApp {
             self.lsp.completion = None;
             return;
         }
-        let typed = doc.buffer.slice_string(c.start, head).to_lowercase();
-        if typed.is_empty() {
-            let mut entries: Vec<(usize, String)> = c
-                .entries
-                .iter()
-                .enumerate()
-                .map(|(i, e)| (i, e.item.sort_text.clone().unwrap_or_else(|| e.label.clone())))
-                .collect();
-            entries.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
-            c.shown = entries.into_iter().map(|s| s.0).collect();
-        } else {
-            let pattern = Pattern::parse(&typed, CaseMatching::Smart, Normalization::Smart);
-            let mut matcher = Matcher::new(Config::DEFAULT);
-            let mut buf = Vec::new();
-            let mut scored: Vec<(u32, bool, String, usize)> = c
-                .entries
-                .iter()
-                .enumerate()
-                .filter_map(|(i, e)| {
-                    let filter = e.item.filter_text.as_deref().unwrap_or(&e.label);
-                    let score = pattern.score(Utf32Str::new(filter, &mut buf), &mut matcher)?;
-                    let prefix = filter.to_lowercase().starts_with(&typed);
-                    let sort = e.item.sort_text.clone().unwrap_or_else(|| e.label.clone());
-                    Some((score, prefix, sort, i))
-                })
-                .collect();
-            scored.sort_by(|a, b| {
-                b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)).then_with(|| a.2.cmp(&b.2)).then_with(|| a.3.cmp(&b.3))
-            });
-            c.shown = scored.into_iter().map(|s| s.3).collect();
-        }
+        let typed = doc.buffer.slice_string(c.start, head);
+        c.shown = suggest::matching(c.entries.iter().map(|e| &e.item), &typed);
         let keep = c.selected_label.as_deref().and_then(|label| {
             c.shown.iter().position(|&idx| c.entries[idx].item.label == label).filter(|_| !c.shown.is_empty())
         });
@@ -1760,24 +1681,14 @@ impl CodeApp {
         }
         let doc = &mut self.docs[i];
         let rope = doc.buffer.rope();
-        let edits: Vec<(usize, usize, String)> = item
-            .additional_text_edits
-            .iter()
-            .flatten()
-            .map(|e| {
-                let (a, b) = convert::chars_of(rope, e.range);
-                (a, b, e.new_text.replace("\r\n", "\n").replace('\n', doc.buffer.line_ending))
-            })
-            .filter(|(_, b, _)| *b <= line_start)
-            .collect();
+        let edits = suggest::imports(rope, doc.buffer.line_ending, &item, line_start);
         if edits.is_empty() {
             return;
         }
-        let shift: isize = edits.iter().map(|(a, b, t)| t.chars().count() as isize - (b - a) as isize).sum();
         let sel = doc.buffer.primary();
-        let moved = |p: usize| (p as isize + shift).max(0) as usize;
+        let (anchor, head) = (suggest::moved(sel.anchor, &edits), suggest::moved(sel.head, &edits));
         doc.buffer.apply_edits(edits);
-        doc.buffer.set_single(crate::buffer::Selection::new(moved(sel.anchor), moved(sel.head)));
+        doc.buffer.set_single(crate::buffer::Selection::new(anchor, head));
         self.status = Some(t!("Added the import this completion needs").to_owned());
     }
 
@@ -1803,70 +1714,18 @@ impl CodeApp {
             && item.kind == Some(lt::CompletionItemKind::FOLDER)
             && item.insert_text.as_deref().is_some_and(|t| t.ends_with('/'));
         let doc = &mut self.docs[i];
-        let rope = doc.buffer.rope();
-        let head = doc.buffer.primary().head;
-        let (text, start, end) = match &item.text_edit {
-            Some(lt::CompletionTextEdit::Edit(e)) => {
-                let (a, b) = convert::chars_of(rope, e.range);
-                (e.new_text.clone(), a, b)
-            }
-            Some(lt::CompletionTextEdit::InsertAndReplace(e)) => {
-                let (a, b) = convert::chars_of(rope, e.replace);
-                (e.new_text.clone(), a, b)
-            }
-            None => (item.insert_text.clone().unwrap_or_else(|| item.label.clone()), c.start, head),
+        let take = suggest::Take {
+            item: &item,
+            start: c.start,
+            head: doc.buffer.primary().head,
+            commit: commit.as_deref().unwrap_or_default(),
+            snippets: self.settings.lsp.completion_snippets,
+            imports: self.settings.lsp.completion_auto_import,
         };
-        // The user may have typed more since the request: replace up to the cursor.
-        let (start, end) = (start.min(head), end.max(head));
-        let snippet =
-            self.settings.lsp.completion_snippets && item.insert_text_format == Some(lt::InsertTextFormat::SNIPPET);
-        let (mut text, mut sel) = if snippet {
-            convert::expand_snippet(&text)
-        } else {
-            let n = text.chars().count();
-            (text, (n, n))
-        };
-        if text.contains('\n') && doc.buffer.line_ending != "\n" {
-            text = text.replace('\n', doc.buffer.line_ending);
-        }
-        let commit = commit.filter(|s| !s.is_empty());
-        let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        if self.settings.lsp.completion_auto_import {
-            edits.extend(
-                item.additional_text_edits
-                    .iter()
-                    .flatten()
-                    .map(|e| {
-                        let (a, b) = convert::chars_of(rope, e.range);
-                        (a, b, e.new_text.replace("\r\n", "\n").replace('\n', doc.buffer.line_ending))
-                    })
-                    .filter(|(a, b, _)| *b <= start || *a >= end),
-            );
-        }
-        // Edits before the completion shift where it lands.
-        let shift: isize = edits
-            .iter()
-            .filter(|(_, b, _)| *b <= start)
-            .map(|(a, b, t)| t.chars().count() as isize - (b - a) as isize)
-            .sum();
-        let mut after = String::new();
-        if let Some(commit) = commit {
-            after = commit;
-        }
-        if !after.is_empty() {
-            text.push_str(&after);
-            // The commit character is typed, so the caret belongs after it.
-            // A snippet keeps its first tab stop instead.
-            if !snippet {
-                sel.0 = text.chars().count();
-                sel.1 = sel.0;
-            }
-        }
-        edits.push((start, end, text));
+        let taken = suggest::take(doc.buffer.rope(), doc.buffer.line_ending, &take);
         // Apply as one undo step, like a single completion action.
-        doc.buffer.apply_edits(edits);
-        let base = (start as isize + shift) as usize;
-        doc.buffer.set_single(crate::buffer::Selection::new(base + sel.0, base + sel.1));
+        doc.buffer.apply_edits(taken.edits);
+        doc.buffer.set_single(crate::buffer::Selection::new(taken.anchor, taken.head));
         doc.reveal = true;
         if let Some((uid, item, line_start)) = resolve_later {
             self.resolve_completion(i, uid, idx, &item, Some(line_start));
@@ -2837,7 +2696,7 @@ impl CodeApp {
                                 } else if resp.hovered() {
                                     ui.painter().rect_filled(rect, 2.0, theme::colors().hover_bg);
                                 }
-                                let deprecated = completion_deprecated(&e.item);
+                                let deprecated = suggest::deprecated(&e.item);
                                 let (glyph, color) = lsp_ui::kind_glyph(e.item.kind);
                                 let y = rect.center().y;
                                 let p = ui.painter();
@@ -3391,12 +3250,12 @@ mod tests {
     #[test]
     fn completion_deprecated_reads_the_tag_and_legacy_flag() {
         let mut item = lt::CompletionItem::new_simple("old".to_owned(), String::new());
-        assert!(!completion_deprecated(&item));
+        assert!(!suggest::deprecated(&item));
         item.deprecated = Some(true);
-        assert!(completion_deprecated(&item));
+        assert!(suggest::deprecated(&item));
         item.deprecated = None;
         item.tags = Some(vec![lt::CompletionItemTag::DEPRECATED]);
-        assert!(completion_deprecated(&item));
+        assert!(suggest::deprecated(&item));
     }
 
     #[test]
