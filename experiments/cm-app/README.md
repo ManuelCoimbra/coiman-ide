@@ -11,7 +11,7 @@ suggestions of language servers, text from right to left, touch, undo, search, s
 |---|---|---|
 | Window, tabs, search row, drawing the text, keys and pointer, suggestions: `src/app.cm`, `view.cm`, `suggest.cm`, `map.cm`, `touch.cm`, `main.cm` | CM | 1,544 |
 | The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 384 |
-| The engine: `engine/src/lib.rs`, `rows.rs`, `map.rs` and `language.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers and safe saving | Rust | 2,740 |
+| The engine: `engine/src/lib.rs`, `rows.rs`, `map.rs` and `language.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers and safe saving | Rust | 2,637 |
 
 ## Trying it
 
@@ -63,8 +63,8 @@ first in it, is in `coiman-core` now (`editor/minimap.rs`), so both use the same
 - Two fingers that tap undo, and three redo. Two that go apart make the letters larger, and so does Ctrl with the wheel.
 - Left: the map does not show errors or matches, and the size of the letters is not kept.
 
-Coiman finds the colors of all lines in the map again after each change. With the map, a letter took 3.2 ms here that way, and over 50 ms with folded parts in between. Now the
-lines keep their colors, and get new ones with the pictures after the letter.
+The lines in the map keep their colors through a change, and get new ones with the pictures after it. To find all of them again after each letter took 3.2 ms, and over 50 ms
+with folded parts in between. That is in `coiman-core` too (`LineColors`), so Coiman's map has it.
 
 ## Errors and suggestions
 

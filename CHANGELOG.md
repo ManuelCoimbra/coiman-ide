@@ -37,6 +37,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Undo and redo in a large file keep the colors and no longer stop the editor for a moment.** All of the file was read again after each, and letting go of
   what was known before took 0.15 s with 99,000 lines. Now only what is different is read.
 - **Typing no longer stops for up to 20 ms now and then** when a change makes much of the syntax tree new. The old one is let go in the background.
+- **Long files with much of them folded are fast again.** With 99,000 lines and all blocks folded, each picture took 50 ms, as each folded block was looked for in the
+  list of all blocks. It takes 5 ms now.
+- **The minimap no longer slows typing down.** All of its lines were colored again after each letter, which took about 5 ms. They now keep their colors, and get new ones
+  in the pictures after it.
 - **The filter of a table finds cells with a quote in the middle**: `a"b"` reads `ab`, and typing `ab` did not find it.
 
 ## [0.11.3] - 2026-12-26

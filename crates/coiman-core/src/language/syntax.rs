@@ -21,6 +21,7 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{InputEdit, Language, Node, Parser, Query, QueryCursor, Range, Tree};
 
 use crate::editor::buffer::{Buffer, SyntaxEdit};
+use crate::editor::minimap::LineColors;
 use crate::language::highlight::Span;
 
 /// Trees with more levels than this aren't read by functions that call themselves for each
@@ -560,9 +561,8 @@ pub struct TsState {
     computed_for: Option<(u64, u64, usize, usize, u64, bool)>,
     /// Highlighted spans for the lines last prepared.
     pub lines: HashMap<usize, Vec<Span>>,
-    /// The same for the minimap's lines, and what they were computed for.
-    minimap_for: Option<(u64, u64, usize, usize, u64, bool)>,
-    pub minimap_lines: HashMap<usize, Vec<Span>>,
+    /// The same for the minimap's lines.
+    pub minimap: LineColors,
 }
 
 impl TsState {
@@ -608,8 +608,7 @@ impl TsState {
             trees: None,
             computed_for: None,
             lines: HashMap::new(),
-            minimap_for: None,
-            minimap_lines: HashMap::new(),
+            minimap: LineColors::default(),
         })
     }
 
@@ -707,18 +706,16 @@ impl TsState {
         self.lines = self.compute(buf, first, last, rainbow).unwrap_or_default();
     }
 
-    /// Spans for `first..=last` kept apart from the view's, for the minimap.
-    pub fn prepare_minimap(&mut self, buf: &Buffer, first: usize, last: usize) {
-        let Some((tree_version, _)) = &self.trees else {
-            self.minimap_lines.clear();
-            return;
-        };
-        let key = (buf.version(), *tree_version, first, last, crate::appearance::theme::generation(), false);
-        if self.minimap_for == Some(key) {
-            return;
-        }
-        self.minimap_for = Some(key);
-        self.minimap_lines = self.compute(buf, first, last, false).unwrap_or_default();
+    /// Finds spans for the minimap's `lines`, which go up, and keeps them in `minimap`. Says whether some are left for the
+    /// next picture.
+    pub fn prepare_minimap(&mut self, buf: &Buffer, lines: &[usize]) -> bool {
+        let Some(tree_version) = self.tree_version() else { return false };
+        let of = (buf.version(), tree_version, crate::appearance::theme::generation());
+        let mut colors = std::mem::take(&mut self.minimap);
+        let more = colors
+            .update(of, buf.rope(), lines, |first, last| self.compute(buf, first, last, false).unwrap_or_default());
+        self.minimap = colors;
+        more
     }
 
     fn compute(&self, buf: &Buffer, first: usize, last: usize, rainbow: bool) -> Option<HashMap<usize, Vec<Span>>> {
@@ -1042,8 +1039,8 @@ mod tests {
         let (buf, mut ts) = parsed(Lang::Html, src);
         ts.prepare(&buf, 5, 5, true);
         assert_eq!(ts.lines[&5][0].color, KEYWORD);
-        ts.prepare_minimap(&buf, 2, 5);
-        assert_eq!(ts.minimap_lines[&5][0].color, KEYWORD);
+        while ts.prepare_minimap(&buf, &[2, 3, 4, 5]) {}
+        assert_eq!(ts.minimap.of(5).unwrap()[0].color, KEYWORD);
         // A script not closed yet.
         let (buf, ts) = html("<p>a</p>\n<script>\nlet a = 'hi';\n");
         assert_eq!(color_at(&ts, &buf, "let a"), KEYWORD);

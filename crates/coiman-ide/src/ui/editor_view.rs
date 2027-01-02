@@ -728,8 +728,9 @@ pub fn show(
     // ----- input ---------------------------------------------------------------
     // Forget folds whose region no longer exists (once the structure is known).
     let mut folds = deco.folds.clone();
-    if !folds.is_empty() {
-        view.folded.retain(|s| folds.iter().any(|f| f.start == *s));
+    if !folds.is_empty() && !view.folded.is_empty() {
+        let starts: std::collections::HashSet<usize> = folds.iter().map(|f| f.start).collect();
+        view.folded.retain(|s| starts.contains(s));
     }
     let mut layout = Layout::new(doc, view, wrap_cols, &hidden_lines(&view.folded, &folds));
     let visible_rows = (text_rect.height() / row_h).floor().max(1.0) as usize;
@@ -2944,20 +2945,16 @@ fn paint_minimap(
     let rows = (track.height() / minimap::ROW).ceil() as usize + 1;
     let max_cols = ((track.width() - 8.0) / minimap::COL) as usize;
     // Colored as the text is: tree-sitter's spans for these lines, else the grammar's.
-    let last_row = (start + rows).min(layout.total_rows.max(1) - 1);
-    let (first_line, last_line) =
-        (layout.row(doc, view, start.min(last_row)).line, layout.row(doc, view, last_row).line);
+    let rows: Vec<Row> = (start..(start + rows).min(layout.total_rows)).map(|r| layout.row(doc, view, r)).collect();
     if let Some(ts) = &mut doc.ts {
-        ts.prepare_minimap(&doc.buffer, first_line, last_line);
-    }
-    for k in 0..rows {
-        let r = start + k;
-        if r >= layout.total_rows {
-            break;
+        let lines: Vec<usize> = rows.iter().map(|r| r.line).collect();
+        if ts.prepare_minimap(&doc.buffer, &lines) {
+            ui.ctx().request_repaint();
         }
-        let row = layout.row(doc, view, r);
+    }
+    for (k, row) in rows.into_iter().enumerate() {
         let spans = match &doc.ts {
-            Some(ts) => ts.minimap_lines.get(&row.line).map(Vec::as_slice),
+            Some(ts) => ts.minimap.of(row.line),
             None => doc.highlighter.spans(&doc.buffer, row.line),
         };
         let y = track.top() + k as f32 * minimap::ROW - shift;

@@ -58,6 +58,51 @@ fn common<'a>(a: impl Iterator<Item = &'a str>, b: impl Iterator<Item = &'a str>
     same.min(most)
 }
 
+/// What is different between two texts, as one part: the lines from `first` to `old_last` became those to `new_last`.
+pub struct LineChange {
+    pub first: usize,
+    pub old_last: usize,
+    pub new_last: usize,
+    /// Where the lines of the old part start now, if they are still there.
+    lines: Vec<Option<usize>>,
+    same: bool,
+}
+
+impl LineChange {
+    pub fn between(old: &Rope, new: &Rope) -> Self {
+        let Changed { start, old_end, new_end } = changed(old, new);
+        let (first, old_last, new_last) =
+            (old.byte_to_line(start), old.byte_to_line(old_end), new.byte_to_line(new_end));
+        let same_count = old_last == new_last;
+        let lines = (first..=old_last).map(|line| {
+            let at = old.line_to_byte(line);
+            // What is put in right before a line moves it, if that ends a line.
+            if at >= old_end {
+                Some(new.byte_to_line(at - old_end + new_end))
+            } else {
+                // With as many lines as before, each is most likely still the same one.
+                (at <= start || same_count).then_some(line)
+            }
+        });
+        Self { first, old_last, new_last, lines: lines.collect(), same: start == old_end && start == new_end }
+    }
+
+    pub fn same(&self) -> bool {
+        self.same
+    }
+
+    /// Where a line is now, unless it is gone.
+    pub fn line(&self, line: usize) -> Option<usize> {
+        if line < self.first {
+            Some(line)
+        } else if line > self.old_last {
+            Some(line + self.new_last - self.old_last)
+        } else {
+            self.lines[line - self.first]
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +137,19 @@ mod tests {
         let mut again = old.clone();
         again.replace(c.start, c.old_end, &new.byte_slice(c.start..c.new_end).to_string());
         assert_eq!(again, new);
+    }
+
+    #[test]
+    fn says_where_lines_are_now() {
+        let change = |old: &str, new: &str| LineChange::between(&Rope::from_str(old), &Rope::from_str(new));
+        let lines = |c: &LineChange, n: usize| (0..n).map(|l| c.line(l)).collect::<Vec<_>>();
+        let c = change("a\nb\nc\nd\n", "a\nb\nx\ny\nc\nd\n");
+        assert_eq!(lines(&c, 4), [Some(0), Some(1), Some(4), Some(5)]);
+        let c = change("a\nb\nc\nd\n", "a\nd\n");
+        assert_eq!((c.line(0), c.line(2), c.line(3)), (Some(0), None, Some(1)));
+        let c = change("a\nb\nc", "a\nbb\nc");
+        assert_eq!((lines(&c, 3), c.first, c.new_last), (vec![Some(0), Some(1), Some(2)], 1, 1));
+        assert!(change("a\nb", "a\nb").same());
     }
 
     trait Replace {

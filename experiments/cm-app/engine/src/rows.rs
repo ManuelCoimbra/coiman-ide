@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use coiman_core::editor::buffer::{Buffer, Selection, char_width, tab_width, visual_width};
-use coiman_core::editor::changed::{Changed, changed};
+use coiman_core::editor::changed::LineChange as Change;
 use coiman_core::editor::structure::FoldRange;
 use ropey::{Rope, RopeSlice};
 
@@ -108,7 +108,7 @@ impl Rows {
                 self.counts = new.lines().map(|line| count(line, cols)).collect();
             }
         }
-        self.folds = change.folds(&self.folds);
+        self.folds = moved_folds(&change, &self.folds);
         self.folded = self.folded.iter().filter_map(|&line| change.line(line)).collect();
         self.rope = new.clone();
         self.number();
@@ -129,7 +129,7 @@ impl Rows {
     pub fn take_folds(&mut self, folds: &[FoldRange], of: &Rope) {
         let change = Change::between(of, &self.rope);
         self.known = change.same();
-        self.folds = change.folds(folds);
+        self.folds = moved_folds(&change, folds);
         if self.known {
             let there = |line: &usize| self.folds.binary_search_by_key(line, |f| f.start).is_ok();
             self.folded.retain(there);
@@ -403,66 +403,23 @@ fn count(line: RopeSlice, cols: usize) -> u32 {
     pieces(line, cols).len() as u32
 }
 
-/// What is different between two texts, as one part: the lines from `first` to `old_last` became those to `new_last`.
-pub struct Change {
-    pub first: usize,
-    old_last: usize,
-    pub new_last: usize,
-    /// Where the lines of the old part start now, if they are still there.
-    lines: Vec<Option<usize>>,
-    same: bool,
-}
-
-impl Change {
-    pub fn between(old: &Rope, new: &Rope) -> Self {
-        let Changed { start, old_end, new_end } = changed(old, new);
-        let (first, old_last, new_last) =
-            (old.byte_to_line(start), old.byte_to_line(old_end), new.byte_to_line(new_end));
-        let same_count = old_last == new_last;
-        let lines = (first..=old_last).map(|line| {
-            let at = old.line_to_byte(line);
-            // What is put in right before a line moves it, if that ends a line.
-            if at >= old_end {
-                Some(new.byte_to_line(at - old_end + new_end))
-            } else {
-                // With as many lines as before, each is most likely still the same one.
-                (at <= start || same_count).then_some(line)
-            }
-        });
-        Self { first, old_last, new_last, lines: lines.collect(), same: start == old_end && start == new_end }
+/// The folded parts after a change.
+fn moved_folds(change: &Change, folds: &[FoldRange]) -> Vec<FoldRange> {
+    if change.same() {
+        return folds.to_vec();
     }
-
-    pub fn same(&self) -> bool {
-        self.same
-    }
-
-    pub fn line(&self, line: usize) -> Option<usize> {
-        if line < self.first {
-            Some(line)
-        } else if line > self.old_last {
-            Some(line + self.new_last - self.old_last)
+    let moved = folds.iter().filter_map(|f| {
+        let start = change.line(f.start)?;
+        let end = if f.end < change.first {
+            f.end
+        } else if f.end >= change.old_last || change.old_last == change.new_last {
+            f.end + change.new_last - change.old_last
         } else {
-            self.lines[line - self.first]
-        }
-    }
-
-    fn folds(&self, folds: &[FoldRange]) -> Vec<FoldRange> {
-        if self.same {
-            return folds.to_vec();
-        }
-        let moved = folds.iter().filter_map(|f| {
-            let start = self.line(f.start)?;
-            let end = if f.end < self.first {
-                f.end
-            } else if f.end >= self.old_last || self.old_last == self.new_last {
-                f.end + self.new_last - self.old_last
-            } else {
-                f.end.min(self.new_last)
-            };
-            (end > start).then_some(FoldRange { start, end })
-        });
-        let mut moved: Vec<FoldRange> = moved.collect();
-        moved.dedup_by_key(|f| f.start);
-        moved
-    }
+            f.end.min(change.new_last)
+        };
+        (end > start).then_some(FoldRange { start, end })
+    });
+    let mut moved: Vec<FoldRange> = moved.collect();
+    moved.dedup_by_key(|f| f.start);
+    moved
 }
