@@ -10,12 +10,17 @@ import std.gui.{Response, Theme, Ui, dark_theme, light_theme, mix, rect}
 import std.json.{Data}
 import std.math.{clamp, max, min, round}
 import std.path
+import std.process
 import std.time
 import std.window.{Role}
 import commands.{Order, orders}
-import engine.{Click, Colors, Command, Config, Engine, Fold, Problem, Text, fill, new_settings, tr}
+import engine.{Click, Colors, Command, Config, Done, Engine, Fold, Job, NewFile, Problem, Text, fill, new_settings, tr}
+import explorer.{Act, Explorer, is_within, new_explorer}
 import keys.{Change, Keys, load_keys}
 import palette.{Chosen, Palette, new_palette}
+import prompts.{Prompt, Wish, ask_first, ask_name, child_path, copy_name, is_name, what_of}
+import rules.tree_templates
+import search.{Hit, Search, new_search}
 import settings.{SettingsPage, new_settings_page}
 import shortcuts.{KeysPage, new_keys_page}
 import suggest.{worry_color}
@@ -29,10 +34,13 @@ enum Page { Text, Settings, Keys }
 // The part that the keyboard has to go to.
 enum Part { None, List, Problems }
 
+// What is at the side.
+enum Side { Files, Search }
+
 // The settings of Coiman that count here. It has more, and files can have any.
 struct EditorPart { font_family: String = "", font_size: Float = 14.0, word_wrap: Bool = false, minimap: Bool = false }
 impl Data for EditorPart {}
-struct WindowPart { ui_font_size: Float = 13.0, zoom: Float = 1.25, color_theme: String = "" }
+struct WindowPart { ui_font_size: Float = 13.0, zoom: Float = 1.25, color_theme: String = "", compact_folders: Bool = true, nest_files: Bool = true, explorer_sort_order: String = "default" }
 impl Data for WindowPart {}
 struct Values { editor: EditorPart, workbench: WindowPart }
 impl Data for Values {}
@@ -62,7 +70,16 @@ pub struct App {
     families: Option<String[]>,
     looks_for_fonts: Bool,
     folder: String,
-    files: String[],
+    explorer: Explorer,
+    // What gets the keyboard after a question: the tree, or the text.
+    after: Option<Bool>,
+    search: Search,
+    side: Side,
+    // What is asked about files.
+    prompt: Option<Prompt>,
+    // How much a replacement changed in the texts that are open, and whether files have other places now.
+    replaced: (Int, Int),
+    moved: Bool,
     tabs: Tab[],
     shown: Int,
     // The files of tabs that were closed, the last one at the end.
@@ -99,21 +116,11 @@ pub struct App {
     to: Part,
     // Where the keyboard was the last time.
     in_list: Bool,
+    in_search: Bool,
     in_problems: Bool,
     // What a screen reader said last of these, to say it only when it is another.
     said: String,
     counted: String,
-}
-
-// The files of a folder and those in its folders, as far as an editor shows them.
-fn files_in(folder: String, before: String, depth: Int) -> String[] {
-    var found: String[] = []
-    for name in list_dir(folder).unwrap_or([]) {
-        if name.starts_with(".") || name == "target" || name == "node_modules" || name == "tmp" || len(found) > 5000 { continue }
-        let full = path.join(folder, name)
-        if is_dir(full) { if depth < 6 { found.extend(files_in(full, "{before}{name}/", depth + 1)) } } else { found.push(before + name) }
-    }
-    found
 }
 
 pub fn new_app(engine: Engine, folder: String) -> App {
@@ -121,12 +128,14 @@ pub fn new_app(engine: Engine, folder: String) -> App {
     let values = Values.from_json(config.values).unwrap()
     var app = App {
         engine, config, values, colors: config.look, keys: load_keys([config.user_keys, config.folder_keys]), orders: orders(), fresh: true, stamp: "", looked: 0, families: None,
-        looks_for_fonts: false, folder, files: files_in(folder, "", 0), tabs: [], shown: 0, closed: [], page: Page.Text, settings: new_settings_page(),
+        looks_for_fonts: false, folder, explorer: new_explorer(folder), after: None, search: new_search(), side: Side.Files, prompt: None, replaced: (0, 0), moved: false, tabs: [], shown: 0, closed: [], page: Page.Text, settings: new_settings_page(),
         shortcuts: new_keys_page(), palette: new_palette(), side_open: true, problems_open: false, issues: [], counted_issues: "", status: "", finding: false, start_find: false,
         query: "", regex: false, wraps: values.editor.word_wrap, map: values.editor.minimap, zoom: 1.0, window_zoom: values.workbench.zoom, sizes: (1.0, values.workbench.zoom),
-        sized: None, closing: None, leaving: false, listing: true, to: Part.None, in_list: false, in_problems: false, said: "", counted: "",
+        sized: None, closing: None, leaving: false, listing: true, to: Part.None, in_list: false, in_search: false, in_problems: false, said: "", counted: "",
     }
     app.stamp = app.stamps()
+    engine.watch(folder)
+    app.set_up_tree()
     app.tell_problems()
     if !values.editor.font_family.is_empty() { app.find_fonts() }
     app
@@ -168,11 +177,17 @@ impl App {
                 self.sized = None
                 if now.editor.font_family != old.editor.font_family { self.find_fonts() }
                 self.fresh = true
+                self.set_up_tree()
                 self.tell_problems()
             }
             Err(why) => self.status = why
         }
         self.stamp = self.stamps()
+    }
+
+    fn set_up_tree(var self) {
+        let w = self.values.workbench
+        self.explorer.set_up(w.compact_folders, w.nest_files, w.explorer_sort_order)
     }
 
     fn tell_problems(var self) {
@@ -305,7 +320,6 @@ impl App {
             var n = 1
             while file_exists(path.join(self.folder, "untitled {n}.txt")) { n += 1 }
             file = path.join(self.folder, "untitled {n}.txt")
-            self.files.push(path.name(file))
         } else if as_new || tab.path.is_empty() {
             let (start, name) = if tab.path.is_empty() { (self.folder, "untitled.txt") } else { (folder_of(tab.path), path.name(tab.path)) }
             match dialog.save(tr("Save As..."), start, name) {
@@ -322,6 +336,7 @@ impl App {
                 if !file.is_empty() {
                     self.tabs[i].path = file
                     let _ = self.engine.files(self.folder, "", again: true)
+                    self.explorer.refresh()
                 }
                 self.status = "Saved"
                 // It can be a file with settings.
@@ -336,7 +351,11 @@ impl App {
     }
 
     fn save_all(var self) -> Bool {
-        for i in 0..len(self.tabs) { if self.tabs[i].text.state().changed && !self.save(i) { return false } }
+        for i in 0..len(self.tabs) {
+            // What another program wrote is not written over by the way.
+            let free = if let Same = self.tabs[i].text.disk() { true } else { false }
+            if free && self.tabs[i].text.state().changed && !self.save(i) { return false }
+        }
         true
     }
 
@@ -352,6 +371,282 @@ impl App {
             Ok(files) => for f in files { self.open(f) }
             Err(why) => self.status = why
         }
+    }
+
+    // ---- the tree and the search ----
+
+    // Takes what was done to files, here or by others.
+    fn take_changes(var self) {
+        if let Some(done) = self.engine.done() {
+            self.status = about_done(done)
+            self.explorer.follow(done.moved)
+            self.explorer.forget(done.gone)
+            if done.kind == "replace" {
+                self.status = fill("Replaced \{count\} occurrences in \{files\} files", [("count", "{done.count + self.replaced.0}"), ("files", "{done.files + self.replaced.1}")])
+                if !done.failed.is_empty() { self.status += ": " + done.failed.join(", ") }
+                self.search.repeat()
+            }
+            self.find_files_again()
+        }
+        let (some, files) = self.engine.changes()
+        if files { self.find_files_again() }
+        if !some && !files && !self.moved { return }
+        self.moved = false
+        for i in 0..len(self.tabs) {
+            let now = self.tabs[i].text.path()
+            if now == self.tabs[i].path { continue }
+            self.tabs[i].path = now
+            // Its parts have other names now, so the keyboard would be nowhere.
+            if i == self.shown && self.tabs[i].view.focused { self.tabs[i].view.enter = true }
+        }
+    }
+
+    fn find_files_again(var self) {
+        self.moved = true
+        self.explorer.refresh()
+        let _ = self.engine.files(self.folder, "", again: true)
+    }
+
+    fn start(var self, job: Job, about: String) {
+        match self.engine.start(job) {
+            Ok(_) => self.status = about
+            Err(why) => self.status = why
+        }
+    }
+
+    // Saves the texts that are open of these files and of those in these folders, before they go. Says whether all of them are.
+    fn save_in(var self, all: String[]) -> Bool {
+        for i in 0..len(self.tabs) {
+            let file = self.tabs[i].path
+            if self.tabs[i].text.state().changed && all.any(|p| is_within(file, p)) && !self.save(i) { return false }
+        }
+        true
+    }
+
+    fn undo_files(var self, redo: Bool) {
+        if redo && !self.save_in(self.engine.redo_deletes()) { return }
+        self.start(if redo { Job.Redo } else { Job.Undo }, tr(if redo { "Deleting again…" } else { "Putting back…" }))
+    }
+
+    fn ask_delete(var self, given: Bool) {
+        let all = self.explorer.picked()
+        if all.is_empty() { return }
+        // A phone has no bin.
+        let forever = given || env.os() == "android"
+        let note = if self.tabs.any(|t| t.text.state().changed && all.any(|p| is_within(t.path, p))) { tr(" Their unsaved changes are saved first.") } else { "" }
+        let question = if forever { "Delete \{what\} for good? This can't be undone.\{note\}" } else { "Move \{what\} to the Recycle Bin?\{note\}" }
+        self.prompt = Some(ask_first(Wish.Delete(all, forever), fill(question, [("what", what_of(all)), ("note", note)])))
+    }
+
+    fn paste(var self) {
+        let (all, cut) = self.explorer.copied()
+        if all.is_empty() { return }
+        let folder = self.explorer.target()
+        if cut {
+            self.move_into(all, folder)
+            self.explorer.forget_copied()
+            return
+        }
+        var pairs: (String, String)[] = []
+        for file in all {
+            if is_within(folder, file) {
+                self.status = fill("\{name\}: a folder can't go inside itself", [("name", path.name(file))])
+                continue
+            }
+            let name = copy_name(path.name(file), |n| files.info(path.join(folder, n), follow: false).is_ok() || pairs.any(|p| path.name(p.1) == n))
+            pairs.push((file, path.join(folder, name)))
+        }
+        if !pairs.is_empty() { self.start(Job.Copy(pairs), "") }
+    }
+
+    fn move_into(var self, all: String[], folder: String) {
+        var pairs: (String, String)[] = []
+        for file in all {
+            // What is in a folder that moves too goes along with it.
+            if all.any(|p| p != file && is_within(file, p)) { continue }
+            let to = path.join(folder, path.name(file))
+            if to == file { self.status = tr("Already in that folder") } else if is_within(folder, file) {
+                self.status = fill("\{name\}: a folder can't go inside itself", [("name", path.name(file))])
+            } else if files.info(to, follow: false).is_ok() { self.status = fill("\{name\} already exists there", [("name", path.name(file))]) } else { pairs.push((file, to)) }
+        }
+        if !pairs.is_empty() { self.start(Job.Move(pairs), "") }
+    }
+
+    // Shows a file in the program for files.
+    fn show_in_system(var self) {
+        let file = if self.in_list { self.explorer.picked().get(0).unwrap_or(self.folder) } else { self.tabs.get(self.shown).map(|t| t.path).unwrap_or("") }
+        if file.is_empty() {
+            self.status = tr("Open or pick a file first")
+            return
+        }
+        let started = match env.os() {
+            "windows" => process.start("explorer", ["/select,", file])
+            "macos" => process.start("open", ["-R", file])
+            _ => process.start("xdg-open", [if is_dir(file) { file } else { folder_of(file) }])
+        }
+        if let Err(why) = started { self.status = why }
+    }
+
+    // Makes what was asked for. An error is why it does not work.
+    fn make(var self, ui: Ui, folder: String, typed: String, what: Option<NewFile>, is_folder: Bool) -> Result<Void, String> {
+        var name = typed.trim()
+        if let Some(t) = what && !name.is_empty() && !name.to_lower().ends_with("." + t.extension) { name += "." + t.extension }
+        let Some(file) = child_path(folder, name) else { return Err(fill("\"\{name\}\" isn't a name inside this folder", [("name", name)])) }
+        if files.info(file, follow: false).is_ok() { return Err(fill("\{name\} already exists", [("name", name)])) }
+        var text = ""
+        if let Some(t) = what {
+            let full = path.name(file)
+            let stem = if full.to_lower().ends_with("." + t.extension) { full.slice(0, len(full) - len(t.extension) - 1) } else { full }
+            text = tree_templates.of(t.label).text(stem, self.explorer.place_of(folder_of(file)))
+        }
+        let made = if is_folder { create_dir(file) } else { write_in(folder_of(file), file, text) }
+        if let Err(why) = made { return Err(fill("Could not create \{name\}: \{e\}", [("name", name), ("e", why)])) }
+        self.find_files_again()
+        if !is_folder {
+            self.open(file)
+            self.to_text(ui)
+        }
+        self.explorer.reveal(file)
+        Ok()
+    }
+
+    fn rename(var self, file: String, typed: String) -> Result<Void, String> {
+        let name = typed.trim()
+        if !is_name(name) { return Err(fill("\"\{name\}\" isn't a valid name", [("name", name)])) }
+        let to = path.join(folder_of(file), name)
+        if to == file { return Ok() }
+        // On some systems a name with other capitals is the same one.
+        if files.info(to, follow: false).is_ok() && to.to_lower() != file.to_lower() { return Err(fill("\{name\} already exists", [("name", name)])) }
+        self.engine.start(Job.Move([(file, to)]))
+    }
+
+    // Asks for a name, or whether something may be done.
+    fn prompts(var self, var ui: Ui) {
+        let Some(asked) = self.prompt else {
+            // Not at once, as the window gives the keyboard back to what had it before the question.
+            if let Some(to_tree) = self.after {
+                self.after = None
+                if to_tree { self.explorer.focus() } else { self.to_text(ui) }
+                ui.again()
+            }
+            return
+        }
+        var p = asked
+        let answer = p.show(var ui)
+        self.prompt = Some(p)
+        let Some(given) = answer else { return }
+        self.prompt = None
+        let in_tree = match p.wish {
+            Replace(_, _, _) => false
+            _ => true
+        }
+        let result: Result<Void, String> = match given {
+            No => Ok()
+            Yes => {
+                match p.wish {
+                    Delete(all, forever) => if self.save_in(all) {
+                        let about = if len(all) == 1 { tr("Deleting 1 item…") } else { fill("Deleting \{count\} items…", [("count", "{len(all)}")]) }
+                        self.start(if forever { Job.Delete(all) } else { Job.Bin(all) }, about)
+                    }
+                    Replace(all, query, with) => {
+                        // Those that are open change here, where that can be undone.
+                        self.replaced = (0, 0)
+                        for t in self.tabs {
+                            if t.path.is_empty() || !all.any(|f| path.join(self.folder, f) == t.path) { continue }
+                            match t.text.replace(query, with) {
+                                Ok(n) => if n > 0 { self.replaced = (self.replaced.0 + n, self.replaced.1 + 1) }
+                                Err(why) => self.status = why
+                            }
+                        }
+                        self.start(Job.Replace(all.map(|f| path.join(self.folder, f)), query, with), "")
+                    }
+                    _ => {}
+                }
+                Ok()
+            }
+            Name(name) => match p.wish {
+                File(folder) => self.make(ui, folder, name, None, false)
+                Folder(folder) => self.make(ui, folder, name, None, true)
+                From(folder, what) => self.make(ui, folder, name, Some(what), false)
+                Rename(file) => self.rename(file, name)
+                _ => Ok()
+            }
+        }
+        if let Err(why) = result {
+            p.refuse(why)
+            self.prompt = Some(p)
+            return
+        }
+        let to_text = !self.tabs.is_empty() && self.tabs[self.shown].view.enter
+        if in_tree || to_text {
+            self.after = Some(!to_text)
+            ui.again()
+        }
+    }
+
+    fn act(var self, var ui: Ui, act: Act) {
+        match act {
+            Open(file, to_editor) => {
+                self.open(file)
+                if to_editor { self.to_text(ui) } else if self.text().is_some() && self.tabs[self.shown].path == file { ui.say("{self.name_of(self.shown)} is open") }
+            }
+            Do(id) => self.run(var ui, id)
+            New(what) => {
+                // Some have only one name.
+                if what.name.is_empty() { self.prompt = Some(ask_name(Wish.From(self.explorer.target(), what))) } else if let Err(why) = self.make(ui, self.explorer.target(), what.name, Some(what), false) {
+                    self.status = why
+                }
+            }
+            Move(all, folder) => self.move_into(all, folder)
+        }
+    }
+
+    fn hit(var self, ui: Ui, hit: Hit) {
+        match hit {
+            Jump(file, line, from, to) => {
+                let full = path.join(self.folder, file)
+                self.open(full)
+                let Some(text) = self.text() else { return }
+                if self.tabs[self.shown].path != full { return }
+                text.select(line, from, to)
+                self.tabs[self.shown].view.reveal = true
+                self.to_text(ui)
+            }
+            Replace(all, query, with, about) => {
+                if query.docs_only { self.status = tr("Replace All works on whole files: turn Doc off first") } else { self.prompt = Some(ask_first(Wish.Replace(all, query, with), about)) }
+            }
+        }
+    }
+
+    fn open_search(var self, replaces: Bool) {
+        (self.side, self.side_open, self.listing) = (Side.Search, true, true)
+        self.search.open(self.text().map(|t| t.selected()).unwrap_or(""), replaces)
+    }
+
+    fn open_tree(var self) { (self.side, self.side_open, self.listing) = (Side.Files, true, true) }
+
+    // Says that the file of a text is another one now, or gone, and what one can do.
+    fn disk_bar(var self, var ui: Ui) {
+        let text = self.tabs[self.shown].text
+        let gone = match text.disk() {
+            Same => return
+            Deleted => true
+            Changed => false
+        }
+        let c = self.colors
+        let _ = ui.framed(|var ui| ui.wrapped(|var ui| {
+            if gone {
+                ui.label(tr("This file was deleted on disk. Save to recreate it."), color: c.modified)
+                if ui.button(tr("Close")).clicked { self.closing = Some(self.shown) }
+                return
+            }
+            ui.label(tr("This file was changed on disk, and you have unsaved changes."), color: c.modified)
+            for (name, reload) in [("Reload (discard my changes)", true), ("Keep mine", false)] {
+                if !ui.button(tr(name)).clicked { continue }
+                if let Err(why) = text.settle(reload) { self.status = fill("Reload failed: \{e\}", [("e", why)]) }
+                self.to_text(ui)
+            }
+        }), fill: c.over)
     }
 
     // ---- commands ----
@@ -371,9 +666,10 @@ impl App {
     // From the text to the files, to the problems, and back to the text.
     fn next_part(var self) {
         let in_text = !self.tabs.is_empty() && self.tabs[self.shown].view.focused
-        if in_text || self.tabs.is_empty() && !self.in_list {
+        let in_side = self.in_list || self.in_search
+        if in_text || self.tabs.is_empty() && !in_side {
             (self.to, self.listing, self.side_open) = (Part.List, true, true)
-        } else if self.in_list && self.problems_open && !self.issues.is_empty() {
+        } else if in_side && self.problems_open && !self.issues.is_empty() {
             self.to = Part.Problems
         } else if !self.tabs.is_empty() {
             self.tabs[self.shown].view.enter = true
@@ -413,7 +709,33 @@ impl App {
             "workbench.action.nextEditor" => self.step_tab(1)
             "workbench.action.previousEditor" => self.step_tab(-1)
             "workbench.action.toggleSidebarVisibility" => (self.side_open, self.listing) = (!self.side_open, !self.listing)
-            "workbench.view.explorer" => (self.side_open, self.listing, self.to) = (true, true, Part.List)
+            "workbench.view.explorer" => {
+                self.open_tree()
+                self.explorer.focus()
+            }
+            "workbench.view.search" => self.open_search(false)
+            "workbench.action.replaceInFiles" => self.open_search(true)
+            "workbench.files.action.refreshFilesExplorer" => self.find_files_again()
+            "list.find" => {
+                self.open_tree()
+                self.explorer.find()
+            }
+            "explorer.openAndPassFocus" => if let Some(act) = self.explorer.use_row(true) { self.act(var ui, act) }
+            "filesExplorer.openFilePreserveFocus" => if let Some(act) = self.explorer.use_row(false) { self.act(var ui, act) }
+            "explorer.newFile" => self.prompt = Some(ask_name(Wish.File(self.explorer.target())))
+            "explorer.newFolder" => self.prompt = Some(ask_name(Wish.Folder(self.explorer.target())))
+            "renameFile" => if let Some(file) = self.explorer.current() { self.prompt = Some(ask_name(Wish.Rename(file), name: path.name(file))) }
+            "moveFileToTrash" => self.ask_delete(false)
+            "deleteFile" => self.ask_delete(true)
+            "filesExplorer.copy" => self.explorer.copy(false)
+            "filesExplorer.cut" => self.explorer.copy(true)
+            "filesExplorer.paste" => self.paste()
+            "filesExplorer.undo" => self.undo_files(false)
+            "filesExplorer.redo" => self.undo_files(true)
+            "copyFilePath" => ui.copy(self.explorer.place_text(false))
+            "copyRelativeFilePath" => ui.copy(self.explorer.place_text(true))
+            "list.selectAll" => self.explorer.pick_all()
+            "revealFileInOS" => self.show_in_system()
             "workbench.actions.view.problems" => self.problems_open = !self.problems_open
             "workbench.action.focusNextPart" => self.next_part()
             "actions.find" => if !self.tabs.is_empty() { (self.finding, self.start_find, self.page) = (true, true, Page.Text) }
@@ -470,7 +792,7 @@ impl App {
 
     // Takes the keys that are for commands. Says whether what was typed is for nobody else.
     fn take_keys(var self, var ui: Ui) -> Bool {
-        if self.palette.open || self.closing.is_some() || self.leaving || self.shortcuts.listens() { return false }
+        if self.palette.open || self.prompt.is_some() || self.closing.is_some() || self.leaving || self.shortcuts.listens() { return false }
         let here = if let Text = self.page { !self.tabs.is_empty() && self.tabs[self.shown].view.focused } else { false }
         if let Some(id) = self.keys.typed(var ui, here, self.in_list) {
             self.run(var ui, id)
@@ -553,6 +875,8 @@ impl App {
             if ui.button(tr("Redo"), shortcut: "Ctrl+Y").clicked { text.act(Command.Redo) }
             ui.separator()
             self.item(var ui, "Find", "actions.find")
+            self.item(var ui, "Find in Files", "workbench.view.search")
+            self.item(var ui, "Replace in Files", "workbench.action.replaceInFiles")
             self.item(var ui, "Toggle Line Comment", "editor.action.commentLine")
             self.item(var ui, "Add Next Occurrence", "editor.action.addSelectionToNextFindMatch")
             self.item(var ui, "Select All Occurrences", "editor.action.selectHighlights")
@@ -565,6 +889,8 @@ impl App {
             self.item(var ui, "Previous Problem", "editor.action.marker.prevInFiles")
         })
         ui.menu(tr("View"), |var ui| {
+            self.item(var ui, "Explorer", "workbench.view.explorer")
+            self.item(var ui, "Search", "workbench.view.search")
             self.item(var ui, "Command Palette...", "workbench.action.showCommands")
             self.item(var ui, "Go to File...", "workbench.action.quickOpen")
             self.item(var ui, "Go to Line...", "workbench.action.gotoLine")
@@ -586,6 +912,7 @@ impl App {
 
     pub fn show(var self, var ui: Ui) {
         self.engine.poll()
+        self.take_changes()
         self.apply(var ui)
         for file in ui.dropped() { self.open(file) }
         if self.page_closes(var ui) { self.to_text(ui) }
@@ -593,7 +920,7 @@ impl App {
         let narrow = ui.available().w < 620.0
         ui.menu_bar(|var ui| self.menus(var ui, narrow))
         self.in_line(var ui)
-        (self.in_list, self.in_problems) = (false, false)
+        (self.in_list, self.in_search, self.in_problems) = (false, false, false)
         if !narrow && self.side_open { ui.panel_left("files", |var ui| self.side(var ui), size: 230.0) }
         if self.problems_open { ui.panel_bottom("problems", |var ui| self.problems(var ui), size: 150.0, resizable: true) }
         ui.panel_center(|var ui| {
@@ -617,6 +944,7 @@ impl App {
                 return
             }
             // A chord can end with a letter, which is not for the field.
+            self.disk_bar(var ui)
             let query = self.query
             if self.finding { self.find_row(var ui) }
             if taken { self.query = query }
@@ -635,6 +963,7 @@ impl App {
             if pinch != 1.0 && let Some((x, y)) = ui.pointer() && !room.contains(x, y) { self.zoom_window(var ui, self.window_zoom * pinch) }
         }, margin: 0.0, fill: self.colors.back)
         if let Some(chosen) = self.palette.show(var ui, self.engine, self.folder, self.orders, self.keys, self.colors) { self.take_choice(var ui, chosen) }
+        self.prompts(var ui)
         self.questions(var ui)
         self.keep_sizes(var ui)
         let why = self.engine.error()
@@ -729,37 +1058,28 @@ impl App {
     }
 
     fn side(var self, var ui: Ui) {
-        ui.strong(if self.folder == "." { tr("Files") } else { path.name(self.folder) })
-        var first: Option<Response> = None
-        var current: Option<Response> = None
-        // Where the file is that the keyboard goes to. Its row is only there once it is in sight.
-        let wanted = if let List = self.to && !self.tabs.is_empty() { self.files.position(|f| path.join(self.folder, f) == self.tabs[self.shown].path) } else { None }
-        var moved = false
-        ui.rows("list", len(self.files), ui.theme.row, |var ui, i| ui.stretched(|var ui| {
-            let full = path.join(self.folder, self.files[i])
-            let here = !self.tabs.is_empty() && self.tabs[self.shown].path == full
-            let file = ui.selectable(here, self.files[i])
-            if first.is_none() {
-                first = Some(file)
-                if let Some(k) = wanted {
-                    let r = file.rect
-                    ui.scroll_to(rect(r.x, r.y + Float(k - i) * (ui.theme.row + ui.theme.gap_y), r.w, r.h))
-                    moved = true
-                }
-            }
-            if here { current = Some(file) }
-            if file.focused { self.in_list = true }
-            if file.clicked {
-                self.open(full)
-                if self.text().is_some() && self.tabs[self.shown].path == full { ui.say("{self.name_of(self.shown)} is open") }
-            }
-        }))
-        if let List = self.to {
-            if let Some(file) = if moved { current } else { first } {
-                ui.focus(file)
+        ui.horizontal(|var ui| {
+            let in_files = if let Files = self.side { true } else { false }
+            if ui.selectable(in_files, tr("Explorer")).clicked { self.side = Side.Files }
+            if ui.selectable(!in_files, tr("Search")).clicked { self.open_search(false) }
+        })
+        if let Search = self.side {
+            if let List = self.to {
+                self.search.open("", false)
                 self.to = Part.None
             }
+            let hit = self.search.show(var ui, self.engine, self.folder, self.colors)
+            self.in_search = self.search.focused
+            if let Some(h) = hit { self.hit(ui, h) }
+            return
         }
+        if let List = self.to {
+            self.explorer.focus()
+            self.to = Part.None
+        }
+        let acts = self.explorer.show(var ui, self.engine, self.tabs.get(self.shown).map(|t| t.path).unwrap_or(""), self.colors, self.keys)
+        self.in_list = self.explorer.focused
+        for act in acts { self.act(var ui, act) }
     }
 
     fn tab_row(var self, var ui: Ui) {
@@ -891,6 +1211,29 @@ fn ask(var ui: Ui, question: String) -> Option<Answer> {
         })
     })
     out
+}
+
+// What is said about how something with files went.
+fn about_done(d: Done) -> String {
+    let items = |n: Int| if n == 1 { tr("1 item") } else { fill("\{n\} items", [("n", "{n}")]) }
+    let why = d.failed.join("; ")
+    let fine = d.failed.is_empty()
+    match d.kind {
+        "copy" => if fine { "" } else { why }
+        "move" => if fine {
+            fill("Moved \{count\} to \{to\}", [("count", items(len(d.moved))), ("to", d.moved.get(0).map(|m| path.name(folder_of(m.1))).unwrap_or(""))])
+        } else { fill("Could not move: \{what\}", [("what", why)]) }
+        "bin" => if fine { fill("Moved \{items\} to the Recycle Bin", [("items", items(len(d.gone)))]) } else { fill("Could not delete \{what\}", [("what", why)]) }
+        "delete" => if fine { fill("Deleted \{items\}", [("items", items(len(d.gone)))]) } else { fill("Could not delete \{what\}", [("what", why)]) }
+        "undo" => if fine { fill("Undone: \{what\}", [("what", d.label)]) } else { fill("Could not undo all of it (\{what\}): \{why\}", [("what", d.label), ("why", why)]) }
+        "redo" => if fine { fill("Done again: \{what\}", [("what", d.label)]) } else { fill("Could not do all of it again (\{what\}): \{why\}", [("what", d.label), ("why", why)]) }
+        _ => why
+    }
+}
+
+fn write_in(folder: String, file: String, text: String) -> Result<Void, String> {
+    create_dir(folder)?
+    write_file(file, text)
 }
 
 fn folder_of(file: String) -> String { path.parent(file).unwrap_or(".") }

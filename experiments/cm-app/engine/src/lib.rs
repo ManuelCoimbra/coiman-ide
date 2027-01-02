@@ -14,6 +14,7 @@
 mod frame;
 mod language;
 mod map;
+mod project;
 mod rows;
 
 use std::collections::HashMap;
@@ -34,6 +35,7 @@ use coiman_core::language::syntax::SyntaxWorker;
 use frame::Frame;
 use language::{Ask, Help, Language, Told};
 use map::{Bar, Map};
+use project::Project;
 use ropey::Rope;
 use rows::Rows;
 
@@ -46,6 +48,7 @@ const COLORED: usize = 2_000;
 pub struct Engine {
     open: Vec<Option<Open>>,
     frame: Frame,
+    project: Project,
     wake: Option<extern "C" fn()>,
     worker: SyntaxWorker,
     folds: FoldWorker,
@@ -431,6 +434,7 @@ pub extern "C" fn engine_new(wake_window: Option<extern "C" fn()>) -> *mut Engin
     Box::into_raw(Box::new(Engine {
         open: Vec::new(),
         frame: Frame::new(wake),
+        project: Project::default(),
         wake: wake_window,
         worker: SyntaxWorker::spawn(wake),
         folds: FoldWorker::spawn(wake),
@@ -482,6 +486,9 @@ pub unsafe extern "C" fn engine_open(engine: *mut Engine, path: *const c_char) -
             let id = e.open.len();
             doc.uid = uid(id);
             doc.apply_rules(e.frame.settings());
+            if let Some(path) = &doc.path {
+                e.project.watch_file(path);
+            }
             e.open.push(Some(Open {
                 rows: Rows::new(&doc.buffer),
                 doc,
@@ -526,6 +533,9 @@ pub unsafe extern "C" fn engine_save(engine: *mut Engine, id: i64, path: *const 
             if done.is_ok() && !path.is_empty() {
                 // Another name can have other rules.
                 o.doc.apply_rules(&rules);
+            }
+            if let Some(path) = o.doc.path.clone() {
+                e.project.watch_file(&path);
             }
             e.sync(id);
             if done.is_ok() {

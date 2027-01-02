@@ -1,0 +1,4 @@
+# So that programs in CM can use these files too, as `experiments/cm-app` does.
+[package]
+name = "coiman_tree"
+version = "0.1.0"

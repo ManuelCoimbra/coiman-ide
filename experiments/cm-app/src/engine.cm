@@ -166,6 +166,46 @@ fn engine_edit(engine: *Handle, id: Int, command: String) -> Bool
 @extern("C")
 fn engine_all_problems(engine: *Handle, id: Int) -> String
 
+// What the engine does for a project: `engine/src/project.rs` says more about each.
+@extern("C")
+fn engine_watch(engine: *Handle, folder: String)
+@extern("C")
+fn engine_watch_folders(engine: *Handle, folders: String)
+@extern("C")
+fn engine_changes(engine: *Handle) -> Int32
+@extern("C")
+fn engine_disk(engine: *Handle, id: Int) -> Int32
+@extern("C")
+fn engine_settle(engine: *Handle, id: Int, reload: Bool) -> Bool
+@extern("C")
+fn engine_path(engine: *Handle, id: Int) -> String
+@extern("C")
+fn engine_files_do(engine: *Handle, job: String) -> Bool
+@extern("C")
+fn engine_files_done(engine: *Handle) -> String
+@extern("C")
+fn engine_redo_deletes(engine: *Handle) -> String
+@extern("C")
+fn engine_icon(path: String, kind: Int32, light: Bool) -> String
+@extern("C")
+fn engine_svg(icon: String) -> String
+@extern("C")
+fn engine_starts(path: String, text: String) -> Bool
+@extern("C")
+fn engine_icons() -> Int
+@extern("C")
+fn engine_templates() -> String
+@extern("C")
+fn engine_filter(engine: *Handle, folder: String, query: String, most: Int) -> String
+@extern("C")
+fn engine_search(engine: *Handle, folder: String, query: String)
+@extern("C")
+fn engine_search_news(engine: *Handle, most: Int) -> String
+@extern("C")
+fn engine_select(engine: *Handle, id: Int, line: Int, from: Int, to: Int)
+@extern("C")
+fn engine_replace(engine: *Handle, id: Int, query: String, replacement: String) -> Int
+
 // What a key does in a text. The order is that of `command` in Rust.
 pub enum Command {
     Left, Right, WordLeft, WordRight, Lines, Home, End, Start, Finish, Back, BackWord, Delete, DeleteWord, NewLine, Tab, Undo, Redo, SelectAll, OneCursor, NextSame,
@@ -233,6 +273,8 @@ pub struct Colors {
     // The text beside the code, fields and buttons, and what the pointer is on.
     pub front: Color, pub widget: Color, pub over: Color, pub status: Color, pub on_status: Color, pub tab: Color, pub tabs: Color, pub on_tab: Color, pub on_tabs: Color,
     pub error: Color,
+    // For a file that changed, and for one that is new.
+    pub modified: Color, pub added: Color,
 }
 impl Data for Colors {}
 
@@ -285,6 +327,51 @@ pub fn new_settings() -> String { engine_new_settings() }
 
 // For tests: the settings are in a temporary folder from now on.
 pub fn keep_apart() { engine_keep_apart() }
+
+// How a text is compared with its file: the same, or another program wrote the file while there are changes that are not saved, or it is gone.
+pub enum Disk { Same, Changed, Deleted }
+
+// What can be done with files. Paths are absolute.
+pub enum Job { Copy((String, String)[]), Move((String, String)[]), Bin(String[]), Delete(String[]), Undo, Redo, Replace(String[], Query, String) }
+
+// How a job went. `kind` is its name, `label` what an undone one did, `count` how many things or matches, in so many `files`. `failed` has a reason
+// for each that did not work.
+pub struct Done {
+    pub kind: String, pub label: String, pub count: Int, pub files: Int, pub failed: String[], pub moved: (String, String)[], pub gone: String[], pub made: String[],
+}
+impl Data for Done {}
+
+// What is looked for in all files.
+pub struct Query { pub text: String, pub match_case: Bool, pub whole_word: Bool, pub regex: Bool, pub include: String, pub exclude: String, pub docs_only: Bool }
+impl Data for Query {}
+impl Equal for Query {}
+
+// A match in a file. Lines start at 1. `from` and `to` are characters in the line, and `places` the bytes of all matches in `text`.
+pub struct Match { pub line: Int, pub from: Int, pub to: Int, pub places: (Int, Int)[], pub text: String }
+
+// What the search has found since the last time. There can be `more` at once.
+pub struct News { pub files: (String, Match[])[], pub over: Bool, pub searched: Int, pub cut: Bool, pub why: String, pub more: Bool }
+
+// What a new file can be. `needs` is what `package.json` has to ask for, and `name` the name that it always has.
+pub struct NewFile { pub label: String, pub extension: String, pub needs: String, pub name: String }
+
+pub enum Look { File, Folder, OpenFolder, Root }
+
+// The name of the icon for a file or folder. Folders can have none.
+pub fn icon_for(place: String, what: Look, light: Bool) -> String { engine_icon(place, match what { File => 0, Folder => 1, OpenFolder => 2, Root => 3 }, light) }
+// The picture with that name as SVG, or as an address with `data:`.
+pub fn icon_svg(icon: String) -> String { engine_svg(icon) }
+// It is another number when there are other icons.
+pub fn icon_set() -> Int { engine_icons() }
+// Whether a file with this text starts a program. It can be asked in any thread.
+pub fn starts_program(file: String, text: String) -> Bool { engine_starts(file, text.replace("\0", " ")) }
+
+pub fn new_files() -> NewFile[] {
+    engine_templates().lines().map(|l| {
+        let p = l.split("\t")
+        NewFile { label: p[0], extension: p[1], needs: p[2], name: p[3] }
+    })
+}
 
 pub struct Engine { handle: *Handle }
 
@@ -342,6 +429,73 @@ impl Engine {
         Some(FontList { file, families: all.get("families").and_then(|f| f.as_list()).unwrap_or([]).filter_map(|f| f.as_text()) })
     }
 
+    // Tells from now on when other programs change the files of a folder, or those that are open. Of its folders only those are watched whose files
+    // are shown.
+    pub fn watch(self, folder: String) { engine_watch(self.handle, folder) }
+    pub fn watch_folders(self, folders: String[]) { engine_watch_folders(self.handle, folders.join("\n")) }
+
+    // Takes what changed since the last time, also into the texts that are open. Says whether something did, and whether there are other files now.
+    pub fn changes(self) -> (Bool, Bool) {
+        let what = engine_changes(self.handle)
+        (what > 0, what > 1)
+    }
+
+    // Starts something with files in a thread, for which the window is woken. There is only one at a time.
+    pub fn start(self, job: Job) -> Result<Void, String> {
+        let texts = |all: String[]| Json.List(all.map(|t| Json.Text(t)))
+        let pairs_of = |all: (String, String)[]| Json.List(all.map(|p| texts([p.0, p.1])))
+        let fields: (String, Json)[] = match job {
+            Copy(all) => [("do", Json.Text("copy")), ("pairs", pairs_of(all))]
+            Move(all) => [("do", Json.Text("move")), ("pairs", pairs_of(all))]
+            Bin(all) => [("do", Json.Text("bin")), ("paths", texts(all))]
+            Delete(all) => [("do", Json.Text("delete")), ("paths", texts(all))]
+            Undo => [("do", Json.Text("undo"))]
+            Redo => [("do", Json.Text("redo"))]
+            Replace(all, query, with) => [("do", Json.Text("replace")), ("paths", texts(all)), ("query", query.to_json()), ("with", Json.Text(with))]
+        }
+        if engine_files_do(self.handle, "{json.object(fields)}") { Ok() } else { Err(self.error()) }
+    }
+
+    // How the job went that was started, once.
+    pub fn done(self) -> Option<Done> {
+        let all = engine_files_done(self.handle)
+        if all.is_empty() { return None }
+        let done: Result<Done, String> = json.read(all)
+        done.ok()
+    }
+
+    // What the next `Redo` deletes, whose texts have to be saved before.
+    pub fn redo_deletes(self) -> String[] { engine_redo_deletes(self.handle).lines() }
+
+    // The files of a folder that fit, the best first, how many there are, and whether there can be more yet.
+    pub fn filter(self, folder: String, query: String, most: Int) -> (String[], Int, Bool) {
+        let all = engine_filter(self.handle, folder, query, most).lines()
+        let head = all[0].split("\t")
+        (all.slice(1, len(all)), head[0].to_int().unwrap_or(0), head[1] == "1")
+    }
+
+    // Searches all files of a folder instead of what was searched before. An empty text only stops that.
+    pub fn search(self, folder: String, query: Query) { engine_search(self.handle, folder, "{query.to_json()}") }
+
+    pub fn search_news(self, most: Int) -> News {
+        var news = News { files: [], over: false, searched: 0, cut: false, why: "", more: false }
+        for line in engine_search_news(self.handle, most).lines() {
+            let p = line.split("\t")
+            let number = |i: Int| p[i].to_int().unwrap_or(0)
+            match p[0] {
+                "F" => news.files.push((p.slice(1, len(p)).join("\t"), []))
+                "M" => {
+                    let places = p[4].split(",").filter_map(|r| r.find("-").map(|at| (r.slice(0, at).to_int().unwrap_or(0), r.slice(at + 1, len(r)).to_int().unwrap_or(0))))
+                    news.files[len(news.files) - 1].1.push(Match { line: number(1), from: number(2), to: number(3), places, text: p.slice(5, len(p)).join("\t") })
+                }
+                "D" => (news.over, news.searched, news.cut) = (true, number(1), p[2] == "1")
+                "E" => (news.over, news.why) = (true, line.slice(2, len(line)))
+                _ => news.more = true
+            }
+        }
+        news
+    }
+
     // What went wrong inside since the last time. It is empty if nothing did.
     pub fn error(self) -> String { engine_error(self.handle) }
 }
@@ -351,6 +505,20 @@ impl Text {
 
     // Saves it, as `path` if that is not empty.
     pub fn save(self, path: String = "") -> Result<Void, String> { if engine_save(self.engine, self.id, path) { Ok() } else { Err(engine_error(self.engine)) } }
+
+    // The file that it is saved in, which can have moved.
+    pub fn path(self) -> String { engine_path(self.engine, self.id) }
+    pub fn disk(self) -> Disk { match engine_disk(self.engine, self.id) { 1 => Disk.Changed, 2 => Disk.Deleted, _ => Disk.Same } }
+    // Takes what the file says now, or keeps the text as it is.
+    pub fn settle(self, reload: Bool) -> Result<Void, String> { if engine_settle(self.engine, self.id, reload) { Ok() } else { Err(engine_error(self.engine)) } }
+
+    // Selects characters of a line, both from 0.
+    pub fn select(self, line: Int, from: Int, to: Int) { engine_select(self.engine, self.id, line, from, to) }
+    // Replaces all matches in one step, and gives how many.
+    pub fn replace(self, query: Query, with: String) -> Result<Int, String> {
+        let count = engine_replace(self.engine, self.id, "{query.to_json()}", with)
+        if count < 0 { Err(engine_error(self.engine)) } else { Ok(count) }
+    }
 
     pub fn state(self) -> State {
         let out: *State = c.alloc()

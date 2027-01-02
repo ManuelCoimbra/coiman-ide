@@ -14,6 +14,15 @@ case $(uname -s) in
         ;;
     *) folder=build/static ;;
 esac
-"${CM:-cm}" test -L $folder src/test.cm
+# Both at the same time, each with a folder of its own for its files.
+temp=$(mktemp -d)
+mkdir "$temp/project"
+TMPDIR=$temp/project TEMP=$temp/project TMP=$temp/project "${CM:-cm}" test -L $folder src/test_project.cm > "$temp/out" 2>&1 &
+other=$!
+"${CM:-cm}" test -L $folder src/test.cm && good=1 || good=0
+wait $other || good=0
+cat "$temp/out"
+rm -r "$temp"
+[ $good = 1 ]
 cd engine
 cargo test --release --locked

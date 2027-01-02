@@ -1,0 +1,788 @@
+// The files of a project as a tree, as the Explorer of Coiman has them. Folders are read in a thread when somebody opens them. What a file or a folder is,
+// and which files belong under another, comes from the rules that Coiman has in CM too.
+
+import std.env
+import std.files
+import std.gui
+import std.gui.{Rect, Response, Typing, Ui, rect}
+import std.io
+import std.math.{clamp, max, min, round}
+import std.path
+import std.thread
+import std.thread.{Channel}
+import std.time
+import std.window.{Role as Kind}
+import engine.{Colors, Engine, NewFile, fill, new_files, starts_program, tr}
+import icons.{Icons, new_icons, paint_chevron}
+import keys.{Keys}
+import rules.tree_files.{Role, hides_extension, nested_files, role_of, role_of_name}
+import rules.tree_folders.{FolderKind, folder_kind, is_code, is_module_file, is_root_package, split_dot}
+
+pub struct Entry { pub name: String, pub is_dir: Bool, pub modified: Int }
+
+pub enum Sort { Default, Mixed, FilesFirst, Type, Modified }
+impl Equal for Sort {}
+
+pub fn sort_named(name: String) -> Sort {
+    match name { "mixed" => Sort.Mixed, "files_first" | "filesFirst" => Sort.FilesFirst, "type" => Sort.Type, "modified" => Sort.Modified, _ => Sort.Default }
+}
+
+pub fn sorted(entries: Entry[], order: Sort) -> Entry[] {
+    // What counts before the name, and then the name.
+    var all = entries.map(|e| {
+        let folders_first = if e.is_dir { 0 } else { 1 }
+        let name = e.name.to_lower()
+        let (group, first) = match order {
+            Default => (folders_first, "")
+            Mixed => (0, "")
+            FilesFirst => (1 - folders_first, "")
+            Type => (folders_first, if e.is_dir { "" } else { path.extension(name) })
+            Modified => (folders_first, "")
+        }
+        ((group, if order == Sort.Modified { -e.modified } else { 0 }), (first, name), e)
+    })
+    all.sort_by(|a, b| {
+        if a.0.0 != b.0.0 { return a.0.0 < b.0.0 }
+        if a.0.1 != b.0.1 { return a.0.1 < b.0.1 }
+        if a.1.0 != b.1.0 { return a.1.0 < b.1.0 }
+        a.1.1 < b.1.1
+    })
+    all.map(|a| a.2)
+}
+
+// A row of the tree. `place` is its path in the project, with `/`.
+pub struct Row {
+    pub path: String, pub place: String, pub name: String, pub opens: Bool, pub expanded: Bool, pub is_dir: Bool, pub depth: Int, pub kind: FolderKind, pub is_module: Bool,
+    // In which line it is, as there can be others between the rows that say that a folder is being read.
+    pub line: Int,
+}
+
+// The rows for files that were found by their names, with the folders that they are in.
+pub fn found_rows(places: String[], root: String) -> Row[] {
+    var all = places.map(|p| {
+        let parts = p.replace("\\", "/").split("/")
+        // Folders are before files, in each folder.
+        (parts.indexed().map(|i| "{if i.0 + 1 == len(parts) { 1 } else { 0 }}{i.1.to_lower()}").join("\0"), parts)
+    })
+    all.sort_by(|a, b| a.0 < b.0)
+    var rows: Row[] = []
+    var there: Set<String> = Set.new()
+    for (_, parts) in all {
+        for n in 1..len(parts) + 1 {
+            let place = parts.slice(0, n).join("/")
+            if !there.insert(place) { continue }
+            let is_dir = n < len(parts)
+            rows.push(Row {
+                path: path.join(root, parts.slice(0, n).join(SLASH)), place, name: parts[n - 1], opens: false, expanded: true, is_dir, depth: n, kind: FolderKind.Plain,
+                is_module: false, line: len(rows),
+            })
+        }
+    }
+    rows
+}
+
+// Where a key goes from a row, and whether it opens or closes that row.
+pub fn key_target(rows: Row[], at: Option<Int>, key: String, page: Int) -> (Option<Int>, Option<Bool>) {
+    let last = len(rows) - 1
+    if last < 0 { return (None, None) }
+    let Some(i) = at else { return (Some(if key == "Up" || key == "End" { last } else { 0 }), None) }
+    let row = rows[i]
+    match key {
+        "Up" => (Some(max(i - 1, 0)), None)
+        "Down" => (Some(min(i + 1, last)), None)
+        "Home" => (Some(0), None)
+        "End" => (Some(last), None)
+        "PageUp" => (Some(max(i - page, 0)), None)
+        "PageDown" => (Some(min(i + page, last)), None)
+        "Left" => {
+            if row.opens && row.expanded { return (Some(i), Some(false)) }
+            var up = i - 1
+            while up >= 0 && rows[up].depth >= row.depth { up -= 1 }
+            (Some(if up < 0 { i } else { up }), None)
+        }
+        "Right" => {
+            if row.opens && !row.expanded { return (Some(i), Some(true)) }
+            (Some(if i < last && rows[i + 1].depth > row.depth { i + 1 } else { i }), None)
+        }
+        _ => (None, None)
+    }
+}
+
+// The next row whose name starts with what was typed, from the one after `from`, or from that one itself with `stays`.
+pub fn row_named(rows: Row[], from: Option<Int>, typed: String, stays: Bool) -> Option<Int> {
+    let want = typed.to_lower()
+    let first = from.map(|i| if stays { i } else { i + 1 }).unwrap_or(0)
+    for n in 0..len(rows) {
+        let i = (first + n) % len(rows)
+        if rows[i].name.to_lower().starts_with(want) { return Some(i) }
+    }
+    None
+}
+
+// What somebody wants who used the tree.
+pub enum Act {
+    // Shows a file, and with `true` the keyboard goes to it.
+    Open(String, Bool)
+    // A command, for what is picked.
+    Do(String)
+    // A new file that starts as one of these, in the folder that is picked.
+    New(NewFile)
+    // Moves files into a folder.
+    Move(String[], String)
+}
+
+// What is known of a folder besides its entries: how far down it reaches when it has nothing but another one, what it is called then, and what it is.
+struct Facts { end: String, label: String, kind: FolderKind, is_module: Bool }
+
+const INDENT = 18.0
+const SLASH = if env.os() == "windows" { "\\" } else { "/" }
+// So many files are shown that fit to the filter.
+const FILTERED = 300
+// What is read of a file to know what it is.
+const START = 131072
+const SECOND = 1000000000
+
+pub struct Explorer {
+    pub root: String,
+    // Another number once there can be other files: what was read before is shown until it is read again.
+    turn: Int,
+    listed: Map<String, (Int, Entry[])>,
+    asked: Map<String, Int>,
+    to_read: String[],
+    read: Channel<(Int, String, Entry[])>,
+    facts: Map<String, Facts>,
+    roles: Map<String, (Int, Role)>,
+    asked_roles: Map<String, Int>,
+    to_know: (String, String)[],
+    known: Channel<(Int, String, Role)>,
+    expanded: Set<String>,
+    rows: Row[],
+    lines: Int,
+    // The lines that say that a folder is being read, and how far in they are.
+    waits: (Int, Int)[],
+    again: Bool,
+    selection: String[],
+    cursor: String,
+    anchor: String,
+    // The files that were copied, or cut.
+    clip: String[],
+    cut: Bool,
+    carried: String[],
+    active: String,
+    // The row that has to be seen, and the one that the keyboard is at.
+    to_show: String,
+    holder: String,
+    pub focused: Bool,
+    take_focus: Bool,
+    typed: String,
+    typed_at: Int,
+    filtering: Bool,
+    filter: String,
+    filtered: String,
+    filter_starts: Bool,
+    total: Int,
+    scanning: Bool,
+    compact: Bool,
+    nest: Bool,
+    sort: Sort,
+    icons: Icons,
+    made: NewFile[],
+}
+
+pub fn new_explorer(root: String) -> Explorer {
+    Explorer {
+        root, turn: 1, listed: Map.new(), asked: Map.new(), to_read: [], read: Channel.new(), facts: Map.new(), roles: Map.new(), asked_roles: Map.new(), to_know: [],
+        known: Channel.new(), expanded: Set.from([root]), rows: [], lines: 0, waits: [], again: true, selection: [], cursor: "", anchor: "", clip: [], cut: false, carried: [],
+        active: "", to_show: "", holder: "", focused: false, take_focus: false, typed: "", typed_at: 0, filtering: false, filter: "", filtered: "", filter_starts: false,
+        total: 0, scanning: false, compact: true, nest: true, sort: Sort.Default, icons: new_icons(), made: new_files(),
+    }
+}
+
+// Whether a path is a folder or something in it.
+pub fn is_within(file: String, folder: String) -> Bool { file == folder || file.starts_with(if folder.ends_with(SLASH) { folder } else { folder + SLASH }) }
+
+fn read_folder(folder: String, order: Sort) -> Entry[] {
+    sorted(list_dir(folder).unwrap_or([]).filter_map(|name| -> Option<Entry> {
+        let full = path.join(folder, name)
+        let is_folder = is_dir(full)
+        if is_folder && name == ".git" { return None }
+        Some(Entry { name, is_dir: is_folder, modified: if order == Sort.Modified { files.info(full).map(|i| i.modified).unwrap_or(0) } else { 0 } })
+    }), order)
+}
+
+// What a file is, by as much of it as is needed for that.
+fn read_role(file: String, place: String) -> Role {
+    let (stem, extension) = split_dot(path.name(place)).unwrap_or((path.name(place), ""))
+    if !is_code(extension) && !["html", "htm"].contains(extension.to_lower()) { return role_of_name(place) }
+    let Ok(input) = io.open(file) else { return role_of_name(place) }
+    let bytes = input.read_bytes(START).unwrap_or([])
+    input.close()
+    // A letter can be cut at the end.
+    for less in 0..4 {
+        if less > len(bytes) { break }
+        if let Some(text) = String.from_bytes(bytes.slice(0, len(bytes) - less)) { return role_of(place, stem, extension, text, starts_program(file, text)) }
+    }
+    role_of_name(place)
+}
+
+fn home_relative(folder: String) -> String {
+    let home = env.get("USERPROFILE").or(env.get("HOME")).unwrap_or("")
+    if home.is_empty() || !is_within(folder, home) { folder } else { "~" + folder.slice(len(home), len(folder)) }
+}
+
+impl Explorer {
+    // ---- what there is ----
+
+    // Reads all again that is shown, as there can be other files.
+    pub fn refresh(var self) {
+        self.turn += 1
+        self.facts = Map.new()
+        (self.again, self.filtered) = (true, "\0")
+    }
+
+    // The settings that count here.
+    pub fn set_up(var self, compact: Bool, nest: Bool, order: String) {
+        let sort = sort_named(order)
+        if (compact, nest) == (self.compact, self.nest) && sort == self.sort { return }
+        (self.compact, self.nest, self.sort) = (compact, nest, sort)
+        self.refresh()
+    }
+
+    pub fn place_of(self, file: String) -> String {
+        if file == self.root { return "" }
+        if !is_within(file, self.root) { return file }
+        file.slice(len(self.root) + if self.root.ends_with(SLASH) { 0 } else { 1 }, len(file)).replace("\\", "/")
+    }
+
+    // The entries of a folder, as they were read last. They are read if they were not yet, or can be others.
+    fn listing(var self, folder: String) -> Entry[] {
+        let (turn, entries) = self.listed.get_or(folder, (0, []))
+        if turn != self.turn && self.asked.get_or(folder, 0) != self.turn {
+            self.asked.insert(folder, self.turn)
+            self.to_read.push(folder)
+        }
+        entries
+    }
+
+    fn facts_of(var self, folder: String, name: String) -> Facts {
+        if let Some(known) = self.facts.get(folder) { return known }
+        let children = self.listing(folder).map(|e| (e.name, e.is_dir))
+        let beside = path.parent(folder).map(|up| self.listing(up).any(|e| e.name == "package.json")).unwrap_or(false)
+        var f = Facts { end: folder, label: name, kind: folder_kind(self.place_of(folder), children, beside), is_module: children.any(|c| !c.1 && is_module_file(c.0)) }
+        while self.compact && is_root_package(self.place_of(f.end)) {
+            let inside = self.listing(f.end)
+            if len(inside) != 1 || !inside[0].is_dir { break }
+            f.end = path.join(f.end, inside[0].name)
+            f.label = "{f.label}.{inside[0].name}"
+            f.is_module = f.is_module || self.listing(f.end).any(|e| !e.is_dir && is_module_file(e.name))
+        }
+        self.facts.insert(folder, f)
+        f
+    }
+
+    // Takes what the threads read.
+    fn take_news(var self, engine: Engine) {
+        var fresh: String[] = []
+        while let Some((turn, folder, entries)) = self.read.try_receive() {
+            let known = self.listed.get(folder)
+            // Another thread can have been faster with what is newer.
+            if let Some((newest, _)) = known && newest > turn { continue }
+            if known.is_none() { fresh.push(folder) }
+            self.listed.insert(folder, (turn, entries))
+            self.again = true
+        }
+        if self.again { self.facts = Map.new() }
+        if !fresh.is_empty() { engine.watch_folders(fresh) }
+        while let Some((turn, file, role)) = self.known.try_receive() { self.roles.insert(file, (turn, role)) }
+    }
+
+    // Starts a thread for what has to be read. It ends by itself.
+    fn read_more(var self) {
+        if !self.to_read.is_empty() {
+            let (all, turn, order, out) = (self.to_read, self.turn, self.sort, self.read)
+            let _ = thread.spawn(|| {
+                var woken = time.ticks()
+                for folder in all {
+                    let _ = out.send((turn, folder, read_folder(folder, order)))
+                    if time.ticks() - woken > SECOND / 10 {
+                        woken = time.ticks()
+                        gui.wake()
+                    }
+                }
+                gui.wake()
+            })
+            self.to_read = []
+        }
+        if !self.to_know.is_empty() {
+            let (all, turn, out) = (self.to_know, self.turn, self.known)
+            let _ = thread.spawn(|| {
+                for (file, place) in all { let _ = out.send((turn, file, read_role(file, place))) }
+                gui.wake()
+            })
+            self.to_know = []
+        }
+    }
+
+    // What a file is. Until somebody read it, that is what its name says.
+    fn role(var self, file: String, place: String) -> Role {
+        let known = self.roles.get(file)
+        if known.map(|k| k.0).unwrap_or(0) != self.turn && self.asked_roles.get_or(file, 0) != self.turn {
+            self.asked_roles.insert(file, self.turn)
+            self.to_know.push((file, place))
+        }
+        known.map(|k| k.1).unwrap_or(role_of_name(place))
+    }
+
+    // ---- rows ----
+
+    fn push_row(var self, full: String, name: String, opens: Bool, expanded: Bool, is_dir: Bool, depth: Int, kind: FolderKind, is_module: Bool) {
+        self.rows.push(Row { path: full, place: self.place_of(full), name, opens, expanded, is_dir, depth, kind, is_module, line: self.lines })
+        self.lines += 1
+    }
+
+    fn make_rows(var self) {
+        self.rows = []
+        self.waits = []
+        (self.lines, self.again) = (0, false)
+        let is_module = self.listing(self.root).any(|e| !e.is_dir && is_module_file(e.name))
+        let open = self.expanded.contains(self.root)
+        let name = path.name(self.root)
+        self.push_row(self.root, if name.is_empty() { self.root } else { name }, true, open, true, 0, FolderKind.Plain, is_module)
+        if open { self.add_folder(self.root, 1) }
+        // A folder that turned out to hold nothing but another one is a row with that one now.
+        if self.cursor.is_empty() || self.at(self.cursor).is_some() { return }
+        let old = self.cursor
+        let Some(row) = self.rows.find(|r| r.is_dir && is_within(r.path, old)) else { return }
+        self.pick(row.path)
+        if self.expanded.contains(old) && !row.expanded {
+            self.open(row.path, true)
+            self.make_rows()
+        }
+    }
+
+    fn add_folder(var self, folder: String, depth: Int) {
+        let entries = self.listing(folder)
+        if !self.listed.contains(folder) {
+            self.waits.push((self.lines, depth))
+            self.lines += 1
+            return
+        }
+        // Which files are under which.
+        var top_of: Map<String, String> = Map.new()
+        var under: Map<String, String[]> = Map.new()
+        if self.nest {
+            let pairs = nested_files(entries.filter(|e| !e.is_dir).map(|e| e.name))
+            for i in 0..len(pairs) / 2 { top_of.insert(pairs[i * 2], pairs[i * 2 + 1]) }
+            for e in entries {
+                let Some(top) = top_of.get(e.name) else { continue }
+                var all = under.get_or(top, [])
+                all.push(e.name)
+                under.insert(top, all)
+            }
+        }
+        for e in entries {
+            if top_of.contains(e.name) { continue }
+            let full = path.join(folder, e.name)
+            if e.is_dir {
+                let f = self.facts_of(full, e.name)
+                let open = self.expanded.contains(f.end)
+                self.push_row(f.end, f.label, true, open, true, depth, f.kind, f.is_module)
+                if open { self.add_folder(f.end, depth + 1) }
+                continue
+            }
+            let below = under.get_or(e.name, [])
+            let open = !below.is_empty() && self.expanded.contains(full)
+            self.push_row(full, e.name, !below.is_empty(), open, false, depth, FolderKind.Plain, false)
+            if open { for name in below { self.push_row(path.join(folder, name), name, false, false, false, depth + 1, FolderKind.Plain, false) } }
+        }
+    }
+
+    // The rows of the files that fit to what is typed above the tree.
+    fn filter_rows(var self, var ui: Ui, engine: Engine) {
+        let want = self.filter.trim()
+        if want == self.filtered && !self.scanning { return }
+        let (places, total, more) = engine.filter(self.root, want, FILTERED)
+        (self.filtered, self.total, self.scanning) = (want, total, more)
+        self.rows = found_rows(places, self.root)
+        self.waits = []
+        (self.lines, self.again) = (len(self.rows), true)
+        if more { ui.again(0.05) }
+    }
+
+    fn at(self, file: String) -> Option<Int> { if file.is_empty() { None } else { self.rows.position(|r| r.path == file) } }
+
+    // ---- what is picked ----
+
+    // The rows that commands are for: those that are selected, or the one that the keyboard is at, but never the folder of the project.
+    pub fn picked(self) -> String[] { (if self.selection.is_empty() { [self.cursor] } else { self.selection }).filter(|p| !p.is_empty() && p != self.root) }
+
+    // The row that the keyboard is at, unless it is the folder of the project.
+    pub fn current(self) -> Option<String> { if self.cursor.is_empty() || self.cursor == self.root { None } else { Some(self.cursor) } }
+
+    // Where new files go.
+    pub fn target(self) -> String {
+        if self.cursor.is_empty() || self.cursor == self.root { return self.root }
+        let is_folder = self.at(self.cursor).map(|i| self.rows[i].is_dir).unwrap_or(false)
+        if is_folder { self.cursor } else { path.parent(self.cursor).unwrap_or(self.root) }
+    }
+
+    pub fn names_in(self, folder: String) -> String[] { self.listed.get_or(folder, (0, [])).1.map(|e| e.name) }
+
+    fn pick(var self, file: String) { (self.selection, self.cursor, self.anchor) = ([file], file, file) }
+
+    fn pick_to(var self, file: String) {
+        if let Some(to) = self.at(file) {
+            let from = self.at(self.anchor).unwrap_or(to)
+            self.selection = self.rows.slice(min(from, to), max(from, to) + 1).map(|r| r.path)
+        }
+        self.cursor = file
+    }
+
+    pub fn pick_all(var self) { self.selection = self.rows.map(|r| r.path).filter(|p| p != self.root) }
+
+    pub fn copy(var self, cut: Bool) {
+        self.typed = ""
+        let all = self.picked()
+        if !all.is_empty() { (self.clip, self.cut) = (all, cut) }
+    }
+    // What can be pasted, and whether it goes from where it is.
+    pub fn copied(self) -> (String[], Bool) { (self.clip, self.cut) }
+    pub fn forget_copied(var self) {
+        self.clip = []
+        self.cut = false
+    }
+
+    pub fn place_text(self, relative: Bool) -> String { self.picked().map(|p| if relative { self.place_of(p) } else { p }).join("\n") }
+
+    // Files that are gone are not picked any more.
+    pub fn forget(var self, gone: String[]) {
+        let is_left = |p: String| !gone.any(|g| is_within(p, g))
+        (self.selection, self.clip) = (self.selection.filter(is_left), self.clip.filter(is_left))
+        if !is_left(self.cursor) { self.cursor = "" }
+        if !is_left(self.anchor) { self.anchor = "" }
+    }
+
+    // Folders that have moved stay open, and what is picked stays picked.
+    pub fn follow(var self, moved: (String, String)[]) {
+        let now = |p: String| moved.find(|m| is_within(p, m.0)).map(|m| m.1 + p.slice(len(m.0), len(p))).unwrap_or(p)
+        self.expanded = Set.from(self.expanded.items().map(now))
+        (self.selection, self.cursor, self.anchor) = (self.selection.map(now), now(self.cursor), now(self.anchor))
+        self.again = true
+    }
+
+    // ---- open and closed ----
+
+    fn open(var self, file: String, on: Bool) {
+        if on { self.expanded.insert(file) } else { self.expanded.remove(file) }
+        self.again = true
+    }
+
+    pub fn collapse_all(var self) {
+        self.expanded = Set.from([self.root])
+        self.again = true
+    }
+
+    // Opens the folders down to a file, and picks it.
+    pub fn reveal(var self, file: String) {
+        if !is_within(file, self.root) { return }
+        var up = path.parent(file)
+        while let Some(folder) = up {
+            if !is_within(folder, self.root) { break }
+            self.expanded.insert(folder)
+            up = path.parent(folder)
+        }
+        let folder = path.parent(file).unwrap_or(self.root)
+        if self.nest {
+            let pairs = nested_files(self.listing(folder).filter(|e| !e.is_dir).map(|e| e.name))
+            for i in 0..len(pairs) / 2 { if pairs[i * 2] == path.name(file) { self.expanded.insert(path.join(folder, pairs[i * 2 + 1])) } }
+        }
+        self.pick(file)
+        (self.to_show, self.again) = (file, true)
+    }
+
+    // What Enter and the space bar do with the row that the keyboard is at.
+    pub fn use_row(var self, to_editor: Bool) -> Option<Act> {
+        let row = self.rows[self.at(self.cursor)?]
+        if !row.is_dir { return Some(Act.Open(row.path, to_editor)) }
+        if row.opens { self.open(row.path, !row.expanded) }
+        None
+    }
+
+    pub fn find(var self) { (self.filtering, self.filter_starts, self.filtered) = (true, true, "\0") }
+    // The keyboard goes to the tree the next time it is shown.
+    pub fn focus(var self) { self.take_focus = true }
+
+    // ---- what is shown ----
+
+    fn is_filtered(self) -> Bool { self.filtering && !self.filter.trim().is_empty() }
+
+    // `active` is the file that the editor shows.
+    pub fn show(var self, var ui: Ui, engine: Engine, active: String, c: Colors, keys: Keys) -> Act[] {
+        var acts: Act[] = []
+        if active != self.active {
+            self.active = active
+            if !active.is_empty() {
+                self.pick(active)
+                if self.at(active).is_some() { self.to_show = active }
+            }
+        }
+        self.take_news(engine)
+        if self.filtering { self.filter_field(var ui, var acts) }
+        if self.is_filtered() { self.filter_rows(var ui, engine) } else if self.again { self.make_rows() }
+        let gap = ui.theme.gap_y
+        ui.theme.gap_y = 0.0
+        if self.is_filtered() && self.rows.is_empty() {
+            self.focused = false
+            ui.weak(if self.scanning { tr("Indexing files...") } else { fill("No files match \"\{filter\}\"", [("filter", self.filter.trim())]) })
+        } else {
+            let view = ui.available()
+            ui.grouped(Kind.Tree, tr("Files"), |var ui| ui.scroll("tree", |var ui| self.draw(var ui, view, c, keys, var acts)))
+        }
+        ui.theme.gap_y = gap
+        self.read_more()
+        acts
+    }
+
+    fn filter_field(var self, var ui: Ui, var acts: Act[]) {
+        let field = ui.edit(var self.filter, hint: tr("Filter files (Esc closes)"), width: ui.available().w)
+        if self.filter_starts { ui.focus(field) }
+        self.filter_starts = false
+        // The tree does not take it back then.
+        if field.focused { (self.focused, self.typed) = (false, "") }
+        let first = if self.is_filtered() { self.rows.find(|r| !r.is_dir) } else { None }
+        if field.focused && ui.key("Escape") {
+            (self.filtering, self.filter, self.again, self.take_focus) = (false, "", true, true)
+        } else if let Some(row) = first {
+            if field.focused && ui.key("Enter") {
+                self.pick(row.path)
+                acts.push(Act.Open(row.path, true))
+            } else if field.focused && ui.shortcut("Down") {
+                self.pick(row.path)
+                (self.to_show, self.take_focus) = (row.path, true)
+            }
+        }
+    }
+
+    // What the keyboard does in the tree.
+    fn take_keys(var self, ui: Ui, events: Typing[]) {
+        for e in events {
+            let at = self.at(self.cursor)
+            match e {
+                Key(name, m) => {
+                    if m.ctrl || m.alt || m.command { continue }
+                    if name == "Escape" {
+                        self.typed = ""
+                        self.selection = if self.cursor.is_empty() { [] } else { [self.cursor] }
+                        if self.cut { self.forget_copied() }
+                        continue
+                    }
+                    // In a mirrored window the folders open to the left.
+                    let key = if !ui.right_to_left { name } else if name == "Left" { "Right" } else if name == "Right" { "Left" } else { name }
+                    let (to, open) = key_target(self.rows, at, key, 10)
+                    if let Some(on) = open { self.open(self.rows[at.unwrap_or(0)].path, on) }
+                    if to.is_some() { self.typed = "" }
+                    if let Some(i) = to {
+                        let file = self.rows[i].path
+                        if m.shift { self.pick_to(file) } else { self.pick(file) }
+                        self.to_show = file
+                    }
+                }
+                // Letters go to the next name that starts with them. Those within a second belong together.
+                Text(text) => {
+                    if text == " " || ui.modifiers().alt { continue }
+                    if time.ticks() - self.typed_at > SECOND { self.typed = "" }
+                    self.typed += text
+                    self.typed_at = time.ticks()
+                    if let Some(i) = row_named(self.rows, at, self.typed, self.typed.chars().len() > 1) {
+                        self.pick(self.rows[i].path)
+                        self.to_show = self.rows[i].path
+                    }
+                }
+                Pasted(_) => {}
+            }
+            if self.again && !self.is_filtered() { self.make_rows() }
+        }
+    }
+
+    // Draws the lines that are in `view`.
+    fn draw(var self, var ui: Ui, view: Rect, c: Colors, keys: Keys, var acts: Act[]) {
+        let top = ui.available()
+        let size = round(ui.theme.text_size * 1.1)
+        let high = max(round(ui.theme.text_size * 1.7), ui.theme.row)
+        let place = |line: Int| rect(top.x, top.y + Float(line) * high, top.w, high)
+        self.icons.begin(var ui, size, c)
+        // The rows are on top of it.
+        let lines = self.lines
+        let whole = ui.area(top.w, max(Float(lines) * high, view.h - 2.0))
+        // One row has the keyboard for all: that of the cursor, or the first one.
+        let holds = |e: Explorer| e.at(e.cursor).unwrap_or(0)
+        var held: Option<(String, Response)> = None
+        // If its row is gone, as somebody closed the folder or deleted the file, another one gets it.
+        if self.focused && self.at(self.holder).is_none() { self.take_focus = true }
+        let old = self.at(self.holder).unwrap_or(holds(self))
+        let keeper = self.rows[old]
+        let first = ui.interact(place(keeper.line), keeper.path)
+        let typed = ui.typed(without_finger(ui, first))
+        self.focused = typed.focused
+        if typed.focused { self.take_keys(ui, typed.events) }
+        held = Some((keeper.path, first))
+        let now = self.rows[holds(self)]
+        self.holder = now.path
+        if now.path != keeper.path {
+            let other = ui.interact(place(now.line), now.path)
+            // It is described as what has the keyboard.
+            let _ = ui.typed(without_finger(ui, other))
+            if self.focused { ui.focus(other) }
+            held = Some((now.path, other))
+        }
+        if self.take_focus && let Some((_, row)) = held {
+            (self.take_focus, self.focused, self.to_show, self.typed) = (false, true, now.path, "")
+            ui.focus(row)
+        }
+        if self.lines != lines { ui.again() }
+        if let Some(i) = self.at(self.to_show) {
+            ui.scroll_to(place(self.rows[i].line))
+            self.to_show = ""
+        }
+
+        let (from, to) = (Int((view.y - top.y) / high) - 1, Int((view.bottom() - top.y) / high) + 1)
+        for (line, depth) in self.waits {
+            if line < from || line > to { continue }
+            let r = place(line)
+            let x = 4.0 + Float(depth) * INDENT + size * 2.0 + 6.0
+            let w = ui.measure(tr("Loading...")).0
+            let _ = ui.paint_text(if ui.right_to_left { r.right() - x - w } else { r.x + x }, r.y + (high - ui.theme.text_size * 1.3) / 2.0, tr("Loading..."), color: c.weak)
+        }
+        var i = clamp(from - len(self.waits), 0, len(self.rows))
+        while i < len(self.rows) && self.rows[i].line < from { i += 1 }
+        while i < len(self.rows) && self.rows[i].line <= to {
+            let row = self.rows[i]
+            let r = place(row.line)
+            let response = if let Some((file, known)) = held && file == row.path { known } else { ui.interact(r, row.path) }
+            self.row(var ui, i, row, r, response, size, c, keys, var acts)
+            i += 1
+        }
+        // What is let go below the rows goes to the folder of the project.
+        let free = rect(top.x, top.y + Float(self.lines) * high, top.w, max(view.bottom() - top.y - Float(self.lines) * high, 0.0))
+        if !self.carried.is_empty() && ui.drop_on(free).is_some() { self.drop(self.root, var acts) }
+        if whole.pressed && !ui.is_touch() { self.take_focus = true }
+        if ui.carrying().is_none() { self.carried = [] }
+        if self.is_filtered() && self.total > FILTERED { ui.small(fill("\{total\} more: type more to narrow them down", [("total", "{self.total - FILTERED}")])) }
+    }
+
+    fn drop(var self, folder: String, var acts: Act[]) {
+        acts.push(Act.Move(self.carried, folder))
+        self.carried = []
+    }
+
+    fn row(var self, var ui: Ui, number: Int, row: Row, r: Rect, response: Response, size: Float, c: Colors, keys: Keys, var acts: Act[]) {
+        let band = r.shrink_by(2.0, 0.0)
+        let chosen = self.selection.contains(row.path)
+        if chosen { ui.paint_rect(band, c.selected, 4.0) } else if response.hovered { ui.paint_rect(band, c.over, 4.0) }
+        if self.focused && self.holder == row.path { ui.paint_rect(band, 0, 4.0, border: c.accent) }
+        let folder = if row.is_dir { row.path } else { path.parent(row.path).unwrap_or(self.root) }
+        if !self.carried.is_empty() {
+            if let Some((x, y)) = ui.pointer() && r.contains(x, y) && ui.carrying().is_some() { ui.paint_rect(r.shrink(1.0), 0, 4.0, border: c.accent) }
+            if ui.drop_on(r).is_some() { self.drop(folder, var acts) }
+        }
+
+        // From the side that one starts to read at.
+        let start = 4.0 + Float(row.depth) * INDENT
+        let box = |x: Float| rect(if ui.right_to_left { r.right() - x - size } else { r.x + x }, round(r.y + (r.h - size) / 2.0), size, size)
+        let role = if row.is_dir { role_of_name("") } else { self.role(row.path, row.place) }
+        if row.opens || row.is_dir { paint_chevron(var ui, box(start), row.expanded, c.weak) }
+        if row.is_dir { self.icons.folder(var ui, box(start + size), row.name, row.expanded, row.depth == 0, row.kind, row.is_module, c) } else { self.icons.file(var ui, box(start + size), row.place, role, c) }
+        // A type is called by its name, as in its language.
+        let name = if role.declares.is_some() && hides_extension(row.name) { split_dot(row.name).unwrap_or((row.name, "")).0 } else { row.name }
+        let weak = row.kind == FolderKind.Excluded || self.cut && self.clip.contains(row.path)
+        let (x, high) = (start + size * 2.0 + 6.0, ui.measure("X").1)
+        let room = r.w - x - 4.0
+        let shown = ui.shortened(name, room)
+        let wide = ui.measure(shown).0
+        let y = r.y + (r.h - high) / 2.0
+        let _ = ui.paint_text(if ui.right_to_left { r.right() - x - wide } else { r.x + x }, y, shown, color: if weak { c.weak } else { c.front })
+        if row.depth == 0 && room - wide > 40.0 {
+            let more = ui.shortened(home_relative(self.root), room - wide - 8.0)
+            let after = x + wide + 8.0
+            let _ = ui.paint_text(if ui.right_to_left { r.right() - after - ui.measure(more).0 } else { r.x + after }, y, more, color: c.weak)
+        }
+        let about = match row.kind {
+            Plain => "", Package => tr("Package"), Excluded => tr("Build output"), Source => tr("Source root"), Resources => tr("Resources root"), Test => tr("Test root"),
+            TestResources => tr("Test resources root"),
+        }
+        if !about.is_empty() { ui.tooltip(response, about) } else if shown != name { ui.tooltip(response, name) }
+        ui.describe(
+            response, Kind.TreeItem, name, value: about, chosen: Some(chosen), open: if row.opens { Some(row.expanded) } else { None }, level: row.depth + 1, place: number + 1,
+            count: len(self.rows),
+        )
+
+        if response.pressed && !ui.is_touch() && !self.focused { self.take_focus = true }
+        if response.menu_clicked {
+            if !chosen { self.pick(row.path) } else { self.cursor = row.path }
+            ui.again()
+        }
+        ui.context_menu(response, |var ui| self.menu(var ui, row, keys, var acts))
+        // A finger scrolls, and moves no file.
+        if !ui.is_touch() && row.path != self.root {
+            if response.drag_started { self.carried = if chosen { self.picked() } else { [row.path] } }
+            ui.carry(response, if len(self.carried) > 1 { fill("\{n\} items", [("n", "{len(self.carried)}")]) } else { name })
+        }
+        if !response.clicked { return }
+        self.to_show = ""
+        let m = ui.modifiers()
+        ui.again()
+        if m.shift {
+            self.pick_to(row.path)
+            return
+        }
+        if m.ctrl || m.command {
+            if chosen { self.selection = self.selection.filter(|p| p != row.path) } else { self.selection.push(row.path) }
+            (self.cursor, self.anchor) = (row.path, row.path)
+            return
+        }
+        self.pick(row.path)
+        let on_chevron = if let Some((px, _)) = ui.pointer() { if ui.right_to_left { px > r.right() - start - size } else { px < r.x + start + size } } else { false }
+        if row.opens && (row.is_dir || on_chevron) { self.open(row.path, !row.expanded) } else if !row.is_dir { acts.push(Act.Open(row.path, response.double_clicked)) }
+    }
+
+    fn menu(var self, var ui: Ui, row: Row, keys: Keys, var acts: Act[]) {
+        let item = |var ui: Ui, name: String, id: String| -> Option<Act> { if ui.button(tr(name), shortcut: keys.text(id)).clicked { Some(Act.Do(id)) } else { None } }
+        ui.menu(tr("New"), |var ui| {
+            acts.extend(item(var ui, "File", "explorer.newFile").map(|a| [a]).unwrap_or([]))
+            acts.extend(item(var ui, "Folder", "explorer.newFolder").map(|a| [a]).unwrap_or([]))
+            ui.separator()
+            for t in self.templates() { if ui.button(tr(t.label)).clicked { acts.push(Act.New(t)) } }
+        })
+        let root = row.path == self.root
+        var rows: (String, String)[] = []
+        if !root { rows.extend([("", ""), ("Cut", "filesExplorer.cut"), ("Copy", "filesExplorer.copy")]) }
+        if !self.clip.is_empty() { rows.push(("Paste", "filesExplorer.paste")) }
+        if env.os() != "android" { rows.extend([("", ""), ("Reveal in File Manager", "revealFileInOS")]) }
+        if !root {
+            rows.extend([("", ""), ("Copy Path", "copyFilePath"), ("Copy Relative Path", "copyRelativeFilePath"), ("", ""), ("Rename...", "renameFile"), ("Delete", "moveFileToTrash")])
+        }
+        for (name, id) in rows {
+            if name.is_empty() { ui.separator() } else { acts.extend(item(var ui, name, id).map(|a| [a]).unwrap_or([])) }
+        }
+    }
+
+    // What a new file can be: first what the project asks for, then what it has already, then the rest.
+    fn templates(self) -> NewFile[] {
+        let package = read_file(path.join(self.root, "package.json")).unwrap_or("")
+        var there: Set<String> = Set.new()
+        for (_, entries) in self.listed.values() { for e in entries { if !e.is_dir { there.insert(path.extension(e.name).to_lower()) } } }
+        let needed = self.made.filter(|t| !t.needs.is_empty() && package.contains("\"{t.needs}\""))
+        let free = self.made.filter(|t| t.needs.is_empty())
+        var all = needed
+        all.extend(free.filter(|t| there.contains(t.extension)))
+        all.extend(free.filter(|t| !there.contains(t.extension)))
+        all
+    }
+}
+
+// A finger on the tree does not want the keyboard of the screen, which comes for whatever takes letters.
+fn without_finger(ui: Ui, response: Response) -> Response {
+    var r = response
+    if ui.is_touch() { (r.pressed, r.menu_clicked) = (false, false) }
+    r
+}

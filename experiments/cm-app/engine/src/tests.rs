@@ -1099,3 +1099,213 @@ fn fonts_are_found_in_the_background() {
     assert!(found["file"].is_null() && found["families"].is_array());
     assert_eq!(read(unsafe { frame::engine_fonts_found(e.0) }), "");
 }
+
+/// A new folder with these files.
+fn project(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("cm-app-engine-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for (file, text) in files {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    root
+}
+
+/// Asks until there is an answer.
+fn soon<T>(mut ask: impl FnMut() -> Option<T>) -> T {
+    for _ in 0..1000 {
+        if let Some(found) = ask() {
+            return found;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("nothing came in ten seconds");
+}
+
+fn files_do(engine: &Made, job: &Value) -> Value {
+    unsafe {
+        assert!(engine_files_do(engine.0, c(&job.to_string()).as_ptr()), "{}", read(engine_error(engine.0)));
+        soon(|| {
+            Some(read(engine_files_done(engine.0))).filter(|t| !t.is_empty()).map(|t| serde_json::from_str(&t).unwrap())
+        })
+    }
+}
+
+use crate::project::*;
+
+#[test]
+fn files_move_with_their_texts_and_back() {
+    let root = project("move", &[("a/one.rs", "fn a() {}\n"), ("b/x", "")]);
+    let engine = Made(engine_new(None), Some(calm()));
+    let at = |p: &str| root.join(p).display().to_string();
+    unsafe {
+        let id = engine_open(engine.0, c(&at("a/one.rs")).as_ptr());
+        engine_type(engine.0, id, c("// ").as_ptr());
+        let done = files_do(&engine, &json!({ "do": "move", "pairs": [[at("a"), at("b/a")]] }));
+        assert_eq!((done["moved"].as_array().unwrap().len(), &done["failed"]), (1, &json!([])), "{done}");
+        // The text went along with its folder, and is saved there.
+        assert_eq!(read(engine_path(engine.0, id)), at("b/a/one.rs"));
+        assert!(engine_save(engine.0, id, std::ptr::null()));
+        assert!(!root.join("a").exists() && std::fs::read_to_string(at("b/a/one.rs")).unwrap().starts_with("// fn"));
+        let done = files_do(&engine, &json!({ "do": "undo" }));
+        assert_eq!(read(engine_path(engine.0, id)), at("a/one.rs"), "{done}");
+        // There is nothing else to undo, but to do again.
+        assert!(!engine_files_do(engine.0, c(r#"{"do":"undo"}"#).as_ptr()));
+        assert_eq!(read(engine_error(engine.0)), "No move, rename or delete to undo");
+        assert!(read(engine_redo_deletes(engine.0)).is_empty());
+        files_do(&engine, &json!({ "do": "redo" }));
+        assert!(root.join("b/a/one.rs").exists());
+        // What is there already stays as it is.
+        let done = files_do(&engine, &json!({ "do": "copy", "pairs": [[at("b/a"), at("c")], [at("b/x"), at("c")]] }));
+        assert_eq!((&done["made"], done["failed"].as_array().unwrap().len()), (&json!([at("c")]), 1), "{done}");
+        assert!(root.join("c/one.rs").exists() && root.join("b/a/one.rs").exists());
+        let done = files_do(&engine, &json!({ "do": "delete", "paths": [at("c"), at("nothing"), "no/absolute/path"] }));
+        assert_eq!((&done["gone"], done["failed"].as_array().unwrap().len()), (&json!([at("c")]), 1), "{done}");
+        assert!(!engine_files_do(engine.0, c("nonsense").as_ptr()) && !engine_files_do(engine.0, std::ptr::null()));
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_recycle_bin_gives_back() {
+    let root = project("bin", &[("gone/one.txt", "1"), ("stays.txt", "2")]);
+    let engine = Made(engine_new(None), Some(calm()));
+    let gone = root.join("gone").display().to_string();
+    let done = files_do(&engine, &json!({ "do": "bin", "paths": [gone] }));
+    assert_eq!((&done["gone"], root.join("gone").exists()), (&json!([gone]), false), "{done}");
+    let done = files_do(&engine, &json!({ "do": "undo" }));
+    assert_eq!(
+        (&done["made"], std::fs::read_to_string(root.join("gone/one.txt")).unwrap()),
+        (&json!([gone]), "1".into())
+    );
+    assert_eq!(done["label"], "delete of gone");
+    assert_eq!(read(unsafe { engine_redo_deletes(engine.0) }), gone);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn texts_follow_the_disk() {
+    let root = project("disk", &[("a.txt", "one\n"), ("sub/b.txt", "b\n")]);
+    let engine = Made(engine_new(None), Some(calm()));
+    let file = root.join("a.txt");
+    let changes = |least: i32| soon(|| Some(unsafe { engine_changes(engine.0) }).filter(|n| *n >= least));
+    unsafe {
+        engine_watch(engine.0, c(root.to_str().unwrap()).as_ptr());
+        engine_watch_folders(engine.0, c(root.join("sub").to_str().unwrap()).as_ptr());
+        let id = engine_open(engine.0, c(file.to_str().unwrap()).as_ptr());
+        // The thread that adds watches needs a moment.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::write(&file, "two\nlines\n").unwrap();
+        soon(|| {
+            engine_changes(engine.0);
+            (state(&engine, id).lines == 3).then_some(())
+        });
+        assert_eq!((engine_disk(engine.0, id), state(&engine, id).changed), (0, false));
+        // One that has changes of its own keeps them until somebody says what counts.
+        engine_type(engine.0, id, c("mine ").as_ptr());
+        std::fs::write(&file, "theirs\n").unwrap();
+        soon(|| {
+            engine_changes(engine.0);
+            (engine_disk(engine.0, id) == 1).then_some(())
+        });
+        assert!(engine_settle(engine.0, id, false) && engine_save(engine.0, id, std::ptr::null()));
+        assert!(std::fs::read_to_string(&file).unwrap().contains("mine "));
+        engine_type(engine.0, id, c("more").as_ptr());
+        std::fs::write(&file, "theirs\n").unwrap();
+        soon(|| {
+            engine_changes(engine.0);
+            (engine_disk(engine.0, id) == 1).then_some(())
+        });
+        assert!(engine_settle(engine.0, id, true));
+        assert_eq!((state(&engine, id).lines, engine_disk(engine.0, id)), (2, 0));
+        // A new file in a folder of the folder.
+        std::fs::write(root.join("sub/new.txt"), "").unwrap();
+        changes(2);
+        std::fs::remove_file(&file).unwrap();
+        soon(|| {
+            engine_changes(engine.0);
+            (engine_disk(engine.0, id) == 2).then_some(())
+        });
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn search_and_replace_in_all_files() {
+    let text = "\tlet é = needle(needle);\nno\n";
+    let root = project(
+        "search",
+        &[("a.rs", text), ("b/c.md", "needle\n"), ("no.txt", "x\n"), (".gitignore", "out\n"), ("out/o.rs", "needle")],
+    );
+    let engine = Made(engine_new(None), Some(calm()));
+    let folder = c(root.to_str().unwrap());
+    let search = |query: &Value| {
+        unsafe { engine_search(engine.0, folder.as_ptr(), c(&query.to_string()).as_ptr()) };
+        let mut all = String::new();
+        soon(|| {
+            all += &read(unsafe { engine_search_news(engine.0, 1) });
+            all.lines().any(|l| l.starts_with('D') || l.starts_with('E')).then_some(())
+        });
+        let mut lines: Vec<String> = all.lines().filter(|l| *l != "+").map(str::to_owned).collect();
+        lines.sort();
+        lines
+    };
+    let query = json!({ "text": "needle", "match_case": true });
+    let found = search(&query);
+    let a = format!("F\t{}", root.join("a.rs").display());
+    assert_eq!(found[0], "D\t4\t0", "{found:?}");
+    assert!(
+        found.contains(&a) && found.contains(&"M\t1\t9\t15\t9-15,16-22\tlet é = needle(needle);".to_owned()),
+        "{found:?}"
+    );
+    assert_eq!(found.len(), 5);
+    assert!(search(&json!({ "text": "(", "regex": true })).iter().any(|l| l.starts_with("E\t")));
+    unsafe {
+        let id = engine_open(engine.0, c(root.join("a.rs").to_str().unwrap()).as_ptr());
+        engine_select(engine.0, id, 0, 9, 15);
+        assert_eq!(read(engine_selected(engine.0, id)), "needle");
+        engine_select(engine.0, id, 90, -5, 999);
+        // Files that are open are changed in their texts, and the others on the disk.
+        let paths: Vec<String> = ["a.rs", "b/c.md"].iter().map(|p| root.join(p).display().to_string()).collect();
+        let done = files_do(&engine, &json!({ "do": "replace", "paths": paths, "query": query, "with": "pin" }));
+        assert_eq!((&done["count"], &done["files"]), (&json!(1), &json!(1)), "{done}");
+        assert_eq!(std::fs::read_to_string(root.join("b/c.md")).unwrap(), "pin\n");
+        assert_eq!(engine_replace(engine.0, id, c(&query.to_string()).as_ptr(), c("pin").as_ptr()), 2);
+        assert_eq!(std::fs::read_to_string(root.join("a.rs")).unwrap(), text);
+        assert!(state(&engine, id).changed);
+        assert_eq!(engine_replace(engine.0, 7, c("{}").as_ptr(), c("").as_ptr()), -1);
+        // The files for the filter of the tree: without those that Git leaves out.
+        let filter = |q: &str| read(engine_filter(engine.0, folder.as_ptr(), c(q).as_ptr(), 300));
+        soon(|| filter("").lines().next().unwrap().ends_with("\t0").then_some(()));
+        assert_eq!(filter("c.md"), format!("1\t0\n{}", Path::new("b").join("c.md").display()));
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn icons_and_new_files() {
+    let _shared = calm();
+    unsafe {
+        let icon = |p: &str, kind| read(engine_icon(c(p).as_ptr(), kind, false));
+        let svg = |name: &str| read(engine_svg(c(name).as_ptr()));
+        assert!(svg(&icon("src/main.rs", 0)).contains("<svg"));
+        assert!(svg("no such icon").is_empty() && !icon("x.unknown-ending", 0).is_empty());
+        for kind in 1..=3 {
+            let name = icon("src", kind);
+            assert!(name.is_empty() || !svg(&name).is_empty());
+        }
+        assert!(engine_starts(c("a.rs").as_ptr(), c("fn main() {}\n").as_ptr()));
+        assert!(
+            !engine_starts(c("a.rs").as_ptr(), c("fn other() {}\n").as_ptr())
+                && !engine_starts(std::ptr::null(), std::ptr::null())
+        );
+    }
+    let all = read(engine_templates());
+    assert!(
+        all.lines().any(|l| l == "Java Class\tjava\t\t")
+            && all.lines().any(|l| l == "package.json\tjson\t\tpackage.json"),
+        "{all}"
+    );
+}

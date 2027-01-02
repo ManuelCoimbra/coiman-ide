@@ -31,6 +31,7 @@ if [ "${1:-}" = --android ]; then
     # The settings of the app are beside its main file.
     mkdir -p build/android/engine
     cp src/*.cm build/android/
+    printf '[packages]\nrules = { path = "../../../../crates/coiman-cm/cm" }\n' > build/android/cm.toml
     # In a folder of its own: beside the shared library, that one would be taken, and it is not in the app.
     cp "$target/$triple/release/libcoiman_engine.a" build/android/engine/
     echo "{ \"name\": \"Coiman trial\", \"id\": \"org.coiman.trial\", \"abis\": [\"$abi\"] }" > build/android/main.android.json

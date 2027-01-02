@@ -19,6 +19,9 @@ const SHARED = [
     "editor.action.copyLinesDownAction", "editor.action.deleteLines", "editor.action.indentLines", "editor.action.outdentLines", "editor.action.jumpToBracket",
     "editor.action.joinLines", "editor.action.duplicateSelection", "editor.action.sortLinesAscending", "editor.action.sortLinesDescending", "editor.action.removeDuplicateLines",
     "editor.action.reverseLines", "editor.action.transformToUppercase", "editor.action.transformToLowercase", "editor.action.transformToTitlecase", "workbench.action.quit",
+    "workbench.view.search", "workbench.action.replaceInFiles", "workbench.files.action.refreshFilesExplorer", "list.find", "explorer.openAndPassFocus",
+    "filesExplorer.openFilePreserveFocus", "renameFile", "moveFileToTrash", "deleteFile", "filesExplorer.copy", "filesExplorer.cut", "filesExplorer.paste", "copyFilePath",
+    "copyRelativeFilePath", "list.selectAll", "revealFileInOS", "filesExplorer.undo", "filesExplorer.redo",
 ]
 
 // What it has without an id or a name, or not at all.

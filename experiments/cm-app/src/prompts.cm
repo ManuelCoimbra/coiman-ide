@@ -1,0 +1,89 @@
+// What is asked before files are made, renamed, deleted, or changed by a search, and the names that they get.
+
+import std.gui.{Ui}
+import std.path
+import engine.{NewFile, Query, fill, tr}
+
+pub enum Wish {
+    // In this folder.
+    File(String), Folder(String), From(String, NewFile)
+    // This one.
+    Rename(String)
+    // These, and for good with `true`.
+    Delete(String[], Bool)
+    Replace(String[], Query, String)
+}
+
+pub struct Prompt { pub wish: Wish, name: String, question: String, start: Bool, pub why: String }
+
+pub enum Answer { Name(String), Yes, No }
+
+// For a name. `name` is what is in the field at first.
+pub fn ask_name(wish: Wish, name: String = "") -> Prompt { Prompt { wish, name, question: "", start: true, why: "" } }
+// For a yes.
+pub fn ask_first(wish: Wish, question: String) -> Prompt { Prompt { wish, name: "", question, start: true, why: "" } }
+
+impl Prompt {
+    pub fn show(var self, var ui: Ui) -> Option<Answer> {
+        var out: Option<Answer> = None
+        if ui.shortcut("Escape") { return Some(Answer.No) }
+        let (title, hint, yes) = match self.wish {
+            File(_) => (tr("New File"), tr("New file name, then Enter (a/b.rs makes folders too)"), tr("Create"))
+            Folder(_) => (tr("New Folder"), tr("New folder name, then Enter"), tr("Create"))
+            From(_, what) => (tr(what.label), tr("New file's name, then Enter (its extension is added)"), tr("Create"))
+            Rename(_) => (tr("Rename"), tr("New name, then Enter"), tr("Rename"))
+            Delete(_, forever) => (tr("Delete"), "", if forever { tr("Delete") } else { tr("Move to Recycle Bin") })
+            Replace(_, _, _) => (tr("Replace All"), "", tr("Replace All"))
+        }
+        ui.modal(title, |var ui| {
+            if self.question.is_empty() {
+                ui.small(hint)
+                let field = ui.edit(var self.name, hint: hint, width: ui.available().w)
+                if self.start { ui.focus(field) }
+                if field.changed { self.why = "" }
+                if field.focused && ui.key("Enter") { out = Some(Answer.Name(self.name)) }
+            } else { ui.label(self.question) }
+            if !self.why.is_empty() { ui.error(self.why) }
+            ui.space(4.0)
+            ui.wrapped(|var ui| {
+                let sure = ui.button(yes)
+                if sure.clicked { out = Some(if self.question.is_empty() { Answer.Name(self.name) } else { Answer.Yes }) }
+                // Enter says yes, as in Coiman.
+                if self.start && !self.question.is_empty() { ui.focus(sure) }
+                if ui.button(tr("Cancel")).clicked { out = Some(Answer.No) }
+            })
+            self.start = false
+        })
+        out
+    }
+
+    // Goes on asking, as it did not work.
+    pub fn refuse(var self, why: String) { (self.why, self.start) = (why, true) }
+}
+
+// A name that is not there yet, for a copy: `a copy.rs`, `a copy 2.rs`.
+pub fn copy_name(name: String, taken: fn(String) -> Bool) -> String {
+    if !taken(name) { return name }
+    let at = name.find_last(".").unwrap_or(0)
+    let (stem, ending) = if at > 0 { (name.slice(0, at), name.slice(at, len(name))) } else { (name, "") }
+    var n = 1
+    while true {
+        let next = "{stem} copy{if n == 1 { "" } else { " {n}" }}{ending}"
+        if !taken(next) { return next }
+        n += 1
+    }
+    name
+}
+
+// What somebody typed as a path below a folder, if it is one and stays in it.
+pub fn child_path(folder: String, typed: String) -> Option<String> {
+    let name = typed.trim().replace("\\", "/").trim_end("/")
+    if name.is_empty() || path.is_absolute(name) || name.contains(":") || name.split("/").any(|p| p.is_empty() || p == "." || p == "..") { return None }
+    Some(name.split("/").fold(folder, |at, p| path.join(at, p)))
+}
+
+// Whether this can be the name of one file.
+pub fn is_name(name: String) -> Bool { child_path("x", name).is_some() && !name.contains("/") && !name.contains("\\") }
+
+// One name, or how many things.
+pub fn what_of(all: String[]) -> String { if len(all) == 1 { "\"{path.name(all[0])}\"" } else { fill("\{n\} items", [("n", "{len(all)}")]) } }

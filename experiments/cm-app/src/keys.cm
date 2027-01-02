@@ -55,7 +55,16 @@ const USUAL = [
     ("ctrl+shift+]", "editor.unfold", true), ("ctrl+k ctrl+l", "editor.toggleFold", true), ("ctrl+k ctrl+0", "editor.foldAll", true),
     ("ctrl+k ctrl+j", "editor.unfoldAll", true),
     // Tab belongs to the text, so this is how the keyboard gets out of it, and back.
-    ("f6", "workbench.action.focusNextPart", false),
+    ("f6", "workbench.action.focusNextPart", false), ("ctrl+alt+f", "list.find", false), ("ctrl+shift+f", "workbench.view.search", false),
+    ("ctrl+shift+h", "workbench.action.replaceInFiles", false),
+]
+
+// Those that are only for the tree of files.
+const IN_LIST = [
+    ("enter", "explorer.openAndPassFocus"), ("space", "filesExplorer.openFilePreserveFocus"), ("f2", "renameFile"), ("delete", "moveFileToTrash"),
+    ("shift+delete", "deleteFile"), ("ctrl+c", "filesExplorer.copy"), ("ctrl+x", "filesExplorer.cut"), ("ctrl+v", "filesExplorer.paste"), ("shift+alt+c", "copyFilePath"),
+    ("ctrl+k ctrl+shift+alt+c", "copyRelativeFilePath"), ("ctrl+a", "list.selectAll"), ("shift+alt+r", "revealFileInOS"), ("ctrl+z", "filesExplorer.undo"),
+    ("ctrl+y", "filesExplorer.redo"), ("ctrl+shift+z", "filesExplorer.redo"),
 ]
 
 // The names in the files for keys whose name is another one in the window, and the others that can be typed without being letters.
@@ -146,6 +155,7 @@ fn any_key(ui: Ui) -> Bool {
 pub fn load_keys(files: String[]) -> Keys {
     var k = Keys { all: [], chord: None, problems: [] }
     for (keys, command, in_text) in USUAL { k.all.push(Binding { keys: parse_keys(keys).unwrap(), command, in_text, in_list: false }) }
+    for (keys, command) in IN_LIST { k.all.push(Binding { keys: parse_keys(keys).unwrap(), command, in_text: false, in_list: true }) }
     for file in files.filter(|f| !f.is_empty() && file_exists(f)) { k.add(file) }
     k
 }
@@ -168,7 +178,7 @@ impl Keys {
         if !key.is_empty() { keys = parse_keys(key)? }
         let removes = given.starts_with("-")
         let id = given.trim_start("-")
-        let command = if USUAL.any(|u| u.1 == id) { id } else { command_id(id) }
+        let command = if USUAL.any(|u| u.1 == id) || IN_LIST.any(|u| u.1 == id) { id } else { command_id(id) }
         if command.is_empty() { return Err("unknown command `{id}`") }
         if removes {
             self.all = self.all.filter(|x| x.command != command || !keys.is_empty() && !same(x.keys, keys))
@@ -258,10 +268,12 @@ impl Keys {
 
     // What a new file says: how it is written, and the keys from the start as comments.
     pub fn new_file(self) -> String {
-        let rows = USUAL.map(|u| {
-            let keys = format_keys(parse_keys(u.0).unwrap())
-            "#   {keys}{" ".repeat(max(18 - len(keys), 0))} {u.1}{if u.2 { "  (editorTextFocus)" } else { "" }}\n"
-        })
+        let row = |given: String, id: String, place: String| {
+            let keys = format_keys(parse_keys(given).unwrap())
+            "#   {keys}{" ".repeat(max(18 - len(keys), 0))} {id}{place}\n"
+        }
+        var rows = USUAL.map(|u| row(u.0, u.1, if u.2 { "  (editorTextFocus)" } else { "" }))
+        rows.extend(IN_LIST.map(|u| row(u.0, u.1, "  (filesExplorerFocus)")))
         "# Coiman IDE keybindings (VS Code command IDs). Save to apply.\n# Add a binding:\n#   [[bindings]]\n#   key = \"ctrl+shift+d\"\n" +
             "#   command = \"editor.action.duplicateSelection\"\n#   when = \"editorTextFocus\"   # optional\n" +
             "# Remove a default: command = \"-editor.action.addSelectionToNextFindMatch\"\n#\n# Defaults:\n" + rows.join("")

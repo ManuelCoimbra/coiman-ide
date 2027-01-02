@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
 use coiman_core::appearance::theme::{self, ThemeEntry};
-use coiman_core::appearance::{fonts, system_look};
+use coiman_core::appearance::{file_icons, fonts, system_look};
 use coiman_core::editor::buffer::{Buffer, set_tab_width};
 use coiman_core::editor::commands::{COMMANDS, Command, command_from_id, command_id};
 use coiman_core::editor::edit_ops::{self, CaseTransform};
@@ -37,6 +37,11 @@ impl Frame {
         &self.settings.editor
     }
 
+    /// There are other files now.
+    pub fn files_changed(&mut self) {
+        self.finder.mark_stale();
+    }
+
     /// Shows a theme by its name, or the one for a dark or a light system if the name is empty.
     fn use_theme(&mut self, name: &str) -> Option<String> {
         // That can start a program to ask, so only if it matters.
@@ -50,13 +55,14 @@ impl Frame {
             return None;
         }
         let (chosen, why) = theme::resolve(name, &self.themes);
+        file_icons::set_color_theme(&chosen.name);
         theme::set_current(chosen);
         why
     }
 }
 
 /// Keeps a text for C until the next call of the same thread.
-fn lend(text: String) -> *const c_char {
+pub fn lend(text: String) -> *const c_char {
     thread_local!(static LENT: RefCell<CString> = RefCell::default());
     LENT.with_borrow_mut(|lent| {
         *lent = c_text(text);
@@ -72,13 +78,14 @@ fn look() -> Value {
         "weak": c(p.text_dim), "number": c(p.line_number), "current": c(p.current_line), "selected": c(p.selection),
         "found": c(p.bracket_match), "accent": c(p.accent), "front": c(p.text), "widget": c(p.widget_bg), "over": c(p.hover_bg),
         "status": c(p.status_bg), "on_status": c(p.status_fg), "tab": c(p.tab_active_bg), "tabs": c(p.tab_inactive_bg),
-        "on_tab": c(p.tab_active_fg), "on_tabs": c(p.tab_inactive_fg), "error": c(p.removed),
+        "on_tab": c(p.tab_active_fg), "on_tabs": c(p.tab_inactive_fg), "error": c(p.removed), "modified": c(p.modified),
+        "added": c(p.added),
     })
 }
 
 /// # Safety
 /// As in `given`. None if it is empty.
-unsafe fn folder_of(text: *const c_char) -> Option<PathBuf> {
+pub unsafe fn folder_of(text: *const c_char) -> Option<PathBuf> {
     let text = unsafe { given(text) };
     if text.is_empty() { None } else { std::path::absolute(&*text).ok() }
 }
@@ -121,6 +128,9 @@ pub unsafe extern "C" fn engine_settings(engine: *mut Engine, folder: *const c_c
             i18n::set_language(&s.workbench.language);
             i18n::set_direction(&s.workbench.interface_direction);
             loaded.problems.extend(e.frame.use_theme(&s.workbench.color_theme));
+            if s.workbench.icon_theme != e.frame.settings.workbench.icon_theme {
+                loaded.problems.extend(file_icons::set_pack(s.workbench.icon_theme.trim()).err());
+            }
             let tabs = s.editor.tab_size != e.frame.settings.editor.tab_size;
             set_tab_width(s.editor.tab_size);
             for o in e.open.iter_mut().flatten() {

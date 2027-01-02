@@ -1,0 +1,404 @@
+// The tree of files and the search in all of them. The first tests are those of Coiman for the same rules.
+
+import std.env
+import std.files
+import std.path
+import std.thread
+import std.time
+import std.window.{Event, Modifiers, Role}
+import explorer.{Entry, Row, Sort, found_rows, key_target, row_named, sorted}
+import prompts.{child_path, copy_name, is_name}
+import rules.tree_folders.{FolderKind}
+import trial.{CALM, CTRL, CTRL_SHIFT, NONE, SHIFT, Trial, part, start_in, write_settings}
+
+const SLASH = if env.os() == "windows" { "\\" } else { "/" }
+const CTRL_ALT = Modifiers { shift: false, ctrl: true, alt: true, command: true }
+
+test "the orders of the tree" {
+    let all = [("b.rs", false, 3), ("src", true, 1), ("A.md", false, 1), ("docs", true, 2), ("c.md", false, 2)].map(|e| Entry { name: e.0, is_dir: e.1, modified: e.2 })
+    for (order, names) in [
+        (Sort.Default, "docs src A.md b.rs c.md"), (Sort.Mixed, "A.md b.rs c.md docs src"), (Sort.FilesFirst, "A.md b.rs c.md docs src"), (Sort.Type, "docs src A.md c.md b.rs"),
+        (Sort.Modified, "docs src b.rs c.md A.md"),
+    ] { assert(sorted(all, order).map(|e| e.name).join(" ") == names) }
+}
+
+test "found files are in their folders" {
+    let rows = found_rows(["src/app/mod.rs", "README.md", "src/main.rs", "src/app/lsp.rs"], "/p")
+    let shown = rows.map(|r| "{r.depth} {r.place}{if r.is_dir { "/" } else { "" }}").join(", ")
+    assert(shown == "1 src/, 2 src/app/, 3 src/app/lsp.rs, 3 src/app/mod.rs, 2 src/main.rs, 1 README.md")
+}
+
+fn row(name: String, opens: Bool, expanded: Bool, depth: Int) -> Row {
+    Row { path: name, place: name, name: path.name(name), opens, expanded, is_dir: opens, depth, kind: FolderKind.Plain, is_module: false, line: 0 }
+}
+
+test "where the keys go" {
+    let rows = [row("proj", true, true, 0), row("proj/src", true, true, 1), row("main.rs", false, false, 2), row("lib.rs", false, false, 2), row("README.md", false, false, 1)]
+    let to = |at: Option<Int>, key: String| key_target(rows, at, key, 10)
+    assert(to(None, "Down") == (Some(0), None) && to(None, "Up") == (Some(4), None))
+    assert(to(Some(4), "Down") == (Some(4), None) && to(Some(0), "PageDown") == (Some(4), None))
+    assert(to(Some(1), "Left") == (Some(1), Some(false)) && to(Some(3), "Left") == (Some(1), None) && to(Some(4), "Left") == (Some(0), None))
+    assert(to(Some(1), "Right") == (Some(2), None) && to(Some(2), "Right") == (Some(2), None))
+    let closed = [row("a", true, false, 0), row("b", false, false, 0)]
+    assert(key_target(closed, Some(0), "Right", 10) == (Some(0), Some(true)))
+    assert(row_named(rows, Some(0), "m", false) == Some(2) && row_named(rows, Some(2), "READ", true) == Some(4) && row_named(rows, Some(4), "p", false) == Some(0))
+    assert(row_named(rows, None, "x", false) == None)
+}
+
+test "names for files" {
+    let taken = |n: String| ["a.rs", "a copy.rs", ".env", "docs"].contains(n)
+    assert(copy_name("b.rs", taken) == "b.rs" && copy_name("a.rs", taken) == "a copy 2.rs")
+    assert(copy_name(".env", taken) == ".env copy" && copy_name("docs", taken) == "docs copy")
+    assert(child_path("p", " a/b.rs ") == Some(path.join(path.join("p", "a"), "b.rs")))
+    for bad in ["", "  ", "../a", "/etc/a", "a/../../b", "a//b", "C:/a"] { assert(child_path("p", bad).is_none()) }
+    assert(is_name("a.rs") && !is_name("a/b") && !is_name("a\\b") && !is_name(".."))
+}
+
+// A project of its own for each test.
+fn project(name: String, all: (String, String)[], first: String, settings: String = CALM) -> Trial {
+    write_settings(settings)
+    // Others run at the same time.
+    let root = path.join(path.join(files.temp_dir(), "cm-app-{name}-{time.now()}"), name)
+    for (file, text) in all {
+        let full = path.join(root, file)
+        create_dir(path.parent(full).unwrap()).unwrap()
+        write_file(full, text).unwrap()
+    }
+    var t = start_in(root, first)
+    t.ui.reads = true
+    t.look()
+    t
+}
+
+fn finish(var t: Trial) {
+    t.end()
+    let _ = files.remove_all(path.parent(path.parent(t.file).unwrap()).unwrap())
+}
+
+fn wait(var t: Trial, what: String, there: fn(Trial) -> Bool) {
+    for _ in 0..600 {
+        t.step([])
+        if there(t) {
+            t.look()
+            return
+        }
+        thread.sleep(10)
+    }
+    panic("waited for {what}. There is: {tree(t)}; {t.app.status}")
+}
+
+// The rows of the tree that are in sight, with a space for each level.
+fn tree(t: Trial) -> String { t.ui.parts.filter(|p| p.role == Role.TreeItem).map(|p| " ".repeat(p.level - 1) + p.name).join("\n") }
+fn shows(t: Trial, name: String) -> Bool { t.ui.parts.any(|p| p.role == Role.TreeItem && p.name == name) }
+fn has_keys(t: Trial, name: String) -> Bool { t.ui.parts.any(|p| p.role == Role.TreeItem && p.name == name && p.focused) }
+fn picked(t: Trial) -> String { t.ui.parts.filter(|p| p.role == Role.TreeItem && p.chosen == Some(true)).map(|p| p.name).join(" ") }
+fn in_root(t: Trial, file: String) -> String { path.join(path.parent(t.file).unwrap(), file) }
+
+fn to_tree(var t: Trial) {
+    t.key("E", CTRL_SHIFT)
+    t.look()
+}
+
+const JAVA = [
+    ("src/main/java/com/example/Main.java", "package com.example;\npublic class Main \{\n    public static void main(String[] args) \{\}\n\}\n"),
+    ("target/a.class", "x"), ("web/App.tsx", "export function App() \{ return <b/>; \}\n"), ("web/App.test.tsx", "test('a', () => \{\})\n"), (".git/HEAD", "x"), ("one.txt", "one\n"),
+    ("pom.xml", "<project/>\n"),
+]
+
+test "the tree opens with the keyboard, and joins what belongs together" {
+    var t = project("keys", JAVA, "one.txt")
+    wait(var t, "the files", |t| shows(t, "pom.xml"))
+    assert(tree(t) == "keys\n src\n target\n web\n one.txt\n pom.xml")
+    assert(picked(t) == "one.txt" && !has_keys(t, "one.txt"))
+    to_tree(var t)
+    assert(has_keys(t, "one.txt"))
+    t.write("sr")
+    assert(picked(t) == "src")
+    for name in ["main", "java", "com.example"] {
+        t.key("Right")
+        wait(var t, name, |t| shows(t, name))
+        t.key("Right")
+        t.look()
+        wait(var t, "the keyboard at {name}", |t| has_keys(t, name))
+    }
+    t.key("Right")
+    // A class is called by its name.
+    wait(var t, "the class", |t| shows(t, "Main"))
+    let p = part(t, Role.TreeItem, "Main")
+    assert(p.level == 6 && p.chosen == Some(false) && part(t, Role.TreeItem, "src").open == Some(true))
+    t.key("Down")
+    t.key("Space")
+    t.look()
+    assert(path.name(t.app.text().unwrap().path()) == "Main.java" && has_keys(t, "Main"))
+    t.key("Enter")
+    t.look()
+    assert(part(t, Role.Edit, "Main.java").focused)
+    // Tests are below what they test.
+    to_tree(var t)
+    t.write("web")
+    t.key("Right")
+    wait(var t, "the web", |t| shows(t, "App.tsx"))
+    assert(!shows(t, "App.test.tsx"))
+    t.key("Right")
+    t.key("Right")
+    t.look()
+    assert(shows(t, "App.test.tsx"))
+    // Left goes up and closes.
+    t.key("Left")
+    t.key("Left")
+    t.key("Left")
+    t.look()
+    assert(!shows(t, "App.tsx") && picked(t) == "web")
+    finish(var t)
+}
+
+test "the settings for the tree" {
+    var t = project("settings", JAVA, "one.txt", settings: CALM + "compact_folders = false\nnest_files = false\nexplorer_sort_order = \"files_first\"\n")
+    wait(var t, "the files", |t| shows(t, "pom.xml"))
+    assert(tree(t) == "settings\n one.txt\n pom.xml\n src\n target\n web")
+    to_tree(var t)
+    t.write("web")
+    t.key("Right")
+    wait(var t, "the web", |t| shows(t, "App.test.tsx"))
+    t.write("src")
+    for _ in 0..3 {
+        t.key("Right")
+        t.rest(100)
+        t.key("Right")
+        t.look()
+    }
+    t.key("Right")
+    wait(var t, "the package", |t| shows(t, "example"))
+    assert(shows(t, "com"))
+    finish(var t)
+}
+
+const FLAT = [("a.txt", "a\n"), ("b.txt", "b\n"), ("c.txt", "c\n"), ("docs/d.txt", "d\n"), ("one.txt", "one\n")]
+
+test "the pointer picks, opens and moves files" {
+    var t = project("pointer", FLAT, "one.txt")
+    wait(var t, "the files", |t| shows(t, "c.txt"))
+    t.press_on(Role.TreeItem, "a.txt")
+    assert(path.name(t.app.text().unwrap().path()) == "a.txt" && picked(t) == "a.txt" && has_keys(t, "a.txt"))
+    let middle = |t: Trial, name: String| {
+        let p = part(t, Role.TreeItem, name)
+        (Float(p.x + p.width / 2.0), Float(p.y + p.height / 2.0))
+    }
+    let press = |var t: Trial, name: String, m: Modifiers| {
+        let (x, y) = middle(t, name)
+        for down in [true, false] { t.step([(Event.Button { button: 0, down, x, y }, m)]) }
+        t.look()
+    }
+    press(var t, "c.txt", SHIFT)
+    assert(picked(t) == "a.txt b.txt c.txt")
+    press(var t, "b.txt", CTRL)
+    assert(picked(t) == "a.txt c.txt")
+    // Both go into the folder.
+    let ((x, y), (to_x, to_y)) = (middle(t, "a.txt"), middle(t, "docs"))
+    t.step([(Event.Button { button: 0, down: true, x, y }, NONE)])
+    for i in 1..6 { t.step([(Event.Moved(x + (to_x - x) * Float(i) / 5.0, y + (to_y - y) * Float(i) / 5.0), NONE)]) }
+    t.step([(Event.Button { button: 0, down: false, x: to_x, y: to_y }, NONE)])
+    wait(var t, "the move", |t| !shows(t, "a.txt"))
+    assert(t.app.status == "Moved 2 items to docs")
+    assert(file_exists(in_root(t, "docs/a.txt")) && file_exists(in_root(t, "docs/c.txt")) && file_exists(in_root(t, "b.txt")))
+    // The text that is open goes along.
+    assert(t.text().path() == in_root(t, path.join("docs", "a.txt")))
+    t.press_on(Role.TreeItem, "docs")
+    wait(var t, "what is in docs", |t| shows(t, "d.txt"))
+    t.press_on(Role.TreeItem, "docs")
+    assert(!shows(t, "d.txt"))
+    finish(var t)
+}
+
+test "files are renamed, copied, cut and deleted" {
+    var t = project("change", FLAT, "one.txt")
+    wait(var t, "the files", |t| shows(t, "c.txt"))
+    t.write("x")
+    to_tree(var t)
+    t.key("F2")
+    t.look()
+    assert(t.has(Role.Dialog, "Rename"))
+    // A name that is there already is refused, and can be corrected.
+    let name = |var t: Trial, text: String| {
+        t.key("A", CTRL)
+        t.write(text)
+        t.key("Enter")
+        t.look()
+    }
+    name(var t, "a.txt")
+    assert(t.has(Role.Dialog, "Rename") && file_exists(in_root(t, "one.txt")))
+    name(var t, "two.txt")
+    wait(var t, "the new name", |t| shows(t, "two.txt"))
+    assert(!shows(t, "one.txt") && has_keys(t, "two.txt") && t.text().path() == in_root(t, "two.txt") && t.state().changed)
+    // The tree has its own undo.
+    t.key("Z", CTRL)
+    wait(var t, "the old name", |t| shows(t, "one.txt"))
+    assert(t.app.status.starts_with("Undone: ") && t.state().changed)
+    t.key("Y", CTRL)
+    wait(var t, "the new name again", |t| shows(t, "two.txt"))
+
+    t.write("a")
+    t.key("C", CTRL)
+    t.key("V", CTRL)
+    wait(var t, "the copy", |t| shows(t, "a copy.txt"))
+    t.key("X", CTRL)
+    t.write("docs")
+    t.key("V", CTRL)
+    wait(var t, "the move", |t| !shows(t, "a.txt"))
+    assert(read_file(in_root(t, "docs/a.txt")).unwrap() == "a\n" && shows(t, "a copy.txt"))
+
+    // What is not saved in a file is saved before it goes.
+    t.key("Escape")
+    t.write("two")
+    t.key("Delete", SHIFT)
+    t.look()
+    assert(t.has(Role.Dialog, "Delete"))
+    assert(t.ui.parts.any(|p| p.name.contains("\"two.txt\" for good") && p.name.contains("unsaved changes")))
+    t.key("Escape")
+    t.look()
+    assert(shows(t, "two.txt") && has_keys(t, "two.txt"))
+    t.key("Delete", SHIFT)
+    t.look()
+    t.key("Enter")
+    wait(var t, "the end of the file", |t| !shows(t, "two.txt"))
+    assert(t.app.status == "Deleted 1 item" && !file_exists(in_root(t, "two.txt")))
+    // Its text stays, and can be saved again.
+    assert(t.text().lines(0, 1).contains("one"))
+    t.press_on(Role.Tab, "two.txt")
+    assert(t.ui.parts.any(|p| p.name.contains("deleted on disk")))
+    finish(var t)
+}
+
+test "new files and folders" {
+    var t = project("new", JAVA, "one.txt")
+    wait(var t, "the files", |t| shows(t, "pom.xml"))
+    let menu = |var t: Trial, on: String, names: String[]| {
+        let p = part(t, Role.TreeItem, on)
+        let (x, y) = (Float(p.x + p.width / 2.0), Float(p.y + p.height / 2.0))
+        for down in [true, false] { t.step([(Event.Button { button: 1, down, x, y }, NONE)]) }
+        t.look()
+        for n in names {
+            // The menu bar has some of these names too.
+            let found = t.ui.parts.filter(|p| p.name == n && (p.role == Role.MenuItem || p.role == Role.Button)).last().expect("{n} is not in the menu")
+            t.press(Float(found.x + found.width / 2.0), Float(found.y + found.height / 2.0))
+        }
+    }
+    menu(var t, "web", ["New", "File"])
+    assert(t.has(Role.Dialog, "New File"))
+    t.write("../x.txt")
+    t.key("Enter")
+    t.look()
+    assert(t.has(Role.Dialog, "New File"))
+    t.key("A", CTRL)
+    t.write("deep/er/x.txt")
+    t.key("Enter")
+    wait(var t, "the file", |t| shows(t, "x.txt"))
+    assert(t.text().path() == in_root(t, "web{SLASH}deep{SLASH}er{SLASH}x.txt") && picked(t) == "x.txt" && part(t, Role.Edit, "x.txt").focused)
+    menu(var t, "new", ["New", "Folder"])
+    t.write("empty")
+    t.key("Enter")
+    wait(var t, "the folder", |t| shows(t, "empty"))
+    finish(var t)
+}
+
+test "what other programs do to the files" {
+    var t = project("disk", FLAT, "one.txt")
+    wait(var t, "the files", |t| shows(t, "c.txt"))
+    write_file(in_root(t, "new.txt"), "new\n").unwrap()
+    wait(var t, "the new file", |t| shows(t, "new.txt"))
+    // A text without changes is as its file, and one with changes asks.
+    write_file(t.file, "other\n").unwrap()
+    wait(var t, "the other text", |t| t.text().lines(0, 1) == "other")
+    t.write("x")
+    write_file(t.file, "third\n").unwrap()
+    let asks = |t: Trial| t.ui.parts.any(|p| p.name.contains("changed on disk"))
+    wait(var t, "the question", asks)
+    t.press_on(Role.Button, "Reload (discard my changes)")
+    assert(t.text().lines(0, 1) == "third" && !asks(t))
+    t.write("mine ")
+    write_file(t.file, "fourth\n").unwrap()
+    wait(var t, "the question again", asks)
+    t.press_on(Role.Button, "Keep mine")
+    assert(!asks(t) && t.saved().contains("mine"))
+    finish(var t)
+}
+
+test "the filter of the tree" {
+    var t = project("filter", JAVA, "one.txt")
+    wait(var t, "the files", |t| shows(t, "pom.xml"))
+    t.key("F", CTRL_ALT)
+    t.look()
+    t.write("main")
+    wait(var t, "what fits", |t| shows(t, "Main"))
+    assert(!shows(t, "pom.xml"))
+    t.key("Down")
+    t.look()
+    assert(has_keys(t, "Main"))
+    t.key("F", CTRL_ALT)
+    t.look()
+    t.key("Escape")
+    wait(var t, "all files", |t| shows(t, "pom.xml"))
+    t.key("F", CTRL_ALT)
+    t.look()
+    t.write("pom")
+    wait(var t, "the other", |t| !shows(t, "one.txt"))
+    t.key("Enter")
+    t.look()
+    assert(t.text().path() == in_root(t, "pom.xml") && part(t, Role.Edit, "pom.xml").focused)
+    finish(var t)
+}
+
+fn result(t: Trial, name: String) -> Bool { t.ui.parts.any(|p| p.role == Role.ListItem && p.name.starts_with(name)) }
+
+test "the search in all files goes to each and replaces them" {
+    let all = [("a.txt", "cat and Cat\nno\n"), ("sub/b.txt", "a cat\n"), ("sub/c.md", "category\n"), ("one.txt", "one\nmy cat\n"), (".gitignore", "no.txt\n"), ("no.txt", "cat\n")]
+    var t = project("search", all, "one.txt")
+    t.key("F", CTRL_SHIFT)
+    t.look()
+    t.write("cat")
+    wait(var t, "the matches", |t| t.ui.parts.any(|p| p.name.contains("5 results in 4 files")))
+    assert(result(t, "a.txt, 1") && result(t, "sub/b.txt, 1") && !result(t, "no.txt"))
+    t.press_on(Role.Checkbox, "Match Whole Word")
+    wait(var t, "whole words", |t| t.ui.parts.any(|p| p.name.contains("4 results in 3 files")))
+    t.press_on(Role.Checkbox, "Match Case")
+    wait(var t, "the same letters", |t| t.ui.parts.any(|p| p.name.contains("3 results in 3 files")))
+    t.press_on(Role.ListItem, "Line 1: a cat")
+    assert(t.text().path() == in_root(t, path.join("sub", "b.txt")) && t.text().selected() == "cat" && part(t, Role.Edit, "b.txt").focused)
+    // The keys for replacing take what is selected.
+    t.key("H", CTRL_SHIFT)
+    t.look()
+    t.write("dog")
+    t.press_on(Role.Button, "Replace All...")
+    assert(t.has(Role.Dialog, "Replace All"))
+    t.key("Enter")
+    wait(var t, "the end", |t| t.app.status.starts_with("Replaced"))
+    assert(t.app.status == "Replaced 3 occurrences in 3 files")
+    assert(read_file(in_root(t, "a.txt")).unwrap() == "dog and Cat\nno\n")
+    // Those that are open can be undone, and are not saved.
+    assert(t.text().lines(0, 1) == "a dog" && t.state().changed && read_file(in_root(t, "sub/b.txt")).unwrap() == "a cat\n")
+    // A pattern that is none says so.
+    t.press_on(Role.Checkbox, "Use Regular Expression")
+    t.key("F", CTRL_SHIFT)
+    t.look()
+    t.key("A", CTRL)
+    t.write("(")
+    t.rest(400)
+    wait(var t, "the error", |t| !t.ui.parts.any(|p| p.name.contains("results in")))
+    finish(var t)
+}
+
+test "a folder with very many files" {
+    var all: (String, String)[] = [("one.txt", "one\n")]
+    for i in 0..3000 { all.push(("many/file {i}.txt", "")) }
+    var t = project("files", all, "one.txt")
+    wait(var t, "the files", |t| shows(t, "one.txt"))
+    to_tree(var t)
+    t.write("many")
+    t.key("Right")
+    wait(var t, "what is in it", |t| t.ui.parts.any(|p| p.name.starts_with("file ")))
+    assert(t.ui.parts.filter(|p| p.role == Role.TreeItem).len() < 40)
+    t.key("End")
+    t.look()
+    assert(has_keys(t, "one.txt"))
+    finish(var t)
+}

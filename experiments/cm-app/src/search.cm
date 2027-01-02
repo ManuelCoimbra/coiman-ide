@@ -1,0 +1,250 @@
+// The search in all files of the project, at the side: what to look for, in which files, and what was found, which can be replaced everywhere at once.
+
+import std.gui.{Response, Ui, rect}
+import std.math.{min}
+import std.path
+import std.time
+import std.window.{Role}
+import engine.{Colors, Engine, Match, Query, fill, tr}
+import icons.{paint_chevron}
+
+// So many matches are taken in one frame.
+const AT_ONCE = 1000
+// The search starts this long after the last letter, in nanoseconds.
+const PAUSE = 300000000
+// As many as Coiman looks for.
+const MOST = 20000
+
+pub enum Hit {
+    // Goes to characters of a line, both from 0.
+    Jump(String, Int, Int, Int)
+    // Replaces everything that the search found in these files.
+    Replace(String[], Query, String, String)
+}
+
+pub struct Search {
+    query: Query,
+    with: String,
+    globs: Bool,
+    replaces: Bool,
+    // What was searched last, and since when it is another.
+    last: Query,
+    changed: Option<Int>,
+    running: Bool,
+    found: (String, Match[])[],
+    matches: Int,
+    searched: Int,
+    cut: Bool,
+    why: String,
+    closed: Set<String>,
+    // The rows: a file, and a match in it or -1 for the file itself.
+    rows: (Int, Int)[],
+    again: Bool,
+    start: Bool,
+    start_replace: Bool,
+    pub focused: Bool,
+    said: String,
+}
+
+fn nothing() -> Query { Query { text: "", match_case: false, whole_word: false, regex: false, include: "", exclude: "", docs_only: false } }
+
+pub fn new_search() -> Search {
+    Search {
+        query: nothing(), with: "", globs: false, replaces: false, last: nothing(), changed: None, running: false, found: [], matches: 0, searched: 0, cut: false, why: "",
+        closed: Set.new(), rows: [], again: false, start: false, start_replace: false, focused: false, said: "",
+    }
+}
+
+impl Search {
+    // Opens it for a text that was selected, if it is one line.
+    pub fn open(var self, text: String, replaces: Bool) {
+        if !text.is_empty() && !text.contains("\n") { self.query.text = text }
+        if replaces { self.replaces = true }
+        (self.start_replace, self.start) = (replaces && !self.query.text.is_empty(), !replaces || self.query.text.is_empty())
+    }
+
+    // Searches again although nothing else is asked for, as the files are others.
+    pub fn repeat(var self) { self.last = Query { text: self.last.text + "\0", match_case: false, whole_word: false, regex: false, include: "", exclude: "", docs_only: false } }
+
+    fn search(var self, engine: Engine, folder: String) {
+        self.last = self.query
+        self.changed = None
+        self.found = []
+        self.rows = []
+        self.closed = Set.new()
+        (self.matches, self.searched, self.cut, self.why, self.running) = (0, 0, false, "", !self.query.text.is_empty())
+        engine.search(folder, self.query)
+    }
+
+    fn take_news(var self, var ui: Ui, engine: Engine, folder: String) {
+        if !self.running { return }
+        let news = engine.search_news(AT_ONCE)
+        if !news.files.is_empty() { self.again = true }
+        for (file, all) in news.files {
+            let f = (path.relative(file, folder).unwrap_or(file), all)
+            self.matches += f.1.fold(0, |n, m| n + len(m.places))
+            // The matches of a file can come in two parts.
+            let last = len(self.found) - 1
+            if last >= 0 && self.found[last].0 == f.0 { self.found[last].1.extend(f.1) } else { self.found.push(f) }
+        }
+        if news.over { (self.running, self.searched, self.cut, self.why) = (false, news.searched, news.cut, news.why) }
+        if news.more { ui.again() }
+    }
+
+    fn make_rows(var self) {
+        self.again = false
+        self.rows = []
+        for (i, f) in self.found.indexed() {
+            self.rows.push((i, -1))
+            if !self.closed.contains(f.0) { for k in 0..len(f.1) { self.rows.push((i, k)) } }
+        }
+    }
+
+    // A part of it that opens and closes.
+    fn part(var self, var ui: Ui, name: String, open: Bool, c: Colors) -> Bool {
+        let size = ui.theme.text_size
+        let button = ui.button("     " + name, small: true, frame: false)
+        let r = button.rect
+        paint_chevron(var ui, rect(if ui.right_to_left { r.right() - size - 2.0 } else { r.x + 2.0 }, r.y + (r.h - size) / 2.0, size, size), open, c.weak)
+        ui.describe(button, Role.Button, name, open: Some(open))
+        self.focused = self.focused || button.focused
+        button.clicked != open
+    }
+
+    fn field(var self, var ui: Ui, var text: String, hint: String, width: Float) -> Response {
+        let field = ui.edit(var text, hint: hint, width: width)
+        self.focused = self.focused || field.focused
+        field
+    }
+
+    pub fn show(var self, var ui: Ui, engine: Engine, folder: String, c: Colors) -> Option<Hit> {
+        var out: Option<Hit> = None
+        self.focused = false
+        self.take_news(var ui, engine, folder)
+        ui.strong(tr("Search"))
+        let whole = ui.available().w
+        var text = self.query.text
+        let field = self.field(var ui, var text, tr("Search"), whole)
+        self.query.text = text
+        if self.start { ui.focus(field) }
+        self.start = false
+        ui.wrapped(|var ui| {
+            let switch = |var ui: Ui, name: String, about: String, var on: Bool| {
+                let b = ui.button(name, small: true, chosen: on)
+                ui.tooltip(b, tr(about))
+                ui.describe(b, Role.Checkbox, tr(about), on: on)
+                if b.clicked { on = !on }
+            }
+            var q = self.query
+            switch(var ui, "Aa", "Match Case", var q.match_case)
+            switch(var ui, "ab", "Match Whole Word", var q.whole_word)
+            switch(var ui, ".*", "Use Regular Expression", var q.regex)
+            switch(var ui, "Doc", "Documentation only: Markdown and other doc files, and doc comments in code", var q.docs_only)
+            self.query = q
+        })
+        self.globs = self.part(var ui, tr("files to include/exclude"), self.globs, c)
+        if self.globs {
+            var (include, exclude) = (self.query.include, self.query.exclude)
+            let _ = self.field(var ui, var include, tr("files to include, e.g. src/**, *.rs"), whole)
+            let _ = self.field(var ui, var exclude, tr("files to exclude, e.g. *.md, tests/**"), whole)
+            (self.query.include, self.query.exclude) = (include, exclude)
+        }
+        // While somebody types, it waits for the next letter.
+        if self.query != self.last {
+            if self.changed.is_none() || field.changed { self.changed = Some(time.ticks()) }
+            let left = PAUSE - (time.ticks() - self.changed.unwrap_or(0))
+            if left <= 0 || ui.key("Enter") { self.search(engine, folder) } else { ui.again(Float(left) / 1.0e9 + 0.001) }
+        } else { self.changed = None }
+
+        self.summary(var ui)
+        self.replaces = self.part(var ui, tr("replace"), self.replaces, c)
+        if self.replaces {
+            var with = self.with
+            let other = self.field(var ui, var with, tr(if self.query.regex { "Replace ($1 for groups)" } else { "Replace" }), whole)
+            self.with = with
+            if self.start_replace { ui.focus(other) }
+            self.start_replace = false
+            ui.enabled(!self.found.is_empty() && !self.running && self.query == self.last, |var ui| {
+                if !ui.button(tr("Replace All...")).clicked { return }
+                let more = if self.cut { tr("at least ") } else { "" }
+                let about = fill(
+                    "Replace \{more\}\{matches\} occurrences in \{files\} files? Files that aren't open change on disk.",
+                    [("more", more), ("matches", "{self.matches}"), ("files", "{len(self.found)}")],
+                )
+                out = Some(Hit.Replace(self.found.map(|f| f.0), self.last, self.with, about))
+            })
+        }
+        ui.separator()
+        if self.again { self.make_rows() }
+        if let Some(hit) = self.results(var ui, c) { out = Some(hit) }
+        out
+    }
+
+    fn summary(var self, var ui: Ui) {
+        var text = self.why
+        if !self.why.is_empty() { ui.error(self.why) } else if !self.last.text.is_empty() {
+            text = fill("\{matches\} results in \{files\} files", [("matches", "{self.matches}"), ("files", "{len(self.found)}")])
+            if self.running { text += tr(" — searching…") } else if self.cut {
+                text += fill(" (stopped at \{max_matches\}; refine the search)", [("max_matches", "{MOST}")])
+            } else { text += fill(" (\{n\} files searched)", [("n", "{self.searched}")]) }
+            ui.small(text)
+        }
+        // For those who listen it is said at the end, once.
+        if self.running { self.said = "" } else if text != self.said {
+            self.said = text
+            if !text.is_empty() { ui.say(text) }
+        }
+    }
+
+    fn results(var self, var ui: Ui, c: Colors) -> Option<Hit> {
+        var out: Option<Hit> = None
+        let size = min(ui.theme.code_size, ui.theme.text_size)
+        let high = ui.theme.row
+        let gap = ui.theme.gap_y
+        ui.theme.gap_y = 0.0
+        ui.rows("results", len(self.rows), high, |var ui, i| {
+            let (at, number) = self.rows[i]
+            let (file, all) = self.found[at]
+            // The button is for the pointer and the keyboard, and the row is painted on it.
+            let button = ui.button("", frame: false, width: ui.available().w)
+            let r = button.rect
+            let small = ui.theme.text_size
+            self.focused = self.focused || button.focused
+            if number < 0 {
+                let open = !self.closed.contains(file)
+                let (name, count) = (file.replace("\\", "/"), len(all))
+                let from = small + 6.0
+                let shown = ui.shortened("{name}  ({count})", r.w - from - 2.0)
+                paint_chevron(var ui, rect(if ui.right_to_left { r.right() - small - 2.0 } else { r.x + 2.0 }, r.y + (r.h - small) / 2.0, small, small), open, c.weak)
+                let (w, h) = ui.measure(shown, strong: true)
+                let _ = ui.paint_text(if ui.right_to_left { r.right() - from - w } else { r.x + from }, r.y + (r.h - h) / 2.0, shown, strong: true)
+                ui.describe(button, Role.ListItem, "{name}, {count}", open: Some(open))
+                ui.tooltip(button, name)
+                if button.clicked {
+                    if open { self.closed.insert(file) } else { self.closed.remove(file) }
+                    self.again = true
+                    ui.again()
+                }
+                return
+            }
+            let m = all[number]
+            let line = "{m.line}"
+            let (wide, h) = ui.measure("0", size: size, code: true)
+            let y = r.y + (r.h - h) / 2.0
+            // Code is read from the left in all languages.
+            let x = r.x + 6.0 + wide * 6.0
+            let _ = ui.paint_text(x - wide * Float(len(line) + 1), y, line, color: c.number, size: size, code: true)
+            for (start, end) in m.places {
+                let before = ui.measure(m.text.slice(0, start), size: size, code: true).0
+                let w = ui.measure(m.text.slice(start, end), size: size, code: true).0
+                ui.paint_rect(rect(x + before, y, w, h), c.selected, 2.0)
+            }
+            let _ = ui.paint_text(x, y, m.text, color: c.text, size: size, code: true)
+            ui.describe(button, Role.ListItem, "{fill("Line \{line\}", [("line", line)])}: {m.text.trim()}")
+            ui.tooltip(button, fill("Line \{line\}", [("line", line)]))
+            if button.clicked { out = Some(Hit.Jump(file, m.line - 1, m.from, m.to)) }
+        })
+        ui.theme.gap_y = gap
+        out
+    }
+}

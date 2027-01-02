@@ -1,0 +1,149 @@
+// The icons of files and folders: those of Coiman's icon packs, which are SVG, and what it draws itself.
+
+import std.gui.{Color, Rect, Ui, fade, mix, rect, rgb}
+import std.image
+import std.math.{clamp, max, round}
+import std.time
+import engine.{Colors, Look, icon_for, icon_set, icon_svg}
+import rules.tree_files.{ClassKind, Role}
+import rules.tree_folders.{FolderKind}
+
+// How long pictures are drawn in one frame, in nanoseconds. The next one goes on.
+const ENOUGH = 5000000
+// A window has room for 254 pictures, and some are for others.
+const MOST = 180
+
+pub struct Icons {
+    // The number of the picture for each icon that was needed, or 0 if it has none that can be drawn.
+    made: Map<String, Int>,
+    // What they were made for: their size in pixels, the pack, and the colors around them.
+    size: Int,
+    set: Int,
+    text: Color,
+    since: Int,
+}
+
+pub fn new_icons() -> Icons { Icons { made: Map.new(), size: 0, set: -1, text: 0, since: 0 } }
+
+fn is_light(c: Colors) -> Bool { (Int(c.back) & 255) + (Int(c.back) >> 8 & 255) + (Int(c.back) >> 16 & 255) > 384 }
+
+fn hex(color: Color) -> String {
+    let digits = "0123456789abcdef"
+    "#" + [0, 4, 8, 12, 16, 20].map(|s| Int(color) >> (s / 8 * 8 + 4 - s % 8) & 15).map(|d| digits.slice(d, d + 1)).join("")
+}
+
+impl Icons {
+    // Before the icons of a frame: forgets those of another size or pack.
+    pub fn begin(var self, var ui: Ui, size: Float, c: Colors) {
+        let pixels = max(Int(round(size * ui.scale)), 1)
+        self.since = time.ticks()
+        if pixels == self.size && icon_set() == self.set && c.front == self.text && self.made.len() < MOST { return }
+        for id in self.made.values() { if id != 0 { ui.remove_image(id) } }
+        self.made = Map.new()
+        (self.size, self.set, self.text) = (pixels, icon_set(), c.front)
+    }
+
+    // Draws an icon of the pack. Says whether there is one.
+    fn paint(var self, var ui: Ui, r: Rect, icon: String) -> Bool {
+        if icon.is_empty() { return false }
+        if !self.made.contains(icon) {
+            if time.ticks() - self.since > ENOUGH {
+                ui.again()
+                return true
+            }
+            // An icon in `currentColor` takes that of the text, as in VS Code. A picture that is no SVG is not drawn.
+            let svg = icon_svg(icon).replace("currentColor", hex(self.text))
+            let drawn: Option<image.Image> = if svg.is_empty() || svg.starts_with("data:") { None } else { image.svg(svg, self.size, self.size).ok() }
+            self.made.insert(icon, drawn.map(|p| ui.add_image(p.width, p.height, p.pixels)).unwrap_or(0))
+        }
+        let id = self.made.get_or(icon, 0)
+        if id != 0 { ui.paint_image(id, r) }
+        id != 0
+    }
+
+    pub fn file(var self, var ui: Ui, r: Rect, place: String, role: Role, c: Colors) {
+        let icon = icon_for(place, Look.File, is_light(c))
+        if let Some(kind) = role.declares {
+            let (letter, color) = letter_of(kind)
+            paint_ring(var ui, r, letter, color, c)
+        } else {
+            let _ = self.paint(var ui, r, icon)
+        }
+        // Some icons are a flask already.
+        if role.is_test && (role.declares.is_some() || !icon.starts_with("test")) { paint_flask(var ui, r, c) } else if role.runs { paint_start(var ui, r, c) }
+    }
+
+    pub fn folder(var self, var ui: Ui, r: Rect, name: String, open: Bool, root: Bool, kind: FolderKind, is_module: Bool, c: Colors) {
+        let look = if root { Look.Root } else if open { Look.OpenFolder } else { Look.Folder }
+        let at = |x: Float, y: Float| (r.x + r.w * x, r.y + r.h * y)
+        let color = match kind {
+            Excluded => c.modified
+            Source => c.accent
+            Test | TestResources => c.added
+            _ => fade(c.front, 0.8)
+        }
+        if !self.paint(var ui, r, icon_for(name, look, is_light(c))) {
+            ui.paint_lines([(0.06, 0.2), (0.38, 0.2), (0.48, 0.32), (0.94, 0.32), (0.94, 0.84), (0.06, 0.84)].map(|p| at(p.0, p.1)), color, width_for(r), closed: true)
+            match kind {
+                Package => {
+                    let (x, y) = at(0.5, 0.58)
+                    ui.paint_circle(x, y, r.w * 0.09, color)
+                }
+                Resources | TestResources => for (y, from) in [(0.46, 0.46), (0.59, 0.34), (0.72, 0.46)] { ui.paint_lines([at(from, y), at(0.8, y)], c.modified) }
+                _ => {}
+            }
+        }
+        if is_module {
+            let (size, (x, y)) = (r.w * 0.36, at(0.84, 0.8))
+            ui.paint_rect(rect(x - size / 2.0, y - size / 2.0, size, size), c.accent, 1.0)
+        }
+    }
+}
+
+fn width_for(r: Rect) -> Float { clamp(r.w / 14.0, 1.0, 2.0) }
+
+// What opens and closes what is below it. In a mirrored window the closed one looks to the left.
+pub fn paint_chevron(var ui: Ui, r: Rect, open: Bool, color: Color) {
+    let points = if open { [(0.24, 0.38), (0.5, 0.64), (0.76, 0.38)] } else if ui.right_to_left { [(0.62, 0.24), (0.36, 0.5), (0.62, 0.76)] } else { [(0.38, 0.24), (0.64, 0.5), (0.38, 0.76)] }
+    let inner = r.shrink(r.w * 0.1)
+    ui.paint_lines(points.map(|p| (inner.x + inner.w * p.0, inner.y + inner.h * p.1)), color, width_for(inner))
+}
+
+fn letter_of(kind: ClassKind) -> (String, Color) {
+    match kind {
+        Class => ("C", rgb(84, 138, 247)), Struct => ("S", rgb(63, 168, 196)), Abstract => ("A", rgb(127, 154, 201)), Interface => ("I", rgb(87, 150, 92)),
+        Enum => ("E", rgb(177, 137, 245)), Record => ("R", rgb(84, 138, 247)), Annotation => ("@", rgb(199, 125, 187)), Object => ("O", rgb(208, 143, 62)),
+        Trait => ("T", rgb(87, 150, 92)), Component => ("<>", rgb(63, 181, 196)), Hook => ("H", rgb(201, 160, 60)), Page => ("P", rgb(87, 176, 106)),
+        Route => ("R", rgb(208, 143, 62)), CssModule => ("M", rgb(156, 111, 208)),
+    }
+}
+
+fn paint_ring(var ui: Ui, r: Rect, letter: String, color: Color, c: Colors) {
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    ui.paint_circle(x, y, r.w * 0.46, fade(color, 0.18), border: color, width: 1.2)
+    let size = r.w * if len(letter) > 1 { 0.5 } else { 0.7 }
+    let (w, h) = ui.measure(letter, size: size)
+    let _ = ui.paint_text(x - w / 2.0, y - h / 2.0, letter, color: mix(color, c.front, 0.45), size: size)
+}
+
+// The place of a small mark at the corner of an icon, free of what is behind it.
+fn corner(var ui: Ui, r: Rect, part: Float, c: Colors) -> Rect {
+    let size = r.w * part
+    let (x, y) = (r.right() - size * 0.3, r.bottom() - size * 0.3)
+    ui.paint_circle(x, y, size * 0.56, c.back)
+    rect(x - size / 2.0, y - size / 2.0, size, size)
+}
+
+// A flask: tests are in it.
+fn paint_flask(var ui: Ui, r: Rect, c: Colors) {
+    let m = corner(var ui, r, 0.62, c)
+    for line in [[(0.38, 0.08), (0.38, 0.4), (0.12, 0.86), (0.88, 0.86), (0.62, 0.4), (0.62, 0.08)], [(0.3, 0.08), (0.7, 0.08)], [(0.24, 0.64), (0.76, 0.64)]] {
+        ui.paint_lines(line.map(|p| (m.x + m.w * p.0, m.y + m.h * p.1)), rgb(115, 201, 145))
+    }
+}
+
+// A program starts here.
+fn paint_start(var ui: Ui, r: Rect, c: Colors) {
+    let m = corner(var ui, r, 0.48, c)
+    ui.paint_shape([(0.22, 0.08), (0.92, 0.5), (0.22, 0.92)].map(|p| (m.x + m.w * p.0, m.y + m.h * p.1)), rgb(87, 192, 106))
+}

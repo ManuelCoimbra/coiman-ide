@@ -11,96 +11,7 @@ import engine.{Engine, Help, Server, State, Text, keep_apart, tr}
 import fake.{named, serve}
 import keys.{Change, Keys, format_keys, load_keys, parse_keys, stroke}
 import suggest.{place_of}
-
-const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
-const CTRL = Modifiers { shift: false, ctrl: true, alt: false, command: true }
-const ALT = Modifiers { shift: false, ctrl: false, alt: true, command: false }
-const CTRL_SHIFT = Modifiers { shift: true, ctrl: true, alt: false, command: true }
-const SHIFT = Modifiers { shift: true, ctrl: false, alt: false, command: false }
-
-struct Trial { app: App, ui: Ui, file: String }
-
-// Settings in which everything is where the tests look for it.
-const CALM = "[editor]\nfont_size = 13.0\n\n[workbench]\nlanguage = \"en\"\nzoom = 1.0\nui_font_size = 14.0\ncolor_theme = \"Coiman Dark\"\n"
-
-fn start(name: String, text: String, settings: String = CALM, keys: String = "") -> Trial {
-    keep_apart()
-    let config = Engine.new().settings("").unwrap()
-    for (file, what) in [(config.user_file, settings), (config.user_keys, keys)] {
-        let _ = create_dir(path.parent(file).unwrap())
-        write_file(file, what).unwrap()
-    }
-    let folder = path.join(env.get("TMPDIR").or(env.get("TEMP")).unwrap_or("/tmp"), "cm-app-test")
-    let _ = create_dir(folder)
-    let file = path.join(folder, name)
-    write_file(file, text).unwrap()
-    var app = new_app(Engine.new(), folder)
-    app.open(file)
-    var t = Trial { app, ui: Ui.new(900.0, 600.0), file }
-    t.look()
-    // The first line of the text, right of the numbers.
-    t.press(400.0, 62.0)
-    t
-}
-
-impl Trial {
-    fn step(var self, events: (Event, Modifiers)[]) { self.ui.frame(events, |var ui| self.app.show(var ui)) }
-    fn look(var self) { for _ in 0..4 { self.step([]) } }
-    fn key(var self, name: String, m: Modifiers = NONE) {
-        // A keyboard tells about Ctrl too.
-        if m.ctrl { self.step([(Event.Key { name: "Ctrl", down: true, again: false }, m)]) }
-        self.step([(Event.Key { name, down: true, again: false }, m), (Event.Key { name, down: false, again: false }, m)])
-    }
-    fn write(var self, text: String) { for c in text.chars() { self.step([(Event.Text(c), NONE)]) } }
-    fn press(var self, x: Float, y: Float) {
-        for down in [true, false] { self.step([(Event.Button { button: 0, down, x, y }, NONE)]) }
-        self.look()
-    }
-    fn touch(var self, how: Finger, x: Float, y: Float, finger: Int = 1) {
-        self.step([(Event.Touch { finger, how, x, y }, NONE)])
-        self.look()
-    }
-    fn tap(var self, x: Float, y: Float) {
-        self.touch(Finger.Down, x, y)
-        self.touch(Finger.Up, x, y)
-    }
-    fn swipe(var self, x: Float, y: Float, to_x: Float, to_y: Float) {
-        for i in 1..5 { self.touch(Finger.Moved, x + (to_x - x) * Float(i) / 4.0, y + (to_y - y) * Float(i) / 4.0) }
-    }
-    // Presses what a screen reader finds by this name.
-    fn press_on(var self, role: Role, name: String) {
-        self.ui.reads = true
-        self.look()
-        let p = part(self, role, name)
-        self.press(Float(p.x + p.width / 2.0), Float(p.y + p.height / 2.0))
-    }
-    fn has(var self, role: Role, name: String) -> Bool {
-        self.ui.reads = true
-        self.look()
-        self.ui.parts.any(|p| p.role == role && p.name == name)
-    }
-    fn settings(self) -> String { read_file(self.app.config_files().0).unwrap() }
-    // How large the letters of the text are.
-    fn size(self) -> Float { self.app.zoom * self.ui.theme.code_size }
-    fn rest(var self, ms: Int) {
-        thread.sleep(ms)
-        self.look()
-    }
-    // How wide a letter is and how high a row, and the left side of the text.
-    fn letter(var self) -> (Float, Float, Float) {
-        let (w, h) = self.ui.measure("0", size: self.ui.theme.code_size * self.app.zoom, code: true)
-        (w, h, 230.0 + w * 3.0 + 33.0)
-    }
-    fn top(self) -> Int { self.app.first_shown().unwrap().0 }
-    fn cursor(self) -> (Int, Int) { (self.state().line, self.state().byte) }
-    fn text(self) -> Text { self.app.text().unwrap() }
-    fn state(self) -> State { self.text().state() }
-    fn saved(var self) -> String {
-        self.key("S", CTRL)
-        read_file(self.file).unwrap()
-    }
-    fn end(var self) { self.app.engine.free() }
-}
+import trial.{ALT, CALM, CTRL, CTRL_SHIFT, NONE, SHIFT, Trial, part, start}
 
 test "typing, undo and saving" {
     var t = start("typing.rs", "fn main() \{\n\}\n")
@@ -220,8 +131,6 @@ test "a file that is not there is told, and a long text is fast to the end" {
     t.end()
 }
 
-fn part(t: Trial, role: Role, name: String) -> Part { t.ui.parts.find(|p| p.role == role && p.name == name).expect("{name} is not there") }
-
 test "somebody who cannot see it reads, changes and leaves the text" {
     var t = start("reader.txt", "one\nzwei ü\n\nfour")
     t.ui.reads = true
@@ -254,7 +163,7 @@ test "somebody who cannot see it reads, changes and leaves the text" {
     // Tab is for the text, and F6 goes to the files and back.
     t.key("F6")
     t.look()
-    assert(t.ui.parts.any(|p| p.focused && p.role == Role.ListItem && p.name == "reader.txt"))
+    assert(t.ui.parts.any(|p| p.focused && p.role == Role.TreeItem && p.name == "reader.txt"))
     t.key("F6")
     t.look()
     assert(part(t, Role.Edit, "reader.txt").focused)

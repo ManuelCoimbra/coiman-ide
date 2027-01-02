@@ -1,0 +1,3 @@
+[packages]
+# What Coiman does in CM already: what the files and folders of a project are.
+rules = { path = "../../crates/coiman-cm/cm" }
