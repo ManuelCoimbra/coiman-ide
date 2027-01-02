@@ -37,6 +37,10 @@ impl Frame {
         &self.settings.editor
     }
 
+    pub fn all_settings(&self) -> &Settings {
+        &self.settings
+    }
+
     /// There are other files now.
     pub fn files_changed(&mut self) {
         self.finder.mark_stale();

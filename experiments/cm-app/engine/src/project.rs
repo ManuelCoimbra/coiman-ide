@@ -264,7 +264,7 @@ impl Engine {
         }
     }
 
-    fn doc(&mut self, id: i64) -> Option<&mut Document> {
+    pub fn doc(&mut self, id: i64) -> Option<&mut Document> {
         self.get(id).map(|o| &mut o.doc)
     }
 }

@@ -21,7 +21,9 @@ const SHARED = [
     "editor.action.reverseLines", "editor.action.transformToUppercase", "editor.action.transformToLowercase", "editor.action.transformToTitlecase", "workbench.action.quit",
     "workbench.view.search", "workbench.action.replaceInFiles", "workbench.files.action.refreshFilesExplorer", "list.find", "explorer.openAndPassFocus",
     "filesExplorer.openFilePreserveFocus", "renameFile", "moveFileToTrash", "deleteFile", "filesExplorer.copy", "filesExplorer.cut", "filesExplorer.paste", "copyFilePath",
-    "copyRelativeFilePath", "list.selectAll", "revealFileInOS", "filesExplorer.undo", "filesExplorer.redo",
+    "copyRelativeFilePath", "list.selectAll", "revealFileInOS", "filesExplorer.undo", "filesExplorer.redo", "workbench.action.terminal.toggleTerminal",
+    "workbench.action.terminal.new", "workbench.action.terminal.newWithProfile", "workbench.action.terminal.kill", "workbench.action.terminal.clear",
+    "workbench.action.terminal.focusFind", "coiman.runProgram", "coiman.runCurrentFile",
 ]
 
 // What it has without an id or a name, or not at all.

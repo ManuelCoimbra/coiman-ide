@@ -1309,3 +1309,211 @@ fn icons_and_new_files() {
         "{all}"
     );
 }
+
+#[cfg(unix)]
+mod terminals {
+    use super::*;
+    use crate::terminal::*;
+    use coiman_core::project::trust;
+
+    fn shell(e: &Made, folder: &std::path::Path) -> i64 {
+        let id = unsafe {
+            engine_terminal_start(
+                e.0,
+                c(folder.to_str().unwrap()).as_ptr(),
+                c("sh -c \"PS1='> ' exec sh -i\"").as_ptr(),
+            )
+        };
+        assert!(id > 0, "{}", read(unsafe { engine_error(e.0) }));
+        id
+    }
+
+    fn rows(e: &Made, id: i64) -> String {
+        read(unsafe { engine_terminal_rows(e.0, id) })
+    }
+
+    fn until(e: &Made, what: impl Fn() -> bool) {
+        let start = std::time::Instant::now();
+        while !what() {
+            unsafe { engine_terminal_poll(e.0) };
+            assert!(start.elapsed().as_secs() < 20, "nothing came: {}", rows(e, 1));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    fn enter(e: &Made, id: i64, text: &str) {
+        unsafe {
+            engine_terminal_type(e.0, id, c(text).as_ptr());
+            assert!(engine_terminal_key(e.0, id, c("Enter").as_ptr(), 0));
+        }
+    }
+
+    struct Seen {
+        pieces: Vec<(Piece, String)>,
+        spans: Vec<Span>,
+        stretches: Vec<Stretch>,
+        screen: Screen,
+    }
+
+    fn seen(e: &Made, id: i64) -> Seen {
+        let mut out = std::mem::MaybeUninit::<Screen>::uninit();
+        unsafe {
+            assert!(engine_terminal_show(e.0, id, out.as_mut_ptr()));
+            let screen = out.assume_init();
+            let of = |n: i64| n as usize;
+            let pieces = std::slice::from_raw_parts(screen.pieces, of(screen.piece_count)).to_vec();
+            let text = read(screen.text);
+            assert_eq!(text.split('\n').count(), pieces.len().max(1));
+            Seen {
+                pieces: pieces.into_iter().zip(text.split('\n').map(str::to_owned)).collect(),
+                spans: std::slice::from_raw_parts(screen.spans, of(screen.span_count)).to_vec(),
+                stretches: std::slice::from_raw_parts(screen.stretches, of(screen.stretch_count)).to_vec(),
+                screen,
+            }
+        }
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!("cm-app-engine-{}", std::process::id())).join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn a_shell_answers_and_goes() {
+        let e = Made(engine_new(None), Some(calm()));
+        let folder = temp("shell");
+        std::fs::write(folder.join("here.txt"), "a\nb\n").unwrap();
+        let id = shell(&e, &folder);
+        until(&e, || rows(&e, id).contains("> "));
+        unsafe { engine_terminal_resize(e.0, id, 40, 6) };
+        enter(&e, id, "printf 'x\\033[31mred\\033[0m \\033[44mback\\033[0m \\344\\275\\240!\\n'; pwd; echo here.txt:2");
+        until(&e, || rows(&e, id).contains("here.txt:2\n> "));
+        let s = seen(&e, id);
+        assert_eq!((s.screen.columns, s.screen.rows), (40, 6));
+        let (i, (at, text)) = s.pieces.iter().enumerate().find(|(_, p)| p.1.starts_with("xred")).unwrap();
+        assert_eq!((at.column, text.as_str()), (0, "xred back"));
+        let of: Vec<_> = s.spans.iter().filter(|p| p.row == i as i32).map(|p| (p.start, p.end)).collect();
+        assert_eq!(of, [(0, 1), (1, 4), (5, 9)]);
+        // A wide letter stands for itself, and the next one two columns behind it.
+        assert_eq!((s.pieces[i + 1].0.column, s.pieces[i + 1].1.as_str()), (10, "你"));
+        assert_eq!((s.pieces[i + 2].0.column, s.pieces[i + 2].1.as_str()), (12, "!"));
+        assert!(s.stretches.iter().any(|b| (b.row, b.start, b.end, b.kind) == (at.row, 5, 9, 0)), "{:?}", s.stretches);
+        assert!(s.screen.cursor > 0 && s.screen.cursor_column == 2);
+
+        // What a file and its line lead to, and only where there is such a file.
+        let row = s.pieces.iter().find(|p| p.1.starts_with("here.txt:2")).unwrap().0.row as i64;
+        let link = |column: i64, row: i64| {
+            read(unsafe { engine_terminal_link(e.0, id, column, row, c(folder.to_str().unwrap()).as_ptr()) })
+        };
+        let found: Value = serde_json::from_str(&link(3, row)).unwrap();
+        assert!(found["file"].as_str().unwrap().ends_with("here.txt"));
+        assert_eq!((&found["line"], &found["cells"][0]), (&json!(2), &json!([0, row])));
+        assert_eq!(link(30, row), "");
+
+        // Selecting, over what is drawn.
+        unsafe {
+            engine_terminal_select(e.0, id, 1, 2, row, false);
+            assert!(read(engine_terminal_selected(e.0, id)).starts_with("here.txt"));
+            assert!(seen(&e, id).stretches.iter().any(|b| b.kind == 3));
+            engine_terminal_select(e.0, id, 5, 0, 0, false);
+            assert_eq!(read(engine_terminal_selected(e.0, id)), "");
+            engine_terminal_select(e.0, id, 4, 0, 0, false);
+            assert!(read(engine_terminal_selected(e.0, id)).contains("xred back"));
+        }
+
+        // Scrolling, and back down with the next key.
+        enter(&e, id, "i=0; while [ $i -lt 50 ]; do echo line$i; i=$((i+1)); done");
+        until(&e, || rows(&e, id).contains("line49\n> "));
+        assert_eq!(seen(&e, id).screen.scrolled, 0);
+        unsafe { engine_terminal_scroll(e.0, id, 0, 10) };
+        assert_eq!(seen(&e, id).screen.scrolled, 10);
+        assert!(!rows(&e, id).contains("line49") && rows(&e, id).starts_with("-1\n"));
+        unsafe {
+            engine_terminal_scroll(e.0, id, 2, 3);
+            assert_eq!(seen(&e, id).screen.scrolled, 3);
+            // The latest match first, then those above.
+            engine_terminal_find(e.0, id, c("line1").as_ptr(), true, 0);
+            let s = seen(&e, id);
+            assert_eq!((s.screen.matches, s.screen.current), (11, 10));
+            assert!(s.stretches.iter().any(|b| b.kind == 5) && rows(&e, id).contains("line19"));
+            engine_terminal_find(e.0, id, c("line1").as_ptr(), true, 1);
+            assert_eq!(seen(&e, id).screen.current, 0);
+            engine_terminal_find(e.0, id, c("").as_ptr(), true, 0);
+            assert_eq!(seen(&e, id).screen.matches, 0);
+            assert!(!engine_terminal_key(e.0, id, c("F35").as_ptr(), 0));
+        }
+        assert!(unsafe { CStr::from_ptr(engine_terminals(e.0)) }.to_str().unwrap().starts_with("1\t0\t0\t"));
+        enter(&e, id, "exit");
+        until(&e, || read(unsafe { engine_terminals(e.0) }).is_empty());
+        assert_eq!(rows(&e, id), "-1");
+    }
+
+    #[test]
+    fn pasting_asks_when_lines_would_run() {
+        let e = Made(engine_new(None), Some(calm()));
+        let id = shell(&e, &temp("paste"));
+        // `cat` does not ask for pastes in brackets, as the shell can do.
+        until(&e, || rows(&e, id).contains("> "));
+        enter(&e, id, "cat");
+        until(&e, || rows(&e, id).contains("> cat\n"));
+        let paste = |text: &str, how: i32| read(unsafe { engine_terminal_paste(e.0, id, c(text).as_ptr(), how) });
+        assert_eq!(paste("one", 0), "");
+        let risk: Value = serde_json::from_str(&paste("two\nthr\u{200b}ee\n", 0)).unwrap();
+        assert!(risk["lines"].as_i64().unwrap() >= 1 && risk["hidden"] == 1, "{risk}");
+        assert_eq!(paste("two\nthr\u{200b}ee\n", 2), "");
+        until(&e, || rows(&e, id).contains("onetwo\nthree\n"));
+    }
+
+    #[test]
+    fn a_listener_hears_new_lines_once() {
+        let e = Made(engine_new(None), Some(calm()));
+        let id = shell(&e, &temp("news"));
+        let news = || read(unsafe { engine_terminal_news(e.0, id) });
+        until(&e, || rows(&e, id).contains("> "));
+        news();
+        for n in 0..3 {
+            let command = format!("echo a{n}; echo b{n}");
+            unsafe { engine_terminal_type(e.0, id, c(&command).as_ptr()) };
+            // Somebody who types it sees it before it is sent.
+            until(&e, || rows(&e, id).contains(&command));
+            enter(&e, id, "");
+            until(&e, || rows(&e, id).contains(&format!("b{n}\n> ")));
+            assert_eq!(news(), format!("a{n}\nb{n}"));
+            assert_eq!(news(), "");
+        }
+        enter(&e, id, "seq 1 100");
+        until(&e, || rows(&e, id).contains("100\n> "));
+        let all = news();
+        assert!(all.starts_with("81\n") && all.ends_with("\n100"), "{all}");
+    }
+
+    #[test]
+    fn files_run_where_somebody_trusts_the_folder() {
+        let _alone = SHARED.write().unwrap_or_else(|e| e.into_inner());
+        frame::engine_keep_apart();
+        trust::enforce();
+        let folder = temp("run");
+        let at = c(folder.to_str().unwrap());
+        std::fs::write(folder.join("a.sh"), "echo it ran; exit 3\n").unwrap();
+        std::fs::write(folder.join("a.txt"), "no program\n").unwrap();
+        let e = Made(engine_new(None), None);
+        let run =
+            |id: i64| -> Value { serde_json::from_str(&read(unsafe { engine_run(e.0, id, at.as_ptr()) })).unwrap() };
+        let text = |name: &str| unsafe { engine_open(e.0, c(folder.join(name).to_str().unwrap()).as_ptr()) };
+        assert!(run(-1)["why"].is_string());
+        let (a, b, new) = (text("a.sh"), text("a.txt"), unsafe { engine_open(e.0, c("").as_ptr()) });
+        assert!(run(a)["why"].as_str().unwrap().contains("Restricted"), "{}", run(a));
+        trust::trust(&folder).unwrap();
+        assert!(run(b)["why"].is_string() && run(new)["why"].is_string());
+        for n in 1..3 {
+            assert_eq!(run(a)["id"], n);
+            // It stays with what it printed, and the next run takes its place.
+            until(&e, || read(unsafe { engine_terminals(e.0) }).starts_with(&format!("{n}\t1\t1\t")));
+            assert!(rows(&e, n).contains("it ran"));
+            let all = read(unsafe { engine_terminals(e.0) });
+            assert!(all.contains("a.sh") && all.contains('3') && all.lines().count() == 1, "{all}");
+        }
+        assert!(unsafe { engine_may_run(c("x.py").as_ptr()) && !engine_may_run(c("x.png").as_ptr()) });
+    }
+}

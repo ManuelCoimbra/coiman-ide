@@ -12,7 +12,7 @@ import keys.{Keys}
 const ROWS = 14
 const WIDE = 600.0
 
-pub enum Choice { Order(String), File(String), Line(Int), Theme(String), Nothing }
+pub enum Choice { Order(String), File(String), Line(Int), Theme(String), Entry(Int), Nothing }
 
 struct Item { name: String, detail: String, places: Int[], what: Choice }
 
@@ -29,6 +29,9 @@ pub struct Palette {
     pub open: Bool,
     // The themes, if it is for them.
     themes: String[],
+    // What there is to choose from otherwise, and what for.
+    entries: String[],
+    title: String,
     query: String,
     chosen: Int,
     start: Bool,
@@ -38,7 +41,7 @@ pub struct Palette {
     was: String,
 }
 
-pub fn new_palette() -> Palette { Palette { open: false, themes: [], query: "", chosen: 0, start: false, said: "", was: "" } }
+pub fn new_palette() -> Palette { Palette { open: false, themes: [], entries: [], title: "", query: "", chosen: 0, start: false, said: "", was: "" } }
 
 impl Palette {
     pub fn find(var self, query: String) {
@@ -52,12 +55,21 @@ impl Palette {
         self.chosen = names.position(|n| n == now).unwrap_or(0)
     }
 
+    // Lets somebody choose one of these, which comes back as an `Entry`.
+    pub fn pick(var self, title: String, names: String[]) {
+        self.find("")
+        (self.title, self.entries) = (title, names)
+    }
+
     pub fn is_for_themes(self) -> Bool { !self.themes.is_empty() }
     fn close(var self) { self.open = false }
 
     fn items(self, var ui: Ui, engine: Engine, folder: String, orders: Order[], keys: Keys) -> (Item[], String) {
         if !self.themes.is_empty() {
             return (rank(self.themes, self.query).map(|r| Item { name: self.themes[r.0], detail: "", places: r.1, what: Choice.Theme(self.themes[r.0]) }), tr("No matching results"))
+        }
+        if !self.entries.is_empty() {
+            return (rank(self.entries, self.query).map(|r| Item { name: self.entries[r.0], detail: "", places: r.1, what: Choice.Entry(r.0) }), tr("No matching results"))
         }
         if self.query.starts_with(">") {
             let found = rank(orders.map(|o| o.title), self.query.slice(1, len(self.query)).trim())
@@ -102,7 +114,7 @@ impl Palette {
         let shown = clamp(count, 1, min(ROWS, most))
         let tall = ui.theme.row + 24.0 + Float(shown) * row
         let (x, y) = ((width - wide) / 2.0, 6.0)
-        let hint = tr(if !self.themes.is_empty() { "Select Color Theme" } else if self.query.starts_with(">") { "Command Palette..." } else { "Go to File..." })
+        let hint = tr(if !self.title.is_empty() { self.title } else if !self.themes.is_empty() { "Select Color Theme" } else if self.query.starts_with(">") { "Command Palette..." } else { "Go to File..." })
         ui.above("palette", x, y, |var ui| {
             let all = ui.area(wide, tall).rect
             ui.paint_rect(all, ui.theme.window, 6.0, border: colors.line)

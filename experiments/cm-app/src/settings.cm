@@ -14,6 +14,7 @@ enum Kind {
     Language
     Font
     Theme
+    Words
 }
 
 struct Setting { table: String, key: String, title: String, help: String, kind: Kind }
@@ -42,6 +43,13 @@ fn sections() -> (String, Setting[])[] {
             setting("workbench", "ui_font_size", "Interface font size", "Menus, side bar, tabs and status bar.", Kind.Number(8.0, 32.0, 1, 0.1)),
             setting("workbench", "zoom", "Zoom", "Scale of the whole window. 1.25 is 125%.", Kind.Number(0.5, 3.0, 2, 0.01)),
         ]),
+        ("Terminal", [
+            setting("terminal", "shell", "Shell", "Program and arguments. Empty uses the system's default.", Kind.Words),
+            setting("terminal", "scrollback", "Scrollback", "Lines kept per terminal.", Kind.Number(100.0, 1000000.0, 0, 100.0)),
+            setting("terminal", "font_size", "Font size", "0 follows the code's size.", Kind.Number(0.0, 72.0, 1, 0.1)),
+            setting("terminal", "ask_before_paste", "Ask before risky pastes", "Lines that would run as they're pasted, and characters that don't show.", Kind.Toggle),
+            setting("terminal", "highlight_commands", "Color commands", "Color what is typed in a shell that leaves it plain. Colors of the shell's own are kept.", Kind.Toggle),
+        ]),
     ]
 }
 
@@ -62,10 +70,12 @@ pub struct SettingsPage {
     scope: Int,
     // A number that is being dragged or typed, which is written once that is done.
     number: Option<(String, Float)>,
+    // The same for a text.
+    words: Option<(String, String)>,
     pub start: Bool,
 }
 
-pub fn new_settings_page() -> SettingsPage { SettingsPage { filter: "", scope: 0, number: None, start: false } }
+pub fn new_settings_page() -> SettingsPage { SettingsPage { filter: "", scope: 0, number: None, words: None, start: false } }
 
 // A text as TOML has it.
 fn quoted(text: String) -> String { "\"{text.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
@@ -102,7 +112,7 @@ impl SettingsPage {
                     let value = config.values.get(r.table).and_then(|t| t.get(r.key)).unwrap_or(Json.Null)
                     let changed = own.get(r.table).and_then(|t| t.get(r.key)).is_some()
                     let narrow = ui.available().w < 460.0
-                    ui.named(r.key, |var ui| {
+                    ui.named("{r.table}.{r.key}", |var ui| {
                         ui.columns(if narrow { 1 } else { 2 }, |var ui, i| {
                             if i == 0 {
                                 ui.strong(tr(r.title))
@@ -128,6 +138,7 @@ impl SettingsPage {
 
     // What changes a setting. Gives the new value as TOML has it.
     fn control(var self, var ui: Ui, r: Setting, value: Json, families: Option<String[]>) -> Option<String> {
+        let name = "{r.table}.{r.key}"
         match r.kind {
             Toggle => {
                 let was = value.as_bool().unwrap_or(false)
@@ -138,15 +149,27 @@ impl SettingsPage {
             }
             Number(low, high, digits, speed) => {
                 let kept = value.as_float().unwrap_or(low)
-                var now = if let Some((key, n)) = self.number && key == r.key { n } else { kept }
+                var now = if let Some((key, n)) = self.number && key == name { n } else { kept }
                 let hit = ui.number(var now, speed: speed, low: low, high: high, digits: digits)
                 named(var ui, hit, tr(r.title))
-                if hit.changed { self.number = Some((r.key, now)) }
+                if hit.changed { self.number = Some((name, now)) }
                 // Not at each step, as that would write the file again and again.
-                if let Some((key, n)) = self.number && key == r.key && !hit.dragged {
+                if let Some((key, n)) = self.number && key == name && !hit.dragged {
                     self.number = None
                     let text = gui.fixed(n, digits)
                     return Some(text)
+                }
+            }
+            Words => {
+                let kept = value.as_text().unwrap_or("")
+                var now = if let Some((key, text)) = self.words && key == name { text } else { kept }
+                let field = ui.edit(var now, width: 200.0)
+                named(var ui, field, tr(r.title))
+                if now != kept { self.words = Some((name, now)) }
+                // Once somebody is done with it.
+                if now != kept && (!field.focused || ui.key("Enter")) {
+                    self.words = None
+                    return Some(quoted(now))
                 }
             }
             Choice(options) => return self.pick(var ui, r, value, options.map(|o| (o.0, tr(o.1))))

@@ -11,7 +11,7 @@ import std.gui.{Ui}
 import std.json.{Json}
 import std.math.{max}
 import std.toml
-import engine.{command_id}
+import engine.{command_id, runs_in_terminal}
 
 pub struct Stroke { ctrl: Bool, shift: Bool, alt: Bool, key: String }
 
@@ -56,7 +56,8 @@ const USUAL = [
     ("ctrl+k ctrl+j", "editor.unfoldAll", true),
     // Tab belongs to the text, so this is how the keyboard gets out of it, and back.
     ("f6", "workbench.action.focusNextPart", false), ("ctrl+alt+f", "list.find", false), ("ctrl+shift+f", "workbench.view.search", false),
-    ("ctrl+shift+h", "workbench.action.replaceInFiles", false),
+    ("ctrl+shift+h", "workbench.action.replaceInFiles", false), ("ctrl+backtick", "workbench.action.terminal.toggleTerminal", false),
+    ("ctrl+shift+backtick", "workbench.action.terminal.new", false), ("shift+f10", "coiman.runProgram", false), ("ctrl+shift+f10", "coiman.runCurrentFile", false),
 ]
 
 // Those that are only for the tree of files.
@@ -66,6 +67,9 @@ const IN_LIST = [
     ("ctrl+k ctrl+shift+alt+c", "copyRelativeFilePath"), ("ctrl+a", "list.selectAll"), ("shift+alt+r", "revealFileInOS"), ("ctrl+z", "filesExplorer.undo"),
     ("ctrl+y", "filesExplorer.redo"), ("ctrl+shift+z", "filesExplorer.redo"),
 ]
+
+// What counts in a terminal too, and that Coiman does not know by these ids.
+const OWN = ["workbench.action.showCommands", "workbench.action.quickOpen", "workbench.action.focusNextPart"]
 
 // The names in the files for keys whose name is another one in the window, and the others that can be typed without being letters.
 const NAMES = [
@@ -192,9 +196,10 @@ impl Keys {
         Err("unsupported `when` clause `{when}` (use editorTextFocus or filesExplorerFocus)")
     }
 
-    // The command whose keys were typed, which nobody else sees then. `in_text` and `in_list` say where the keyboard is.
-    pub fn typed(var self, var ui: Ui, in_text: Bool, in_list: Bool) -> Option<String> {
-        let here = |b: Binding| (!b.in_text || in_text) && (!b.in_list || in_list)
+    // The command whose keys were typed, which nobody else sees then. `in_text`, `in_list` and `in_terminal` say where the keyboard is. The
+    // programs in a terminal get most keys themselves.
+    pub fn typed(var self, var ui: Ui, in_text: Bool, in_list: Bool, in_terminal: Bool) -> Option<String> {
+        let here = |b: Binding| (!b.in_text || in_text) && (!b.in_list || in_list) && (!in_terminal || OWN.contains(b.command) || runs_in_terminal(b.command))
         let first = self.chord
         if let Some(f) = first {
             // To let go of Ctrl and press it again is no other key.

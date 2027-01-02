@@ -1,0 +1,271 @@
+// The terminals, and programs that run in them. On Linux and macOS, where every system has the same plain shell.
+
+import std.env
+import std.files
+import std.gui.{Rect}
+import std.path
+import std.thread
+import std.time
+import std.window.{Event, Finger, Modifiers, Role}
+import trial.{CALM, CTRL, CTRL_SHIFT, NONE, SHIFT, Trial, part, start_in, write_settings}
+
+const SHELL = "\n[terminal]\nshell = \"env ENV=/dev/null PS1=$> sh\"\nhighlight_commands = false\n"
+
+// A folder of its own for each test, with a program in it.
+fn project(name: String, program: String, settings: String = SHELL) -> Trial {
+    write_settings(CALM + settings)
+    let root = path.join(path.join(files.temp_dir(), "cm-app-{name}-{time.now()}"), name)
+    create_dir(root).unwrap()
+    write_file(path.join(root, "main.py"), program).unwrap()
+    var t = start_in(root, "main.py")
+    t.ui.reads = true
+    t.look()
+    t
+}
+
+fn finish(var t: Trial) {
+    t.end()
+    let _ = files.remove_all(path.parent(path.parent(t.file).unwrap()).unwrap())
+}
+
+// What the terminal shows, as a screen reader gets it.
+fn rows(t: Trial) -> String { t.app.engine.terminal_rows(t.app.terminals.shown).0 }
+
+fn wait(var t: Trial, what: String) { wait_for(var t, what, |t| rows(t).contains(what)) }
+
+fn wait_for(var t: Trial, what: String, there: fn(Trial) -> Bool) {
+    for _ in 0..800 {
+        t.step([])
+        if there(t) {
+            t.look()
+            return
+        }
+        thread.sleep(10)
+    }
+    panic("waited for {what}. There is: {rows(t)}; {t.app.status}")
+}
+
+fn open_shell(var t: Trial) {
+    t.key("`", CTRL)
+    wait(var t, "$>")
+}
+
+// The cells of the terminal.
+fn room(t: Trial) -> Rect {
+    let p = t.ui.parts.find(|p| p.role == Role.Edit && p.name.starts_with("Terminal ")).expect("no terminal")
+    Rect { x: Float(p.x), y: Float(p.y), w: Float(p.width), h: Float(p.height) }
+}
+
+test "a shell opens, takes what is typed, and goes" {
+    if env.os() == "windows" { return }
+    var t = project("shell", "")
+    open_shell(var t)
+    assert(t.app.terminals.focused && !t.app.text().unwrap().state().changed)
+    t.write("echo one$((1+1))")
+    t.key("Enter")
+    wait(var t, "one2")
+    assert(t.text().lines(0, 1) == "")
+    // The same keys go back to the text, and to the terminal again, and hide it.
+    t.key("F6")
+    t.write("x")
+    assert(t.state().changed)
+    t.key("`", CTRL)
+    assert(t.app.terminals.focused && t.app.below_open)
+    t.key("`", CTRL)
+    assert(!t.app.below_open && !t.app.terminals.focused)
+    t.key("`", CTRL)
+    assert(rows(t).contains("one2"))
+    t.write("exit")
+    t.key("Enter")
+    wait_for(var t, "the end", |t| t.app.terminals.list.is_empty())
+    assert(!t.app.below_open)
+    t.write("y")
+    assert(t.text().lines(0, 1) == "xy")
+    finish(var t)
+}
+
+test "most keys are for the program" {
+    if env.os() == "windows" { return }
+    var t = project("keys", "text\n")
+    open_shell(var t)
+    t.write("cat")
+    t.key("Enter")
+    // These would delete a line, look for something and save elsewhere.
+    for key in ["W", "F"] {
+        t.key(key, CTRL)
+        assert(t.app.text().is_some())
+    }
+    wait(var t, "^F")
+    t.key("Enter")
+    t.key("D", CTRL)
+    wait_for(var t, "the end of cat", |t| rows(t).trim().split("$>").len() > 2)
+    // Ctrl+C stops a program, and nothing is chosen.
+    t.write("sleep 100")
+    t.key("Enter")
+    t.key("C", CTRL)
+    t.write("echo st$((3*3))")
+    t.key("Enter")
+    wait(var t, "st9")
+    finish(var t)
+}
+
+test "choosing, copying and pasting" {
+    if env.os() == "windows" { return }
+    var t = project("copy", "")
+    open_shell(var t)
+    t.write("clear; echo first word")
+    t.key("Enter")
+    wait_for(var t, "first word", |t| rows(t).starts_with("first word\n"))
+    let (r, (w, h, _)) = (room(t), t.letter())
+    // From the first letter to the fifth, with the mouse.
+    t.step([(Event.Button { button: 0, down: true, x: r.x + 4.0 + w * 0.2, y: r.y + 2.0 + h * 0.5 }, NONE)])
+    for i in 1..6 { t.step([(Event.Moved(r.x + 4.0 + w * Float(i) - w * 0.2, r.y + 2.0 + h * 0.5), NONE)]) }
+    t.step([(Event.Button { button: 0, down: false, x: r.x + 4.0 + w * 4.8, y: r.y + 2.0 + h * 0.5 }, NONE)])
+    assert(t.app.engine.selected(t.app.terminals.shown) == "first")
+    t.key("C", CTRL)
+    assert(t.ui.clipboard() == "first" && t.app.engine.selected(t.app.terminals.shown) == "")
+    t.write("echo ")
+    t.key("V", CTRL)
+    wait(var t, "echo first")
+    t.key("Enter")
+    wait(var t, "echo first\nfirst\n")
+    // Two lines would run at once, so there is a question.
+    t.ui.copy("echo a1\necho b2\n")
+    t.key("V", CTRL)
+    t.look()
+    assert(t.app.terminals.is_asking() && !rows(t).contains("a1"))
+    t.key("Escape")
+    t.look()
+    assert(!t.app.terminals.is_asking() && !rows(t).contains("a1"))
+    t.key("V", CTRL)
+    t.press_on(Role.Button, "Paste")
+    wait(var t, "b2\n$>")
+    assert(t.app.terminals.focused)
+    finish(var t)
+}
+
+test "scrolling with the wheel, by keys and by fingers" {
+    if env.os() == "windows" { return }
+    var t = project("scroll", "")
+    open_shell(var t)
+    t.write("seq 1 300")
+    t.key("Enter")
+    wait(var t, "\n300\n")
+    let r = room(t)
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    let top = |t: Trial| rows(t).lines()[0].to_int().unwrap_or(0)
+    let last = top(t)
+    t.step([(Event.Moved(x, y), NONE)])
+    for _ in 0..4 { t.step([(Event.Wheel(0.0, 3.0), NONE)]) }
+    t.rest(300)
+    let up = top(t)
+    assert(up < last && up > last - 80, "{last} {up}")
+    // It stays there when more comes.
+    t.key("PageUp", SHIFT)
+    t.look()
+    assert(top(t) < up)
+    t.key("PageDown", SHIFT)
+    t.look()
+    assert(top(t) == up, "{top(t)} {up}")
+    // What one types is at the end.
+    t.write("#")
+    wait_for(var t, "the end", |t| top(t) >= last)
+    t.touch(Finger.Down, x, y)
+    for i in 1..7 {
+        t.touch(Finger.Moved, x, y + Float(i) * 10.0)
+        thread.sleep(30)
+    }
+    // It lies still before it is lifted, so nothing goes on.
+    t.rest(300)
+    t.touch(Finger.Up, x, y + 60.0)
+    assert(top(t) < last && top(t) > last - 60, "{last} {rows(t)}")
+    finish(var t)
+}
+
+test "a program for the whole screen gets the wheel and the mouse" {
+    if env.os() == "windows" { return }
+    // It asks for the mouse, and prints what it hears.
+    var t = project("mouse", "import sys,tty,os\ntty.setraw(0)\nsys.stdout.write('\\x1b[?1049h\\x1b[?1000h\\x1b[?1006hready')\nsys.stdout.flush()\nwhile True:\n    b=os.read(0,100)\n    if b'q' in b: break\n    sys.stdout.write(b.decode().replace('\\x1b','E')+' ')\n    sys.stdout.flush()\nsys.stdout.write('\\x1b[?1000l\\x1b[?1006l\\x1b[?1049l')\n")
+    open_shell(var t)
+    t.write("python3 main.py")
+    t.key("Enter")
+    wait(var t, "ready")
+    let r = room(t)
+    let (w, h, _) = t.letter()
+    t.press(r.x + 4.0 + w * 2.5, r.y + 2.0 + h * 1.5)
+    wait(var t, "E[<0;3;2M")
+    wait(var t, "E[<0;3;2m")
+    t.step([(Event.Wheel(0.0, 3.0), NONE)])
+    wait(var t, "E[<64;3;2M")
+    for _ in 0..3 { t.step([(Event.Wheel(0.0, -3.0), NONE)]) }
+    wait(var t, "E[<65;3;2M")
+    t.write("q")
+    wait(var t, "python3 main.py\n$>")
+    finish(var t)
+}
+
+test "a program runs once the folder is trusted" {
+    if env.os() == "windows" { return }
+    var t = project("run", "print('old')\n")
+    t.key("F10", SHIFT)
+    t.look()
+    assert(t.app.terminals.list.is_empty() && !t.app.status.is_empty())
+    t.press_on(Role.Button, "Trust Folder")
+    // What is not saved is saved first.
+    t.press(400.0, 62.0)
+    t.key("A", CTRL)
+    t.write("print(6*7, input())")
+    t.press_on(Role.Button, "Run Program")
+    wait_for(var t, "the program", |t| len(t.app.terminals.list) == 1)
+    assert(t.app.terminals.focused && read_file(t.file).unwrap().starts_with("print(6*7"))
+    t.write("yes")
+    t.key("Enter")
+    wait(var t, "42 yes")
+    wait_for(var t, "its end", |t| t.app.terminals.list.get(0).map(|s| s.ended).unwrap_or(false))
+    // It stays to be read, and runs again in the same place.
+    t.key("F10", CTRL_SHIFT)
+    wait_for(var t, "the next", |t| t.app.terminals.list.any(|s| !s.ended))
+    assert(len(t.app.terminals.list) == 1)
+    finish(var t)
+}
+
+test "a file in the output opens at its line" {
+    if env.os() == "windows" { return }
+    var t = project("link", "one\ntwo\nthree\n")
+    open_shell(var t)
+    t.write("clear; echo main.py:3:2")
+    t.key("Enter")
+    wait_for(var t, "the line", |t| rows(t).starts_with("main.py:3:2\n"))
+    let (r, (w, h, _)) = (room(t), t.letter())
+    let (x, y) = (r.x + 4.0 + w * 3.0, r.y + 2.0 + h * 0.5)
+    t.step([(Event.Moved(x, y), CTRL)])
+    for down in [true, false] { t.step([(Event.Button { button: 0, down, x, y }, CTRL)]) }
+    t.look()
+    assert(t.cursor() == (2, 1), "{t.cursor()}")
+    finish(var t)
+}
+
+test "finding in a terminal, and several of them" {
+    if env.os() == "windows" { return }
+    var t = project("find", "")
+    open_shell(var t)
+    t.write("seq 1 120")
+    t.key("Enter")
+    wait(var t, "\n120\n")
+    t.app.terminals.find()
+    t.look()
+    t.write("15")
+    wait_for(var t, "what was found", |t| t.ui.parts.any(|p| p.name == "2/2"))
+    t.key("Enter")
+    wait_for(var t, "the first", |t| rows(t).contains("\n15\n"))
+    t.key("Escape")
+    t.look()
+    assert(t.app.terminals.focused)
+    t.key("`", CTRL_SHIFT)
+    wait_for(var t, "another", |t| len(t.app.terminals.list) == 2 && rows(t).contains("$>"))
+    assert(!rows(t).contains("120"))
+    let first = t.app.terminals.list[0]
+    t.press_on(Role.Tab, first.name)
+    assert(rows(t).contains("120") || rows(t).contains("15"))
+    finish(var t)
+}

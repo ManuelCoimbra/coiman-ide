@@ -94,7 +94,7 @@ pub fn send_paste(session: &Session, text: &str) {
 
 /// The X10 modifier bits (shift, meta, ctrl).
 pub fn mouse_mods(mods: Mods) -> u8 {
-    4 * u8::from(mods.shift) | 8 * u8::from(mods.alt) | 16 * u8::from(mods.ctrl)
+    (4 * u8::from(mods.shift)) | (8 * u8::from(mods.alt)) | (16 * u8::from(mods.ctrl))
 }
 
 /// What a button or a move of the pointer over the 1-based cell sends, if the program asked for

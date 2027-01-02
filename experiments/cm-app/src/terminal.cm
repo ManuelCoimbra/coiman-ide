@@ -1,0 +1,507 @@
+// The terminals below the text: shells, and the programs that were run. What a program prints, which keys it gets as what, and what is selected
+// is in the engine; this draws it and says what the keyboard, the mouse and fingers do.
+
+import std.env
+import std.gui
+import std.gui.{Color, Rect, Response, Typing, Ui, rect}
+import std.math.{abs, clamp, floor, max, min, round}
+import std.time
+import std.window.{Cursor, Modifiers, Role}
+import engine.{Colors, Engine, Risk, Screen, Select, Shell, fill, tr}
+
+// What is found in the output, as in Coiman.
+const FOUND = (0xFF, 0xD7, 0x00, 60)
+const FOUND_HERE = (0xFF, 0x96, 0x32, 110)
+// How long the output has to be calm before a screen reader says it, and how long it waits for that at most, in nanoseconds.
+const CALM = 300000000
+const PATIENCE = 1500000000
+const NO_KEYS = Modifiers { shift: false, ctrl: false, alt: false, command: false }
+// The keys that the keyboard on the screen does not have.
+const KEYS = [("Esc", "Escape"), ("Tab", "Tab"), ("Ctrl", ""), ("←", "Left"), ("↓", "Down"), ("↑", "Up"), ("→", "Right")]
+const SPOKEN = [("←", "Left"), ("↓", "Down"), ("↑", "Up"), ("→", "Right")]
+
+// What somebody wants that the rest of the window has to do: a place in a file, both numbers from 1, or to say something in the line at the bottom.
+pub enum Want { Open(String, Int, Int), Tell(String) }
+
+// What was not pasted yet, as there is something to ask.
+struct Pasting { id: Int, text: String, risk: Risk, start: Bool }
+
+// How far the scrolled part is down, in points, and for which terminal, and how it scrolls: through its rows, or only for the program.
+struct Down { id: Int, rows: Bool, at: Float }
+
+pub struct Terminals {
+    pub list: Shell[],
+    // The number of the one that is shown.
+    pub shown: Int,
+    // The keyboard is there, and it has to go there.
+    pub focused: Bool,
+    pub enter: Bool,
+    // It has to go there in the next step.
+    after: Bool,
+    // What is typed in this step belongs to keys that the program took.
+    pub deaf: Bool,
+    finding: Bool,
+    start_find: Bool,
+    query: String,
+    match_case: Bool,
+    counted: String,
+    pasting: Option<Pasting>,
+    down: Down,
+    // Parts of a row that the wheel made for a program and that are no whole row yet.
+    part: Float,
+    // The cell that the program heard of last, and whether it thinks that the button is down.
+    cell: (Int, Int),
+    button: Bool,
+    // The next key of the keyboard on the screen is one with Ctrl.
+    ctrl: Bool,
+    // For a screen reader: how much output there was, and since when there is something to say, and since when it is the last.
+    output: Int,
+    since: Option<(Int, Int)>,
+}
+
+pub fn new_terminals() -> Terminals {
+    Terminals {
+        list: [], shown: 0, focused: false, enter: false, after: false, deaf: false, finding: false, start_find: false, query: "", match_case: false, counted: "", pasting: None,
+        down: Down { id: 0, rows: true, at: 0.0 }, part: 0.0, cell: (-1, -1), button: false, ctrl: false, output: 0, since: None,
+    }
+}
+
+fn color_of(c: (Int, Int, Int, Int)) -> Color { gui.rgba(c.0, c.1, c.2, c.3) }
+
+// Where the cells are in the window.
+struct Cells { x: Float, y: Float, wide: Float, tall: Float, columns: Int, rows: Int }
+
+impl Cells {
+    // The cell at a point, or the nearest one, and whether it is the right half of it.
+    fn at(self, p: (Float, Float)) -> ((Int, Int), Bool) {
+        let x = (p.0 - self.x) / self.wide
+        ((clamp(Int(floor(x)), 0, self.columns - 1), clamp(Int(floor((p.1 - self.y) / self.tall)), 0, self.rows - 1)), x - floor(x) > 0.5)
+    }
+    fn rect(self, row: Int, from: Int, to: Int) -> Rect { rect(self.x + Float(from) * self.wide, self.y + Float(row) * self.tall, Float(to - from) * self.wide, self.tall) }
+}
+
+impl Terminals {
+    pub fn is_asking(self) -> Bool { self.pasting.is_some() }
+    fn current(self) -> Option<Shell> { self.list.find(|s| s.id == self.shown) }
+
+    // Takes what the programs told since the last time. Says whether the last terminal is gone now.
+    pub fn poll(var self, var ui: Ui, engine: Engine) -> Bool {
+        let (changed, copied) = engine.poll_terminals()
+        if let Some(text) = copied { ui.copy(text) }
+        if !changed { return false }
+        let (old, place) = (self.list, self.list.position(|s| s.id == self.shown).unwrap_or(0))
+        self.list = engine.terminals()
+        for s in self.list { if s.ended && old.any(|o| o.id == s.id && !o.ended) { ui.say(s.name) } }
+        if self.current().is_none() && !self.list.is_empty() {
+            self.show_one(self.list[min(place, len(self.list) - 1)].id)
+            // Typing goes on in the one that comes in its place.
+            self.enter = self.enter || self.focused
+        }
+        self.list.is_empty() && !old.is_empty()
+    }
+
+    pub fn show_one(var self, id: Int) {
+        if id != self.shown {
+            self.since = None
+            (self.finding, self.cell, self.part) = (false, (-1, -1), 0.0) }
+        self.shown = id
+    }
+
+    pub fn start(var self, engine: Engine, folder: String, shell: String = "") -> Result<Void, String> {
+        let id = engine.start_shell(folder, shell)?
+        (self.list, self.enter) = (engine.terminals(), true)
+        self.show_one(id)
+        Ok()
+    }
+
+    // Shows a program that was just started.
+    pub fn take(var self, engine: Engine, id: Int) {
+        self.list = engine.terminals()
+        self.show_one(id)
+    }
+
+    pub fn kill(self, engine: Engine) { engine.close_terminal(self.shown) }
+    pub fn clear(self, engine: Engine) { engine.clear_terminal(self.shown) }
+    pub fn find(var self) { (self.finding, self.start_find) = (true, true) }
+
+    // The names of the terminals, each to show it.
+    pub fn names(var self, var ui: Ui) {
+        if self.list.is_empty() { return }
+        ui.grouped(Role.Tabs, tr("Terminal"), |var ui| {
+            for (i, s) in self.list.indexed() {
+                let tab = ui.selectable(s.id == self.shown, ui.shortened(s.name, 170.0))
+                ui.describe(tab, Role.Tab, s.name, chosen: Some(s.id == self.shown), place: i + 1, count: len(self.list))
+                ui.tooltip(tab, s.name)
+                if tab.clicked {
+                    self.show_one(s.id)
+                    self.enter = !ui.is_touch()
+                }
+            }
+        })
+    }
+
+    // Shows the terminal in all the room that is left.
+    pub fn show(var self, var ui: Ui, engine: Engine, colors: Colors, folder: String, size: Float) -> Want[] {
+        var wants: Want[] = []
+        self.focused = false
+        let Some(first) = engine.screen(self.shown) else {
+            ui.weak(fill("No terminal is running. Press + to start one.", []))
+            return wants
+        }
+        if self.finding { self.find_row(var ui, engine, first) }
+        let keyed = if ui.is_touch() { self.key_row(var ui, engine) } else { false }
+        let all = ui.available()
+        ui.paint_rect(all, colors.back)
+        // All columns have to be where the letters of a long line are, so it is measured with many of them.
+        let (many, tall) = ui.measure("0".repeat(100), size: size, code: true)
+        let wide = many / 100.0
+        let room = rect(all.x + 4.0, all.y + 2.0, max(all.w - 4.0 - ui.theme.bar, 0.0), max(all.h - 2.0, 0.0))
+        let (columns, rows) = (max(Int(room.w / wide), 2), max(Int(room.h / tall), 1))
+        if (columns, rows) != (first.columns, first.rows) { engine.resize(self.shown, columns, rows) }
+        let (r, cells) = self.scrolled(var ui, engine, all, room, Cells { x: room.x, y: room.y, wide, tall, columns, rows })
+        if self.enter || keyed { ui.focus(r) }
+        self.enter = false
+        let typed = ui.typed(r, tab: true)
+        self.focused = typed.focused
+        self.keys(var ui, engine, typed.events)
+        self.deaf = false
+        self.pointer(var ui, engine, r, room, cells, folder, var wants)
+        let Some(s) = engine.screen(self.shown) else { return wants }
+        ui.clipped(all, |var ui| self.draw(var ui, s, cells, colors, size, typed.composing))
+        if self.focused { ui.compose_at(cells.rect(s.cursor.1, s.cursor.0, s.cursor.0 + 1)) }
+        if s.again { ui.again(0.3) }
+        self.tell(var ui, engine, r, s, cells)
+        wants
+    }
+
+    // The part that the wheel, fingers and the bar scroll, which is as tall as all rows would be. What is drawn does not move with it, as rows
+    // stay whole. For a program that gets the wheel itself it always goes back to the middle.
+    fn scrolled(var self, var ui: Ui, engine: Engine, all: Rect, room: Rect, cells: Cells) -> (Response, Cells) {
+        let Some(s) = engine.screen(self.shown) else { return (ui.area(0.0, 0.0), cells) }
+        let rows = !s.full && !s.takes_mouse
+        let tall = if rows { Float(s.history) * cells.tall } else { room.h * 20.0 }
+        var at = 0.0
+        var out: Option<Response> = None
+        let space = if rows { all } else { rect(all.x, all.y, all.w + ui.theme.bar, all.h) }
+        let (known, was) = (self.down.id == self.shown && self.down.rows == rows, self.down.at)
+        // The same name with and without the rows above it, so that the keyboard stays.
+        ui.named("terminal {self.shown}", |var ui| ui.clipped(all, |var ui| ui.in_rect(space, |var ui| ui.scroll("{if rows { "rows" } else { "wheel" }} {self.shown}", |var ui| {
+            let whole = ui.area(10.0, tall + all.h)
+            at = all.y - whole.rect.y
+            out = Some(ui.interact(rect(all.x, all.y, room.right() - all.x, all.h), "cells"))
+            let moved = known && abs(at - was) > 0.5
+            var to = tall / 2.0
+            if rows {
+                if moved { engine.scroll_back(self.shown, s.history - Int(round(at / cells.tall))) }
+                to = if moved { at } else { Float(s.history - s.scrolled) * cells.tall }
+            } else if moved { self.wheel(ui, engine, s, at - was, cells) }
+            // A few points beside a row are no other row, so it stays there.
+            let far = if rows { cells.tall * 0.6 } else { all.h * 5.0 }
+            if abs(to - at) > max(far, 5.0) || !known && !rows {
+                // `scroll_to` leaves four points beside what it shows.
+                let y = whole.rect.y + to
+                if to < at { ui.scroll_to(rect(all.x, y + 4.0, 1.0, 1.0)) } else { ui.scroll_to(rect(all.x, y, 1.0, all.h - 4.0)) }
+                at = to
+            }
+        }))))
+        self.down = Down { id: self.shown, rows, at }
+        (out.unwrap(), cells)
+    }
+
+    // The wheel for a program: as the mouse if it asks for that, and as arrow keys otherwise.
+    fn wheel(var self, ui: Ui, engine: Engine, s: Screen, by: Float, cells: Cells) {
+        self.part += by / cells.tall
+        let rows = Int(self.part)
+        if rows == 0 { return }
+        self.part -= Float(rows)
+        if !s.takes_mouse || ui.modifiers().shift {
+            engine.scroll(self.shown, -rows)
+            return
+        }
+        let at = ui.pointer().map(|p| cells.at(p).0).unwrap_or((0, 0))
+        for _ in 0..min(if rows < 0 { -rows } else { rows }, 50) { engine.send_mouse(self.shown, if rows < 0 { 64 } else { 65 }, true, false, ui.modifiers(), at) }
+    }
+
+    fn keys(var self, var ui: Ui, engine: Engine, events: Typing[]) {
+        // Ctrl and Alt together write signs on many keyboards, which come as text.
+        let signs = events.any(|e| if let Text(_) = e { true } else { false })
+        for e in events {
+            if self.deaf { continue }
+            match e {
+                Text(what) => {
+                    let m = ui.modifiers()
+                    // The keyboard on the screen has no Ctrl of its own.
+                    if self.ctrl && engine.send_key(self.shown, what.to_upper(), Modifiers { shift: false, ctrl: true, alt: false, command: true }) {
+                        self.ctrl = false
+                        continue
+                    }
+                    // CM up to 0.24.13 writes the letter of Alt+Z too on Linux. On macOS that key is for letters.
+                    if !m.alt || m.ctrl || env.os() == "macos" { engine.send(self.shown, what) }
+                }
+                Pasted(what) => self.paste(engine, what)
+                Key(name, m) => {
+                    if name == "V" && m.command || name == "Insert" && m.shift { continue }
+                    if m.shift && (name == "PageUp" || name == "PageDown") {
+                        engine.scroll_pages(self.shown, if name == "PageUp" { 1 } else { -1 })
+                        continue
+                    }
+                    if m.command && name == "C" {
+                        let chosen = engine.selected(self.shown)
+                        if !chosen.is_empty() {
+                            ui.copy(chosen)
+                            engine.select(self.shown, Select.Nothing)
+                            continue
+                        }
+                    }
+                    if m.ctrl && m.alt && signs || m.command && !m.ctrl { continue }
+                    let key = match name { "Before" => "Left", "After" => "Right", _ => name }
+                    // On macOS Option writes letters.
+                    let plain = m.alt && !m.ctrl && env.os() == "macos" && len(key) == 1
+                    if !plain { let _ = engine.send_key(self.shown, key, if self.ctrl { Modifiers { shift: m.shift, ctrl: true, alt: m.alt, command: true } } else { m }) }
+                    self.ctrl = false
+                }
+            }
+        }
+    }
+
+    fn paste(var self, engine: Engine, text: String) {
+        if text.is_empty() { return }
+        if let Some(risk) = engine.paste_into(self.shown, text) { self.pasting = Some(Pasting { id: self.shown, text, risk, start: true }) }
+    }
+
+    fn pointer(var self, var ui: Ui, engine: Engine, r: Response, room: Rect, cells: Cells, folder: String, var wants: Want[]) {
+        let id = self.shown
+        let Some(s) = engine.screen(id) else { return }
+        let m = ui.modifiers()
+        if let Some(p) = ui.pointer() && (r.hovered || r.held || r.clicked || self.button || r.menu_clicked) {
+            let (cell, right) = cells.at(p)
+            if r.hovered { ui.set_cursor(if s.takes_mouse && !m.shift { Cursor.Arrow } else { Cursor.Text }) }
+            // With Ctrl a page or a file opens, whatever the program wants.
+            if m.command && r.hovered && !r.dragged && let Some(link) = engine.link(id, cell, folder) {
+                ui.set_cursor(Cursor.Hand)
+                if let File(_, _, _, parts) = link { for c in parts { underline(var ui, cells.rect(c.1, c.0, c.0 + 1)) } } else { underline(var ui, cells.rect(cell.1, cell.0, cell.0 + 1)) }
+                if r.clicked {
+                    match link {
+                        Page(address) => if let Err(why) = gui.open_page(address) { wants.push(Want.Tell(why)) }
+                        File(file, line, column, _) => wants.push(Want.Open(file, line, column))
+                    }
+                }
+                return
+            }
+            if s.takes_mouse && !m.shift {
+                if r.pressed { engine.send_mouse(id, 0, true, false, m, cell) }
+                if cell != self.cell && (self.button && r.held || !r.held && r.hovered) { engine.send_mouse(id, if r.held { 0 } else { 3 }, true, true, m, cell) }
+                if self.button && !r.held || r.pressed && !r.held { engine.send_mouse(id, 0, false, false, m, cell) }
+                for (clicked, button) in [(r.middle_clicked, 1), (r.menu_clicked, 2)] {
+                    if clicked { for down in [true, false] { engine.send_mouse(id, button, down, false, m, cell) } }
+                }
+                (self.button, self.cell) = (r.held, cell)
+                return
+            }
+            self.choose(var ui, engine, r, s, p, cell, right, room)
+        }
+        ui.context_menu(r, |var ui| {
+            let some = engine.screen(id).map(|s| s.selected).unwrap_or(false)
+            ui.enabled(some, |var ui| {
+                if ui.button(tr("Copy")).clicked {
+                    ui.copy(engine.selected(id))
+                    engine.select(id, Select.Nothing)
+                    self.enter = true
+                }
+            })
+            if ui.button(tr("Paste")).clicked {
+                self.paste(engine, ui.clipboard())
+                self.enter = true
+            }
+            if ui.button(tr("Select All")).clicked {
+                engine.select(id, Select.All)
+                self.enter = true
+            }
+            ui.separator()
+            if ui.button(tr("Clear Terminal")).clicked {
+                self.clear(engine)
+                self.enter = true
+            }
+            if ui.button(tr("Kill Terminal")).clicked { self.kill(engine) }
+        })
+    }
+
+    // What the pointer does in a terminal whose program does not want the mouse: it selects.
+    fn choose(self, var ui: Ui, engine: Engine, r: Response, s: Screen, p: (Float, Float), cell: (Int, Int), right: Bool, room: Rect) {
+        let id = self.shown
+        // A finger that stays chooses the word, and one that moves scrolls.
+        if r.menu_clicked && (ui.is_touch() || !s.selected) {
+            engine.select(id, Select.Word, cell, right)
+            return
+        }
+        if ui.is_touch() {
+            if r.clicked && s.selected { engine.select(id, Select.Nothing) }
+            return
+        }
+        if r.triple_clicked { engine.select(id, Select.Line, cell, right) } else if r.double_clicked { engine.select(id, Select.Word, cell, right) } else if r.pressed {
+            engine.select(id, if ui.modifiers().shift && s.selected { Select.To } else { Select.From }, cell, right)
+        } else if r.dragged {
+            // Past an edge the rows come along, also while the pointer rests there.
+            let by = if p.1 < room.y { 1 } else if p.1 > room.bottom() { -1 } else { 0 }
+            if by != 0 && !s.full {
+                engine.scroll(id, by)
+                ui.again(0.03)
+            }
+            engine.select(id, Select.To, cell, right)
+        } else if r.clicked && engine.selected(id).is_empty() { engine.select(id, Select.Nothing) }
+    }
+
+    fn draw(self, var ui: Ui, s: Screen, cells: Cells, colors: Colors, size: Float, composing: String) {
+        let late = s.stretches.filter(|b| match b.kind {
+            Behind(color) => {
+                ui.paint_rect(cells.rect(b.row, b.start, b.end), color)
+                false
+            }
+            Selected => {
+                ui.paint_rect(cells.rect(b.row, b.start, b.end), colors.selected)
+                false
+            }
+            _ => true
+        })
+        for p in s.pieces { ui.paint_colored(cells.x + Float(p.column) * cells.wide, cells.y + Float(p.row) * cells.tall, p.text, p.colors, size: size, code: true) }
+        for b in late {
+            let at = cells.rect(b.row, b.start, b.end)
+            match b.kind {
+                Below(color) => ui.paint_rect(rect(at.x, at.bottom() - 2.0, at.w, 1.0), color)
+                Through(color) => ui.paint_rect(rect(at.x, at.y + at.h / 2.0, at.w, 1.0), color)
+                Match => ui.paint_rect(at, color_of(FOUND))
+                _ => ui.paint_rect(at, color_of(FOUND_HERE))
+            }
+        }
+        let (column, row) = s.cursor
+        if row < 0 || row >= s.rows { return }
+        let at = cells.rect(row, column, column + 1)
+        if !composing.is_empty() {
+            // What is not written yet, above what is there.
+            let wide = ui.measure(composing, size: size, code: true).0
+            ui.paint_rect(rect(at.x, at.y, wide, at.h), colors.back)
+            ui.paint_text(at.x, at.y, composing, color: colors.text, size: size, code: true)
+            ui.paint_rect(rect(at.x, at.bottom() - 2.0, wide, 1.0), colors.text)
+            return
+        }
+        match s.shape {
+            Hidden => {}
+            Beam => ui.paint_rect(rect(at.x, at.y, 2.0, at.h), s.cursor_color)
+            Line => ui.paint_rect(rect(at.x, at.bottom() - 2.0, at.w, 2.0), s.cursor_color)
+            Block => if self.focused {
+                ui.paint_rect(at, s.cursor_color)
+                if !s.under.trim().is_empty() { ui.paint_text(at.x, at.y, s.under, color: colors.back, size: size, code: true) }
+            } else { ui.paint_rect(at, 0, border: s.cursor_color) }
+        }
+    }
+
+    // For somebody who does not see it: the rows to walk through, and what is printed.
+    fn tell(var self, var ui: Ui, engine: Engine, r: Response, s: Screen, cells: Cells) {
+        if !ui.reads { return }
+        let (text, cursor) = engine.terminal_rows(self.shown)
+        var (lines, start) = ([(0, 0, r.rect)], 0)
+        lines.clear()
+        for (i, line) in text.split("\n").indexed() {
+            lines.push((start, start + len(line), cells.rect(i, 0, cells.columns)))
+            start += len(line) + 1
+        }
+        let at = if cursor < 0 { len(text) } else { cursor }
+        ui.describe_text(r, self.current().map(|c| "{tr("Terminal")} {c.name}").unwrap_or(""), text, at, at, lines, fixed: true)
+        let now = time.ticks()
+        if s.output != self.output {
+            self.output = s.output
+            self.since = Some((self.since.map(|t| t.0).unwrap_or(now), now))
+        }
+        let Some((first, last)) = self.since else { return }
+        if now - last < CALM && now - first < PATIENCE {
+            ui.again(0.1)
+            return
+        }
+        self.since = None
+        let news = engine.terminal_news(self.shown)
+        if !news.is_empty() { ui.say(news) }
+    }
+
+    fn find_row(var self, var ui: Ui, engine: Engine, s: Screen) {
+        ui.horizontal(|var ui| {
+            let field = ui.edit(var self.query, hint: tr("Find"), width: 180.0)
+            if self.start_find { ui.focus(field) }
+            self.start_find = false
+            ui.checkbox(tr("Match case"), var self.match_case)
+            engine.find_in_terminal(self.shown, self.query, self.match_case)
+            let enter = field.focused && ui.key("Enter")
+            // The latest is first, so Enter goes up.
+            let up = ui.button(tr("Previous")).clicked || enter && !ui.modifiers().shift
+            let down = ui.button(tr("Next")).clicked || enter && ui.modifiers().shift
+            if up || down { engine.find_in_terminal(self.shown, self.query, self.match_case, step: if up { -1 } else { 1 }) }
+            if enter { ui.focus(field) }
+            let now = engine.screen(self.shown).unwrap_or(s)
+            let count = if self.query.is_empty() { "" } else if now.matches == 0 { tr("No results") } else { "{now.current + 1}/{now.matches}" }
+            if !count.is_empty() { ui.weak(count) }
+            if count != self.counted {
+                if !count.is_empty() { ui.say(count) }
+                self.counted = count
+            }
+            if ui.button(tr("Close")).clicked || field.focused && ui.key("Escape") {
+                // The program does not get this Escape.
+                self.deaf = true
+                (self.finding, self.enter) = (false, true)
+                engine.find_in_terminal(self.shown, "", false)
+            }
+        })
+    }
+
+    // The keys that a keyboard on the screen lacks. Says whether one was pressed, as the keyboard goes back to the terminal then.
+    fn key_row(var self, var ui: Ui, engine: Engine) -> Bool {
+        var pressed = false
+        ui.horizontal(|var ui| {
+            for (name, key) in KEYS {
+                let b = ui.button(name, chosen: key.is_empty() && self.ctrl)
+                if let Some(s) = SPOKEN.find(|s| s.0 == name) { ui.describe(b, Role.Button, s.1) }
+                if !b.clicked { continue }
+                pressed = true
+                if key.is_empty() { self.ctrl = !self.ctrl } else {
+                    let _ = engine.send_key(self.shown, key, if self.ctrl { Modifiers { shift: false, ctrl: true, alt: false, command: true } } else { NO_KEYS })
+                    self.ctrl = false
+                }
+            }
+        })
+        pressed
+    }
+
+    // Asks before something is pasted that runs at once, or that has more in it than one sees.
+    pub fn questions(var self, var ui: Ui, engine: Engine) {
+        let Some(p) = self.pasting else {
+            if self.after {
+                (self.after, self.enter) = (false, true)
+                ui.again()
+            }
+            return
+        }
+        // 1 pastes it, 2 without what does not show, and 3 does not.
+        var answer = if ui.shortcut("Escape") { 3 } else { 0 }
+        ui.modal(tr("Paste this?"), |var ui| {
+            let (n, h) = (p.risk.lines, p.risk.hidden)
+            if n > 0 { ui.label(fill(if n == 1 { "\{n\} line runs as soon as it is pasted." } else { "\{n\} lines run as soon as it is pasted." }, [("n", "{n}")])) }
+            if h > 0 { ui.label(fill("Characters that don't show, written out below: \{n\}.", [("n", "{h}")])) }
+            ui.scroll("pasted", |var ui| { for line in p.risk.shown.lines() { ui.code(line) } }, height: 200.0)
+            ui.space(4.0)
+            ui.wrapped(|var ui| {
+                let no = ui.button(tr("Cancel"))
+                if p.start { ui.focus(no) }
+                if no.clicked { answer = 3 }
+                if h > 0 && ui.button(tr("Paste Without Them")).clicked { answer = 2 }
+                if ui.button(tr("Paste")).clicked { answer = 1 }
+            })
+        }, width: 460.0)
+        self.pasting = Some(Pasting { id: p.id, text: p.text, risk: p.risk, start: false })
+        if answer == 0 { return }
+        if answer < 3 { let _ = engine.paste_into(p.id, p.text, sure: true, clean: answer == 2) }
+        self.pasting = None
+        // Not at once, as the window gives the keyboard back to what had it before the question.
+        self.after = true
+        ui.again()
+    }
+}
+
+fn underline(var ui: Ui, at: Rect) { ui.paint_rect(rect(at.x, at.bottom() - 1.0, at.w, 1.0), ui.theme.link) }

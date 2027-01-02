@@ -16,6 +16,7 @@ mod language;
 mod map;
 mod project;
 mod rows;
+mod terminal;
 
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char};
@@ -38,6 +39,7 @@ use map::{Bar, Map};
 use project::Project;
 use ropey::Rope;
 use rows::Rows;
+use terminal::Terminals;
 
 /// More matches than anybody looks at.
 const MATCHES: usize = 20_000;
@@ -49,6 +51,7 @@ pub struct Engine {
     open: Vec<Option<Open>>,
     frame: Frame,
     project: Project,
+    terminals: Terminals,
     wake: Option<extern "C" fn()>,
     worker: SyntaxWorker,
     folds: FoldWorker,
@@ -435,6 +438,7 @@ pub extern "C" fn engine_new(wake_window: Option<extern "C" fn()>) -> *mut Engin
         open: Vec::new(),
         frame: Frame::new(wake),
         project: Project::default(),
+        terminals: Terminals::default(),
         wake: wake_window,
         worker: SyntaxWorker::spawn(wake),
         folds: FoldWorker::spawn(wake),

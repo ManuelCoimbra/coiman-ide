@@ -14,7 +14,7 @@ import std.process
 import std.time
 import std.window.{Role}
 import commands.{Order, orders}
-import engine.{Click, Colors, Command, Config, Done, Engine, Fold, Job, NewFile, Problem, Text, fill, new_settings, tr}
+import engine.{Click, Colors, Command, Config, Done, Engine, Fold, Job, NewFile, Problem, Ran, Text, fill, may_run, new_settings, tr}
 import explorer.{Act, Explorer, is_within, new_explorer}
 import keys.{Change, Keys, load_keys}
 import palette.{Chosen, Palette, new_palette}
@@ -24,6 +24,7 @@ import search.{Hit, Search, new_search}
 import settings.{SettingsPage, new_settings_page}
 import shortcuts.{KeysPage, new_keys_page}
 import suggest.{worry_color}
+import terminal.{Terminals, new_terminals}
 import view.{Looks, View, fold, new_view}
 
 struct Tab { path: String, text: Text, view: View }
@@ -32,7 +33,10 @@ struct Tab { path: String, text: Text, view: View }
 enum Page { Text, Settings, Keys }
 
 // The part that the keyboard has to go to.
-enum Part { None, List, Problems }
+enum Part { None, List, Below }
+
+// What is below the text.
+enum Below { Problems, Terminal }
 
 // What is at the side.
 enum Side { Files, Search }
@@ -42,7 +46,9 @@ struct EditorPart { font_family: String = "", font_size: Float = 14.0, word_wrap
 impl Data for EditorPart {}
 struct WindowPart { ui_font_size: Float = 13.0, zoom: Float = 1.25, color_theme: String = "", compact_folders: Bool = true, nest_files: Bool = true, explorer_sort_order: String = "default" }
 impl Data for WindowPart {}
-struct Values { editor: EditorPart, workbench: WindowPart }
+struct TerminalPart { font_size: Float = 0.0 }
+impl Data for TerminalPart {}
+struct Values { editor: EditorPart, workbench: WindowPart, terminal: TerminalPart }
 impl Data for Values {}
 
 // A problem in the list, and the tab that it is in.
@@ -88,9 +94,15 @@ pub struct App {
     settings: SettingsPage,
     shortcuts: KeysPage,
     palette: Palette,
-    // Whether the files are at the side, and the problems below.
+    // Whether the files are at the side, and something below.
     pub side_open: Bool,
-    pub problems_open: Bool,
+    pub below_open: Bool,
+    below: Below,
+    pub terminals: Terminals,
+    // The list asks which of the programs to run, and not for a shell.
+    to_run: Option<Int>,
+    // Something did not run, as nobody said yet that the folder can be trusted.
+    wants_trust: Bool,
     issues: Issue[],
     counted_issues: String,
     pub status: String,
@@ -129,7 +141,7 @@ pub fn new_app(engine: Engine, folder: String) -> App {
     var app = App {
         engine, config, values, colors: config.look, keys: load_keys([config.user_keys, config.folder_keys]), orders: orders(), fresh: true, stamp: "", looked: 0, families: None,
         looks_for_fonts: false, folder, explorer: new_explorer(folder), after: None, search: new_search(), side: Side.Files, prompt: None, replaced: (0, 0), moved: false, tabs: [], shown: 0, closed: [], page: Page.Text, settings: new_settings_page(),
-        shortcuts: new_keys_page(), palette: new_palette(), side_open: true, problems_open: false, issues: [], counted_issues: "", status: "", finding: false, start_find: false,
+        shortcuts: new_keys_page(), palette: new_palette(), side_open: true, below_open: false, below: Below.Problems, terminals: new_terminals(), to_run: None, wants_trust: false, issues: [], counted_issues: "", status: "", finding: false, start_find: false,
         query: "", regex: false, wraps: values.editor.word_wrap, map: values.editor.minimap, zoom: 1.0, window_zoom: values.workbench.zoom, sizes: (1.0, values.workbench.zoom),
         sized: None, closing: None, leaving: false, listing: true, to: Part.None, in_list: false, in_search: false, in_problems: false, said: "", counted: "",
     }
@@ -664,17 +676,117 @@ impl App {
         if !self.tabs.is_empty() && !ui.is_touch() { self.tabs[self.shown].view.enter = true }
     }
 
-    // From the text to the files, to the problems, and back to the text.
+    // From the text to the files, to what is below, and back to the text.
     fn next_part(var self) {
         let in_text = !self.tabs.is_empty() && self.tabs[self.shown].view.focused
         let in_side = self.in_list || self.in_search
+        let below = self.below_open && if let Terminal = self.below { !self.terminals.list.is_empty() } else { !self.issues.is_empty() }
         if in_text || self.tabs.is_empty() && !in_side {
             (self.to, self.listing, self.side_open) = (Part.List, true, true)
-        } else if in_side && self.problems_open && !self.issues.is_empty() {
-            self.to = Part.Problems
+        } else if in_side && below {
+            self.to = Part.Below
         } else if !self.tabs.is_empty() {
             self.tabs[self.shown].view.enter = true
             (self.listing, self.page) = (false, Page.Text)
+        }
+    }
+
+    // ---- terminals ----
+
+    fn shows_terminal(self) -> Bool { self.below_open && if let Terminal = self.below { true } else { false } }
+
+    fn to_terminal(var self) { (self.below, self.below_open, self.terminals.enter) = (Below.Terminal, true, true) }
+
+    fn new_terminal(var self, shell: String) {
+        match self.terminals.start(self.engine, self.folder, shell) {
+            Ok(_) => self.to_terminal()
+            Err(why) => self.status = why
+        }
+    }
+
+    // Runs the file that is shown the way its language runs, or the project in the folder without one.
+    fn run_file(var self, ui: Ui) {
+        for (i, t) in self.tabs.indexed() {
+            if t.path.is_empty() || !t.text.state().changed { continue }
+            // What another program wrote is not written over by the way.
+            let free = if let Same = t.text.disk() { true } else { false }
+            if !free || !self.save(i) {
+                self.status = fill("Nothing was run: \{file\} couldn't be saved", [("file", self.name_of(i))])
+                return
+            }
+        }
+        self.status = ""
+        self.ran(ui, self.engine.run(self.text(), self.folder))
+    }
+
+    fn ran(var self, ui: Ui, how: Ran) {
+        match how {
+            In(id) => {
+                self.terminals.take(self.engine, id)
+                self.to_terminal()
+            }
+            Choose(names) => {
+                self.to_run = Some(len(names))
+                self.palette.pick(tr("Select the program to run"), names)
+            }
+            Not(why) => {
+                self.status = why
+                self.wants_trust = !self.config.trusted
+                self.to_text(ui)
+            }
+        }
+    }
+
+    // What is below the text: the problems or the terminals, and what one can do with these.
+    fn show_below(var self, var ui: Ui) {
+        ui.wrapped(|var ui| {
+            let in_terminal = self.shows_terminal()
+            if ui.selectable(!in_terminal, tr("Problems")).clicked { self.below = Below.Problems }
+            if ui.selectable(in_terminal, tr("Terminal")).clicked { if self.terminals.list.is_empty() { self.new_terminal("") } else { self.to_terminal() } }
+            if self.shows_terminal() {
+                ui.separator()
+                self.terminals.names(var ui)
+                let more = ui.button("+")
+                ui.describe(more, Role.Button, tr("New Terminal"))
+                ui.tooltip(more, "{tr("New Terminal")} {self.keys.text("workbench.action.terminal.new")}".trim())
+                if more.clicked { self.new_terminal("") }
+                let menu = ui.menu("…", |var ui| {
+                    for (name, id) in [("New Terminal With Profile...", "newWithProfile"), ("Find in Terminal", "focusFind"), ("Clear Terminal", "clear"), ("Kill Terminal", "kill")] {
+                        self.item(var ui, name, "workbench.action.terminal.{id}")
+                    }
+                })
+                ui.describe(menu, Role.Button, tr("More"))
+            }
+            let close = ui.button("×", frame: false)
+            ui.describe(close, Role.Button, tr("Close"))
+            if close.clicked {
+                self.below_open = false
+                self.to_text(ui)
+            }
+        })
+        if !self.shows_terminal() {
+            self.problems(var ui)
+            return
+        }
+        if let Below = self.to {
+            self.terminals.enter = true
+            self.to = Part.None
+        }
+        let size = self.values.terminal.font_size
+        let wants = self.terminals.show(var ui, self.engine, self.colors, self.folder, if size > 0.0 { clamp(size, SIZES.0, SIZES.1) } else { self.values.editor.font_size * self.zoom })
+        for want in wants {
+            match want {
+                Tell(why) => self.status = why
+                Open(file, line, column) => {
+                    self.open(file)
+                    let Some(text) = self.text() else { continue }
+                    if self.tabs[self.shown].path != file { continue }
+                    let at = clamp(line - 1, 0, text.state().lines - 1)
+                    text.select(at, max(column - 1, 0), max(column - 1, 0))
+                    self.tabs[self.shown].view.reveal = true
+                    self.to_text(ui)
+                }
+            }
         }
     }
 
@@ -737,7 +849,29 @@ impl App {
             "copyRelativeFilePath" => ui.copy(self.explorer.place_text(true))
             "list.selectAll" => self.explorer.pick_all()
             "revealFileInOS" => self.show_in_system()
-            "workbench.actions.view.problems" => self.problems_open = !self.problems_open
+            "workbench.actions.view.problems" => {
+                let shown = self.below_open && !self.shows_terminal()
+                (self.below, self.below_open) = (Below.Problems, !shown)
+            }
+            "workbench.action.terminal.toggleTerminal" => if self.shows_terminal() && self.terminals.focused {
+                self.below_open = false
+                self.to_text(ui)
+            } else if self.terminals.list.is_empty() { self.new_terminal("") } else { self.to_terminal() }
+            "workbench.action.terminal.new" => self.new_terminal("")
+            "workbench.action.terminal.newWithProfile" => {
+                self.to_run = None
+                self.palette.pick(tr("New Terminal With Profile"), self.engine.shells().map(|s| s.0))
+            }
+            "workbench.action.terminal.kill" => if !self.terminals.list.is_empty() { self.terminals.kill(self.engine) }
+            "workbench.action.terminal.clear" => if !self.terminals.list.is_empty() {
+                self.terminals.clear(self.engine)
+                self.to_terminal()
+            }
+            "workbench.action.terminal.focusFind" => if !self.terminals.list.is_empty() {
+                self.to_terminal()
+                self.terminals.find()
+            }
+            "coiman.runProgram" | "coiman.runCurrentFile" => self.run_file(ui)
             "workbench.action.focusNextPart" => self.next_part()
             "actions.find" => if !self.tabs.is_empty() { (self.finding, self.start_find, self.page) = (true, true, Page.Text) }
             "editor.action.nextMatchFindAction" => self.go(ui, true)
@@ -793,9 +927,9 @@ impl App {
 
     // Takes the keys that are for commands. Says whether what was typed is for nobody else.
     fn take_keys(var self, var ui: Ui) -> Bool {
-        if self.palette.open || self.prompt.is_some() || self.closing.is_some() || self.leaving || self.shortcuts.listens() { return false }
+        if self.palette.open || self.prompt.is_some() || self.terminals.is_asking() || self.closing.is_some() || self.leaving || self.shortcuts.listens() { return false }
         let here = if let Text = self.page { !self.tabs.is_empty() && self.tabs[self.shown].view.focused } else { false }
-        if let Some(id) = self.keys.typed(var ui, here, self.in_list) {
+        if let Some(id) = self.keys.typed(var ui, here, self.in_list, self.terminals.focused) {
             self.run(var ui, id)
             return true
         }
@@ -821,6 +955,10 @@ impl App {
                     self.tabs[self.shown].view.reveal = true
                 }
                 Theme(name) => self.set(0, "workbench", "color_theme", "\"{name}\"")
+                Entry(i) => {
+                    if self.to_run.is_some() { self.ran(ui, self.engine.run_choice(i, self.folder)) } else if let Some(shell) = self.engine.shells().get(i) { self.new_terminal(shell.1) }
+                    return
+                }
                 Nothing => {}
             }
             // What was only shown goes.
@@ -897,7 +1035,8 @@ impl App {
             self.item(var ui, "Go to Line...", "workbench.action.gotoLine")
             ui.separator()
             self.item(var ui, "Toggle Side Bar", "workbench.action.toggleSidebarVisibility")
-            self.item(var ui, "Problems", "workbench.actions.view.problems", chosen: self.problems_open)
+            self.item(var ui, "Problems", "workbench.actions.view.problems", chosen: self.below_open && !self.shows_terminal())
+            self.item(var ui, "Terminal", "workbench.action.terminal.toggleTerminal", chosen: self.shows_terminal())
             self.item(var ui, "Word Wrap", "editor.action.toggleWordWrap", chosen: self.wraps)
             self.item(var ui, "Minimap", "editor.action.toggleMinimap", chosen: self.map)
             ui.separator()
@@ -909,21 +1048,42 @@ impl App {
             ui.separator()
             for (name, id) in [("Fold", "editor.fold"), ("Unfold", "editor.unfold"), ("Fold All", "editor.foldAll"), ("Unfold All", "editor.unfoldAll")] { self.item(var ui, name, id) }
         })
+        ui.menu(tr("Terminal"), |var ui| {
+            self.item(var ui, "Run Program", "coiman.runProgram")
+            ui.separator()
+            self.item(var ui, "New Terminal", "workbench.action.terminal.new")
+            self.item(var ui, "New Terminal With Profile...", "workbench.action.terminal.newWithProfile")
+            self.item(var ui, "Find in Terminal", "workbench.action.terminal.focusFind")
+            self.item(var ui, "Clear Terminal", "workbench.action.terminal.clear")
+            self.item(var ui, "Kill Terminal", "workbench.action.terminal.kill")
+        })
+        if let Some(tab) = self.tabs.get(self.shown) && may_run(tab.path) {
+            let play = ui.button("▶", frame: false)
+            ui.describe(play, Role.Button, tr("Run Program"))
+            ui.tooltip(play, "{tr("Run Program")} {self.keys.text("coiman.runProgram")}".trim())
+            if play.clicked { self.run_file(ui) }
+        }
     }
 
     pub fn show(var self, var ui: Ui) {
         self.engine.poll()
         self.take_changes()
+        if self.terminals.poll(var ui, self.engine) && self.shows_terminal() {
+            self.below_open = false
+            self.to_text(ui)
+        }
         self.apply(var ui)
         for file in ui.dropped() { self.open(file) }
         if self.page_closes(var ui) { self.to_text(ui) }
         let taken = self.take_keys(var ui)
+        self.terminals.deaf = taken
         let narrow = ui.available().w < 620.0
         ui.menu_bar(|var ui| self.menus(var ui, narrow))
         self.in_line(var ui)
         (self.in_list, self.in_search, self.in_problems) = (false, false, false)
         if !narrow && self.side_open { ui.panel_left("files", |var ui| self.side(var ui), size: 230.0) }
-        if self.problems_open { ui.panel_bottom("problems", |var ui| self.problems(var ui), size: 150.0, resizable: true) }
+        if self.below_open { ui.panel_bottom("below", |var ui| self.show_below(var ui), size: 210.0, resizable: true) }
+        if !self.shows_terminal() { self.terminals.focused = false }
         ui.panel_center(|var ui| {
             if narrow && self.listing {
                 let room = ui.available()
@@ -965,6 +1125,7 @@ impl App {
         }, margin: 0.0, fill: self.colors.back)
         if let Some(chosen) = self.palette.show(var ui, self.engine, self.folder, self.orders, self.keys, self.colors) { self.take_choice(var ui, chosen) }
         self.prompts(var ui)
+        self.terminals.questions(var ui, self.engine)
         self.questions(var ui)
         self.keep_sizes(var ui)
         let why = self.engine.error()
@@ -988,7 +1149,7 @@ impl App {
     // Whether somebody wants to leave the settings or the keys with Escape.
     fn page_closes(self, var ui: Ui) -> Bool {
         if let Text = self.page { return false }
-        !self.palette.open && !self.shortcuts.listens() && !ui.has_menu() && !ui.is_typing() && ui.shortcut("Escape")
+        !self.palette.open && !self.shortcuts.listens() && !ui.has_menu() && !ui.is_typing() && !self.terminals.focused && ui.shortcut("Escape")
     }
 
     fn pages(var self, var ui: Ui) {
@@ -1032,7 +1193,6 @@ impl App {
             self.issues = []
             for (i, t) in self.tabs.indexed() { self.issues.extend(t.text.all_problems().map(|p| Issue { tab: i, line: p.0, byte: p.1, problem: p.2 })) }
         }
-        ui.strong(tr("Problems"))
         if self.issues.is_empty() {
             ui.weak(tr("No problems have been detected"))
             return
@@ -1052,7 +1212,7 @@ impl App {
                 self.to_text(ui)
             }
         })
-        if let Problems = self.to && let Some(row) = first {
+        if let Below = self.to && let Some(row) = first {
             ui.focus(row)
             self.to = Part.None
         }
@@ -1149,13 +1309,14 @@ impl App {
                     }
                 }
                 let waits = if let Untrusted = h.server { true } else { !self.config.trusted && self.config.folder.as_object().map(|f| !f.is_empty()).unwrap_or(false) }
-                if waits {
+                if waits || self.wants_trust && !self.config.trusted {
                     let trust = ui.button(tr("Trust Folder"))
                     ui.tooltip(trust, fill("Restricted Mode: do you trust the authors of \"\{name\}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files.", [("name", path.name(self.folder))]))
                     if trust.clicked {
                         if let Err(why) = self.engine.trust(self.folder) { self.status = why }
                         text.trust()
                         self.reload()
+                        self.status = ""
                     }
                 } else if let None = h.server {} else { ui.label(text.about_server(), color: ui.theme.weak, size: ui.theme.small_size, cut: true) }
             })

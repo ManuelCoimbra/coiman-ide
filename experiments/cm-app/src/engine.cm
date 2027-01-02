@@ -3,10 +3,11 @@
 
 import std.c
 import std.gui
-import std.gui.{Color}
+import std.gui.{Color, Colored}
 import std.json
 import std.json.{Data, Json}
 import std.math.{min}
+import std.window.{Modifiers}
 
 @extern("C")
 struct Handle
@@ -33,6 +34,19 @@ struct CBar { row: Int32, start: Int32, end: Int32, color: UInt32 }
 
 @repr(C)
 struct CMap { first: Float, bars: *CBar, bar_count: Int, more: Bool }
+
+@repr(C)
+struct CPiece { row: Int32, column: Int32 }
+
+@repr(C)
+struct CStretch { row: Int32, start: Int32, end: Int32, kind: Int32, color: UInt32 }
+
+@repr(C)
+struct CScreen {
+    text: *UInt8, pieces: *CPiece, piece_count: Int, spans: *CSpan, span_count: Int, stretches: *CStretch, stretch_count: Int, columns: Int32, rows: Int32, history: Int,
+    scrolled: Int, cursor_row: Int32, cursor_column: Int32, cursor: Int32, cursor_color: UInt32, under: *UInt8, takes_mouse: Bool, selected: Bool, matches: Int, current: Int,
+    again: Bool, full: Bool, output: Int,
+}
 
 // What there is to know about a text, as `State` in Rust. Lines start at 0, and `byte` is the place in the line.
 @repr(C)
@@ -206,6 +220,56 @@ fn engine_select(engine: *Handle, id: Int, line: Int, from: Int, to: Int)
 @extern("C")
 fn engine_replace(engine: *Handle, id: Int, query: String, replacement: String) -> Int
 
+// Terminals and programs: `engine/src/terminal.rs` says more about each.
+@extern("C")
+fn engine_terminal_poll(engine: *Handle) -> Int32
+@extern("C")
+fn engine_terminals(engine: *Handle) -> String
+@extern("C")
+fn engine_terminal_copied(engine: *Handle) -> String
+@extern("C")
+fn engine_terminal_profiles(engine: *Handle) -> String
+@extern("C")
+fn engine_terminal_start(engine: *Handle, folder: String, shell: String) -> Int
+@extern("C")
+fn engine_run(engine: *Handle, id: Int, folder: String) -> String
+@extern("C")
+fn engine_run_choice(engine: *Handle, i: Int, folder: String) -> String
+@extern("C")
+fn engine_may_run(path: String) -> Bool
+@extern("C")
+fn engine_runs_in_terminal(command: String) -> Bool
+@extern("C")
+fn engine_terminal_close(engine: *Handle, id: Int)
+@extern("C")
+fn engine_terminal_clear(engine: *Handle, id: Int)
+@extern("C")
+fn engine_terminal_resize(engine: *Handle, id: Int, columns: Int, rows: Int)
+@extern("C")
+fn engine_terminal_key(engine: *Handle, id: Int, name: String, keys: Int32) -> Bool
+@extern("C")
+fn engine_terminal_type(engine: *Handle, id: Int, text: String)
+@extern("C")
+fn engine_terminal_paste(engine: *Handle, id: Int, text: String, how: Int32) -> String
+@extern("C")
+fn engine_terminal_mouse(engine: *Handle, id: Int, button: Int32, down: Bool, moves: Bool, keys: Int32, column: Int, row: Int)
+@extern("C")
+fn engine_terminal_scroll(engine: *Handle, id: Int, how: Int32, amount: Int)
+@extern("C")
+fn engine_terminal_select(engine: *Handle, id: Int, how: Int32, column: Int, row: Int, right: Bool)
+@extern("C")
+fn engine_terminal_selected(engine: *Handle, id: Int) -> String
+@extern("C")
+fn engine_terminal_link(engine: *Handle, id: Int, column: Int, row: Int, folder: String) -> String
+@extern("C")
+fn engine_terminal_find(engine: *Handle, id: Int, query: String, match_case: Bool, step: Int32)
+@extern("C")
+fn engine_terminal_show(engine: *Handle, id: Int, out: *CScreen) -> Bool
+@extern("C")
+fn engine_terminal_rows(engine: *Handle, id: Int) -> String
+@extern("C")
+fn engine_terminal_news(engine: *Handle, id: Int) -> String
+
 // What a key does in a text. The order is that of `command` in Rust.
 pub enum Command {
     Left, Right, WordLeft, WordRight, Lines, Home, End, Start, Finish, Back, BackWord, Delete, DeleteWord, NewLine, Tab, Undo, Redo, SelectAll, OneCursor, NextSame,
@@ -373,6 +437,48 @@ pub fn new_files() -> NewFile[] {
     })
 }
 
+// A terminal in the list. One that `runs` a program stays once that has `ended`, and a shell goes.
+pub struct Shell { pub id: Int, pub ended: Bool, pub runs: Bool, pub name: String }
+impl Equal for Shell {}
+
+// How running a file went: in which terminal it runs, what there is to choose from, or why it does not.
+pub enum Ran { In(Int), Choose(String[]), Not(String) }
+
+// What is to be known before something is pasted into a terminal: how many lines would run at once, how many characters do not show, and the text
+// with those written out.
+pub struct Risk { pub lines: Int, pub hidden: Int, pub shown: String }
+impl Data for Risk {}
+
+// Where a text in a terminal leads: to a page, or to a place in a file, with the cells of its name, each as column and row.
+pub enum Link { Page(String), File(String, Int, Int, (Int, Int)[]) }
+
+// Letters without a gap, from a cell on.
+pub struct Piece { pub row: Int, pub column: Int, pub text: String, pub colors: Colored[] }
+
+pub enum Extra { Behind(Color), Below(Color), Through(Color), Selected, Match, Current }
+// Cells of a row that have something besides their letters.
+pub struct Stretch { pub row: Int, pub start: Int, pub end: Int, pub kind: Extra }
+
+pub enum Shape { Hidden, Beam, Line, Block }
+
+// What a terminal shows. `history` rows are above the screen, and it is `scrolled` up by so many of them. `under` is what the cursor is on.
+// A program can want to know what the mouse does, and have the `full` screen for itself. `again`: what is looked for has to be found anew soon.
+pub struct Screen {
+    pub pieces: Piece[], pub stretches: Stretch[], pub columns: Int, pub rows: Int, pub history: Int, pub scrolled: Int, pub cursor: (Int, Int), pub shape: Shape,
+    pub cursor_color: Color, pub under: String, pub takes_mouse: Bool, pub selected: Bool, pub matches: Int, pub current: Int, pub again: Bool, pub full: Bool, pub output: Int,
+}
+
+// What is selected in a terminal: from a cell on, the word or the line there, up to there, all, or nothing.
+pub enum Select { From, Word, Line, To, All, Nothing }
+
+// Whether a file with this name can be one that runs.
+pub fn may_run(file: String) -> Bool { engine_may_run(file) }
+// Whether the keys of a command count in a terminal too.
+pub fn runs_in_terminal(command: String) -> Bool { engine_runs_in_terminal(command) }
+
+// On macOS the Command key is none for programs in a terminal.
+fn held(m: Modifiers) -> Int32 { Int32((if m.shift { 1 } else { 0 }) + (if m.alt { 2 } else { 0 }) + if m.ctrl { 4 } else { 0 }) }
+
 pub struct Engine { handle: *Handle }
 
 // A text that is open. Copies are the same text.
@@ -495,6 +601,118 @@ impl Engine {
         }
         news
     }
+
+    // Starts a shell in a folder, that of the settings without a name.
+    pub fn start_shell(self, folder: String, shell: String = "") -> Result<Int, String> {
+        let id = engine_terminal_start(self.handle, folder, shell)
+        if id < 0 { Err(self.error()) } else { Ok(id) }
+    }
+
+    // Takes what programs told. Says whether the list of terminals is another one, and gives what one of them wants on the clipboard.
+    pub fn poll_terminals(self) -> (Bool, Option<String>) {
+        let what = engine_terminal_poll(self.handle)
+        (what & 1 != 0, if what & 2 != 0 { Some(engine_terminal_copied(self.handle)) } else { None })
+    }
+
+    pub fn terminals(self) -> Shell[] {
+        engine_terminals(self.handle).lines().map(|l| {
+            let p = l.split("\t")
+            Shell { id: p[0].to_int().unwrap_or(0), ended: p[1] == "1", runs: p[2] == "1", name: p[3] }
+        })
+    }
+
+    // The shells that there are: their names, and how each is started.
+    pub fn shells(self) -> (String, String)[] { pairs(engine_terminal_profiles(self.handle)) }
+
+    // Runs the file of a text that is saved, or the project in the folder without one.
+    pub fn run(self, text: Option<Text>, folder: String) -> Ran { ran(engine_run(self.handle, text.map(|t| t.id).unwrap_or(-1), folder)) }
+    // Runs one of those that there were to choose from.
+    pub fn run_choice(self, i: Int, folder: String) -> Ran { ran(engine_run_choice(self.handle, i, folder)) }
+
+    pub fn close_terminal(self, id: Int) { engine_terminal_close(self.handle, id) }
+    pub fn clear_terminal(self, id: Int) { engine_terminal_clear(self.handle, id) }
+    pub fn resize(self, id: Int, columns: Int, rows: Int) { engine_terminal_resize(self.handle, id, columns, rows) }
+
+    // Sends a key, and says whether it is one that programs get. Letters are for `send`.
+    pub fn send_key(self, id: Int, name: String, m: Modifiers) -> Bool { engine_terminal_key(self.handle, id, name, held(m)) }
+    pub fn send(self, id: Int, text: String) { engine_terminal_type(self.handle, id, text.replace("\0", "")) }
+
+    // Pastes a text, unless there is something to ask first. With `sure` it does not ask, and it can leave out what does not show.
+    pub fn paste_into(self, id: Int, text: String, sure: Bool = false, clean: Bool = false) -> Option<Risk> {
+        let risk = engine_terminal_paste(self.handle, id, text.replace("\0", ""), if clean { 2 } else if sure { 1 } else { 0 })
+        if risk.is_empty() { return None }
+        let found: Result<Risk, String> = json.read(risk)
+        found.ok()
+    }
+
+    // Tells the program what the mouse does in a cell. `button` is the left one (0), the middle (1), the right (2), none (3), or the wheel up (64) or down (65).
+    pub fn send_mouse(self, id: Int, button: Int, down: Bool, moves: Bool, m: Modifiers, cell: (Int, Int)) {
+        engine_terminal_mouse(self.handle, id, Int32(button), down, moves, held(m), cell.0, cell.1)
+    }
+
+    // Scrolls up by so many rows or pages, or so that so many rows are below the window.
+    pub fn scroll(self, id: Int, rows: Int) { engine_terminal_scroll(self.handle, id, 0, rows) }
+    pub fn scroll_pages(self, id: Int, pages: Int) { engine_terminal_scroll(self.handle, id, 1, pages) }
+    pub fn scroll_back(self, id: Int, rows: Int) { engine_terminal_scroll(self.handle, id, 2, rows) }
+
+    // `right` tells the right half of a cell.
+    pub fn select(self, id: Int, what: Select, cell: (Int, Int) = (0, 0), right: Bool = false) {
+        let how: Int32 = match what { From => 0, Word => 1, Line => 2, To => 3, All => 4, Nothing => 5 }
+        engine_terminal_select(self.handle, id, how, cell.0, cell.1, right)
+    }
+    pub fn selected(self, id: Int) -> String { engine_terminal_selected(self.handle, id) }
+
+    pub fn link(self, id: Int, cell: (Int, Int), folder: String) -> Option<Link> {
+        let all = engine_terminal_link(self.handle, id, cell.0, cell.1, folder)
+        if all.is_empty() { return None }
+        let found = json.parse(all).unwrap()
+        if let Some(url) = found.get("url").and_then(|u| u.as_text()) { return Some(Link.Page(url)) }
+        let number = |name: String| found.get(name).and_then(|n| n.as_int()).unwrap_or(1)
+        let cells = found.get("cells").and_then(|c| c.as_list()).unwrap_or([]).filter_map(|c| c.as_list()).map(|c| (c[0].as_int().unwrap_or(0), c[1].as_int().unwrap_or(0)))
+        Some(Link.File(found.get("file").and_then(|f| f.as_text()).unwrap_or(""), number("line"), number("column"), cells))
+    }
+
+    // Looks for a text in a terminal, from the latest on. `step` goes to the next one below (1) or above (-1).
+    pub fn find_in_terminal(self, id: Int, text: String, match_case: Bool, step: Int = 0) { engine_terminal_find(self.handle, id, text.replace("\0", ""), match_case, Int32(step)) }
+
+    pub fn screen(self, id: Int) -> Option<Screen> {
+        let out: *CScreen = c.alloc()
+        let there = engine_terminal_show(self.handle, id, out)
+        let s = out[0]
+        c.free(out)
+        if !there { return None }
+        let texts = c.text(s.text).split("\n")
+        let spans = s.spans.read(s.span_count)
+        var next = 0
+        var pieces: Piece[] = []
+        for (i, p) in s.pieces.read(s.piece_count).indexed() {
+            var colors: Colored[] = []
+            while next < len(spans) && Int(spans[next].row) == i {
+                colors.push(Colored { start: Int(spans[next].start), end: Int(spans[next].end), color: spans[next].color })
+                next += 1
+            }
+            pieces.push(Piece { row: Int(p.row), column: Int(p.column), text: texts[i], colors })
+        }
+        let stretches = s.stretches.read(s.stretch_count).map(|b| Stretch {
+            row: Int(b.row), start: Int(b.start), end: Int(b.end),
+            kind: match b.kind { 0 => Extra.Behind(b.color), 1 => Extra.Below(b.color), 2 => Extra.Through(b.color), 3 => Extra.Selected, 4 => Extra.Match, _ => Extra.Current },
+        })
+        Some(Screen {
+            pieces, stretches, columns: Int(s.columns), rows: Int(s.rows), history: s.history, scrolled: s.scrolled, cursor: (Int(s.cursor_column), Int(s.cursor_row)),
+            shape: match s.cursor { 1 => Shape.Beam, 2 => Shape.Line, 3 => Shape.Block, _ => Shape.Hidden }, cursor_color: s.cursor_color, under: c.text(s.under),
+            takes_mouse: s.takes_mouse, selected: s.selected, matches: s.matches, current: s.current, again: s.again, full: s.full, output: s.output,
+        })
+    }
+
+    // The rows that a terminal shows, for a screen reader, and the byte where the cursor is, or -1.
+    pub fn terminal_rows(self, id: Int) -> (String, Int) {
+        let all = engine_terminal_rows(self.handle, id)
+        let end = all.find("\n").unwrap_or(len(all))
+        (all.slice(min(end + 1, len(all)), len(all)), all.slice(0, end).to_int().unwrap_or(-1))
+    }
+
+    // The lines that were printed since the last time.
+    pub fn terminal_news(self, id: Int) -> String { engine_terminal_news(self.handle, id) }
 
     // What went wrong inside since the last time. It is empty if nothing did.
     pub fn error(self) -> String { engine_error(self.handle) }
@@ -664,6 +882,13 @@ impl Text {
         })
         Shown { first, rows, lines: c.text(s.text).split("\n"), spans, marks }
     }
+}
+
+fn ran(told: String) -> Ran {
+    let all = json.parse(told).unwrap()
+    if let Some(id) = all.get("id").and_then(|i| i.as_int()) { return Ran.In(id) }
+    if let Some(names) = all.get("choose").and_then(|n| n.as_list()) { return Ran.Choose(names.filter_map(|n| n.as_text())) }
+    Ran.Not(all.get("why").and_then(|w| w.as_text()).unwrap_or(""))
 }
 
 fn worry(number: Int) -> Worry { if number == 1 { Worry.Error } else if number == 2 { Worry.Warning } else { Worry.Hint } }
