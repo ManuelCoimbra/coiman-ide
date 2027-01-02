@@ -7,10 +7,17 @@ import std.math.{clamp, floor, max, min}
 import std.time
 import std.window.{Cursor, Modifiers}
 import engine.{Click, Colors, Command, Fold, Row, State, Text}
+import map.{Scrolled, SideMap, WIDE, new_side_map}
 import suggest.{Suggest, after, new_suggest, take_key, worry_color}
+import touch.{End, Hand, Spot, magnify, new_hand}
 
 // How many lines a screen reader gets at once. In a longer text it is the part around the cursor.
 const TOLD = 2000
+// How small and how large the letters can be.
+const SIZES = (6.0, 72.0)
+
+// How the text is shown: with long lines wrapped, and with the map at its side.
+pub struct Looks { pub colors: Colors, pub name: String, pub wraps: Bool, pub map: Bool }
 
 pub struct View {
     // The cursor and the text that were shown last, to follow the cursor when it moves.
@@ -38,24 +45,45 @@ pub struct View {
     // The problems that the pointer is on, and since when, and the place and version of the text whose problems a key asked for.
     rest: (String, Int),
     told_at: Option<(Int, Int, Int)>,
+    map: SideMap,
+    hand: Hand,
+    // A menu was open when the window was drawn last, so Escape is for that.
+    menu: Bool,
+    // How far down the window is, in points, and where it should be. `scroll_to` does nothing for less than four points, so what is
+    // wanted is kept apart.
+    down: Float,
+    wanted: Float,
+    go: Option<Float>,
 }
 
 // What is in the window: where the first row of the text is, which is above the window when it is scrolled, and the rows.
-struct Seen { top: Float, first: Int, rows: Row[], cursor: Option<Rect> }
+struct Seen { top: Float, first: Int, rows: Row[], cursor: Option<Rect>, place: Option<Place>, area: Option<Response> }
 
 // Where the text is in the window, and how large its letters are.
-struct Place { left: Float, top: Float, letter: Float, height: Float, rows: Int }
+struct Place { left: Float, top: Float, letter: Float, height: Float, rows: Int, size: Float }
 
 impl Place {
     fn row(self, y: Float) -> Int { clamp(Int(floor((y - self.top) / self.height)), 0, self.rows - 1) }
     fn y(self, row: Int) -> Float { self.top + Float(row) * self.height }
     fn x(self, r: Row) -> Float { self.left + Float(r.hang) * self.letter }
 
+    // Where a place in the text is: the left side of what follows it, from the top to the bottom of its row.
+    fn spot(self, var ui: Ui, text: Text, at: Spot) -> Rect {
+        let row = text.row_of(at.0, at.1)
+        let shown = text.show(row, 1)
+        rect(self.x(shown.rows[0]) + ui.x_of(shown.lines[0], max(at.1 - shown.rows[0].start, 0), size: self.size, code: true), self.y(row), 0.0, self.height)
+    }
+
     // The line and the byte in it at a point.
     fn at(self, var ui: Ui, text: Text, x: Float, y: Float) -> (Int, Int) {
         let shown = text.show(self.row(y), 1)
         let (r, line) = (shown.rows[0], shown.lines[0])
-        var byte = ui.byte_at(line, x - self.x(r), code: true)
+        let (left, wide) = (x - self.x(r), right_of(var ui, line, self.size))
+        var byte = if left > 0.0 && left < wide { ui.byte_at(line, left, size: self.size, code: true) } else {
+            // Beside the row it is its start or its end. Which one that is depends on the side that the row is read from.
+            let from_right = wide > 0.0 && ui.x_of(line, 0, size: self.size, code: true) > ui.x_of(line, len(line), size: self.size, code: true)
+            if (left <= 0.0) == from_right { len(line) } else { 0 }
+        }
         // The end of a piece is the start of the next one, so it is the letter before.
         if !r.last && byte == len(line) && byte > 0 {
             let bytes = line.bytes()
@@ -66,6 +94,9 @@ impl Place {
     }
 }
 
+// Where a row ends at the right. In one with letters from the right that is not where its last letter is.
+fn right_of(var ui: Ui, line: String, size: Float) -> Float { ui.parts_of(line, 0, len(line), size: size, code: true).fold(0.0, |right, p| max(right, p.1)) }
+
 // What a screen reader has of the text: the lines from `first` on, where each starts, and of which version they are.
 struct Told { text: String, first: Int, starts: Int[], version: Int }
 
@@ -73,6 +104,7 @@ pub fn new_view() -> View {
     View {
         line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false, focused: false, enter: false, told: Told { text: "", first: 0, starts: [], version: -1 }, columns: 0,
         first: (0, 0), first_row: 0, folded: 0, chord: false, suggest: new_suggest(), rest: ("", 0), told_at: None,
+        map: new_side_map(), hand: new_hand(), menu: false, down: 0.0, wanted: 0.0, go: None,
     }
 }
 
@@ -80,6 +112,9 @@ pub fn new_view() -> View {
 fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
     let word = m.command || m.alt
     let what: (Command, Int) = match name {
+        // The keyboard on the screen goes one letter on with these.
+        "Before" => (Command.Left, 0)
+        "After" => (Command.Right, 0)
         "Left" => (if word { Command.WordLeft } else { Command.Left }, 0)
         "Right" => (if word { Command.WordRight } else { Command.Right }, 0)
         "Up" if m.command && m.alt => (Command.CursorAbove, 0)
@@ -138,6 +173,33 @@ impl Told {
             text.click(self.first + low, max(at - self.starts[low], 0), how)
         }
     }
+}
+
+fn is_before(a: Spot, b: Spot) -> Bool { a.0 < b.0 || a.0 == b.0 && a.1 < b.1 }
+
+// The start and the end of what the main cursor chose.
+fn ends(text: Text) -> (Spot, Spot) {
+    let s = text.state()
+    let (head, anchor) = ((s.line, s.byte), (s.anchor_line, s.anchor_byte))
+    if is_before(head, anchor) { (head, anchor) } else { (anchor, head) }
+}
+
+fn choose(text: Text, from: Spot, to: Spot) {
+    text.click(from.0, from.1, Click.Put)
+    text.click(to.0, to.1, Click.Extend)
+}
+
+// What two fingers are around, or where the pointer is.
+fn middle(ui: Ui) -> Option<(Float, Float)> {
+    let t = ui.touches()
+    if len(t) < 2 { return ui.pointer() }
+    Some(((t[0].x + t[1].x) / 2.0, (t[0].y + t[1].y) / 2.0))
+}
+
+// The keyboard on the screen gets the line, to know what is before the cursor. It is none for the text of a whole book in one line.
+fn tell_keyboard(var ui: Ui, text: Text) {
+    let s = text.state()
+    if s.byte < 100000 { ui.typed_in(text.lines(s.line, 1, longest: s.byte + 2000), s.byte, code: true) }
 }
 
 // Folds or opens something, and says it, as somebody who does not see it would not know.
@@ -212,19 +274,63 @@ impl View {
         for p in text.problems_at(s.line, s.byte) { ui.say("Line {s.line + 1}: {p.text}") }
     }
 
-    // Shows the text in all the room that is left. With `wraps` no line is wider than that.
-    pub fn show(var self, var ui: Ui, text: Text, colors: Colors, name: String, wraps: Bool) {
-        let all = ui.available()
-        let (letter, height) = ui.measure("0", code: true)
+    // Shows the text in all the room that is left. Two fingers, or Ctrl and the wheel, change how large its letters are.
+    pub fn show(var self, var ui: Ui, text: Text, looks: Looks, var zoom: Float) {
+        let (all, colors, wraps) = (ui.available(), looks.colors, looks.wraps)
+        let (had, was) = (self.focused, ends(text))
+        let before = (zoom, ui.measure("0", size: ui.theme.code_size * zoom, code: true))
+        let pinch = ui.pinch()
+        let at = middle(ui)
+        if pinch != 1.0 && let Some((x, y)) = at && all.contains(x, y) {
+            zoom = clamp(zoom * pinch, SIZES.0 / ui.theme.code_size, SIZES.1 / ui.theme.code_size)
+            self.hand.away()
+        }
+        let size = ui.theme.code_size * zoom
+        let (letter, height) = ui.measure("0", size: size, code: true)
+        if zoom != before.0 {
+            // What is between the fingers stays there.
+            let y = at.map(|p| p.1).unwrap_or(all.y) - all.y
+            if !wraps { self.go = Some(max((self.exact() + y) * height / before.1.1 - y, 0.0)) }
+            self.wide = self.wide * letter / before.1.0
+        }
         let digits = "{text.state().lines}".len()
         let gutter = letter * Float(max(digits, 3)) + 32.0
         ui.paint_rect(all, colors.back)
-        let room = rect(all.x + gutter, all.y, max(all.w - gutter, 0.0), all.h)
-        let columns = if wraps { max(Int((room.w - ui.theme.bar) / letter) - 1, 20) } else { 0 }
+        // The map is above the right part of what scrolls, so that the wheel and fingers scroll there too. The bar, which it stands in for, is
+        // right of all that is seen.
+        let whole = rect(all.x + gutter, all.y, max(all.w - gutter, 0.0), all.h)
+        let track = if looks.map { min(WIDE, whole.w / 3.0) } else { 0.0 }
+        let bar = if looks.map { 0.0 } else { ui.theme.bar }
+        let room = rect(whole.x, whole.y, whole.w - track, whole.h)
+        let columns = if wraps { max(Int((room.w - bar) / letter) - 1, 20) } else { 0 }
         text.wrap(columns)
-        var seen = Seen { top: 0.0, first: 0, rows: [], cursor: None }
-        ui.in_rect(room, |var ui| ui.scroll("text", |var ui| { seen = self.lines(var ui, text, colors, room, letter, height, name, columns) }, sideways: !wraps))
-        self.numbers(var ui, text, seen, colors, room, all, letter, height)
+        match self.hand.taps(ui, room) {
+            2 => text.act(Command.Undo)
+            3 => text.act(Command.Redo)
+            _ => {}
+        }
+        var seen = Seen { top: 0.0, first: 0, rows: [], cursor: None, place: None, area: None }
+        ui.clipped(whole, |var ui| ui.in_rect(rect(whole.x, whole.y, whole.w + ui.theme.bar - bar, whole.h), |var ui| ui.scroll("text", |var ui| {
+            // Half a page more, so that the last row can be in the middle.
+            let rows = text.state().rows
+            let least = room.w - bar
+            let wide = if columns > 0 { least } else { max(self.wide + letter * 8.0, least) }
+            let r = ui.area(wide + track, Float(rows) * height + room.h / 2.0)
+            ui.clipped(room, |var ui| { seen = self.lines(var ui, text, looks, room, r, size, columns) })
+            self.down = room.y - r.rect.y
+            if track > 0.0 {
+                // It ends where the bar below begins.
+                let low = if wide > least + 0.5 { ui.theme.bar } else { 0.0 }
+                let side = rect(room.right(), room.y, track, room.h - low)
+                let s = Scrolled { at: self.down, most: max(Float(rows) * height - room.h / 2.0, 0.0), height, rows }
+                if let Some(to) = self.map.show(var ui, text, colors, side, s) { self.go = Some(to) }
+                // It took the keyboard from the text. Fingers did not ask for the one on the screen.
+                if self.map.pressed && (had || !ui.is_touch()) { self.keep(var ui, text, r) }
+            }
+            if let Some(to) = self.go { self.bring(var ui, room, to) }
+            self.go = None
+        }, sideways: !wraps)))
+        self.numbers(var ui, text, seen, colors, room, all, letter, height, size)
         // The list belongs to the cursor, so it goes when that is not in sight, or the keyboard goes elsewhere. A click in the list takes
         // the keyboard, and the text gets it back.
         let over = text.help().open && self.suggest.is_over(ui)
@@ -235,6 +341,79 @@ impl View {
         } else if !self.enter && !self.focused && text.help().open {
             text.dismiss()
         }
+        if let Some(place) = seen.place { self.finger(var ui, text, colors, place, room, all) }
+        if had && !self.focused && self.hand.held.is_some() && let Some(r) = seen.area { self.keep(var ui, text, r) }
+        // What is around the text, such as the line below, was drawn before a finger or the mouse changed this, and nothing may follow.
+        if (ui.pointer_down() || !ui.touches().is_empty()) && ends(text) != was { ui.again() }
+    }
+
+    // Gives the keyboard back to the text after something that belongs to it took it, and in the same step, as the one on the screen would go
+    // otherwise. Keys of this very step are lost, and a finger on a handle has none.
+    fn keep(var self, var ui: Ui, text: Text, r: Response) {
+        ui.focus(r)
+        self.focused = ui.typed(r, tab: true).focused
+        tell_keyboard(var ui, text)
+    }
+
+    // How far down the window should be, which is where it is but for a few points.
+    fn exact(self) -> Float { if self.wanted - self.down < 5.0 && self.down - self.wanted < 5.0 { self.wanted } else { self.down } }
+
+    // Scrolls to that many points below the start. It is for what is in the scrolled part.
+    fn bring(var self, var ui: Ui, room: Rect, to: Float) {
+        self.wanted = to
+        // `scroll_to` leaves four points beside what it shows.
+        let (x, y) = (room.x + 8.0, room.y - self.down + to)
+        if to < self.down { ui.scroll_to(rect(x, y + 4.0, 1.0, 1.0)) } else if to > self.down { ui.scroll_to(rect(x, y, 1.0, room.h - 4.0)) }
+    }
+
+    // The handles of what a finger chose, or of the cursor that it put, and what a finger does that holds one.
+    fn finger(var self, var ui: Ui, text: Text, colors: Colors, place: Place, room: Rect, all: Rect) {
+        let s = text.state()
+        if s.cursors > 1 { self.hand.away() }
+        let chosen = s.selected > 0
+        let (head, anchor) = ((s.line, s.byte), (s.anchor_line, s.anchor_byte))
+        if self.hand.shows(var ui, chosen) {
+            let sight = room.shrink(-2.0)
+            let ends = (if chosen { [(End.Anchor, anchor, is_before(head, anchor)), (End.Cursor, head, is_before(anchor, head))] } else { [(End.Cursor, head, false)] }).map(|e| (e.0, place.spot(var ui, text, e.1), e.2))
+            // One that is held stays, also while its row is out of sight.
+            let shown = ends.filter(|e| self.hand.held.is_some() || sight.contains(e.1.x, e.1.y) && sight.contains(e.1.x, e.1.bottom()))
+            var to: Option<(End, Float, Float)> = None
+            ui.clipped(all, |var ui| { to = self.hand.handles(var ui, colors, shown, chosen) })
+            if let Some((end, x, y)) = to {
+                let spot = place.at(var ui, text, clamp(x, room.x, room.right() - 1.0), clamp(y, room.y, room.bottom() - 1.0))
+                match end {
+                    _ if !chosen => text.click(spot.0, spot.1, Click.Put)
+                    // Both ends in one place would be nothing that is chosen.
+                    Cursor => if spot != anchor { choose(text, anchor, spot) }
+                    Anchor => if spot != head { choose(text, spot, head) }
+                }
+                self.past(var ui, place, room, y)
+                self.glass(var ui, text, colors, place, room, if let Anchor = end { chosen } else { false })
+            }
+        }
+        if self.hand.word.is_some() { self.glass(var ui, text, colors, place, room, false) }
+    }
+
+    // At an edge the text comes along with the finger, the faster the further it is.
+    fn past(var self, var ui: Ui, place: Place, room: Rect, y: Float) {
+        self.hand.moves = true
+        let far = max(y - room.bottom() + place.height, 0.0) - max(room.y + place.height - y, 0.0)
+        if far == 0.0 { return }
+        self.go = Some(clamp(self.exact() + far * 12.0 * ui.step, 0.0, max(Float(place.rows) * place.height - room.h / 2.0, 0.0)))
+        ui.again()
+    }
+
+    fn glass(self, var ui: Ui, text: Text, colors: Colors, place: Place, room: Rect, anchor: Bool) {
+        let Some((x, _)) = ui.touches().first().map(|t| (t.x, t.y)).or(ui.pointer()) else { return }
+        let s = text.state()
+        let (head, other) = ((s.line, s.byte), (s.anchor_line, s.anchor_byte))
+        let spot = if anchor { other } else { head }
+        let row = text.row_of(spot.0, spot.1)
+        let shown = text.show(row, 1)
+        let (r, line) = (shown.rows[0], shown.lines[0])
+        let within = |p: Spot| if p.0 < r.line || p.0 == r.line && p.1 < r.start { 0 } else if p.0 > r.line { len(line) } else { min(p.1 - r.start, len(line)) }
+        let (a, b) = (within(head), within(other))
+        magnify(var ui, colors, line, within(spot), (min(a, b), max(a, b)), (x, clamp(place.y(row) + place.height / 2.0, room.y, room.bottom())), place.size)
     }
 
     // What the problem is that a key went to, until the cursor moves or Escape.
@@ -264,7 +443,7 @@ impl View {
         let (line, byte) = place.at(var ui, text, x, y)
         // Right of the text there is nothing.
         let shown = text.show(place.row(y), 1)
-        let end = place.x(shown.rows[0]) + ui.x_of(shown.lines[0], len(shown.lines[0]), code: true) + place.letter
+        let end = place.x(shown.rows[0]) + right_of(var ui, shown.lines[0], place.size) + place.letter
         let all = if x < end { text.problems_at(line, byte) } else { [] }
         let what = "{line} " + all.map(|p| p.text).join("\n")
         if what != self.rest.0 { self.rest = (what, time.ticks()) }
@@ -277,12 +456,9 @@ impl View {
         ui.tooltip_with(r, |var ui| { for p in all { ui.label(p.text, color: worry_color(p.worry)) } })
     }
 
-    fn lines(var self, var ui: Ui, text: Text, colors: Colors, room: Rect, letter: Float, height: Float, name: String, columns: Int) -> Seen {
-        let before = text.state()
-        // Half a page more, so that the last row can be in the middle.
-        let tall = Float(before.rows) * height + room.h / 2.0
-        let wide = room.w - ui.theme.bar
-        let r = ui.area(if columns > 0 { wide } else { max(self.wide + letter * 8.0, wide) }, tall)
+    fn lines(var self, var ui: Ui, text: Text, looks: Looks, room: Rect, r: Response, size: Float, columns: Int) -> Seen {
+        let colors = looks.colors
+        let (letter, height) = ui.measure("0", size: size, code: true)
         let top = r.rect.y
         self.page = max(Int(room.h / height) - 1, 1)
         if self.enter { ui.focus(r) }
@@ -290,9 +466,14 @@ impl View {
         self.take_asks(ui, text, r)
         let typed = ui.typed(r, tab: true)
         self.focused = typed.focused
-        self.take_keys(var ui, text, typed.events)
-        let place = Place { left: r.rect.x, top, letter, height, rows: text.state().rows }
-        self.take_pointer(var ui, text, r, place)
+        let events = if self.menu { typed.events.filter(|e| if let Key("Escape", _) = e { false } else { true }) } else { typed.events }
+        self.menu = ui.has_menu()
+        if !events.is_empty() || ui.pointer_down() && !ui.is_touch() { self.hand.away() }
+        self.take_keys(var ui, text, events)
+        if typed.focused { tell_keyboard(var ui, text) }
+        let place = Place { left: r.rect.x, top, letter, height, rows: text.state().rows, size }
+        self.take_finger(var ui, text, r, place, room)
+        self.take_pointer(var ui, text, r, place, room)
         self.take_menu(var ui, text, r, place)
 
         let state = text.state()
@@ -306,8 +487,8 @@ impl View {
         for m in shown.marks {
             let back = match m.kind { Selected => colors.selected, Match => fade(colors.found, 0.4), _ => continue }
             let x = place.x(shown.rows[m.row])
-            for (left, right) in ui.parts_of(shown.lines[m.row], m.start, m.end, code: true) { ui.paint_rect(rect(x + left, y(m.row), right - left, height), back) }
-            if m.more { ui.paint_rect(rect(x + ui.x_of(shown.lines[m.row], m.end, code: true), y(m.row), letter, height), back) }
+            for (left, right) in ui.parts_of(shown.lines[m.row], m.start, m.end, size: size, code: true) { ui.paint_rect(rect(x + left, y(m.row), right - left, height), back) }
+            if m.more { ui.paint_rect(rect(x + right_of(var ui, shown.lines[m.row], size), y(m.row), letter, height), back) }
         }
         var next = 0
         var widths: Float[] = []
@@ -319,27 +500,27 @@ impl View {
                 next += 1
             }
             let (row, x) = (shown.rows[i], place.x(shown.rows[i]))
-            let w = ui.paint_colored(x, y(i), line, parts, color: colors.text, code: true)
+            let w = ui.paint_colored(x, y(i), line, parts, color: colors.text, size: size, code: true)
             widths.push(w)
             if columns == 0 { self.wide = max(self.wide, w) }
             if row.folded && row.last { self.folded_box(var ui, text, colors, row.line, rect(x + w + letter * 0.5, y(i) + 2.0, letter * 2.0, height - 4.0)) }
-            if let Some(p) = row.problem { ui.paint_text(x + w + letter * 3.0, y(i), p.text, color: fade(worry_color(p.worry), 0.8), code: true) }
+            if let Some(p) = row.problem { ui.paint_text(x + w + letter * 3.0, y(i), p.text, color: fade(worry_color(p.worry), 0.8), size: size, code: true) }
         }
         var cursor: Option<Rect> = None
         for m in shown.marks {
             if let Problem(worry) = m.kind {
                 let x = place.x(shown.rows[m.row])
-                let parts = if m.start == m.end { [(ui.x_of(shown.lines[m.row], m.start, code: true), ui.x_of(shown.lines[m.row], m.start, code: true) + letter)] } else { ui.parts_of(shown.lines[m.row], m.start, m.end, code: true) }
+                let parts = if m.start == m.end { [(ui.x_of(shown.lines[m.row], m.start, size: size, code: true), ui.x_of(shown.lines[m.row], m.start, size: size, code: true) + letter)] } else { ui.parts_of(shown.lines[m.row], m.start, m.end, size: size, code: true) }
                 for (left, right) in parts { wave(var ui, max(x + left, room.x), min(x + right, room.right()), y(m.row + 1) - 2.0, worry_color(worry)) }
             }
             let Cursor = m.kind else { continue }
-            let x = place.x(shown.rows[m.row]) + ui.x_of(shown.lines[m.row], m.start, code: true)
+            let x = place.x(shown.rows[m.row]) + ui.x_of(shown.lines[m.row], m.start, size: size, code: true)
             if first + m.row == state.row { cursor = Some(rect(x, y(m.row), 1.5, height)) }
             if typed.focused { ui.paint_rect(rect(x - 0.5, y(m.row), 1.5, height), colors.accent) }
             if first + m.row == state.row && !typed.composing.is_empty() {
-                let w = ui.measure(typed.composing, code: true).0
+                let w = ui.measure(typed.composing, size: size, code: true).0
                 ui.paint_rect(rect(x, y(m.row), w, height), colors.back)
-                ui.paint_text(x, y(m.row), typed.composing, color: colors.text, code: true)
+                ui.paint_text(x, y(m.row), typed.composing, color: colors.text, size: size, code: true)
                 ui.paint_line(x, y(m.row + 1) - 1.0, x + w, y(m.row + 1) - 1.0, colors.text)
             }
         }
@@ -353,14 +534,14 @@ impl View {
                 let end = if row.last { self.told.end_of(row.line) } else { self.told.place(row.line, row.start + len(shown.lines[i])) }
                 seen.push((self.told.place(row.line, row.start), end, rect(place.x(row), y(i), w, height)))
             }
-            ui.describe_text(r, name, self.told.text, self.told.place(state.anchor_line, state.anchor_byte), self.told.place(state.line, state.byte), seen)
+            ui.describe_text(r, looks.name, self.told.text, self.told.place(state.anchor_line, state.anchor_byte), self.told.place(state.line, state.byte), seen)
         }
         self.hover(var ui, text, r, place)
         self.stay(var ui, text, state, columns, place, room)
         self.follow(var ui, text, state, place)
         let now = shown.rows[0]
         if text.state().folded == state.folded { (self.first, self.first_row, self.folded, self.columns) = ((now.line, now.start), first, state.folded, columns) }
-        Seen { top, first, rows: shown.rows, cursor }
+        Seen { top, first, rows: shown.rows, cursor, place: Some(place), area: Some(r) }
     }
 
     // What stands for the lines that are folded. A click opens them.
@@ -386,8 +567,8 @@ impl View {
         if columns == self.columns && state.folded == self.folded || state.version != self.version { return }
         let row = text.row_of(self.first.0, self.first.1)
         // `scroll_to` leaves four points beside what it shows.
-        if row < self.first_row { ui.scroll_to(rect(place.left, place.y(row) + 4.0, 1.0, 1.0)) }
-        if row > self.first_row { ui.scroll_to(rect(place.left, place.y(row), 1.0, room.h - 4.0)) }
+        if row < self.first_row { ui.scroll_to(rect(room.x + 8.0, place.y(row) + 4.0, 1.0, 1.0)) }
+        if row > self.first_row { ui.scroll_to(rect(room.x + 8.0, place.y(row), 1.0, room.h - 4.0)) }
     }
 
     // Takes the text for the reader if it is another one, and another part of a long one if the cursor left it.
@@ -429,18 +610,55 @@ impl View {
         }
     }
 
-    fn take_pointer(self, var ui: Ui, text: Text, r: Response, place: Place) {
+    // A finger that stays chooses the word below it, and takes what it goes over from there on.
+    fn take_finger(var self, var ui: Ui, text: Text, r: Response, place: Place, room: Rect) {
+        // The library says so with what is the right button otherwise.
+        let several = len(ui.touches()) > 1
+        if r.menu_clicked && ui.is_touch() && !several && let Some((x, y)) = ui.pointer() {
+            let (line, byte) = place.at(var ui, text, x, y)
+            let old = ends(text)
+            // One that stays on what is chosen wants to do something with it.
+            if text.state().selected == 0 || is_before((line, byte), old.0) || !is_before((line, byte), old.1) { text.click(line, byte, Click.Word) }
+            self.hand.word = Some(ends(text))
+            self.hand.placed()
+            self.hand.moves = true
+        }
+        // Two are for the size of the letters.
+        if several { self.hand.word = None }
+        let Some((start, end)) = self.hand.word else { return }
+        let Some(finger) = ui.touches().first() else {
+            self.hand.menu = true
+            self.hand.word = None
+            return
+        }
+        let (x, y) = (finger.x, finger.y)
+        if self.hand.goes(x, y) {
+            let to = place.at(var ui, text, clamp(x, room.x, room.right() - 1.0), clamp(y, room.y, room.bottom() - 1.0))
+            if is_before(to, start) { choose(text, end, to) } else { choose(text, start, if is_before(to, end) { end } else { to }) }
+            self.past(var ui, place, room, y)
+        }
+    }
+
+    fn take_pointer(var self, var ui: Ui, text: Text, r: Response, place: Place, room: Rect) {
         let Some((x, y)) = ui.pointer() else { return }
+        if self.hand.word.is_some() { return }
         if !r.pressed && !r.dragged && !r.double_clicked && !r.triple_clicked { return }
         let (line, byte) = place.at(var ui, text, x, y)
         let m = ui.modifiers()
         let how = if r.triple_clicked { Click.Line } else if r.double_clicked { Click.Word } else if r.dragged || m.shift { Click.Extend } else if m.alt { Click.Add } else { Click.Put }
         text.click(line, byte, how)
+        if ui.is_touch() { self.hand.placed() }
+        // It goes on past an edge, also when the pointer rests there.
+        if r.dragged && (y < room.y || y >= room.bottom()) { ui.again(0.03) }
     }
 
-    // The right button, and a finger that stays: the word there is chosen if nothing is, and a menu says what can be done with it.
-    fn take_menu(self, var ui: Ui, text: Text, r: Response, place: Place) {
-        if r.menu_clicked && text.state().selected == 0 && let Some((x, y)) = ui.pointer() {
+    // The right button: the word there is chosen if nothing is, and a menu says what can be done with it. A finger has the menu once it
+    // chose something, and after a tap on a handle.
+    fn take_menu(var self, var ui: Ui, text: Text, given: Response, place: Place) {
+        var r = given
+        r.menu_clicked = self.hand.menu || given.menu_clicked && !ui.is_touch()
+        self.hand.menu = false
+        if given.menu_clicked && !ui.is_touch() && text.state().selected == 0 && let Some((x, y)) = ui.pointer() {
             let (line, byte) = place.at(var ui, text, x, y)
             text.click(line, byte, Click.Word)
         }
@@ -460,7 +678,7 @@ impl View {
 
     // The numbers of the lines stay where they are when the text moves sideways. Beside them are arrows that fold: of what is folded
     // always, and of the rest when the pointer is there, or always for fingers, which are nowhere before they touch.
-    fn numbers(var self, var ui: Ui, text: Text, seen: Seen, colors: Colors, room: Rect, all: Rect, letter: Float, height: Float) {
+    fn numbers(var self, var ui: Ui, text: Text, seen: Seen, colors: Colors, room: Rect, all: Rect, letter: Float, height: Float, size: Float) {
         let side = rect(all.x, all.y, room.x - all.x, all.h)
         let current = text.state().line
         ui.clipped(side, |var ui| {
@@ -470,7 +688,7 @@ impl View {
                 if !row.first { continue }
                 let y = seen.top + Float(seen.first + i) * height
                 let n = "{row.line + 1}"
-                ui.paint_text(room.x - 22.0 - letter * Float(n.len()), y, n, color: if row.line == current { colors.text } else { colors.number }, code: true)
+                ui.paint_text(room.x - 22.0 - letter * Float(n.len()), y, n, color: if row.line == current { colors.text } else { colors.number }, size: size, code: true)
                 if !row.folds || !near && !row.folded { continue }
                 let (x, middle) = (room.x - 10.0, y + height / 2.0)
                 let over = arrows.hovered && ui.pointer().map(|p| p.1 >= y && p.1 < y + height).unwrap_or(false)
@@ -488,8 +706,13 @@ impl View {
         let moved = state.line != self.line || state.byte != self.byte || state.version != self.version
         if moved || self.reveal {
             (self.line, self.byte, self.version, self.reveal) = (state.line, state.byte, state.version, false)
+            // A finger that moves the cursor says itself what the window shows.
+            if self.hand.moves {
+                self.hand.moves = false
+                return
+            }
             let shown = text.show(state.row, 1)
-            let x = place.x(shown.rows[0]) + ui.x_of(shown.lines[0], state.byte - shown.rows[0].start, code: true)
+            let x = place.x(shown.rows[0]) + ui.x_of(shown.lines[0], state.byte - shown.rows[0].start, size: place.size, code: true)
             ui.scroll_to(rect(x - 20.0, place.y(state.row - 1), 60.0, place.height * 3.0))
         }
     }

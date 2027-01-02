@@ -7,7 +7,7 @@ import std.math.{max}
 import std.path
 import std.window.{Role}
 import engine.{Colors, Command, Engine, Fold, Text, colors}
-import view.{View, fold, new_view}
+import view.{Looks, View, fold, new_view}
 
 struct Tab { path: String, text: Text, view: View }
 
@@ -25,6 +25,10 @@ pub struct App {
     regex: Bool,
     // Whether long lines go on in the next row.
     pub wraps: Bool,
+    // Whether the map is beside the text.
+    pub map: Bool,
+    // How much larger the letters of the text are than usual.
+    pub zoom: Float,
     // The tab that somebody wants to close although it is not saved.
     closing: Option<Int>,
     leaving: Bool,
@@ -50,7 +54,7 @@ fn files_in(folder: String, before: String, depth: Int) -> String[] {
 
 pub fn new_app(engine: Engine, folder: String) -> App {
     App {
-        engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, wraps: false, closing: None,
+        engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, wraps: false, map: false, zoom: 1.0, closing: None,
         leaving: false, listing: true, to_list: false, said: "", counted: "",
     }
 }
@@ -189,6 +193,7 @@ impl App {
             })
             ui.menu("View", |var ui| {
                 if ui.button("Wrap long lines", chosen: self.wraps, shortcut: "Alt+Z").clicked { self.wraps = !self.wraps }
+                if ui.button("Map", chosen: self.map).clicked { self.map = !self.map }
                 let Some(text) = self.text() else { return }
                 for (name, keys, what) in [
                     ("Fold", "Ctrl+Shift+[", Fold.Fold), ("Unfold", "Ctrl+Shift+]", Fold.Unfold), ("Fold all", "Ctrl+K Ctrl+0", Fold.All), ("Unfold all", "Ctrl+K Ctrl+J", Fold.None),
@@ -212,7 +217,7 @@ impl App {
             if self.finding { self.find_row(var ui) }
             ui.named("text {self.shown} {self.tabs[self.shown].path}", |var ui| {
                 let text = self.tabs[self.shown].text
-                self.tabs[self.shown].view.show(var ui, text, self.colors, self.name_of(self.shown), self.wraps)
+                self.tabs[self.shown].view.show(var ui, text, Looks { colors: self.colors, name: self.name_of(self.shown), wraps: self.wraps, map: self.map }, var self.zoom)
             })
         }, margin: 0.0, fill: self.colors.back)
         self.questions(var ui)

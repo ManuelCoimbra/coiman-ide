@@ -61,6 +61,120 @@ fn shown(engine: &Made, id: i64, first: i64, count: i64, longest: i64) -> (Strin
     }
 }
 
+fn mapped(
+    engine: &Made,
+    id: i64,
+    fit: f64,
+    columns: i64,
+    scrolled: f64,
+    most: f64,
+) -> (f64, Vec<(i32, i32, i32)>, Vec<u32>) {
+    let mut out = Mapped { first: 0.0, bars: std::ptr::null(), bar_count: 0, more: false };
+    unsafe {
+        engine_map(engine.0, id, fit, columns, scrolled, most, &mut out);
+        while out.more {
+            engine_map(engine.0, id, fit, columns, scrolled, most, &mut out);
+        }
+        if out.bar_count == 0 {
+            return (out.first, Vec::new(), Vec::new());
+        }
+        let bars = std::slice::from_raw_parts(out.bars, usize::try_from(out.bar_count).unwrap());
+        (out.first, bars.iter().map(|b| (b.row, b.start, b.end)).collect(), bars.iter().map(|b| b.color).collect())
+    }
+}
+
+#[test]
+fn the_map_has_a_bar_for_each_word_and_follows_the_rows() {
+    let (e, id, _) = open("map.txt", "one two\n\n\tthree\nfour");
+    assert_eq!(mapped(&e, id, 100.0, 80, 0.0, 0.0).1, [(0, 0, 3), (0, 4, 7), (2, 4, 9), (3, 0, 4)]);
+    // A change is in it at once, and so is another width.
+    unsafe {
+        engine_point(e.0, id, 0, 3, 0);
+        engine_type(e.0, id, c("s").as_ptr());
+    }
+    assert_eq!(mapped(&e, id, 100.0, 6, 0.0, 0.0).1, [(0, 0, 4), (0, 5, 6), (2, 4, 6), (3, 0, 4)]);
+    // Wrapped lines have more rows.
+    unsafe { engine_wrap(e.0, id, 5) };
+    let rows = mapped(&e, id, 100.0, 80, 0.0, 0.0).1;
+    assert_eq!(rows.last().unwrap().0, state(&e, id).rows as i32 - 1);
+    assert!(rows.len() >= 5);
+    // Nonsense does nothing.
+    assert!(mapped(&e, 7, 100.0, 80, 0.0, 0.0).1.is_empty());
+    assert!(mapped(&e, id, f64::NAN, -1, f64::NAN, f64::INFINITY).1.is_empty());
+    assert!(!mapped(&e, id, f64::INFINITY, i64::MAX, -5.0, -5.0).1.is_empty());
+}
+
+#[test]
+fn the_map_of_a_long_text_has_its_colors_and_moves() {
+    let (e, id, _) = open("map.rs", &"fn a() { \"b\" }\n".repeat(1000));
+    while !state(&e, id).current {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        unsafe { engine_poll(e.0) };
+    }
+    let (first, bars, colors) = mapped(&e, id, 300.0, 80, 0.0, 960.0);
+    assert_eq!((first, bars[0], bars.last().unwrap().0), (0.0, (0, 0, 2), 300));
+    assert!(colors[0] != colors[1], "a word of the language and a name");
+    let (first, bars, again) = mapped(&e, id, 300.0, 80, 960.0, 960.0);
+    assert_eq!((first, bars[0]), (701.0, (0, 0, 2)));
+    assert_eq!(colors[..3], again[..3]);
+    assert!((mapped(&e, id, 300.0, 80, 480.0, 960.0).0 - 350.5).abs() < 0.01);
+}
+
+#[test]
+fn the_map_keeps_the_colors_of_lines_that_a_change_moves() {
+    let text = (0..400).map(|i| if i % 3 == 0 { format!("fn f{i}() {{}}\n") } else { format!("// {i}\n") });
+    let (e, id, _) = open("moved.rs", &text.collect::<String>());
+    let wait = || {
+        while !state(&e, id).current {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            unsafe { engine_poll(e.0) };
+        }
+    };
+    wait();
+    mapped(&e, id, 300.0, 80, 0.0, 100.0);
+    unsafe {
+        engine_point(e.0, id, 9, 0, 0);
+        engine_type(e.0, id, c("struct A;\n\n").as_ptr());
+    }
+    let mut out = Mapped { first: 0.0, bars: std::ptr::null(), bar_count: 0, more: false };
+    // Before all lines have new colors none has those of another.
+    let at_once = unsafe {
+        engine_map(e.0, id, 300.0, 80, 0.0, 100.0, &mut out);
+        std::slice::from_raw_parts(out.bars, usize::try_from(out.bar_count).unwrap()).to_vec()
+    };
+    wait();
+    let (_, bars, colors) = mapped(&e, id, 300.0, 80, 0.0, 100.0);
+    let (e, id, _) = open("moved2.rs", &read(unsafe { engine_lines(e.0, id, 0, 1000, 100) }));
+    while !state(&e, id).current {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        unsafe { engine_poll(e.0) };
+    }
+    assert_eq!(mapped(&e, id, 300.0, 80, 0.0, 100.0), (0.0, bars, colors.clone()));
+    let far = |bars: &[Bar]| bars.iter().filter(|b| b.row > 20).map(|b| b.color).collect::<Vec<_>>();
+    assert_eq!(far(&at_once)[..], colors[colors.len() - far(&at_once).len()..]);
+}
+
+#[test]
+fn a_wrapped_row_with_letters_from_the_right_starts_at_the_left() {
+    let (e, id, _) = open("right.txt", "    abcd efgh\n    אבגד הוזח");
+    unsafe { engine_wrap(e.0, id, 10) };
+    let mut out = Shown {
+        text: std::ptr::null(),
+        rows: std::ptr::null(),
+        row_count: 0,
+        spans: std::ptr::null(),
+        span_count: 0,
+        marks: std::ptr::null(),
+        mark_count: 0,
+        notes: std::ptr::null(),
+    };
+    let rows = unsafe {
+        engine_show(e.0, id, 0, 10, 100, &mut out);
+        std::slice::from_raw_parts(out.rows, usize::try_from(out.row_count).unwrap())
+    };
+    assert_eq!(rows.iter().map(|r| (r.line, r.hang)).collect::<Vec<_>>(), [(0, 0), (0, 4), (1, 0), (1, 0)]);
+}
+
 #[test]
 fn a_reader_gets_lines_and_where_the_selection_starts() {
     let (e, id, _) = open("lines.txt", "one\nzwei ü\n\nfour");

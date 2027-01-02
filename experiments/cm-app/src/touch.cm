@@ -1,0 +1,176 @@
+// What fingers do in the text, beyond what the library does for all parts of a window: taps of two or three fingers, one that stays
+// and chooses a word, the handles that move the ends of what is chosen, and the glass above a finger that covers the text.
+// The numbers are those of Coiman's editor.
+
+import std.gui.{Rect, Ui, rect}
+import std.math.{abs, clamp, min}
+import std.time
+import engine.{Colors}
+
+// How long a tap of several fingers takes at most, and how far one of them may slide.
+const TAP = 0.35
+const TAP_SLOP = 16.0
+// How far a finger that stayed moves before it chooses more than the word.
+const SLOP = 8.0
+// How long the handle of the cursor stays after a tap.
+const STAYS = 4.0
+// A handle, and what of its surroundings a finger can take.
+const RADIUS = 9.0
+const REACH = 44.0
+
+// The ends of what is chosen: where the cursor is, and the other one.
+pub enum End { Cursor, Anchor }
+
+// A place in the text: the line, and the byte in it.
+pub type Spot = (Int, Int)
+
+// The fingers that are down, or were a moment ago: where each went down, since when, and whether one moved too far to be a tap.
+struct Down { started: (Int, Float, Float)[], since: Int, slid: Bool, went: Bool, here: Bool }
+
+pub struct Hand {
+    down: Down,
+    // A finger put the cursor or what is chosen where it is, at this time.
+    since: Option<Int>,
+    // The word that a finger chose by staying, while it is there, from its start to its end.
+    pub word: Option<(Spot, Spot)>,
+    // The handle that a finger has, and how far from the finger its place in the text is.
+    pub held: Option<(End, Float, Float)>,
+    // The handles in the window.
+    at: Rect[],
+    // Open the menu the next time.
+    pub menu: Bool,
+    // The cursor follows the finger, and not the window the cursor.
+    pub moves: Bool,
+}
+
+fn is_cursor(end: End) -> Bool { if let Cursor = end { true } else { false } }
+
+fn seconds(since: Int) -> Float { Float(time.ticks() - since) / 1.0e9 }
+
+fn nothing() -> Down { Down { started: [], since: 0, slid: false, went: false, here: false } }
+
+pub fn new_hand() -> Hand { Hand { down: nothing(), since: None, word: None, held: None, at: [], menu: false, moves: false } }
+
+impl Hand {
+    // Looks at the fingers, and says how many tapped together, once all are up. One alone is a click, which the library tells.
+    pub fn taps(var self, ui: Ui, room: Rect) -> Int {
+        let now = ui.touches()
+        if now.is_empty() {
+            let d = self.down
+            self.down = nothing()
+            let count = len(d.started)
+            return if count > 1 && d.here && !d.slid && seconds(d.since) < TAP { count } else { 0 }
+        }
+        if self.down.started.is_empty() {
+            // One on a handle belongs to that.
+            let on = |x: Float, y: Float| self.at.any(|r| r.contains(x, y))
+            (self.down.since, self.down.here) = (time.ticks(), room.contains(now[0].x, now[0].y) && !on(now[0].x, now[0].y) && !ui.has_menu())
+        }
+        for t in now {
+            match self.down.started.find(|s| s.0 == t.finger) {
+                Some((_, x, y)) => {
+                    let (far_x, far_y) = (abs(t.x - x), abs(t.y - y))
+                    if far_x * far_x + far_y * far_y > TAP_SLOP * TAP_SLOP { self.down.slid = true }
+                }
+                None => self.down.started.push((t.finger, t.x, t.y))
+            }
+        }
+        0
+    }
+
+    // Whether the finger that chose a word is on its way, and does not only stay there.
+    pub fn goes(var self, x: Float, y: Float) -> Bool {
+        let Some((_, from_x, from_y)) = self.down.started.first() else { return false }
+        if abs(x - from_x) + abs(y - from_y) > SLOP { self.down.went = true }
+        self.down.went
+    }
+
+    // A finger put the cursor somewhere.
+    pub fn placed(var self) { self.since = Some(time.ticks()) }
+
+    // Something else did, such as a key or a mouse.
+    pub fn away(var self) {
+        self.since = None
+        self.held = None
+        self.at = []
+    }
+
+    // Whether there are handles now.
+    pub fn shows(var self, var ui: Ui, selected: Bool) -> Bool {
+        let Some(since) = self.since else { return false }
+        let left = STAYS - seconds(since)
+        if selected || self.held.is_some() { return true }
+        if left <= 0.0 {
+            self.away()
+            return false
+        }
+        ui.again(left + 0.01)
+        true
+    }
+
+    // Draws a handle below each end that is in sight, and says where a finger drags one to. `ends` has the left side of each, from the
+    // top to the bottom of its row, and whether what is chosen is left of it.
+    pub fn handles(var self, var ui: Ui, colors: Colors, ends: (End, Rect, Bool)[], selected: Bool) -> Option<(End, Float, Float)> {
+        var to: Option<(End, Float, Float)> = None
+        self.at = []
+        for (end, place, last) in ends {
+            let (x, y) = (place.x, place.bottom())
+            let side = if !selected { 0.0 } else if last { RADIUS } else { -RADIUS }
+            let (ball_x, ball_y) = (x + side, y + if selected { RADIUS } else { RADIUS * 1.4 })
+            let reach = rect(ball_x - REACH / 2.0, ball_y - REACH / 2.0, REACH, REACH)
+            ui.paint_circle(ball_x, ball_y, RADIUS, colors.accent)
+            // Square towards the text, or a tip for the cursor alone.
+            if selected {
+                ui.paint_rect(rect(min(x, ball_x), y, RADIUS, RADIUS), colors.accent)
+            } else {
+                ui.paint_shape([(x, y), (ball_x + RADIUS * 0.87, ball_y - RADIUS * 0.5), (ball_x - RADIUS * 0.87, ball_y - RADIUS * 0.5)], colors.accent)
+            }
+            // The finger that chose the word is often on one, and still belongs to the text.
+            if self.word.is_some() { continue }
+            self.at.push(reach)
+            let h = ui.interact(reach, if is_cursor(end) { "handle cursor" } else { "handle anchor" })
+            ui.drags(h)
+            // The library gives a finger that rested first no drag, so it is followed here until it is gone.
+            let took = h.pressed || h.menu_clicked && !ui.touches().is_empty()
+            let holds = if let Some((e, _, _)) = self.held { is_cursor(e) == is_cursor(end) } else { false }
+            let finger = if h.held { ui.pointer() } else { ui.touches().first().map(|t| (t.x, t.y)) }
+            if let Some((finger_x, finger_y)) = finger && (took || holds) {
+                // It means the middle of its row, and not the ball below.
+                let (_, off_x, off_y) = if holds { self.held.unwrap() } else { (end, x - finger_x, place.y + place.h / 2.0 - finger_y) }
+                self.held = Some((end, off_x, off_y))
+                if holds { to = Some((end, finger_x + off_x, finger_y + off_y)) }
+                self.placed()
+            } else if holds || h.clicked {
+                self.held = None
+                if h.clicked || selected {
+                    self.menu = true
+                    ui.again()
+                }
+            }
+        }
+        to
+    }
+}
+
+// The text around a place, larger, above the finger that covers it: the byte `at` of a row, with what of the row is chosen. `place` is
+// where the finger is, at the height of the row.
+pub fn magnify(var ui: Ui, colors: Colors, row: String, at: Int, chosen: (Int, Int), place: (Float, Float), size: Float) {
+    let large = size * 1.4
+    let (w, h) = ui.measure("0", size: large, code: true)
+    let (width, _) = ui.size()
+    let (wide, tall) = (min(w * 16.0, width - 8.0), h + 12.0)
+    // Clear of the finger and of the row itself. Without room above it is below the hand.
+    let above = place.1 - 34.0 - tall
+    let y = if above < 0.0 { place.1 + 72.0 } else { above }
+    ui.above("glass", clamp(place.0 - wide / 2.0, 4.0, width - wide - 4.0), y, |var ui| {
+        let glass = ui.area(wide, tall).rect
+        ui.paint_rect(glass, colors.back, 10.0, border: colors.accent)
+        ui.clipped(glass.shrink(2.0), |var ui| {
+            let (middle, top) = (glass.x + wide / 2.0, glass.y + 6.0)
+            let left = middle - ui.x_of(row, at, size: large, code: true)
+            for (a, b) in ui.parts_of(row, chosen.0, chosen.1, size: large, code: true) { ui.paint_rect(rect(left + a, top, b - a, h), colors.selected, 2.0) }
+            ui.paint_text(left, top, row, color: colors.text, size: large, code: true)
+            ui.paint_rect(rect(middle - 1.0, top, 2.0, h), colors.accent)
+        })
+    }, width: wide)
+}

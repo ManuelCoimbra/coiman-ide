@@ -135,13 +135,15 @@ for file in args() {
     let count = 1000000
     let call = time.measure(|| { for _ in 0..count { engine.poll() } })
     print("  a call that does nothing: {digits(call * 1000000.0 / Float(count))} ns")
-    for what in ["", "with wrapped lines", "with wrapped lines, and what comes before folded"] {
+    for what in ["", "with the map", "with wrapped lines", "with wrapped lines, and what comes before folded", "with all of that and the map"] {
         if !what.is_empty() { print("  {what}:") }
-        app.wraps = !what.is_empty()
-        keys(var app, var ui, engine, text, what.ends_with("folded"))
+        app.map = what.ends_with("map")
+        app.wraps = what.contains("wrapped") || what.contains("all")
+        keys(var app, var ui, engine, text, what.contains("folded") || what.contains("all"))
     }
     text.close()
-    // As it is in the file: one with more than 100,000 lines gets no server.
+    // One with more than 100,000 lines gets no colors, and no server either.
+    if !s.colored { continue }
     var again = new_app(engine, ".")
     again.open(file)
     helped(var again, var ui, engine, again.text().unwrap())

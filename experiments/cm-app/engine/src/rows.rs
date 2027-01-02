@@ -52,6 +52,8 @@ pub struct Rows {
     hidden: Vec<(usize, usize)>,
     /// Where the rows of some lines start, as it takes a while to find out for very long ones.
     starts: HashMap<usize, Vec<usize>>,
+    /// Is another number once lines have other rows.
+    pub changes: u64,
 }
 
 impl Rows {
@@ -67,6 +69,7 @@ impl Rows {
             known: false,
             hidden: Vec::new(),
             starts: HashMap::new(),
+            changes: 0,
         }
     }
 
@@ -136,6 +139,7 @@ impl Rows {
 
     /// Finds out again what is not seen, and which rows the lines have.
     fn number(&mut self) {
+        self.changes += 1;
         self.hidden.clear();
         for f in self.folded.iter().filter_map(|line| self.fold_at(*line)).collect::<Vec<_>>() {
             let (from, to) = (f.start + 1, f.end.min(self.rope.len_lines() - 1));
@@ -400,17 +404,17 @@ fn count(line: RopeSlice, cols: usize) -> u32 {
 }
 
 /// What is different between two texts, as one part: the lines from `first` to `old_last` became those to `new_last`.
-struct Change {
-    first: usize,
+pub struct Change {
+    pub first: usize,
     old_last: usize,
-    new_last: usize,
+    pub new_last: usize,
     /// Where the lines of the old part start now, if they are still there.
     lines: Vec<Option<usize>>,
     same: bool,
 }
 
 impl Change {
-    fn between(old: &Rope, new: &Rope) -> Self {
+    pub fn between(old: &Rope, new: &Rope) -> Self {
         let Changed { start, old_end, new_end } = changed(old, new);
         let (first, old_last, new_last) =
             (old.byte_to_line(start), old.byte_to_line(old_end), new.byte_to_line(new_end));
@@ -428,11 +432,11 @@ impl Change {
         Self { first, old_last, new_last, lines: lines.collect(), same: start == old_end && start == new_end }
     }
 
-    fn same(&self) -> bool {
+    pub fn same(&self) -> bool {
         self.same
     }
 
-    fn line(&self, line: usize) -> Option<usize> {
+    pub fn line(&self, line: usize) -> Option<usize> {
         if line < self.first {
             Some(line)
         } else if line > self.old_last {

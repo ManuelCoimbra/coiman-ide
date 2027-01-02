@@ -12,6 +12,7 @@
 #![allow(clippy::missing_safety_doc, reason = "what each pointer has to be is the same everywhere, and is said above")]
 
 mod language;
+mod map;
 mod rows;
 
 use std::collections::HashMap;
@@ -25,10 +26,12 @@ use coiman_core::editor::buffer::{Buffer, Selection};
 use coiman_core::editor::document::Document;
 use coiman_core::editor::find::{FindOptions, find_all};
 use coiman_core::editor::structure::{self, FoldRange};
+use coiman_core::editor::{minimap, unicode};
 use coiman_core::language::highlight::Span as Colored;
 use coiman_core::language::lsp::{suggest, types as lt};
 use coiman_core::language::syntax::SyntaxWorker;
 use language::{Ask, Help, Language, Told};
+use map::{Bar, Map};
 use ropey::Rope;
 use rows::Rows;
 
@@ -64,6 +67,7 @@ struct Open {
     colors: HashMap<usize, Vec<Colored>>,
     colors_of: (u64, Option<u64>),
     help: Help,
+    map: Map,
 }
 
 /// Finds what can be folded in a thread, as it goes through the whole text.
@@ -158,6 +162,16 @@ pub struct State {
     /// Whether it has a syntax tree, and whether that is the one of the text as it is now.
     pub colored: bool,
     pub current: bool,
+}
+
+/// The map: which row is first in it, which can be in the middle of one, and the bars from that row on.
+#[repr(C)]
+pub struct Mapped {
+    pub first: f64,
+    pub bars: *const Bar,
+    pub bar_count: i64,
+    /// Some colors are still to come, so it has to be asked for again.
+    pub more: bool,
 }
 
 #[repr(C)]
@@ -478,6 +492,7 @@ pub unsafe extern "C" fn engine_open(engine: *mut Engine, path: *const c_char) -
                 colors: HashMap::new(),
                 colors_of: (0, None),
                 help: Help::default(),
+                map: Map::default(),
             }));
             e.sync(id as i64);
             id as i64
@@ -1120,7 +1135,8 @@ fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans
     rows.extend(places.iter().map(|r| Line {
         line: r.line as i32,
         start: byte_in_line(b, r.line, r.start) as i32,
-        hang: r.hang as i32,
+        // Columns say nothing about places in a row with letters from the right.
+        hang: if r.hang > 0 && unicode::has_rtl(b.rope().slice(r.start..r.end).chars()) { 0 } else { r.hang as i32 },
         fold: i32::from(o.rows.can_fold(r.line)) + i32::from(o.rows.is_folded(r.line)),
         note: note(r),
         first: r.first,
@@ -1184,6 +1200,37 @@ fn show(o: &mut Open, first: i64, count: i64, longest: usize, (text, rows, spans
             add(s.start(), s.end(), 0);
         }
         add(s.head, s.head, 1);
+    }
+}
+
+/// The map of the text, in which `fit` rows have room, each `columns` wide. The window is `scrolled` of at most `most` rows down.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_map(
+    engine: *mut Engine,
+    id: i64,
+    fit: f64,
+    columns: i64,
+    scrolled: f64,
+    most: f64,
+    out: *mut Mapped,
+) {
+    unsafe {
+        let none = Mapped { first: 0.0, bars: std::ptr::null(), bar_count: 0, more: false };
+        let mapped = with(engine, none, |e| {
+            let Some(o) = e.get(id) else {
+                return Mapped { first: 0.0, bars: std::ptr::null(), bar_count: 0, more: false };
+            };
+            let first = minimap::first_row(o.rows.count(), fit as f32, scrolled as f32, most as f32);
+            let count = (fit.ceil() as usize).saturating_add(1);
+            o.map.show(&mut o.doc, &mut o.rows, first as usize, count, usize::try_from(columns).unwrap_or(0));
+            Mapped {
+                first: f64::from(first),
+                bars: o.map.bars.as_ptr(),
+                bar_count: o.map.bars.len() as i64,
+                more: o.map.more,
+            }
+        });
+        out.write(mapped);
     }
 }
 

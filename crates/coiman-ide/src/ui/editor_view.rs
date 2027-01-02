@@ -7,18 +7,17 @@ use egui::{Color32, Event, EventFilter, FontId, Key, Modifiers, Pos2, Rect, Sens
 
 use crate::buffer::{Buffer, Selection, char_width, tab_width, visual_width};
 use crate::document::Document;
-use crate::ui::bidi_row::{self, BidiRow};
+use crate::ui::bidi_row::BidiRow;
 use crate::ui::theme;
 use crate::ui::touch::{self, Gesture};
 use crate::ui::touch_handles::{self, End, Handles, Spot};
+use coiman_core::appearance::theme as core_theme;
 use coiman_core::editor::macros::{self, Press, Recorder, Step};
+use coiman_core::editor::{minimap, unicode};
 
 pub(crate) const SCROLLBAR: f32 = 12.0;
 /// The minimap's width, when it stands in for the scrollbar.
 pub(crate) const MINIMAP: f32 = 96.0;
-/// Height of one row and width of one column in the minimap.
-const MINI_ROW: f32 = 2.0;
-const MINI_COL: f32 = 1.0;
 /// Width of the gutter strip (left of the text) where change markers sit.
 const CHANGE_ZONE: f32 = 12.0;
 /// Width of the strip at the gutter's left edge for test run buttons.
@@ -1201,7 +1200,7 @@ fn handle_scrolling(
         && let Some(p) = pointer.filter(|p| p.x >= text_rect.right())
     {
         let first = minimap_first(layout.total_rows, rect.height(), view.scroll.y, m.row_h);
-        let row = first + (p.y - rect.top()) / MINI_ROW;
+        let row = first + (p.y - rect.top()) / minimap::ROW;
         view.scroll.y = (row * m.row_h - view_h / 2.0).max(0.0);
         return;
     }
@@ -1226,8 +1225,8 @@ fn handle_scrolling(
     match view.dragging_scrollbar {
         // A minimap that shows the whole file moves with its rows; a longer one by its height.
         Some(true) if minimap => {
-            let whole = layout.total_rows as f32 * MINI_ROW <= rect.height();
-            view.scroll.y += if whole { d.y * m.row_h / MINI_ROW } else { d.y * content_h / rect.height() };
+            let whole = layout.total_rows as f32 * minimap::ROW <= rect.height();
+            view.scroll.y += if whole { d.y * m.row_h / minimap::ROW } else { d.y * content_h / rect.height() };
         }
         Some(true) => view.scroll.y += d.y * content_h.max(view_h) / view_h,
         Some(false) => {
@@ -2537,7 +2536,7 @@ fn bidi_row_of(
     ligatures: bool,
 ) -> Option<BidiRow> {
     let text = doc.buffer.rope().slice(row.start..row.end);
-    if !bidi_row::has_rtl(text.chars()) {
+    if !unicode::has_rtl(text.chars()) {
         return None;
     }
     let line_start = doc.buffer.line_start(row.line);
@@ -2918,16 +2917,9 @@ fn row_job(
     job
 }
 
-/// The first row the minimap shows (fractional): 0 while the whole file fits, else moving
-/// through the file as the view scrolls, as VS Code's does.
+/// The first row the minimap shows (fractional).
 fn minimap_first(total_rows: usize, track_h: f32, scroll_y: f32, row_h: f32) -> f32 {
-    let shown = track_h / MINI_ROW;
-    let total = total_rows as f32;
-    if total <= shown {
-        return 0.0;
-    }
-    let max_scroll = (total * row_h - row_h).max(1.0);
-    (scroll_y / max_scroll).clamp(0.0, 1.0) * (total - shown)
+    minimap::first_row(total_rows, track_h / minimap::ROW, scroll_y / row_h, total_rows as f32 - 1.0)
 }
 
 /// The file drawn small beside the text: each run of characters a bar in the text's colour,
@@ -2948,9 +2940,9 @@ fn paint_minimap(
     let view_h = text_rect.height();
     let first = minimap_first(layout.total_rows, track.height(), view.scroll.y, m.row_h);
     let start = first.floor() as usize;
-    let shift = (first - start as f32) * MINI_ROW;
-    let rows = (track.height() / MINI_ROW).ceil() as usize + 1;
-    let max_cols = ((track.width() - 8.0) / MINI_COL) as usize;
+    let shift = (first - start as f32) * minimap::ROW;
+    let rows = (track.height() / minimap::ROW).ceil() as usize + 1;
+    let max_cols = ((track.width() - 8.0) / minimap::COL) as usize;
     // Colored as the text is: tree-sitter's spans for these lines, else the grammar's.
     let last_row = (start + rows).min(layout.total_rows.max(1) - 1);
     let (first_line, last_line) =
@@ -2958,76 +2950,33 @@ fn paint_minimap(
     if let Some(ts) = &mut doc.ts {
         ts.prepare_minimap(&doc.buffer, first_line, last_line);
     }
-    let mut cached: Option<(usize, Vec<char>, usize, Vec<Color32>)> = None;
     for k in 0..rows {
         let r = start + k;
         if r >= layout.total_rows {
             break;
         }
         let row = layout.row(doc, view, r);
-        if cached.as_ref().is_none_or(|c| c.0 != row.line) {
-            let chars: Vec<char> = doc.buffer.line_text(row.line).chars().collect();
-            let spans = match &doc.ts {
-                Some(ts) => ts.minimap_lines.get(&row.line).map(Vec::as_slice),
-                None => doc.highlighter.spans(&doc.buffer, row.line),
-            };
-            let mut colors = Vec::with_capacity(chars.len());
-            for span in spans.into_iter().flatten() {
-                colors.extend(std::iter::repeat_n(theme::c32(span.color), span.len));
-            }
-            cached = Some((row.line, chars, doc.buffer.line_start(row.line), colors));
-        }
-        let Some((_, chars, line_start, colors)) = cached.as_ref() else { continue };
-        // Faint, as VS Code's: the shape of the code, its colors a hint.
-        let ink = |i: usize| colors.get(i).copied().unwrap_or(pal.text).gamma_multiply(0.6);
-        let y = track.top() + k as f32 * MINI_ROW - shift;
-        let (a, b) = (row.start - line_start, (row.end - line_start).min(chars.len()));
-        let mut col = 0usize;
-        // A run of one color: (first column, color).
-        let mut run: Option<(usize, Color32)> = None;
-        let flush = |from: usize, to: usize, color: Color32| {
-            let from = from.min(max_cols);
-            let to = to.min(max_cols);
-            if to > from {
-                let x = track.left() + 5.0 + from as f32 * MINI_COL;
-                painter.rect_filled(
-                    Rect::from_min_size(Pos2::new(x, y), Vec2::new((to - from) as f32 * MINI_COL, MINI_ROW * 0.7)),
-                    0.0,
-                    color,
-                );
-            }
+        let spans = match &doc.ts {
+            Some(ts) => ts.minimap_lines.get(&row.line).map(Vec::as_slice),
+            None => doc.highlighter.spans(&doc.buffer, row.line),
         };
-        for (i, &c) in chars.iter().enumerate().take(b).skip(a) {
-            let w = if c == '\t' { 4 - col % 4 } else { 1 };
-            if c.is_whitespace() {
-                if let Some((from, color)) = run.take() {
-                    flush(from, col, color);
-                }
-            } else {
-                let color = ink(i);
-                match run {
-                    Some((_, now)) if now == color => {}
-                    Some((from, now)) => {
-                        flush(from, col, now);
-                        run = Some((col, color));
-                    }
-                    None => run = Some((col, color)),
-                }
-            }
-            col += w;
-            if col >= max_cols {
-                break;
-            }
-        }
-        if let Some((from, color)) = run {
-            flush(from, col, color);
-        }
+        let y = track.top() + k as f32 * minimap::ROW - shift;
+        let chars = doc.buffer.rope().slice(row.start..row.end);
+        let skip = row.start - doc.buffer.line_start(row.line);
+        let plain = core_theme::current().palette.text;
+        minimap::bars(chars.chars(), spans.unwrap_or_default(), skip, plain, max_cols, |from, to, color| {
+            let x = track.left() + 5.0 + from as f32 * minimap::COL;
+            let size = Vec2::new((to - from) as f32 * minimap::COL, minimap::ROW * 0.7);
+            // Faint, as VS Code's: the shape of the code, its colors a hint.
+            let ink = theme::c32(color).gamma_multiply(0.6);
+            painter.rect_filled(Rect::from_min_size(Pos2::new(x, y), size), 0.0, ink);
+        });
     }
     // The part in view.
-    let top = track.top() + (view.scroll.y / m.row_h - first) * MINI_ROW;
+    let top = track.top() + (view.scroll.y / m.row_h - first) * minimap::ROW;
     let band = Rect::from_min_size(
         Pos2::new(track.left() + 1.0, top),
-        Vec2::new(track.width() - 1.0, view_h / m.row_h * MINI_ROW),
+        Vec2::new(track.width() - 1.0, view_h / m.row_h * minimap::ROW),
     );
     let hovered = ui.rect_contains_pointer(track);
     painter.rect_filled(band, 0.0, pal.text.gamma_multiply(if hovered { 0.16 } else { 0.09 }));

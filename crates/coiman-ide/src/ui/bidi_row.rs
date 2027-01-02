@@ -22,11 +22,6 @@ pub struct BidiRow {
     rtl: bool,
 }
 
-/// Whether a row with this text needs one of these at all.
-pub fn has_rtl(text: impl IntoIterator<Item = char>) -> bool {
-    text.into_iter().any(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x1_0800..=0x1_0FFF | 0x1_E800..=0x1_EFFF))
-}
-
 /// Whether text reads from the right, by its first letter that has a direction (the rule every
 /// editor and browser follows). `None` when none has: digits, signs.
 pub fn first_direction(text: &str) -> Option<bool> {
@@ -204,6 +199,5 @@ mod tests {
         assert!((at[0] - 2.0 * (at[1] - at[0])).abs() <= 2.0, "{at:?}");
         assert!(BidiRow::new(&[('a', 1)], &galley).is_none(), "something else is drawn in the row");
         assert_eq!(["1. שלום", "ab א", "12 - 3"].map(first_direction), [Some(true), Some(false), None]);
-        assert!(has_rtl("ab א".chars()) && has_rtl("سلام".chars()) && !has_rtl("ação 世界".chars()));
     }
 }

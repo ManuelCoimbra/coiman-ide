@@ -16,6 +16,7 @@ pub mod generate;
 pub mod indent_rules;
 pub mod macro_file;
 pub mod macros;
+pub mod minimap;
 pub mod safe_save;
 pub mod snippets;
 pub mod structure;

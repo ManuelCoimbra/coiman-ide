@@ -4,7 +4,7 @@ import std.env
 import std.gui.{Ui, rect}
 import std.path
 import std.thread
-import std.window.{Ask, Event, Modifiers, Part, Role}
+import std.window.{Ask, Event, Finger, Modifiers, Part, Role}
 import app.{App, new_app}
 import engine.{Engine, Help, Server, State, Text}
 import fake.{named, serve}
@@ -45,6 +45,28 @@ impl Trial {
         for down in [true, false] { self.step([(Event.Button { button: 0, down, x, y }, NONE)]) }
         self.look()
     }
+    fn touch(var self, how: Finger, x: Float, y: Float, finger: Int = 1) {
+        self.step([(Event.Touch { finger, how, x, y }, NONE)])
+        self.look()
+    }
+    fn tap(var self, x: Float, y: Float) {
+        self.touch(Finger.Down, x, y)
+        self.touch(Finger.Up, x, y)
+    }
+    fn swipe(var self, x: Float, y: Float, to_x: Float, to_y: Float) {
+        for i in 1..5 { self.touch(Finger.Moved, x + (to_x - x) * Float(i) / 4.0, y + (to_y - y) * Float(i) / 4.0) }
+    }
+    fn rest(var self, ms: Int) {
+        thread.sleep(ms)
+        self.look()
+    }
+    // How wide a letter is and how high a row, and the left side of the text.
+    fn letter(var self) -> (Float, Float, Float) {
+        let (w, h) = self.ui.measure("0", size: self.ui.theme.code_size * self.app.zoom, code: true)
+        (w, h, 230.0 + w * 3.0 + 33.0)
+    }
+    fn top(self) -> Int { self.app.first_shown().unwrap().0 }
+    fn cursor(self) -> (Int, Int) { (self.state().line, self.state().byte) }
     fn text(self) -> Text { self.app.text().unwrap() }
     fn state(self) -> State { self.text().state() }
     fn saved(var self) -> String {
@@ -526,5 +548,248 @@ test "without a server the words of the file are suggested from the third letter
     until(var t, |h| h.count == 1)
     t.key("Tab")
     assert(t.saved() == "elephant = 1\nelephant")
+    t.end()
+}
+
+test "the map shows where the window is, and brings it elsewhere" {
+    var lines: String[] = []
+    for i in 0..5000 { lines.push("let line_{i} = {i};") }
+    var t = start("map.rs", lines.join("\n"))
+    t.app.map = true
+    t.look()
+    let m = t.text().map(100.0, 88, 0.0, 100.0)
+    assert(m.first == 0.0 && m.bars[0].row == 0 && m.bars[0].start == 0 && m.bars[0].end == 3)
+    // A click in the middle of it: the text is short of its middle, as only 270 rows are in the map at once.
+    t.press(860.0, 300.0)
+    let first = t.top()
+    assert(first > 90 && first < 130)
+    assert(t.cursor().0 == 0)
+    // To drag it goes through the whole text.
+    t.step([(Event.Button { button: 0, down: true, x: 860.0, y: 70.0 }, NONE)])
+    for y in [80.0, 200.0, 400.0] {
+        t.step([(Event.Moved(860.0, y), NONE)])
+        t.look()
+    }
+    assert(t.top() > first + 2000)
+    t.step([(Event.Moved(860.0, 2000.0), NONE)])
+    t.look()
+    assert(t.top() > 4950)
+    t.step([(Event.Button { button: 0, down: false, x: 860.0, y: 2000.0 }, NONE)])
+    // The wheel scrolls there as it does in the text.
+    let last = t.top()
+    t.step([(Event.Moved(860.0, 300.0), NONE)])
+    t.step([(Event.Wheel(0.0, 5.0), NONE)])
+    t.look()
+    assert(t.top() < last)
+    // A key goes back to the cursor, and a finger moves it too.
+    t.key("Right")
+    t.look()
+    assert(t.top() == 0)
+    t.touch(Finger.Down, 860.0, 100.0)
+    t.swipe(860.0, 100.0, 860.0, 300.0)
+    t.touch(Finger.Up, 860.0, 300.0)
+    assert(t.top() > 1000)
+    t.end()
+}
+
+test "a map of a short text moves with its rows" {
+    var t = start("short.txt", "word\n".repeat(100))
+    t.app.map = true
+    t.look()
+    let (_, height, _) = t.letter()
+    t.step([(Event.Button { button: 0, down: true, x: 860.0, y: 60.0 }, NONE)])
+    for y in [70.0, 80.0, 100.0] {
+        t.step([(Event.Moved(860.0, y), NONE)])
+        t.look()
+    }
+    t.step([(Event.Button { button: 0, down: false, x: 860.0, y: 100.0 }, NONE)])
+    // 40 points are 20 rows.
+    assert(t.top() >= 19 && t.top() <= 20 && height > 0.0)
+    // Nothing of a long line is below the map.
+    t.key("End", CTRL)
+    t.write("x".repeat(300))
+    t.look()
+    t.press(700.0, 300.0)
+    t.end()
+}
+
+test "letters from the right: where the cursor is, what is chosen, and clicks" {
+    // "ab " and three Hebrew letters of two bytes each.
+    var t = start("right.txt", "ab אבג\nאבג\n//אב\n\nend")
+    let (w, h, left) = t.letter()
+    let size = t.ui.theme.code_size
+    let row = "ab אבג"
+    let x = |byte: Int| t.ui.x_of(row, byte, size: size, code: true)
+    assert(x(0) == 0.0 && x(1) < x(2) && x(2) < x(3))
+    // Before the first Hebrew letter is its right side, and after the last its left side.
+    assert(x(3) > x(5) && x(5) > x(7) && x(7) > x(9) && x(9) >= x(2))
+    let parts = |from: Int, to: Int| t.ui.parts_of(row, from, to, size: size, code: true)
+    assert(len(parts(0, 9)) == 1 && len(parts(1, 5)) == 2 && len(parts(5, 9)) == 1 && parts(2, 2).all(|p| p.0 == p.1))
+    let wide = parts(0, 9)[0].1
+    let click = |var t: Trial, x: Float, row: Int| {
+        // Elsewhere first, so that it is no double click.
+        t.press(left + 300.0, 62.0 + h * 4.0)
+        t.press(left + x, 62.0 + h * Float(row))
+        t.cursor()
+    }
+    // The right half of a Hebrew letter is before it, and the left half after it.
+    let first = (x(3) - x(5)) / 4.0
+    assert(click(var t, x(3) - first, 0) == (0, 3))
+    assert(click(var t, x(5) + first, 0) == (0, 5))
+    // Right of the row is its end, which is not where its last letter is, and left of it its start.
+    assert(click(var t, wide + 80.0, 0) == (0, 9))
+    assert(click(var t, 1.0, 0) == (0, 0))
+    // A row with only such letters is read from the right.
+    assert(click(var t, 200.0, 1) == (1, 0))
+    // A comment starts at the left.
+    assert(click(var t, 200.0, 2) == (2, 6))
+    assert(click(var t, 1.0, 2) == (2, 0))
+    // The arrows go through the text, and what is chosen is that.
+    t.key("Right")
+    t.key("Right")
+    t.key("Right", SHIFT)
+    assert(t.text().selected() == "א" && w > 0.0)
+    t.write("ש")
+    assert(t.saved() == "ab אבג\nאבג\n//שב\n\nend")
+    t.end()
+}
+
+test "a tap puts the cursor, and its handle moves it" {
+    var t = start("tap.txt", "one two three\nfour five six\n")
+    t.ui.reads = true
+    let (w, h, left) = t.letter()
+    t.tap(left + w * 5.1, 62.0)
+    assert(t.cursor() == (0, 5) && t.state().selected == 0)
+    // The handle is below the cursor. It keeps its distance from the finger.
+    let (x, y) = (left + w * 5.0, 62.0 + h / 2.0 + 13.0)
+    // The text keeps the keyboard, so that the one on the screen stays.
+    let typing = |t: Trial| t.ui.parts.any(|p| p.focused && p.role == Role.Edit)
+    assert(typing(t))
+    t.step([(Event.Touch { finger: 1, how: Finger.Down, x, y }, NONE)])
+    assert(typing(t))
+    t.swipe(x, y, x + w * 3.0, y + h)
+    assert(t.cursor() == (1, 8) && t.state().selected == 0 && typing(t))
+    t.touch(Finger.Up, x + w * 3.0, y + h)
+    assert(!t.ui.has_menu())
+    // A tap on it opens the menu.
+    t.tap(left + w * 8.0, 62.0 + h * 1.5 + 13.0)
+    assert(t.ui.has_menu() && t.cursor() == (1, 8))
+    t.key("Escape")
+    // A key takes it away: the same place is the text again.
+    t.key("Right")
+    t.touch(Finger.Down, left + w * 9.0, 62.0 + h)
+    t.touch(Finger.Up, left + w * 9.0, 62.0 + h)
+    t.write("!")
+    assert(t.saved() == "one two three\nfour five! six\n")
+    t.end()
+}
+
+test "a finger that stays chooses a word, and more when it moves" {
+    var t = start("stay.txt", "one two three four\nfive\n")
+    let (w, h, left) = t.letter()
+    let x = |byte: Float| left + w * byte
+    t.touch(Finger.Down, x(5.5), 62.0)
+    assert(t.state().selected == 0)
+    t.rest(560)
+    assert(t.text().selected() == "two" && !t.ui.has_menu())
+    // The word stays chosen, whichever way the finger goes.
+    t.swipe(x(5.5), 62.0, x(10.1), 62.0)
+    assert(t.text().selected() == "two th")
+    t.swipe(x(10.1), 62.0, x(1.1), 62.0)
+    assert(t.text().selected() == "ne two")
+    t.swipe(x(1.1), 62.0, x(5.5), 62.0)
+    assert(t.text().selected() == "two")
+    t.touch(Finger.Up, x(5.5), 62.0)
+    assert(t.ui.has_menu() && t.text().selected() == "two")
+    t.key("Escape")
+    t.look()
+    // The handles at both ends. That at the end hangs to the right, and the other one to the left.
+    let y = 62.0 + h / 2.0 + 9.0
+    t.touch(Finger.Down, x(7.0) + 9.0, y)
+    t.swipe(x(7.0) + 9.0, y, x(13.0) + 9.0, y)
+    assert(t.text().selected() == "two three")
+    // It does not go over the other end so that nothing would be chosen.
+    t.swipe(x(13.0) + 9.0, y, x(4.0) + 9.0, y)
+    assert(t.state().selected > 0)
+    t.swipe(x(4.0) + 9.0, y, x(7.0) + 9.0, y)
+    t.touch(Finger.Up, x(7.0) + 9.0, y)
+    assert(t.ui.has_menu())
+    t.key("Escape")
+    t.touch(Finger.Down, x(4.0) - 9.0, y)
+    t.swipe(x(4.0) - 9.0, y, x(0.0) - 9.0, y)
+    t.touch(Finger.Up, x(0.0) - 9.0, y)
+    assert(t.text().selected() == "one two")
+    t.end()
+}
+
+test "a finger that moves scrolls and chooses nothing, and two or three tap" {
+    var t = start("fingers.txt", "one two\n".repeat(300))
+    let (w, _, left) = t.letter()
+    t.write("new ")
+    t.touch(Finger.Down, left + w * 2.0, 400.0)
+    t.swipe(left + w * 2.0, 400.0, left + w * 2.0, 100.0)
+    t.rest(560)
+    assert(t.state().selected == 0 && t.cursor() == (0, 11) && t.top() > 10)
+    t.touch(Finger.Up, left + w * 2.0, 100.0)
+    let both = |var t: Trial, count: Int| {
+        for how in [Finger.Down, Finger.Up] {
+            var all: (Event, Modifiers)[] = []
+            for i in 0..count { all.push((Event.Touch { finger: i + 1, how, x: 450.0 + Float(i) * 60.0, y: 300.0 }, NONE)) }
+            t.step(all)
+            t.step([])
+        }
+        t.look()
+    }
+    let line = |t: Trial| t.text().lines(0, 1)
+    assert(line(t) == "one twonew ")
+    both(var t, 2)
+    assert(line(t) != "one twonew ")
+    both(var t, 3)
+    assert(line(t) == "one twonew ")
+    t.end()
+}
+
+test "two fingers make the letters larger, and what is between them stays" {
+    var t = start("zoom.txt", "one two\n".repeat(300))
+    t.ui.frame([(Event.Moved(500.0, 300.0), NONE)], |var ui| t.app.show(var ui))
+    t.step([(Event.Wheel(0.0, -40.0), NONE)])
+    // The wheel is smooth.
+    t.rest(100)
+    t.rest(100)
+    let (_, before, _) = t.letter()
+    let middle = |t: Trial, height: Float| Float(t.top()) + 250.0 / height
+    let there = middle(t, before)
+    t.touch(Finger.Down, 450.0, 300.0, finger: 1)
+    t.touch(Finger.Down, 550.0, 300.0, finger: 2)
+    for x in [570.0, 600.0, 650.0] { t.touch(Finger.Moved, x, 300.0, finger: 2) }
+    t.touch(Finger.Up, 650.0, 300.0, finger: 2)
+    t.touch(Finger.Up, 450.0, 300.0, finger: 1)
+    let (_, after, _) = t.letter()
+    assert(t.app.zoom > 1.9 && t.app.zoom < 2.1 && after > before * 1.8)
+    assert(middle(t, after) - there < 2.0 && there - middle(t, after) < 2.0)
+    assert(t.state().selected == 0 && !t.state().changed)
+    // Ctrl and the wheel do the same.
+    t.step([(Event.Moved(500.0, 300.0), NONE)])
+    t.step([(Event.Wheel(0.0, -3.0), CTRL)])
+    assert(t.app.zoom < 1.9)
+    for _ in 0..60 { t.step([(Event.Wheel(0.0, -3.0), CTRL)]) }
+    assert(t.app.zoom * t.ui.theme.code_size == 6.0)
+    t.end()
+}
+
+test "at an edge the text comes along with the finger" {
+    var t = start("edge.txt", "one two\n".repeat(300))
+    let (w, _, left) = t.letter()
+    t.touch(Finger.Down, left + w * 1.5, 300.0)
+    t.rest(560)
+    t.swipe(left + w * 1.5, 300.0, left + w * 1.5, 595.0)
+    let first = t.top()
+    for _ in 0..30 {
+        thread.sleep(10)
+        t.step([])
+    }
+    assert(t.top() > first)
+    assert(t.state().selected > 50)
+    t.touch(Finger.Up, left + w * 1.5, 595.0)
     t.end()
 }

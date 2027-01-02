@@ -26,6 +26,12 @@ struct CHelp {
     state: Int32, prose: Bool, errors: Int, warnings: Int, open: Bool, waiting: Bool, empty: Bool, incomplete: Bool, count: Int, chosen: Int, word: Int,
 }
 
+@repr(C)
+struct CBar { row: Int32, start: Int32, end: Int32, color: UInt32 }
+
+@repr(C)
+struct CMap { first: Float, bars: *CBar, bar_count: Int, more: Bool }
+
 // What there is to know about a text, as `State` in Rust. Lines start at 0, and `byte` is the place in the line.
 @repr(C)
 pub struct State {
@@ -121,6 +127,9 @@ fn engine_lines(engine: *Handle, id: Int, first: Int, count: Int, longest: Int) 
 @extern("C")
 fn engine_show(engine: *Handle, id: Int, first: Int, count: Int, longest: Int, out: *CShown)
 
+@extern("C")
+fn engine_map(engine: *Handle, id: Int, fit: Float, columns: Int, scrolled: Float, most: Float, out: *CMap)
+
 // What a key does in a text. The order is that of `command` in Rust.
 pub enum Command {
     Left, Right, WordLeft, WordRight, Lines, Home, End, Start, Finish, Back, BackWord, Delete, DeleteWord, NewLine, Tab, Undo, Redo, SelectAll, OneCursor, NextSame,
@@ -175,6 +184,11 @@ pub struct Mark { pub row: Int, pub start: Int, pub end: Int, pub kind: MarkKind
 
 // The rows that the window shows, from `first` on, and their texts.
 pub struct Shown { pub first: Int, pub rows: Row[], pub lines: String[], pub spans: Span[], pub marks: Mark[] }
+
+// The whole text drawn small. `first` is the row that is first in it, which can be in the middle of one, and the bars stand for the runs
+// of letters in the rows from there on. Their rows count from the one that `first` is in.
+// With `more` some of them get their colors the next time.
+pub struct Map { pub first: Float, pub bars: Span[], pub more: Bool }
 
 pub struct Colors {
     pub back: Color, pub text: Color, pub side: Color, pub line: Color, pub weak: Color, pub number: Color, pub current: Color, pub selected: Color, pub found: Color,
@@ -318,6 +332,15 @@ impl Text {
 
     // Only the text of `count` lines, for a screen reader.
     pub fn lines(self, first: Int, count: Int, longest: Int = 2000) -> String { engine_lines(self.engine, self.id, first, count, longest) }
+
+    // The map, in which `fit` rows have room, each `columns` wide. The window is `scrolled` of at most `most` rows down.
+    pub fn map(self, fit: Float, columns: Int, scrolled: Float, most: Float) -> Map {
+        let out: *CMap = c.alloc()
+        engine_map(self.engine, self.id, fit, columns, scrolled, most, out)
+        let m = out[0]
+        c.free(out)
+        Map { first: m.first, more: m.more, bars: m.bars.read(m.bar_count).map(|b| Span { row: Int(b.row), start: Int(b.start), end: Int(b.end), color: b.color }) }
+    }
 
     // `count` rows, each at most `longest` bytes long.
     pub fn show(self, first: Int, count: Int, longest: Int = 2000) -> Shown {

@@ -1,0 +1,46 @@
+// The map at the side: the whole text drawn small, with what the window shows under a band. It stands in for the bar that scrolls.
+// The engine says what is in it, by the same rules as Coiman's.
+
+import std.gui.{Ui, Rect, fade, rect}
+import std.math.{clamp, floor, max}
+import engine.{Colors, Text}
+
+// How wide it is, and how high a row and how wide a column are in it, as in `minimap.rs`.
+pub const WIDE = 96.0
+const ROW = 2.0
+const COL = 1.0
+
+// Where the window is in the text, in points: how far down, and how far down it can be. `height` is that of a row.
+pub struct Scrolled { pub at: Float, pub most: Float, pub height: Float, pub rows: Int }
+
+// Where the pointer took hold of it, and how far down the window was then.
+pub struct SideMap { from: Option<(Float, Float)>, pub pressed: Bool }
+
+pub fn new_side_map() -> SideMap { SideMap { from: None, pressed: false } }
+
+impl SideMap {
+    // Draws it, and says how far down the window should be if somebody wants it elsewhere.
+    pub fn show(var self, var ui: Ui, text: Text, colors: Colors, side: Rect, s: Scrolled) -> Option<Float> {
+        let r = ui.interact(side, "map")
+        ui.drags(r, sideways: false)
+        self.pressed = r.pressed
+        let fit = side.h / ROW
+        let map = text.map(fit, Int((side.w - 8.0) / COL), s.at / s.height, s.most / s.height)
+        if map.more { ui.again(0.01) }
+        ui.paint_rect(side, colors.back)
+        ui.paint_line(side.x, side.y, side.x, side.bottom(), fade(colors.line, 0.6))
+        let shift = (map.first - floor(map.first)) * ROW
+        for b in map.bars { ui.paint_rect(rect(side.x + 5.0 + Float(b.start) * COL, side.y + Float(b.row) * ROW - shift, Float(b.end - b.start) * COL, ROW * 0.7), fade(b.color, 0.6)) }
+        let band = rect(side.x + 1.0, side.y + (s.at / s.height - map.first) * ROW, side.w - 1.0, side.h / s.height * ROW)
+        ui.paint_rect(band, fade(colors.text, if r.hovered || r.held { 0.16 } else { 0.09 }))
+        let Some((_, y)) = ui.pointer() else { return None }
+        if r.pressed { self.from = Some((y, s.at)) }
+        // A click brings what is there to the middle.
+        if r.clicked { return Some(clamp((map.first + (y - side.y) / ROW) * s.height - side.h / 2.0, 0.0, s.most)) }
+        if !r.dragged { return None }
+        let Some((from_y, from)) = self.from else { return None }
+        // One that shows all rows moves with them, and a longer one by its height.
+        let times = if Float(s.rows) <= fit { s.height / ROW } else { Float(s.rows) * s.height / max(side.h, 1.0) }
+        Some(clamp(from + (y - from_y) * times, 0.0, s.most))
+    }
+}

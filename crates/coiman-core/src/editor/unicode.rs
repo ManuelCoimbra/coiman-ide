@@ -19,6 +19,11 @@ impl Kind {
     }
 }
 
+/// Whether any letter in it is read from the right, so that its places do not simply go from left to right.
+pub fn has_rtl(text: impl IntoIterator<Item = char>) -> bool {
+    text.into_iter().any(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x1_0800..=0x1_0FFF | 0x1_E800..=0x1_EFFF))
+}
+
 /// What `c` is, whatever surrounds it.
 pub(crate) fn always(c: char) -> Option<Kind> {
     match c {
@@ -91,6 +96,11 @@ pub fn scan_line(line: &str) -> Vec<(usize, char, Kind)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letters_from_the_right_are_found() {
+        assert!(has_rtl("ab א".chars()) && has_rtl("سلام".chars()) && !has_rtl("ação 世界".chars()));
+    }
 
     fn kinds(line: &str) -> Vec<(usize, Kind)> {
         scan_line(line).into_iter().map(|(i, _, k)| (i, k)).collect()
