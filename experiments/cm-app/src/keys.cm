@@ -1,0 +1,269 @@
+// The keys for the commands, as in Coiman: the same ones from the start, and the same `keybindings.toml` of the person and of the folder,
+// with the ids that VS Code has. What only Coiman has, such as keys for the mouse and for macros, is passed over and stays in the files.
+//
+//     [[bindings]]
+//     key = "ctrl+k ctrl+y"
+//     command = "editor.action.deleteLines"
+//     when = "editorTextFocus"
+
+import std.env
+import std.gui.{Ui}
+import std.json.{Json}
+import std.math.{max}
+import std.toml
+import engine.{command_id}
+
+pub struct Stroke { ctrl: Bool, shift: Bool, alt: Bool, key: String }
+
+// One stroke, or two for a chord. `in_text` is for keys that only work while the keyboard is in the text, and `in_list` for those of the
+// list of files.
+pub struct Binding { keys: Stroke[], pub command: String, in_text: Bool, in_list: Bool }
+
+pub struct Keys {
+    // The later ones count more.
+    all: Binding[],
+    // The first stroke of a chord was typed.
+    pub chord: Option<Stroke>,
+    pub problems: String[],
+}
+
+// What somebody does with the keys of a command: other ones, none, or those from the start.
+pub enum Change { Set(String), Remove, Reset }
+
+const USUAL = [
+    ("ctrl+shift+p", "workbench.action.showCommands", false), ("f1", "workbench.action.showCommands", false), ("ctrl+p", "workbench.action.quickOpen", false),
+    ("ctrl+n", "workbench.action.files.newUntitledFile", false), ("ctrl+o", "workbench.action.files.openFile", false), ("ctrl+s", "workbench.action.files.save", false),
+    ("ctrl+shift+s", "workbench.action.files.saveAs", false), ("ctrl+k s", "workbench.action.files.saveAll", false),
+    ("ctrl+w", "workbench.action.closeActiveEditor", false), ("ctrl+f4", "workbench.action.closeActiveEditor", false),
+    ("ctrl+b", "workbench.action.toggleSidebarVisibility", false), ("ctrl+shift+e", "workbench.view.explorer", false), ("ctrl+f", "actions.find", false),
+    ("f3", "editor.action.nextMatchFindAction", false), ("shift+f3", "editor.action.previousMatchFindAction", false), ("ctrl+g", "workbench.action.gotoLine", false),
+    ("ctrl+=", "workbench.action.zoomIn", false), ("ctrl+plus", "workbench.action.zoomIn", false), ("ctrl+-", "workbench.action.zoomOut", false),
+    ("ctrl+0", "workbench.action.zoomReset", false), ("ctrl+shift+=", "editor.action.fontZoomIn", false), ("ctrl+shift+plus", "editor.action.fontZoomIn", false),
+    ("ctrl+shift+-", "editor.action.fontZoomOut", false), ("ctrl+shift+0", "editor.action.fontZoomReset", false),
+    ("ctrl+shift+t", "workbench.action.reopenClosedEditor", false), ("alt+z", "editor.action.toggleWordWrap", false), ("ctrl+tab", "workbench.action.nextEditor", false),
+    ("ctrl+shift+tab", "workbench.action.previousEditor", false), ("ctrl+pagedown", "workbench.action.nextEditor", false),
+    ("ctrl+pageup", "workbench.action.previousEditor", false), ("ctrl+,", "workbench.action.openSettings", false),
+    ("ctrl+k ctrl+s", "workbench.action.openGlobalKeybindings", false), ("ctrl+k ctrl+t", "workbench.action.selectTheme", false),
+    ("ctrl+/", "editor.action.commentLine", true), ("alt+up", "editor.action.moveLinesUpAction", true), ("alt+down", "editor.action.moveLinesDownAction", true),
+    ("shift+alt+up", "editor.action.copyLinesUpAction", true), ("shift+alt+down", "editor.action.copyLinesDownAction", true),
+    ("ctrl+shift+k", "editor.action.deleteLines", true), ("ctrl+]", "editor.action.indentLines", true), ("ctrl+[", "editor.action.outdentLines", true),
+    ("shift+tab", "editor.action.outdentLines", true), ("ctrl+d", "editor.action.addSelectionToNextFindMatch", true),
+    ("ctrl+shift+l", "editor.action.selectHighlights", true), ("ctrl+alt+up", "editor.action.insertCursorAbove", true),
+    ("ctrl+alt+down", "editor.action.insertCursorBelow", true), ("ctrl+shift+\\", "editor.action.jumpToBracket", true),
+    ("ctrl+space", "editor.action.triggerSuggest", true), ("ctrl+shift+m", "workbench.actions.view.problems", false),
+    ("f8", "editor.action.marker.nextInFiles", false), ("shift+f8", "editor.action.marker.prevInFiles", false), ("ctrl+shift+[", "editor.fold", true),
+    ("ctrl+shift+]", "editor.unfold", true), ("ctrl+k ctrl+l", "editor.toggleFold", true), ("ctrl+k ctrl+0", "editor.foldAll", true),
+    ("ctrl+k ctrl+j", "editor.unfoldAll", true),
+    // Tab belongs to the text, so this is how the keyboard gets out of it, and back.
+    ("f6", "workbench.action.focusNextPart", false),
+]
+
+// The names in the files for keys whose name is another one in the window, and the others that can be typed without being letters.
+const NAMES = [
+    ("backtick", "`"), ("slash", "/"), ("backslash", "\\"), ("equal", "="), ("minus", "-"), ("plus", "+"), ("up", "Up"), ("down", "Down"), ("left", "Left"),
+    ("right", "Right"), ("pageup", "PageUp"), ("pagedown", "PageDown"), ("home", "Home"), ("end", "End"), ("tab", "Tab"), ("enter", "Enter"), ("escape", "Escape"),
+    ("esc", "Escape"), ("backspace", "Backspace"), ("delete", "Delete"), ("insert", "Insert"), ("space", "Space"),
+]
+const SIGNS = "`/\\[]=-;',."
+
+fn key_from_name(name: String) -> Option<String> {
+    if let Some(n) = NAMES.find(|n| n.0 == name) { return Some(n.1) }
+    if len(name) == 1 && (SIGNS.contains(name) || name >= "a" && name <= "z" || name >= "0" && name <= "9") { return Some(name.to_upper()) }
+    if name.starts_with("f") && let Some(n) = name.slice(1, len(name)).to_int() && n >= 1 && n <= 24 { return Some("F{n}") }
+    None
+}
+
+fn parse_stroke(text: String) -> Result<Stroke, String> {
+    let lower = text.to_lower()
+    // Plus can be the key itself.
+    var parts = lower.split("+")
+    if lower.ends_with("++") {
+        parts = parts.slice(0, len(parts) - 2)
+        parts.push("plus")
+    }
+    var s = Stroke { ctrl: false, shift: false, alt: false, key: "" }
+    for part in parts {
+        match part {
+            "ctrl" | "cmd" | "meta" => s.ctrl = true
+            "shift" => s.shift = true
+            "alt" | "option" => s.alt = true
+            _ => {
+                if !s.key.is_empty() { return Err("`{text}`: more than one key") }
+                let Some(key) = key_from_name(part) else { return Err("`{text}`: unknown key `{part}`") }
+                s.key = key
+            }
+        }
+    }
+    if s.key.is_empty() { Err("`{text}`: missing key") } else { Ok(s) }
+}
+
+// Reads `ctrl+shift+k`, or a chord like `ctrl+k ctrl+o`.
+pub fn parse_keys(text: String) -> Result<Stroke[], String> {
+    var all: Stroke[] = []
+    for part in text.split(" ").filter(|p| !p.is_empty()) { all.push(parse_stroke(part)?) }
+    if all.is_empty() || len(all) > 2 { return Err("`{text}`: expected one key or a two-key chord") }
+    Ok(all)
+}
+
+pub fn format_keys(keys: Stroke[], mac: Bool = env.os() == "macos") -> String {
+    keys.map(|k| {
+        let held = [(k.ctrl, if mac { "Cmd+" } else { "Ctrl+" }), (k.shift, "Shift+"), (k.alt, if mac { "Option+" } else { "Alt+" })]
+        held.filter(|h| h.0).map(|h| h.1).join("") + k.key
+    }).join(" ")
+}
+
+pub fn stroke(key: String, ctrl: Bool = false, shift: Bool = false, alt: Bool = false) -> Stroke { Stroke { ctrl, shift, alt, key } }
+
+pub fn is_modifier(key: String) -> Bool { ["Ctrl", "Shift", "Alt", "Super"].contains(key) }
+
+// For the mouse, which only Coiman has keys for.
+fn is_mouse(key: String) -> Bool { ["click", "middleclick", "rightclick", "mouseback", "mouseforward", "wheelup", "wheeldown"].any(|m| key.to_lower().trim().ends_with(m)) }
+
+impl Stroke {
+    // Takes this stroke out of what was typed, if it was.
+    fn take(self, var ui: Ui) -> Bool {
+        // The key beside Backspace is `=` on Linux, and `+` on Windows.
+        let names = if self.key == "=" || self.key == "+" { ["=", "+"] } else { [self.key] }
+        for name in names {
+            // `shortcut` does not look at Shift for this one.
+            if name == "+" && ui.key(name) && ui.modifiers().shift != self.shift { continue }
+            if ui.shortcut("{if self.ctrl { "Ctrl+" } else { "" }}{if self.shift { "Shift+" } else { "" }}{if self.alt { "Alt+" } else { "" }}{name}") { return true }
+        }
+        false
+    }
+}
+
+fn same(a: Stroke[], b: Stroke[]) -> Bool { format_keys(a, mac: false) == format_keys(b, mac: false) }
+
+// Whether a key went down that is more than Ctrl and the like.
+fn any_key(ui: Ui) -> Bool {
+    let signs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+" + SIGNS
+    for n in 1..25 { if ui.key("F{n}") { return true } }
+    signs.chars().any(|c| ui.key(c)) || NAMES.any(|n| n.1 != "Escape" && ui.key(n.1))
+}
+
+// The keys from the start, and then those of each file, which count more than what was before.
+pub fn load_keys(files: String[]) -> Keys {
+    var k = Keys { all: [], chord: None, problems: [] }
+    for (keys, command, in_text) in USUAL { k.all.push(Binding { keys: parse_keys(keys).unwrap(), command, in_text, in_list: false }) }
+    for file in files.filter(|f| !f.is_empty() && file_exists(f)) { k.add(file) }
+    k
+}
+
+impl Keys {
+    fn add(var self, file: String) {
+        let read = read_file(file).and_then(|t| toml.parse(t))
+        match read {
+            Ok(all) => for b in all.get("bindings").and_then(|b| b.as_list()).unwrap_or([]) { if let Err(why) = self.add_one(b) { self.problems.push("keybindings: {why}") } }
+            Err(why) => self.problems.push("{file}: {why}")
+        }
+    }
+
+    fn add_one(var self, b: Json) -> Result<Void, String> {
+        let text = |name: String| b.get(name).and_then(|t| t.as_text()).unwrap_or("")
+        let (key, given) = (text("key"), text("command"))
+        // A name is for a macro.
+        if is_mouse(key) || !text("name").is_empty() { return Ok() }
+        var keys: Stroke[] = []
+        if !key.is_empty() { keys = parse_keys(key)? }
+        let removes = given.starts_with("-")
+        let id = given.trim_start("-")
+        let command = if USUAL.any(|u| u.1 == id) { id } else { command_id(id) }
+        if command.is_empty() { return Err("unknown command `{id}`") }
+        if removes {
+            self.all = self.all.filter(|x| x.command != command || !keys.is_empty() && !same(x.keys, keys))
+            return Ok()
+        }
+        if keys.is_empty() { return Err("`{given}` needs a `key`") }
+        let when = text("when")
+        let in_list = ["filesExplorerFocus", "explorerViewletFocus", "explorerFocus"].contains(when)
+        self.all.push(Binding { keys, command, in_text: !when.is_empty() && !in_list, in_list })
+        if when.is_empty() || in_list || when == "editorTextFocus" || when == "editorFocus" { return Ok() }
+        Err("unsupported `when` clause `{when}` (use editorTextFocus or filesExplorerFocus)")
+    }
+
+    // The command whose keys were typed, which nobody else sees then. `in_text` and `in_list` say where the keyboard is.
+    pub fn typed(var self, var ui: Ui, in_text: Bool, in_list: Bool) -> Option<String> {
+        let here = |b: Binding| (!b.in_text || in_text) && (!b.in_list || in_list)
+        let first = self.chord
+        if let Some(f) = first {
+            // To let go of Ctrl and press it again is no other key.
+            if ui.key("Escape") {
+                let _ = ui.shortcut("Escape")
+                self.chord = None
+                return None
+            }
+            if !any_key(ui) { return None }
+            self.chord = None
+            for b in self.all.reversed() { if len(b.keys) == 2 && same([b.keys[0]], [f]) && here(b) && b.keys[1].take(var ui) { return Some(b.command) } }
+            return None
+        }
+        for b in self.all.reversed() {
+            if !here(b) || !b.keys[0].take(var ui) { continue }
+            if len(b.keys) == 1 { return Some(b.command) }
+            self.chord = Some(b.keys[0])
+            return None
+        }
+        None
+    }
+
+    pub fn commands(self) -> String[] { self.all.map(|b| b.command) }
+
+    // The keys of a command, for menus.
+    pub fn text(self, command: String) -> String { self.last(command).map(|b| format_keys(b.keys)).unwrap_or("") }
+    fn last(self, command: String) -> Option<Binding> { self.all.reversed().find(|b| b.command == command) }
+    pub fn is_in_text(self, command: String) -> Bool { self.last(command).map(|b| b.in_text).unwrap_or(false) }
+    pub fn is_in_list(self, command: String) -> Bool { self.last(command).map(|b| b.in_list).unwrap_or(false) }
+
+    // The commands that have exactly these keys.
+    pub fn using(self, keys: Stroke[]) -> String[] { self.all.filter(|b| same(b.keys, keys)).map(|b| b.command) }
+
+    // What a file says with other keys for a command. Comments at its start stay. Bindings are written again, so comments between them
+    // do not, as in Coiman.
+    pub fn changed(self, file: String, command: String, what: Change) -> Result<String, String> {
+        let old = toml.parse(file)?
+        let all = old.get("bindings").and_then(|b| b.as_list()).unwrap_or([])
+        let text = |b: Json, name: String| b.get(name).and_then(|t| t.as_text()).unwrap_or("")
+        let binding = |parts: (String, String)[]| {
+            var fields: Map<String, Json> = Map.new()
+            for (name, value) in parts { fields.insert(name, Json.Text(value)) }
+            Json.Object(fields)
+        }
+        let ours = |b: Json| (text(b, "command") == command || text(b, "command") == "-" + command) && text(b, "name").is_empty()
+        let mouse = all.filter(|b| ours(b) && is_mouse(text(b, "key")))
+        var now = all.filter(|b| !ours(b))
+        match what {
+            Reset => {}
+            Remove => now.push(binding([("command", "-" + command)]))
+            Set(keys) => {
+                now.push(binding([("command", "-" + command)]))
+                let place = if self.is_in_text(command) { [("when", "editorTextFocus")] } else if self.is_in_list(command) { [("when", "filesExplorerFocus")] } else { [] }
+                var parts = [("key", keys), ("command", command)]
+                parts.extend(place)
+                now.push(binding(parts))
+                // After what takes the keys away, which would take these too.
+                now.extend(mouse)
+            }
+        }
+        var rest: Map<String, Json> = Map.new()
+        if let Object(names) = old { for (name, value) in names { if name != "bindings" { rest.insert(name, value) } } }
+        if !now.is_empty() { rest.insert("bindings", Json.List(now)) }
+        var comments = ""
+        for line in file.lines() {
+            if !line.starts_with("#") && !line.is_empty() { break }
+            comments += line + "\n"
+        }
+        Ok(comments + toml.write(Json.Object(rest))?)
+    }
+
+    // What a new file says: how it is written, and the keys from the start as comments.
+    pub fn new_file(self) -> String {
+        let rows = USUAL.map(|u| {
+            let keys = format_keys(parse_keys(u.0).unwrap())
+            "#   {keys}{" ".repeat(max(18 - len(keys), 0))} {u.1}{if u.2 { "  (editorTextFocus)" } else { "" }}\n"
+        })
+        "# Coiman IDE keybindings (VS Code command IDs). Save to apply.\n# Add a binding:\n#   [[bindings]]\n#   key = \"ctrl+shift+d\"\n" +
+            "#   command = \"editor.action.duplicateSelection\"\n#   when = \"editorTextFocus\"   # optional\n" +
+            "# Remove a default: command = \"-editor.action.addSelectionToNextFindMatch\"\n#\n# Defaults:\n" + rows.join("")
+    }
+}

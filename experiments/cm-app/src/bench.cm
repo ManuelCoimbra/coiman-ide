@@ -7,7 +7,7 @@ import std.thread
 import std.time
 import std.window.{Event, Modifiers}
 import app.{App, new_app}
-import engine.{Click, Command, Engine, Fold, Server, Text}
+import engine.{Click, Command, Engine, Fold, Server, Text, keep_apart}
 import fake.{named, serve}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
@@ -121,10 +121,13 @@ fn helped(var app: App, var ui: Ui, engine: Engine, text: Text) {
     if text.help().count == 0 { panic("the list is gone") }
 }
 
+// Measured with the settings from the start, in a window of always the same size.
+keep_apart()
 let engine = Engine.new()
 for file in args() {
     print(file)
     var app = new_app(engine, ".")
+    (app.window_zoom, app.zoom) = (1.0, 13.0 / app.theme().code_size)
     var ui = Ui.new(1100.0, 720.0)
     ui.theme = app.theme()
     print("  open: {digits(time.measure(|| app.open(file)))} ms")
@@ -145,6 +148,7 @@ for file in args() {
     // One with more than 100,000 lines gets no colors, and no server either.
     if !s.colored { continue }
     var again = new_app(engine, ".")
+    (again.window_zoom, again.zoom) = (app.window_zoom, app.zoom)
     again.open(file)
     helped(var again, var ui, engine, again.text().unwrap())
     again.text().unwrap().close()

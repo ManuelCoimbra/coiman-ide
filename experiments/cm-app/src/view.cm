@@ -6,7 +6,7 @@ import std.gui.{Color, Colored, Rect, Response, Typing, Ui, fade, rect}
 import std.math.{clamp, floor, max, min}
 import std.time
 import std.window.{Cursor, Modifiers}
-import engine.{Click, Colors, Command, Fold, Row, State, Text}
+import engine.{Click, Colors, Command, Fold, Row, State, Text, tr}
 import map.{Scrolled, SideMap, WIDE, new_side_map}
 import suggest.{Suggest, after, new_suggest, take_key, worry_color}
 import touch.{End, Hand, Spot, magnify, new_hand}
@@ -39,8 +39,8 @@ pub struct View {
     pub first: (Int, Int),
     first_row: Int,
     folded: Int,
-    // Ctrl+K was typed, and the next key says what it is for.
-    chord: Bool,
+    // What is typed in this step belongs to keys that the program took, as the S of Ctrl+K S.
+    pub deaf: Bool,
     suggest: Suggest,
     // The problems that the pointer is on, and since when, and the place and version of the text whose problems a key asked for.
     rest: (String, Int),
@@ -103,7 +103,7 @@ struct Told { text: String, first: Int, starts: Int[], version: Int }
 pub fn new_view() -> View {
     View {
         line: 0, byte: 0, version: 0, wide: 0.0, page: 1, reveal: false, focused: false, enter: false, told: Told { text: "", first: 0, starts: [], version: -1 }, columns: 0,
-        first: (0, 0), first_row: 0, folded: 0, chord: false, suggest: new_suggest(), rest: ("", 0), told_at: None,
+        first: (0, 0), first_row: 0, folded: 0, deaf: false, suggest: new_suggest(), rest: ("", 0), told_at: None,
         map: new_side_map(), hand: new_hand(), menu: false, down: 0.0, wanted: 0.0, go: None,
     }
 }
@@ -117,8 +117,6 @@ fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
         "After" => (Command.Right, 0)
         "Left" => (if word { Command.WordLeft } else { Command.Left }, 0)
         "Right" => (if word { Command.WordRight } else { Command.Right }, 0)
-        "Up" if m.command && m.alt => (Command.CursorAbove, 0)
-        "Down" if m.command && m.alt => (Command.CursorBelow, 0)
         "Up" => (Command.Lines, -1)
         "Down" => (Command.Lines, 1)
         "PageUp" => (Command.Lines, -page)
@@ -133,7 +131,6 @@ fn meaning(name: String, m: Modifiers, page: Int) -> Option<(Command, Int)> {
         "Z" if m.command => (if m.shift { Command.Redo } else { Command.Undo }, 0)
         "Y" if m.command => (Command.Redo, 0)
         "A" if m.command => (Command.SelectAll, 0)
-        "D" if m.command => (Command.NextSame, 0)
         _ => return None
     }
     Some(what)
@@ -212,29 +209,12 @@ pub fn fold(ui: Ui, text: Text, what: Fold) {
 }
 
 impl View {
-    // What a key folds, if it does. Some need Ctrl+K before them.
-    fn folding(var self, name: String, m: Modifiers) -> Option<Fold> {
-        // To let go of Ctrl and press it again is no other key.
-        if name == "Ctrl" || name == "Super" || name == "Shift" || name == "Alt" { return None }
-        let after = self.chord
-        self.chord = false
-        if !m.command { return None }
-        match name {
-            "0" if after => Some(Fold.All)
-            "J" if after => Some(Fold.None)
-            "L" if after => Some(Fold.Toggle)
-            "[" | "\{" if m.shift => Some(Fold.Fold)
-            "]" | "\}" if m.shift => Some(Fold.Unfold)
-            _ => None
-        }
-    }
-
     fn take_keys(var self, var ui: Ui, text: Text, events: Typing[]) {
         var typed = ""
         for e in events {
             match e {
                 // CM up to 0.24.13 writes the letter of Alt+Z too on Linux. On macOS that key is for letters.
-                Text(what) => if !ui.modifiers().alt || env.os() == "macos" {
+                Text(what) => if !self.deaf && (!ui.modifiers().alt || env.os() == "macos") {
                     // A character can take the suggestion that is chosen.
                     if text.help().count == 0 || !text.accept(what) { text.type_text(what) }
                     typed = what
@@ -243,13 +223,7 @@ impl View {
                 Key(name, m) => {
                     if name == "Escape" { self.told_at = None }
                     if take_key(text, name, m) { continue }
-                    if m.command && name == "K" && !self.chord {
-                        self.chord = true
-                        continue
-                    }
-                    if let Some(what) = self.folding(name, m) {
-                        fold(ui, text, what)
-                    } else if m.command && (name == "C" || name == "X") {
+                    if m.command && (name == "C" || name == "X") {
                         let all = text.selected()
                         if all.is_empty() { continue }
                         ui.copy(all)
@@ -260,13 +234,14 @@ impl View {
                 }
             }
         }
+        self.deaf = false
         if !typed.is_empty() { after(text, typed) }
     }
 
     // Goes to the next problem, or the one before, and shows what it is.
     pub fn go_to_problem(var self, ui: Ui, text: Text, forward: Bool) {
         if !text.next_problem(forward) {
-            ui.say("There are no problems")
+            ui.say(tr("No problems have been detected"))
             return
         }
         let s = text.state()
@@ -665,14 +640,14 @@ impl View {
         ui.context_menu(r, |var ui| {
             let some = text.state().selected > 0
             ui.enabled(some, |var ui| {
-                if ui.button("Cut").clicked {
+                if ui.button(tr("Cut")).clicked {
                     ui.copy(text.selected())
                     text.act(Command.Delete)
                 }
-                if ui.button("Copy").clicked { ui.copy(text.selected()) }
+                if ui.button(tr("Copy")).clicked { ui.copy(text.selected()) }
             })
-            if ui.button("Paste").clicked { text.paste(ui.clipboard()) }
-            if ui.button("Select all").clicked { text.act(Command.SelectAll) }
+            if ui.button(tr("Paste")).clicked { text.paste(ui.clipboard()) }
+            if ui.button(tr("Select All")).clicked { text.act(Command.SelectAll) }
         })
     }
 

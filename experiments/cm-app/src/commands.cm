@@ -1,0 +1,35 @@
+// What the program can be told to do: by keys, in menus, and in the list of commands. The ids are those of VS Code and the names those of
+// Coiman, in the language of the interface.
+
+import engine.{commands, tr}
+
+pub struct Order { pub id: String, pub title: String }
+
+// What Coiman has too.
+const SHARED = [
+    "workbench.action.files.newUntitledFile", "workbench.action.files.openFile", "workbench.action.files.save",
+    "workbench.action.files.saveAs", "workbench.action.files.saveAll", "workbench.action.closeActiveEditor", "workbench.action.reopenClosedEditor", "workbench.action.nextEditor",
+    "workbench.action.previousEditor", "workbench.action.toggleSidebarVisibility", "workbench.view.explorer", "workbench.actions.view.problems", "actions.find",
+    "workbench.action.gotoLine", "workbench.action.zoomIn", "workbench.action.zoomOut", "workbench.action.zoomReset", "editor.action.fontZoomIn", "editor.action.fontZoomOut",
+    "editor.action.fontZoomReset", "editor.action.toggleWordWrap", "editor.action.toggleMinimap", "workbench.action.openSettings", "workbench.action.openSettingsFile",
+    "workbench.action.openWorkspaceSettings", "coiman.openOwnFolderSettings", "workbench.action.openGlobalKeybindings", "workbench.action.openGlobalKeybindingsFile",
+    "workbench.action.selectTheme", "editor.action.triggerSuggest", "editor.action.marker.nextInFiles", "editor.action.marker.prevInFiles", "editor.fold", "editor.unfold",
+    "editor.toggleFold", "editor.foldAll", "editor.unfoldAll", "editor.action.addSelectionToNextFindMatch", "editor.action.selectHighlights", "editor.action.insertCursorAbove",
+    "editor.action.insertCursorBelow", "editor.action.commentLine", "editor.action.moveLinesUpAction", "editor.action.moveLinesDownAction", "editor.action.copyLinesUpAction",
+    "editor.action.copyLinesDownAction", "editor.action.deleteLines", "editor.action.indentLines", "editor.action.outdentLines", "editor.action.jumpToBracket",
+    "editor.action.joinLines", "editor.action.duplicateSelection", "editor.action.sortLinesAscending", "editor.action.sortLinesDescending", "editor.action.removeDuplicateLines",
+    "editor.action.reverseLines", "editor.action.transformToUppercase", "editor.action.transformToLowercase", "editor.action.transformToTitlecase", "workbench.action.quit",
+]
+
+// What it has without an id or a name, or not at all.
+const OWN = [
+    ("workbench.action.showCommands", "Command Palette..."), ("workbench.action.quickOpen", "Go to File..."),
+    ("editor.action.nextMatchFindAction", "Find Next"), ("editor.action.previousMatchFindAction", "Find Previous"), ("workbench.action.focusNextPart", "View: Focus Next Part"),
+]
+
+pub fn orders() -> Order[] {
+    let all = commands()
+    var list = SHARED.filter_map(|id| all.find(|c| c.0 == id)).map(|c| Order { id: c.0, title: tr(c.1) })
+    list.extend(OWN.map(|c| Order { id: c.0, title: tr(c.1) }))
+    list
+}

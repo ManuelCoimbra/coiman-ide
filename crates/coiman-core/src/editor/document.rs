@@ -4,12 +4,15 @@ use std::path::{Path, PathBuf};
 
 use encoding_rs::{Encoding, UTF_8};
 
-use crate::editor::buffer::{Buffer, Change, Selection};
+use crate::editor::auto_tags::TagMode;
+use crate::editor::buffer::{Buffer, Change, Indent, Selection};
+use crate::editor::editorconfig;
 use crate::editor::encoding;
 use crate::editor::safe_save;
 use crate::editor::structure::{self, FoldRange, Symbol};
 use crate::language::highlight::Highlighter;
 use crate::language::syntax::{Lang, TsState};
+use crate::settings::EditorSettings;
 
 /// Files above either limit open in large-file mode: no syntax highlighting.
 const LARGE_FILE_BYTES: usize = 16 * 1024 * 1024;
@@ -135,6 +138,51 @@ impl Document {
         };
         doc.set_language(&ext);
         doc
+    }
+
+    /// Applies the rules for indentation and for saving: `.editorconfig` first, then how the
+    /// file is already indented, then the settings.
+    pub fn apply_rules(&mut self, editor: &EditorSettings) {
+        let config = self.path.as_deref().map(editorconfig::lookup).unwrap_or_default();
+        let detected =
+            if editor.detect_indentation && !self.large { editorconfig::detect_indent(&self.text()) } else { None };
+        let use_tabs = config.use_tabs.or(detected.map(|d| d.0)).unwrap_or(!editor.insert_spaces);
+        let size = config.indent_size.or(detected.map(|d| d.1)).unwrap_or(editor.tab_size.max(1));
+        self.buffer.indent = Indent { use_tabs, size };
+        self.buffer.auto_close = editor.auto_close_brackets;
+        self.buffer.indent_rules = crate::editor::indent_rules::IndentRules::for_extension(&self.extension());
+        let tags = TagMode::for_extension(&self.extension());
+        self.buffer.auto_tags = if editor.auto_close_tags { tags } else { TagMode::Off };
+        self.buffer.auto_quotes = editor.auto_create_quotes;
+        // Languages whose doc comments are `/** ... */` with `@param` and `@return`.
+        let javadoc_like = matches!(
+            self.extension().as_str(),
+            "c" | "h"
+                | "cpp"
+                | "hpp"
+                | "cc"
+                | "cxx"
+                | "hh"
+                | "hxx"
+                | "java"
+                | "js"
+                | "jsx"
+                | "ts"
+                | "tsx"
+                | "mjs"
+                | "cs"
+                | "php"
+                | "kt"
+                | "swift"
+                | "scala"
+                | "groovy"
+                | "dart"
+        );
+        self.buffer.doc_comments = editor.doc_comment_templates && javadoc_like;
+        // `'` starts Rust lifetimes and is an apostrophe in prose.
+        self.buffer.pair_single_quote = !matches!(self.extension().as_str(), "rs" | "md" | "markdown" | "txt");
+        self.trim_trailing_whitespace = config.trim_trailing_whitespace.unwrap_or(editor.trim_trailing_whitespace);
+        self.insert_final_newline = config.insert_final_newline.unwrap_or(editor.insert_final_newline);
     }
 
     /// Picks tree-sitter for supported languages, syntect otherwise; nothing in large-file mode.

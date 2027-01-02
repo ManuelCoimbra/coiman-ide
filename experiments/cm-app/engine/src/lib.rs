@@ -11,6 +11,7 @@
 
 #![allow(clippy::missing_safety_doc, reason = "what each pointer has to be is the same everywhere, and is said above")]
 
+mod frame;
 mod language;
 mod map;
 mod rows;
@@ -30,6 +31,7 @@ use coiman_core::editor::{minimap, unicode};
 use coiman_core::language::highlight::Span as Colored;
 use coiman_core::language::lsp::{suggest, types as lt};
 use coiman_core::language::syntax::SyntaxWorker;
+use frame::Frame;
 use language::{Ask, Help, Language, Told};
 use map::{Bar, Map};
 use ropey::Rope;
@@ -43,6 +45,8 @@ const COLORED: usize = 2_000;
 
 pub struct Engine {
     open: Vec<Option<Open>>,
+    frame: Frame,
+    wake: Option<extern "C" fn()>,
     worker: SyntaxWorker,
     folds: FoldWorker,
     language: Language,
@@ -289,6 +293,13 @@ impl Engine {
         self.open.get_mut(usize::try_from(id).ok()?)?.as_mut()
     }
 
+    /// The theme may be another one.
+    fn forget_colors(&mut self) {
+        for o in self.open.iter_mut().flatten() {
+            o.colors.clear();
+        }
+    }
+
     /// Lets the other threads look at what changed, and shows where the cursors are if that was folded.
     fn sync(&mut self, id: i64) {
         let Ok(at) = usize::try_from(id) else { return };
@@ -403,14 +414,16 @@ fn byte_in_line(b: &Buffer, line: usize, pos: usize) -> usize {
 
 /// `wake` is called from another thread when there is something for `engine_poll`.
 #[unsafe(no_mangle)]
-pub extern "C" fn engine_new(wake: Option<extern "C" fn()>) -> *mut Engine {
+pub extern "C" fn engine_new(wake_window: Option<extern "C" fn()>) -> *mut Engine {
     let wake = move || {
-        if let Some(wake) = wake {
+        if let Some(wake) = wake_window {
             wake();
         }
     };
     Box::into_raw(Box::new(Engine {
         open: Vec::new(),
+        frame: Frame::new(wake),
+        wake: wake_window,
         worker: SyntaxWorker::spawn(wake),
         folds: FoldWorker::spawn(wake),
         language: Language::spawn(wake),
@@ -444,28 +457,6 @@ pub unsafe extern "C" fn engine_error(engine: *mut Engine) -> *const c_char {
     }
 }
 
-/// The colors of Coiman's theme: the background, text, side, line, weak text, number of a line, line with the cursor, selection,
-/// match and accent.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_colors(out: *mut u32) {
-    let p = theme::current().palette;
-    let all = [
-        p.editor_bg,
-        p.editor_fg,
-        p.sidebar_bg,
-        p.border,
-        p.text_dim,
-        p.line_number,
-        p.current_line,
-        p.selection,
-        p.bracket_match,
-        p.accent,
-    ];
-    for (i, c) in all.into_iter().enumerate() {
-        unsafe { out.add(i).write(number(c)) };
-    }
-}
-
 /// Opens a file, or an empty text if `path` is empty. Gives the number of the document, or -1.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_open(engine: *mut Engine, path: *const c_char) -> i64 {
@@ -482,6 +473,7 @@ pub unsafe extern "C" fn engine_open(engine: *mut Engine, path: *const c_char) -
             };
             let id = e.open.len();
             doc.uid = uid(id);
+            doc.apply_rules(e.frame.settings());
             e.open.push(Some(Open {
                 rows: Rows::new(&doc.buffer),
                 doc,
@@ -519,9 +511,14 @@ pub unsafe extern "C" fn engine_save(engine: *mut Engine, id: i64, path: *const 
     unsafe {
         with(engine, false, |e| {
             let path = given(path);
+            let rules = e.frame.settings().clone();
             let Some(o) = e.get(id) else { return false };
             let done =
                 if path.is_empty() { o.doc.save().map(|_| ()) } else { o.doc.save_as(Path::new(&*path).to_path_buf()) };
+            if done.is_ok() && !path.is_empty() {
+                // Another name can have other rules.
+                o.doc.apply_rules(&rules);
+            }
             e.sync(id);
             if done.is_ok() {
                 let _ = e.language.ask.send(Ask::Saved(id as usize));

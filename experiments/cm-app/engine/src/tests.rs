@@ -1,11 +1,21 @@
 //! The functions as C calls them, with what CM would never give too.
 
+use std::sync::{RwLock, RwLockReadGuard};
+
 use super::*;
 use crate::language::state;
 use coiman_core::language::lsp::{convert, transport};
 use serde_json::{Value, json};
 
-struct Made(*mut Engine);
+/// The settings, the theme and the language are the same for the whole program, so what changes them runs alone.
+static SHARED: RwLock<()> = RwLock::new(());
+
+/// For a test that only reads them.
+fn calm() -> RwLockReadGuard<'static, ()> {
+    SHARED.read().unwrap_or_else(|e| e.into_inner())
+}
+
+struct Made(*mut Engine, Option<RwLockReadGuard<'static, ()>>);
 
 impl Drop for Made {
     fn drop(&mut self) {
@@ -23,11 +33,15 @@ fn read(text: *const c_char) -> String {
 
 /// A file with `text`, open in an engine.
 fn open(name: &str, text: &str) -> (Made, i64, std::path::PathBuf) {
+    open_in(name, text, Some(calm()))
+}
+
+fn open_in(name: &str, text: &str, shared: Option<RwLockReadGuard<'static, ()>>) -> (Made, i64, std::path::PathBuf) {
     let folder = std::env::temp_dir().join(format!("cm-app-engine-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join(name);
     std::fs::write(&path, text).unwrap();
-    let engine = Made(engine_new(None));
+    let engine = Made(engine_new(None), shared);
     let id = unsafe { engine_open(engine.0, c(path.to_str().unwrap()).as_ptr()) };
     assert_eq!(id, 0, "{}", read(unsafe { engine_error(engine.0) }));
     (engine, id, path)
@@ -335,7 +349,7 @@ fn nothing_wrong_reaches_memory() {
 
 #[test]
 fn a_panic_is_an_error() {
-    let e = Made(engine_new(None));
+    let e = Made(engine_new(None), Some(calm()));
     assert_eq!(unsafe { with(e.0, 5, |_| panic!("on purpose")) }, 5);
     assert_eq!(read(unsafe { engine_error(e.0) }), "the engine failed: on purpose");
 }
@@ -533,6 +547,7 @@ fn colors_and_marks_are_places_in_the_rows() {
 /// Whatever is changed, the rows are those that one gets by going through the whole text.
 #[test]
 fn only_changed_lines_are_wrapped_again_and_nothing_is_missed() {
+    let _shared = calm();
     let mut seed = 7_u64;
     let mut next = move |n: usize| {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
@@ -917,4 +932,170 @@ fn old_requests_for_words_do_not_hold_up_the_new_one() {
     }
     until(&e, id, |h| h.count > 0 && !h.waiting);
     assert!(start.elapsed() < one * 40, "{:?} for 200, {one:?} for one", start.elapsed());
+}
+
+/// One test for all of it, as the files of settings and the theme are the same for the whole program.
+#[test]
+fn settings_themes_and_words_are_those_of_coiman() {
+    let _alone = SHARED.write().unwrap_or_else(|e| e.into_inner());
+    frame::engine_keep_apart();
+    let (e, id, path) = open_in("frame.rs", "fn a() {}\n", None);
+    let folder = path.parent().unwrap().join("frame");
+    std::fs::create_dir_all(folder.join(".coiman")).unwrap();
+    let at = c(folder.to_str().unwrap());
+    let load =
+        || -> Value { serde_json::from_str(&read(unsafe { frame::engine_settings(e.0, at.as_ptr()) })).unwrap() };
+    let set = |scope: i32, table: &str, key: &str, value: &str| unsafe {
+        frame::engine_set(e.0, at.as_ptr(), scope, c(table).as_ptr(), c(key).as_ptr(), c(value).as_ptr())
+    };
+    // Not the language of whoever runs this.
+    assert!(set(0, "workbench", "language", "\"en\""));
+    assert!(set(0, "workbench", "color_theme", "\"Coiman Dark\""));
+    let first = load();
+    assert_eq!(first["values"]["editor"]["tab_size"], 4);
+    assert_eq!((&first["look"]["name"], &first["look"]["dark"]), (&json!("Coiman Dark"), &json!(true)));
+    assert_eq!(first["problems"], json!([]));
+    let dark = first["look"]["back"].clone();
+
+    // A theme, and what Tab writes, as the file says it.
+    assert!(set(0, "workbench", "color_theme", "\"Coiman Light\""));
+    assert!(set(0, "editor", "tab_size", "2"));
+    let now = load();
+    assert_eq!((&now["look"]["name"], &now["look"]["dark"]), (&json!("Coiman Light"), &json!(false)));
+    assert_ne!(now["look"]["back"], dark);
+    assert_eq!(now["user"]["editor"]["tab_size"], 2);
+    unsafe {
+        engine_do(e.0, id, command::START, false, 0);
+        engine_do(e.0, id, command::TAB, false, 0);
+    }
+    assert!(shown(&e, id, 0, 1, 100).0.starts_with("  fn a"));
+
+    // The folder's own settings count once somebody trusts it.
+    assert!(set(1, "editor", "tab_size", "8"));
+    let now = load();
+    assert_eq!((&now["values"]["editor"]["tab_size"], &now["trusted"]), (&json!(2), &json!(false)));
+    assert!(unsafe { frame::engine_trust_folder(e.0, at.as_ptr()) });
+    assert_eq!(load()["values"]["editor"]["tab_size"], 8);
+    assert!(set(2, "editor", "tab_size", "3"));
+    assert_eq!(load()["values"]["editor"]["tab_size"], 3);
+    assert!(set(2, "editor", "tab_size", "") && set(1, "editor", "tab_size", ""));
+    assert_eq!(load()["values"]["editor"]["tab_size"], 2);
+
+    // What is wrong in a file is said, and the rest counts.
+    let file = load()["user_file"].as_str().unwrap().to_owned();
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.clone() + "\n[editor.nonsense]\nx = 1\n").unwrap();
+    assert!(load()["problems"][0].as_str().unwrap().contains("nonsense"));
+    std::fs::write(&file, "[editor\n").unwrap();
+    assert_eq!(
+        (load()["problems"].as_array().unwrap().len(), load()["values"]["editor"]["tab_size"].clone()),
+        (1, json!(4))
+    );
+    std::fs::write(&file, text).unwrap();
+
+    // Themes can be looked at without a change of the settings.
+    let look = |name: &str| -> Value {
+        serde_json::from_str(&read(unsafe { frame::engine_look(e.0, c(name).as_ptr()) })).unwrap()
+    };
+    let themes = read(unsafe { frame::engine_themes(e.0) });
+    assert!(themes.lines().count() > 6 && themes.lines().any(|t| t == "Olive Console"));
+    for name in themes.lines() {
+        assert_eq!(look(name)["name"], name);
+    }
+    assert_eq!(look("")["name"], "Coiman Light");
+    assert_eq!(read(unsafe { engine_error(e.0) }), "");
+    look("No such theme");
+    assert!(read(unsafe { engine_error(e.0) }).contains("No such theme"));
+
+    // Words of the language, forms for numbers, and the side that it is read from.
+    let word = |text: &str| read(unsafe { frame::engine_word(c(text).as_ptr()) });
+    assert_eq!(word("Open File..."), "Open File...");
+    assert!(set(0, "workbench", "language", "\"pt-PT\""));
+    assert_eq!((&load()["language"], word("Open File...").as_str()), (&json!("pt-PT"), "Abrir ficheiro..."));
+    assert_eq!(word("nobody wrote this"), "nobody wrote this");
+    assert!(set(0, "workbench", "language", "\"he\""));
+    assert_eq!(load()["from_right"], true);
+    assert!(read(frame::engine_languages()).contains("pt-PT\tPortuguês (Portugal)"));
+    for key in ["language", "color_theme"] {
+        assert!(set(0, "workbench", key, if key == "language" { "\"en\"" } else { "" }));
+    }
+    load();
+}
+
+#[test]
+fn commands_have_their_names_and_are_found_by_letters() {
+    let _shared = calm();
+    let all = read(frame::engine_commands());
+    assert!(all.lines().any(|l| l == "workbench.action.files.save\tFile: Save"));
+    let id = |text: &str| read(unsafe { frame::engine_command(c(text).as_ptr()) });
+    assert_eq!((id("rustCode.openLog").as_str(), id("no.such").as_str()), ("coiman.openLog", ""));
+    let rank = |names: &str, query: &str| read(unsafe { frame::engine_rank(c(names).as_ptr(), c(query).as_ptr()) });
+    assert_eq!(rank("Go to é\nGit: Commit\nFold", "git"), "1 0 1 2");
+    // Places are bytes.
+    assert_eq!(rank("é: ab", "ab"), "0 4 5");
+    assert_eq!(rank("a\nb", "").lines().count(), 2);
+    assert_eq!(rank("a", "zz"), "");
+}
+
+#[test]
+fn files_of_a_folder_are_found() {
+    let (e, _, path) = open("files.txt", "");
+    let folder = path.parent().unwrap().join("files");
+    std::fs::create_dir_all(folder.join("src")).unwrap();
+    for (name, text) in [(".gitignore", "no.txt\n"), ("no.txt", ""), ("src/main.rs", ""), ("other.md", "")] {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    let at = c(folder.to_str().unwrap());
+    let find = |query: &str| loop {
+        let found = read(unsafe { frame::engine_files(e.0, at.as_ptr(), c(query).as_ptr(), 50, false) });
+        if let Some(rest) = found.strip_prefix("0") {
+            return rest.trim_start().to_owned();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let until = |query: &str, want: &str| {
+        (0..400).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            find(query) == want
+        })
+    };
+    assert!(until("main", &format!("src{0}main.rs\t4 5 6 7", std::path::MAIN_SEPARATOR)), "{}", find("main"));
+    assert!(until("no.t", ""));
+    assert!(until("other", "other.md\t0 1 2 3 4"));
+}
+
+#[test]
+fn line_commands_are_those_of_coiman() {
+    let (e, id, _) = open("lines.rs", "b\na\nlet x = (1);\n");
+    let run = |name: &str| unsafe { frame::engine_edit(e.0, id, c(name).as_ptr()) };
+    let text = || shown(&e, id, 0, 9, 100).0;
+    assert!(run("editor.action.moveLinesDownAction"));
+    assert!(text().starts_with("a\nb\n"));
+    assert!(run("editor.action.commentLine"));
+    assert!(text().starts_with("a\n// b\n"), "{}", text());
+    assert!(run("editor.action.deleteLines"));
+    assert!(text().starts_with("a\nlet x"));
+    assert!(run("editor.action.transformToUppercase"));
+    unsafe { engine_point(e.0, id, 1, 8, 0) };
+    assert!(run("editor.action.jumpToBracket"));
+    assert_eq!(state(&e, id).byte, 10);
+    assert!(!run("workbench.action.files.save") && !run("nonsense"));
+    assert!(!unsafe { frame::engine_edit(e.0, 99, c("editor.action.deleteLines").as_ptr()) });
+}
+
+#[test]
+fn fonts_are_found_in_the_background() {
+    let (e, _, _) = open("fonts.txt", "");
+    unsafe { frame::engine_fonts(e.0, c("no such font").as_ptr()) };
+    let mut found = String::new();
+    for _ in 0..2000 {
+        found = read(unsafe { frame::engine_fonts_found(e.0) });
+        if !found.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let found: Value = serde_json::from_str(&found).unwrap();
+    assert!(found["file"].is_null() && found["families"].is_array());
+    assert_eq!(read(unsafe { frame::engine_fonts_found(e.0) }), "");
 }

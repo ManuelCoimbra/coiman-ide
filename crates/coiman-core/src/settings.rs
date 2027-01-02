@@ -913,6 +913,11 @@ fn load_file(path: &Path, depth: usize) -> Result<Table, String> {
     Ok(result)
 }
 
+/// What a settings file says, for who shows it. None if it can't be read as TOML.
+pub fn table_of(text: &str) -> Option<Table> {
+    text.parse().ok()
+}
+
 /// Merges `over` into `base`; nested tables merge, everything else replaces.
 fn deep_merge(base: &mut Table, over: Table) {
     for (key, value) in over {
@@ -997,6 +1002,28 @@ pub fn set_value_in_text(text: &str, table: &str, key: &str, value: &str) -> Str
         }
     }
     lines.join("\n") + "\n"
+}
+
+/// Sets a value (a TOML literal), or removes it to fall back on the next layer, in the
+/// settings of `scope`. Gives the file that it changed.
+pub fn change(
+    scope: Scope,
+    root: Option<&Path>,
+    table: &str,
+    key: &str,
+    value: Option<&str>,
+) -> Result<PathBuf, String> {
+    let (path, empty) = scope.file(root).ok_or(crate::t!("No config directory available"))?;
+    let text = std::fs::read_to_string(&path).unwrap_or(empty);
+    let updated = match value {
+        Some(value) => set_value_in_text(&text, table, key, value),
+        None => remove_value_in_text(&text, table, key),
+    };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    crate::editor::safe_save::write(&path, updated).map_err(|e| crate::t!("Could not save settings: {e}", e = e))?;
+    Ok(path)
 }
 
 /// Takes `[table] key = ...` out of a settings file, keeping everything else.

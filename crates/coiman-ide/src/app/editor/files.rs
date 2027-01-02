@@ -1,7 +1,6 @@
 //! Documents and files: open/save/close, hot exit, external changes and syntax sync.
 
 use crate::app::editor::restoring::Restoring;
-use crate::buffer::Indent;
 use crate::document::Document;
 use crate::session::{self, Session};
 use crate::syntax::SyntaxWorker;
@@ -9,9 +8,9 @@ use crate::ui::explorer::ExplorerAction;
 use crate::ui::palette::InputKind;
 use crate::ui::theme;
 use crate::watcher::same_path;
+use coiman_core::editor::find;
 use coiman_core::project::file_undo::Action;
 use coiman_core::project::op_journal::{Journal, Plan};
-use coiman_core::{editor::editorconfig, editor::find};
 use coiman_core::{project::project_tree, project::recent};
 use std::path::{Path, PathBuf};
 
@@ -196,47 +195,7 @@ impl CodeApp {
     /// Applies indentation and save rules to a document: `.editorconfig` first,
     /// then how the file is already indented, then the settings.
     pub(crate) fn apply_file_rules(&self, doc: &mut Document) {
-        let editor = &self.settings.editor;
-        let config = doc.path.as_deref().map(editorconfig::lookup).unwrap_or_default();
-        let detected =
-            if editor.detect_indentation && !doc.large { editorconfig::detect_indent(&doc.text()) } else { None };
-        let use_tabs = config.use_tabs.or(detected.map(|d| d.0)).unwrap_or(!editor.insert_spaces);
-        let size = config.indent_size.or(detected.map(|d| d.1)).unwrap_or(editor.tab_size.max(1));
-        doc.buffer.indent = Indent { use_tabs, size };
-        doc.buffer.auto_close = editor.auto_close_brackets;
-        doc.buffer.indent_rules = coiman_core::editor::indent_rules::IndentRules::for_extension(&doc.extension());
-        let tags = coiman_core::editor::auto_tags::TagMode::for_extension(&doc.extension());
-        doc.buffer.auto_tags = if editor.auto_close_tags { tags } else { coiman_core::editor::auto_tags::TagMode::Off };
-        doc.buffer.auto_quotes = editor.auto_create_quotes;
-        // Languages whose doc comments are `/** ... */` with `@param` and `@return`.
-        let javadoc_like = matches!(
-            doc.extension().as_str(),
-            "c" | "h"
-                | "cpp"
-                | "hpp"
-                | "cc"
-                | "cxx"
-                | "hh"
-                | "hxx"
-                | "java"
-                | "js"
-                | "jsx"
-                | "ts"
-                | "tsx"
-                | "mjs"
-                | "cs"
-                | "php"
-                | "kt"
-                | "swift"
-                | "scala"
-                | "groovy"
-                | "dart"
-        );
-        doc.buffer.doc_comments = editor.doc_comment_templates && javadoc_like;
-        // `'` starts Rust lifetimes and is an apostrophe in prose.
-        doc.buffer.pair_single_quote = !matches!(doc.extension().as_str(), "rs" | "md" | "markdown" | "txt");
-        doc.trim_trailing_whitespace = config.trim_trailing_whitespace.unwrap_or(editor.trim_trailing_whitespace);
-        doc.insert_final_newline = config.insert_final_newline.unwrap_or(editor.insert_final_newline);
+        doc.apply_rules(&self.settings.editor);
         // Picked from the status bar: stays until the user asks to detect again.
         if let Some(indent) = self.indent_chosen.get(&doc.uid) {
             doc.buffer.indent = *indent;

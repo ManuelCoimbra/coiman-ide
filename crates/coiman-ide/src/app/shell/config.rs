@@ -386,17 +386,7 @@ impl CodeApp {
         key: &str,
         value: Option<&str>,
     ) -> Result<(), String> {
-        let file = scope.file(self.explorer.root.as_deref());
-        let (path, empty) = file.ok_or(t!("No config directory available"))?;
-        let text = std::fs::read_to_string(&path).unwrap_or(empty);
-        let updated = match value {
-            Some(value) => settings::set_value_in_text(&text, table, key, value),
-            None => settings::remove_value_in_text(&text, table, key),
-        };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        coiman_core::editor::safe_save::write(&path, updated).map_err(|e| t!("Could not save settings: {e}", e = e))?;
+        let path = settings::change(scope, self.explorer.root.as_deref(), table, key, value)?;
         // An open, unmodified tab of the file would otherwise show stale text
         // (and saving it would undo the change).
         if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(path.as_path()) && !d.is_dirty())

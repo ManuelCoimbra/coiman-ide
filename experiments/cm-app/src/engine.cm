@@ -4,6 +4,8 @@
 import std.c
 import std.gui
 import std.gui.{Color}
+import std.json
+import std.json.{Data, Json}
 import std.math.{min}
 
 @extern("C")
@@ -69,8 +71,6 @@ fn engine_free(engine: *Handle)
 @extern("C")
 fn engine_error(engine: *Handle) -> String
 @extern("C")
-fn engine_colors(out: *UInt32)
-@extern("C")
 fn engine_open(engine: *Handle, path: String) -> Int
 @extern("C")
 fn engine_close(engine: *Handle, id: Int)
@@ -129,6 +129,42 @@ fn engine_show(engine: *Handle, id: Int, first: Int, count: Int, longest: Int, o
 
 @extern("C")
 fn engine_map(engine: *Handle, id: Int, fit: Float, columns: Int, scrolled: Float, most: Float, out: *CMap)
+
+// What the frame around the texts needs.
+@extern("C")
+fn engine_keep_apart()
+@extern("C")
+fn engine_settings(engine: *Handle, folder: String) -> String
+@extern("C")
+fn engine_set(engine: *Handle, folder: String, scope: Int32, table: String, key: String, value: String) -> Bool
+@extern("C")
+fn engine_new_settings() -> String
+@extern("C")
+fn engine_trust_folder(engine: *Handle, folder: String) -> Bool
+@extern("C")
+fn engine_look(engine: *Handle, name: String) -> String
+@extern("C")
+fn engine_themes(engine: *Handle) -> String
+@extern("C")
+fn engine_word(text: String) -> String
+@extern("C")
+fn engine_languages() -> String
+@extern("C")
+fn engine_commands() -> String
+@extern("C")
+fn engine_command(id: String) -> String
+@extern("C")
+fn engine_rank(names: String, query: String) -> String
+@extern("C")
+fn engine_files(engine: *Handle, folder: String, query: String, most: Int, again: Bool) -> String
+@extern("C")
+fn engine_fonts(engine: *Handle, family: String)
+@extern("C")
+fn engine_fonts_found(engine: *Handle) -> String
+@extern("C")
+fn engine_edit(engine: *Handle, id: Int, command: String) -> Bool
+@extern("C")
+fn engine_all_problems(engine: *Handle, id: Int) -> String
 
 // What a key does in a text. The order is that of `command` in Rust.
 pub enum Command {
@@ -190,18 +226,65 @@ pub struct Shown { pub first: Int, pub rows: Row[], pub lines: String[], pub spa
 // With `more` some of them get their colors the next time.
 pub struct Map { pub first: Float, pub bars: Span[], pub more: Bool }
 
+// The colors of a theme of Coiman: of the text, and of what is around it.
 pub struct Colors {
-    pub back: Color, pub text: Color, pub side: Color, pub line: Color, pub weak: Color, pub number: Color, pub current: Color, pub selected: Color, pub found: Color,
-    pub accent: Color,
+    pub name: String, pub dark: Bool, pub back: Color, pub text: Color, pub side: Color, pub line: Color, pub weak: Color, pub number: Color, pub current: Color,
+    pub selected: Color, pub found: Color, pub accent: Color,
+    // The text beside the code, fields and buttons, and what the pointer is on.
+    pub front: Color, pub widget: Color, pub over: Color, pub status: Color, pub on_status: Color, pub tab: Color, pub tabs: Color, pub on_tab: Color, pub on_tabs: Color,
+    pub error: Color,
+}
+impl Data for Colors {}
+
+// The settings of Coiman for a folder. `values` is what counts, and `user`, `folder` and `own` are what each file says itself: that of the
+// person, that of the folder, and that of the person for the folder. An unsafe folder is not `trusted`, and then its file does not count.
+pub struct Config {
+    pub values: Json, pub user: Json, pub folder: Json, pub own: Json, pub user_file: String, pub folder_file: String, pub own_file: String, pub user_keys: String,
+    pub folder_keys: String, pub trusted: Bool, pub problems: String[], pub language: String, pub from_right: Bool, pub look: Colors,
+}
+impl Data for Config {}
+
+pub struct FontFile { pub path: String, pub index: Int }
+// The fonts for code that are installed, and the file of the one that was asked for.
+pub struct FontList { pub file: Option<FontFile>, pub families: String[] }
+
+pub struct Found { pub name: String, pub places: Int[] }
+
+// A text of the interface in its language, or as it is if nobody translated it.
+pub fn tr(text: String) -> String { engine_word(text) }
+
+// The same with values for the names in braces.
+pub fn fill(text: String, values: (String, String)[]) -> String { values.fold(tr(text), |t, v| t.replace("\{{v.0}\}", v.1)) }
+
+// The code and the name of each language.
+pub fn languages() -> (String, String)[] { pairs(engine_languages()) }
+
+// The id and the title of each command of Coiman.
+pub fn commands() -> (String, String)[] { pairs(engine_commands()) }
+
+// The id that a command has today, for one that can be an old one. It is empty if Coiman knows none.
+pub fn command_id(id: String) -> String { engine_command(id) }
+
+fn pairs(text: String) -> (String, String)[] {
+    text.lines().map(|l| {
+        let parts = l.split("\t")
+        (parts[0], parts.get(1).unwrap_or(""))
+    })
 }
 
-pub fn colors() -> Colors {
-    let all: *UInt32 = c.alloc(10)
-    engine_colors(all)
-    let v = all.read(10)
-    c.free(all)
-    Colors { back: v[0], text: v[1], side: v[2], line: v[3], weak: v[4], number: v[5], current: v[6], selected: v[7], found: v[8], accent: v[9] }
+// Which of the names fit to what somebody typed, the best first: the number of each, and the bytes of the letters that fit.
+pub fn rank(names: String[], query: String) -> (Int, Int[])[] {
+    engine_rank(names.join("\n"), query).lines().map(|l| {
+        let numbers = l.split(" ").map(|n| n.to_int().unwrap_or(0))
+        (numbers[0], numbers.slice(1, len(numbers)))
+    })
 }
+
+// What a new file of settings says.
+pub fn new_settings() -> String { engine_new_settings() }
+
+// For tests: the settings are in a temporary folder from now on.
+pub fn keep_apart() { engine_keep_apart() }
 
 pub struct Engine { handle: *Handle }
 
@@ -225,6 +308,39 @@ impl Engine {
 
     // Takes the syntax trees that are ready, and says whether there were any.
     pub fn poll(self) -> Bool { engine_poll(self.handle) }
+
+    // Reads the settings for a folder, and uses their theme and language.
+    pub fn settings(self, folder: String) -> Result<Config, String> { json.read(engine_settings(self.handle, folder)) }
+
+    // Writes a setting for the person (0), the folder (1), or the person in this folder (2). `value` is as TOML has it; without one the
+    // setting is taken out.
+    pub fn set(self, folder: String, scope: Int, table: String, key: String, value: String = "") -> Result<Void, String> {
+        if engine_set(self.handle, folder, Int32(scope), table, key, value) { Ok() } else { Err(self.error()) }
+    }
+
+    pub fn trust(self, folder: String) -> Result<Void, String> { if engine_trust_folder(self.handle, folder) { Ok() } else { Err(self.error()) } }
+
+    // Shows a theme without keeping it, or that of the settings.
+    pub fn look(self, name: String = "") -> Result<Colors, String> { json.read(engine_look(self.handle, name)) }
+    pub fn themes(self) -> String[] { engine_themes(self.handle).lines() }
+
+    // The files of a folder that fit, with the bytes that do, and whether there can be more yet. The window is woken then.
+    pub fn files(self, folder: String, query: String, most: Int = 200, again: Bool = false) -> (Found[], Bool) {
+        let all = engine_files(self.handle, folder, query, most, again).lines()
+        if all.is_empty() { return ([], false) }
+        (all.slice(1, len(all)).map(|l| {
+            let parts = l.split("\t")
+            Found { name: parts[0], places: parts.get(1).unwrap_or("").split(" ").filter_map(|n| n.to_int()) }
+        }), all[0] == "1")
+    }
+
+    // Looks for the fonts of the system in a thread. `fonts_found` has them once, and the window is woken then.
+    pub fn find_fonts(self, family: String) { engine_fonts(self.handle, family) }
+    pub fn fonts_found(self) -> Option<FontList> {
+        let Ok(all) = json.parse(engine_fonts_found(self.handle)) else { return None }
+        let file = all.get("file").and_then(|f| f.as_list()).map(|f| FontFile { path: f[0].as_text().unwrap_or(""), index: f[1].as_int().unwrap_or(0) })
+        Some(FontList { file, families: all.get("families").and_then(|f| f.as_list()).unwrap_or([]).filter_map(|f| f.as_text()) })
+    }
 
     // What went wrong inside since the last time. It is empty if nothing did.
     pub fn error(self) -> String { engine_error(self.handle) }
@@ -297,6 +413,20 @@ impl Text {
         if all.is_empty() { return [] }
         all.split("\u{1}").map(|p| Problem { worry: worry(p.slice(0, 1).to_int().unwrap_or(1)), text: p.slice(1, len(p)) })
     }
+
+    // All problems of the text, with the line and the byte of each.
+    pub fn all_problems(self) -> (Int, Int, Problem)[] {
+        let all = engine_all_problems(self.engine, self.id)
+        if all.is_empty() { return [] }
+        all.split("\u{1}").map(|p| {
+            let parts = p.split("\t")
+            let number = |i: Int| parts[i].to_int().unwrap_or(0)
+            (number(0), number(1), Problem { worry: worry(number(2)), text: parts.slice(3, len(parts)).join("\t") })
+        })
+    }
+
+    // Changes lines or what is selected, as the command with this id does in Coiman. Says whether there is such a one.
+    pub fn edit(self, command: String) -> Bool { engine_edit(self.engine, self.id, command) }
 
     // Puts the cursor at the next problem. Says whether there is any.
     pub fn next_problem(self, forward: Bool = true) -> Bool { engine_next_problem(self.engine, self.id, forward) }

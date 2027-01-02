@@ -27,5 +27,5 @@ let page = |var ui: Ui| {
     app.show(var ui)
     if once { ui.quit() }
 }
-if let Err(why) = gui.run("CM editor with a Rust engine", page, width: 1100, height: 720, theme: app.theme()) { print(why) }
+if let Err(why) = gui.run("CM editor with a Rust engine", page, width: 1100, height: 720, theme: app.theme(), zoom: app.window_zoom) { print(why) }
 engine.free()

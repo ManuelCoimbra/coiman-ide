@@ -1,0 +1,114 @@
+// The page for the keys: which command has which, and how to give it others.
+
+import std.gui.{Ui}
+import std.math.{max, min}
+import std.window.{Role}
+import commands.{Order}
+import engine.{Colors, fill, tr}
+import keys.{Change, Keys, Stroke, format_keys, is_modifier, parse_keys, stroke}
+
+pub enum Wish { Change(String, Change), File, Close }
+
+pub struct KeysPage {
+    filter: String,
+    // The command that gets other keys, and what was typed for it until now.
+    takes: Option<(Order, Stroke[])>,
+    hold: Bool,
+    pub start: Bool,
+}
+
+pub fn new_keys_page() -> KeysPage { KeysPage { filter: "", takes: None, hold: false, start: false } }
+
+impl KeysPage {
+    // Keys are for the page now, and not for what they usually do.
+    pub fn listens(self) -> Bool { self.takes.is_some() }
+
+    pub fn show(var self, var ui: Ui, keys: Keys, orders: Order[], colors: Colors) -> Option<Wish> {
+        var out: Option<Wish> = None
+        ui.wrapped(|var ui| {
+            ui.enabled(self.takes.is_none(), |var ui| {
+                let field = ui.edit(var self.filter, hint: tr("Search commands or keys"), width: min(320.0, ui.available().w))
+                if self.start { ui.focus(field) }
+                self.start = false
+            })
+            if ui.button(tr("Edit as File")).clicked { out = Some(Wish.File) }
+            if ui.button(tr("Close")).clicked { out = Some(Wish.Close) }
+        })
+        if let Some((order, strokes)) = self.takes { if let Some(wish) = self.take(var ui, keys, orders, colors, order, strokes) { out = Some(wish) } }
+        ui.space(4.0)
+        let wanted = self.filter.trim().to_lower()
+        let found = orders.filter(|o| wanted.is_empty() || o.title.to_lower().contains(wanted) || keys.text(o.id).to_lower().contains(wanted))
+        if found.is_empty() { ui.weak(tr("No matching results")) }
+        ui.rows("commands", len(found), ui.theme.row + 2.0, |var ui, i| {
+            let order = found[i]
+            let text = keys.text(order.id)
+            // What is at the other side first, and the names get the rest.
+            ui.horizontal(|var ui| {
+                ui.from_right(|var ui| {
+                    if row_button(var ui, tr("Reset"), order.title) { out = Some(Wish.Change(order.id, Change.Reset)) }
+                    ui.enabled(!text.is_empty(), |var ui| { if row_button(var ui, tr("Remove"), order.title) { out = Some(Wish.Change(order.id, Change.Remove)) } })
+                    if row_button(var ui, tr("Change"), order.title) {
+                        let none: Stroke[] = []
+                        (self.takes, self.hold) = (Some((order, none)), true)
+                    }
+                    let shown = ui.code(if text.is_empty() { "—" } else { text })
+                    // All keys start below each other.
+                    ui.space(max(150.0 - shown.rect.w, 0.0))
+                    ui.from_left(|var ui| {
+                        ui.label(order.title, cut: true)
+                    })
+                })
+            })
+        })
+        out
+    }
+
+    // Takes the next keys, and says who has them already.
+    fn take(var self, var ui: Ui, keys: Keys, orders: Order[], colors: Colors, order: Order, old: Stroke[]) -> Option<Wish> {
+        var out: Option<Wish> = None
+        var strokes = old
+        ui.framed(|var ui| {
+            ui.strong(fill("New keys for \"\{name\}\"", [("name", order.title)]))
+            ui.label(tr("Press the keys, one stroke or two for a chord. Esc cancels."))
+            let r = ui.area(min(ui.available().w, 420.0), ui.theme.row + 8.0)
+            if self.hold { ui.focus(r) }
+            self.hold = false
+            let typed = ui.typed(r, tab: true)
+            for e in typed.events {
+                let Key(name, m) = e else { continue }
+                if name == "Escape" {
+                    self.takes = None
+                    return
+                }
+                if !is_modifier(name) && len(strokes) < 2 { strokes.push(stroke(name, ctrl: m.command || m.ctrl, shift: m.shift, alt: m.alt)) }
+            }
+            self.takes = Some((order, strokes))
+            ui.paint_rect(r.rect, colors.back, 4.0, border: if typed.focused { colors.accent } else { colors.line })
+            let text = format_keys(strokes)
+            ui.describe(r, Role.Edit, tr("Keyboard Shortcuts"), value: text)
+            ui.paint_text(r.rect.x + 8.0, r.rect.y + (r.rect.h - ui.measure("0", code: true).1) / 2.0, text, color: colors.front, code: true)
+            let others = keys.using(strokes).filter(|c| c != order.id).filter_map(|c| orders.find(|o| o.id == c)).map(|o| o.title)
+            if !strokes.is_empty() && !others.is_empty() { ui.label(fill("Also used by: \{others\}", [("others", others.join(", "))]), color: colors.error) }
+            // What is written has to be the same keys again when it is read.
+            let good = parse_keys(format_keys(strokes, mac: false)).map(|k| format_keys(k) == text).unwrap_or(false)
+            if !strokes.is_empty() && !good { ui.label(tr("These keys can't be saved."), color: colors.error) }
+            ui.horizontal(|var ui| {
+                ui.enabled(good, |var ui| {
+                    if ui.button(tr("Save")).clicked {
+                        out = Some(Wish.Change(order.id, Change.Set(format_keys(strokes, mac: false))))
+                        self.takes = None
+                    }
+                })
+                if ui.button(tr("Cancel")).clicked { self.takes = None }
+            })
+        }, fill: colors.side, border: colors.line)
+        out
+    }
+}
+
+// Somebody who listens hears what it is for too. In a list it would be told as one of its rows.
+fn row_button(var ui: Ui, text: String, title: String) -> Bool {
+    let r = ui.button(text, small: true)
+    for (i, p) in ui.parts.indexed() { if p.id == r.id { (ui.parts[i].role, ui.parts[i].name) = (Role.Button, "{text}: {title}") } }
+    r.clicked
+}

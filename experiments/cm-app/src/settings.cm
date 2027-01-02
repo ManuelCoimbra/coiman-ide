@@ -1,0 +1,188 @@
+// The page for the settings, in the files and with the words of Coiman. It has those that do something here. The others stay in the files.
+
+import std.gui.{Response, Ui}
+import std.gui
+import std.json.{Json}
+import std.math.{min}
+import engine.{Config, languages, tr}
+
+enum Kind {
+    Toggle
+    // From, to, how many digits behind the point, and how much one point of dragging is.
+    Number(Float, Float, Int, Float)
+    Choice((String, String)[])
+    Language
+    Font
+    Theme
+}
+
+struct Setting { table: String, key: String, title: String, help: String, kind: Kind }
+
+fn setting(table: String, key: String, title: String, help: String, kind: Kind) -> Setting { Setting { table, key, title, help, kind } }
+
+fn sections() -> (String, Setting[])[] {
+    [
+        ("Editor", [
+            setting("editor", "font_family", "Font", "Fixed-width fonts installed on this device.", Kind.Font),
+            setting("editor", "font_size", "Font size", "Size of the code.", Kind.Number(6.0, 72.0, 1, 0.1)),
+            setting("editor", "tab_size", "Tab size", "Columns per indent level, and how wide tabs display.", Kind.Number(1.0, 16.0, 0, 0.1)),
+            setting("editor", "insert_spaces", "Indent with spaces", "Otherwise with tabs.", Kind.Toggle),
+            setting("editor", "detect_indentation", "Detect indentation", "Follow how each file is already indented.", Kind.Toggle),
+            setting("editor", "word_wrap", "Word wrap", "Wrap long lines at the window's edge.", Kind.Toggle),
+            setting("editor", "auto_close_brackets", "Auto-close brackets", "Type brackets and quotes in pairs.", Kind.Toggle),
+            setting("editor", "minimap", "Minimap", "A small picture of the whole file in place of the scrollbar. Click or drag it to move.", Kind.Toggle),
+            setting("editor", "trim_trailing_whitespace", "Trim trailing whitespace", "When saving.", Kind.Toggle),
+            setting("editor", "insert_final_newline", "Insert final newline", "When saving.", Kind.Toggle),
+        ]),
+        ("Look", [
+            setting("workbench", "language", "Language", "The language of menus, buttons and messages. Text not translated yet shows in English.", Kind.Language),
+            setting("workbench", "interface_direction", "Direction", "Right to left puts the side bar, rails and panels on the other side, as Arabic and Hebrew read. Automatic follows the language.",
+                Kind.Choice([("auto", "Automatic"), ("left_to_right", "Left to right"), ("right_to_left", "Right to left")])),
+            setting("workbench", "color_theme", "Color theme", "The colors of the whole window and the code.", Kind.Theme),
+            setting("workbench", "ui_font_size", "Interface font size", "Menus, side bar, tabs and status bar.", Kind.Number(8.0, 32.0, 1, 0.1)),
+            setting("workbench", "zoom", "Zoom", "Scale of the whole window. 1.25 is 125%.", Kind.Number(0.5, 3.0, 2, 0.01)),
+        ]),
+    ]
+}
+
+// What somebody wants from the page.
+pub enum Wish {
+    // The file that it is for, the table and the key, and the value as TOML has it. Without one it is taken out.
+    Set(Int, String, String, String)
+    PickTheme
+    Keys
+    // Open the file of the person (0), of the folder (1), or of the person for the folder (2).
+    File(Int)
+    Close
+}
+
+pub struct SettingsPage {
+    filter: String,
+    // Whose settings are changed.
+    scope: Int,
+    // A number that is being dragged or typed, which is written once that is done.
+    number: Option<(String, Float)>,
+    pub start: Bool,
+}
+
+pub fn new_settings_page() -> SettingsPage { SettingsPage { filter: "", scope: 0, number: None, start: false } }
+
+// A text as TOML has it.
+fn quoted(text: String) -> String { "\"{text.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
+
+impl SettingsPage {
+    // `families` are the fonts for code, or none while they are looked for.
+    pub fn show(var self, var ui: Ui, config: Config, families: Option<String[]>) -> Option<Wish> {
+        var out: Option<Wish> = None
+        if !config.trusted && self.scope == 1 { self.scope = 0 }
+        ui.wrapped(|var ui| {
+            let field = ui.edit(var self.filter, hint: tr("Search settings"), width: min(260.0, ui.available().w))
+            if self.start { ui.focus(field) }
+            self.start = false
+            for (i, (name, help)) in [("User", ""), ("This folder", "Kept in the folder, for everyone who has it"), ("This folder, only me", "Kept with your settings on this computer, over the folder's")].indexed() {
+                ui.enabled(i != 1 || config.trusted, |var ui| {
+                    let r = ui.button(tr(name), chosen: self.scope == i)
+                    if r.clicked { self.scope = i }
+                    if !help.is_empty() { ui.tooltip(r, tr(if config.trusted || i != 1 { help } else { "Open a trusted folder to change its settings" })) }
+                })
+            }
+            if ui.button(tr("Keyboard Shortcuts")).clicked { out = Some(Wish.Keys) }
+            if ui.button(tr("Edit as File")).clicked { out = Some(Wish.File(self.scope)) }
+            if ui.button(tr("Close")).clicked { out = Some(Wish.Close) }
+        })
+        ui.space(4.0)
+        let wanted = self.filter.trim().to_lower()
+        let own = [config.user, config.folder, config.own][self.scope]
+        ui.scroll("settings", |var ui| {
+            for (title, rows) in sections() {
+                let fitting = rows.filter(|r| wanted.is_empty() || [r.key, r.title, r.help, tr(r.title), tr(r.help)].any(|t| t.to_lower().contains(wanted)))
+                if fitting.is_empty() { continue }
+                ui.heading(tr(title))
+                for r in fitting {
+                    let value = config.values.get(r.table).and_then(|t| t.get(r.key)).unwrap_or(Json.Null)
+                    let changed = own.get(r.table).and_then(|t| t.get(r.key)).is_some()
+                    let narrow = ui.available().w < 460.0
+                    ui.named(r.key, |var ui| {
+                        ui.columns(if narrow { 1 } else { 2 }, |var ui, i| {
+                            if i == 0 {
+                                ui.strong(tr(r.title))
+                                ui.small(tr(r.help))
+                            }
+                            if i == 1 || narrow {
+                                ui.horizontal(|var ui| {
+                                    if let Some(now) = self.control(var ui, r, value, families) {
+                                        out = Some(if let Theme = r.kind { Wish.PickTheme } else { Wish.Set(self.scope, r.table, r.key, now) })
+                                    }
+                                    if changed && ui.button(tr("Reset"), small: true).clicked { out = Some(Wish.Set(self.scope, r.table, r.key, "")) }
+                                })
+                            }
+                        })
+                        ui.space(6.0)
+                    })
+                }
+                ui.space(8.0)
+            }
+        })
+        out
+    }
+
+    // What changes a setting. Gives the new value as TOML has it.
+    fn control(var self, var ui: Ui, r: Setting, value: Json, families: Option<String[]>) -> Option<String> {
+        match r.kind {
+            Toggle => {
+                let was = value.as_bool().unwrap_or(false)
+                var on = was
+                let hit = ui.toggle("", var on)
+                named(var ui, hit, tr(r.title))
+                if on != was { return Some("{on}") }
+            }
+            Number(low, high, digits, speed) => {
+                let kept = value.as_float().unwrap_or(low)
+                var now = if let Some((key, n)) = self.number && key == r.key { n } else { kept }
+                let hit = ui.number(var now, speed: speed, low: low, high: high, digits: digits)
+                named(var ui, hit, tr(r.title))
+                if hit.changed { self.number = Some((r.key, now)) }
+                // Not at each step, as that would write the file again and again.
+                if let Some((key, n)) = self.number && key == r.key && !hit.dragged {
+                    self.number = None
+                    let text = gui.fixed(n, digits)
+                    return Some(text)
+                }
+            }
+            Choice(options) => return self.pick(var ui, r, value, options.map(|o| (o.0, tr(o.1))))
+            Language => {
+                var options = [("system", tr("Same as the system")), ("en", "English")]
+                options.extend(languages())
+                return self.pick(var ui, r, value, options)
+            }
+            Font => {
+                var options = [("", tr("Built-in"))]
+                let now = value.as_text().unwrap_or("")
+                let all = families.unwrap_or([])
+                options.extend(all.map(|f| (f, f)))
+                if !now.is_empty() && !all.contains(now) { options.push((now, now)) }
+                let chosen = self.pick(var ui, r, value, options)
+                if families.is_none() { ui.weak(tr("Looking for fonts…")) }
+                return chosen
+            }
+            Theme => {
+                let now = value.as_text().unwrap_or("")
+                let hit = ui.button(if now.trim().is_empty() { "Follow system (light or dark)" } else { now })
+                if hit.clicked { return Some("") }
+            }
+        }
+        None
+    }
+
+    fn pick(self, var ui: Ui, r: Setting, value: Json, options: (String, String)[]) -> Option<String> {
+        let now = value.as_text().unwrap_or("")
+        var at = options.position(|o| o.0 == now).unwrap_or(0)
+        if ui.choose(tr(r.title), var at, options.map(|o| o.1), width: 200.0) { return Some(quoted(options[at].0)) }
+        None
+    }
+}
+
+// A name for somebody who listens, as the title is not just before the control.
+fn named(var ui: Ui, r: Response, name: String) {
+    for (i, p) in ui.parts.indexed() { if p.id == r.id { ui.parts[i].name = name } }
+}

@@ -2,22 +2,80 @@
 
 import std.dialog
 import std.env
-import std.gui.{Response, Theme, Ui, dark_theme, rect}
-import std.math.{max}
+import std.files
+import std.font
+import std.font.{Family}
+import std.gui
+import std.gui.{Response, Theme, Ui, dark_theme, light_theme, mix, rect}
+import std.json.{Data}
+import std.math.{clamp, max, min, round}
 import std.path
+import std.time
 import std.window.{Role}
-import engine.{Colors, Command, Engine, Fold, Text, colors}
+import commands.{Order, orders}
+import engine.{Click, Colors, Command, Config, Engine, Fold, Problem, Text, fill, new_settings, tr}
+import keys.{Change, Keys, load_keys}
+import palette.{Chosen, Palette, new_palette}
+import settings.{SettingsPage, new_settings_page}
+import shortcuts.{KeysPage, new_keys_page}
+import suggest.{worry_color}
 import view.{Looks, View, fold, new_view}
 
 struct Tab { path: String, text: Text, view: View }
 
+// What is shown where the text is otherwise.
+enum Page { Text, Settings, Keys }
+
+// The part that the keyboard has to go to.
+enum Part { None, List, Problems }
+
+// The settings of Coiman that count here. It has more, and files can have any.
+struct EditorPart { font_family: String = "", font_size: Float = 14.0, word_wrap: Bool = false, minimap: Bool = false }
+impl Data for EditorPart {}
+struct WindowPart { ui_font_size: Float = 13.0, zoom: Float = 1.25, color_theme: String = "" }
+impl Data for WindowPart {}
+struct Values { editor: EditorPart, workbench: WindowPart }
+impl Data for Values {}
+
+// A problem in the list, and the tab that it is in.
+struct Issue { tab: Int, line: Int, byte: Int, problem: Problem }
+
+const ZOOMS = (0.5, 3.0)
+const SIZES = (6.0, 72.0)
+// How long a size has to stay before it is written into the settings, in nanoseconds.
+const CALM = 500000000
+const SECOND = 1000000000
+
 pub struct App {
     pub engine: Engine,
+    config: Config,
+    values: Values,
     colors: Colors,
+    keys: Keys,
+    orders: Order[],
+    // The window has to get the theme and the rest of the settings.
+    fresh: Bool,
+    // The times of the files with settings and keys, and when somebody looked at them last.
+    stamp: String,
+    looked: Int,
+    // The fonts for code, once somebody needed to know them, and whether they are looked for.
+    families: Option<String[]>,
+    looks_for_fonts: Bool,
     folder: String,
     files: String[],
     tabs: Tab[],
     shown: Int,
+    // The files of tabs that were closed, the last one at the end.
+    closed: String[],
+    page: Page,
+    settings: SettingsPage,
+    shortcuts: KeysPage,
+    palette: Palette,
+    // Whether the files are at the side, and the problems below.
+    pub side_open: Bool,
+    pub problems_open: Bool,
+    issues: Issue[],
+    counted_issues: String,
     pub status: String,
     finding: Bool,
     start_find: Bool,
@@ -27,15 +85,21 @@ pub struct App {
     pub wraps: Bool,
     // Whether the map is beside the text.
     pub map: Bool,
-    // How much larger the letters of the text are than usual.
+    // How much larger the letters of the text are than in the settings, and how much larger all is than usual.
     pub zoom: Float,
+    pub window_zoom: Float,
+    // What these were the last time, and since when, to write them once they stay.
+    sizes: (Float, Float),
+    sized: Option<Int>,
     // The tab that somebody wants to close although it is not saved.
     closing: Option<Int>,
     leaving: Bool,
     // Whether the list of files is open where there is no room for it beside the text.
     listing: Bool,
-    // The keyboard has to go to the list of files.
-    to_list: Bool,
+    to: Part,
+    // Where the keyboard was the last time.
+    in_list: Bool,
+    in_problems: Bool,
     // What a screen reader said last of these, to say it only when it is another.
     said: String,
     counted: String,
@@ -53,30 +117,172 @@ fn files_in(folder: String, before: String, depth: Int) -> String[] {
 }
 
 pub fn new_app(engine: Engine, folder: String) -> App {
-    App {
-        engine, colors: colors(), folder, files: files_in(folder, "", 0), tabs: [], shown: 0, status: "", finding: false, start_find: false, query: "", regex: false, wraps: false, map: false, zoom: 1.0, closing: None,
-        leaving: false, listing: true, to_list: false, said: "", counted: "",
+    let config = engine.settings(folder).unwrap()
+    let values = Values.from_json(config.values).unwrap()
+    var app = App {
+        engine, config, values, colors: config.look, keys: load_keys([config.user_keys, config.folder_keys]), orders: orders(), fresh: true, stamp: "", looked: 0, families: None,
+        looks_for_fonts: false, folder, files: files_in(folder, "", 0), tabs: [], shown: 0, closed: [], page: Page.Text, settings: new_settings_page(),
+        shortcuts: new_keys_page(), palette: new_palette(), side_open: true, problems_open: false, issues: [], counted_issues: "", status: "", finding: false, start_find: false,
+        query: "", regex: false, wraps: values.editor.word_wrap, map: values.editor.minimap, zoom: 1.0, window_zoom: values.workbench.zoom, sizes: (1.0, values.workbench.zoom),
+        sized: None, closing: None, leaving: false, listing: true, to: Part.None, in_list: false, in_problems: false, said: "", counted: "",
     }
+    app.stamp = app.stamps()
+    app.tell_problems()
+    if !values.editor.font_family.is_empty() { app.find_fonts() }
+    app
 }
 
 impl App {
-    // The look of Coiman's theme, for the parts of the library too.
+    // The look of Coiman's theme, for the parts of the library too, in the sizes of the settings.
     pub fn theme(self) -> Theme {
-        var t = dark_theme()
-        (t.text, t.weak, t.line, t.accent) = (self.colors.text, self.colors.weak, self.colors.line, self.colors.accent)
+        let c = self.colors
+        var t = if c.dark { dark_theme() } else { light_theme() }
+        // Fingers need more room, which is why rows are taller on a phone.
+        let row = t.row / t.text_size
+        (t.back, t.panel, t.window, t.field) = (c.side, c.side, c.side, c.back)
+        (t.text, t.strong, t.weak, t.line, t.accent, t.link, t.chosen) = (c.front, c.front, c.weak, c.line, c.accent, c.accent, c.selected)
+        // Some themes have buttons in the color of what is behind them, as Coiman gives them an edge.
+        let button = if is_near(c.widget, c.back) || is_near(c.widget, c.side) { mix(c.side, c.front, 0.1) } else { c.widget }
+        (t.button, t.button_over, t.button_down) = (button, mix(button, c.front, 0.1), mix(button, c.back, 0.5))
+        t.on_accent = if brightness(c.accent) > 150 { gui.rgb(0, 0, 0) } else { gui.rgb(255, 255, 255) }
+        t.text_size = clamp(self.values.workbench.ui_font_size, 8.0, 32.0)
+        (t.small_size, t.heading_size, t.row) = (round(t.text_size * 0.8), round(t.text_size * 1.4), round(t.text_size * row))
+        t.code_size = clamp(self.values.editor.font_size, SIZES.0, SIZES.1)
         t
     }
 
+    // ---- settings ----
+
+    // Reads the settings and keys again. What somebody changed only for now, as with Alt+Z, stays unless its setting is another one.
+    fn reload(var self) {
+        match self.engine.settings(self.folder).and_then(|c| Values.from_json(c.values).map(|v| (c, v))) {
+            Ok((config, now)) => {
+                let (old, size) = (self.values, self.values.editor.font_size * self.zoom)
+                (self.config, self.values, self.colors, self.orders) = (config, now, config.look, orders())
+                self.keys = load_keys([config.user_keys, config.folder_keys])
+                if now.editor.word_wrap != old.editor.word_wrap { self.wraps = now.editor.word_wrap }
+                if now.editor.minimap != old.editor.minimap { self.map = now.editor.minimap }
+                self.zoom = if now.editor.font_size != old.editor.font_size { 1.0 } else { size / now.editor.font_size }
+                if now.workbench.zoom != old.workbench.zoom { self.window_zoom = now.workbench.zoom }
+                self.sizes = (self.zoom, self.window_zoom)
+                self.sized = None
+                if now.editor.font_family != old.editor.font_family { self.find_fonts() }
+                self.fresh = true
+                self.tell_problems()
+            }
+            Err(why) => self.status = why
+        }
+        self.stamp = self.stamps()
+    }
+
+    fn tell_problems(var self) {
+        var all = self.config.problems
+        all.extend(self.keys.problems)
+        if !all.is_empty() { self.status = all.join("; ") }
+    }
+
+    // When the files were written. It is another text once one of them is.
+    fn stamps(self) -> String {
+        let c = self.config
+        [c.user_file, c.folder_file, c.own_file, c.user_keys, c.folder_keys].map(|f| files.info(f).map(|i| "{i.modified} {i.size}").unwrap_or("-")).join(",")
+    }
+
+    // The files with the settings and with the keys of the person.
+    pub fn config_files(self) -> (String, String) { (self.config.user_file, self.config.user_keys) }
+
+    fn find_fonts(var self) {
+        self.engine.find_fonts(self.values.editor.font_family)
+        self.looks_for_fonts = true
+    }
+
+    fn set(var self, scope: Int, table: String, key: String, value: String) {
+        let done = self.engine.set(self.folder, scope, table, key, value)
+        self.reload()
+        if let Err(why) = done { self.status = why }
+    }
+
+    // Gives the window what the settings say, when they are others.
+    fn apply(var self, var ui: Ui) {
+        if self.looks_for_fonts && let Some(found) = self.engine.fonts_found() {
+            (self.families, self.looks_for_fonts) = (Some(found.families), false)
+            let usual = font.system_fonts(Family.Code)
+            if let Some(f) = found.file {
+                // Those of the system after it, for letters that it has not.
+                var all = [(f.path, f.index)]
+                all.extend(usual)
+                ui.use_fonts(Family.Code, all)
+            } else {
+                ui.use_fonts(Family.Code, usual)
+                let name = self.values.editor.font_family
+                if !name.is_empty() { self.status = "editor.font_family: {name}?" }
+            }
+            ui.again()
+        }
+        if time.ticks() - self.looked > SECOND {
+            self.looked = time.ticks()
+            if self.stamps() != self.stamp { self.reload() }
+        }
+        if self.fresh {
+            self.fresh = false
+            (ui.theme, ui.zoom, ui.right_to_left) = (self.theme(), self.window_zoom, self.config.from_right)
+            (ui.edit_menu, ui.close_name) = ([tr("Cut"), tr("Copy"), tr("Paste"), tr("Select All")], tr("Close"))
+            ui.again()
+        }
+    }
+
+    fn zoom_window(var self, var ui: Ui, zoom: Float) {
+        self.window_zoom = clamp(zoom, ZOOMS.0, ZOOMS.1)
+        ui.zoom = self.window_zoom
+        ui.again()
+    }
+
+    fn zoom_code(var self, size: Float) { self.zoom = clamp(size, SIZES.0, SIZES.1) / self.values.editor.font_size }
+
+    // Keeps the sizes once they stay for a moment, in steps that are good to read in the file.
+    fn keep_sizes(var self, var ui: Ui) {
+        if (self.zoom, self.window_zoom) != self.sizes { (self.sizes, self.sized) = ((self.zoom, self.window_zoom), Some(time.ticks())) }
+        let Some(since) = self.sized else { return }
+        let left = CALM - (time.ticks() - since)
+        if left > 0 {
+            ui.again(Float(left) / 1.0e9 + 0.001)
+            return
+        }
+        self.sized = None
+        let size = round(self.values.editor.font_size * self.zoom * 2.0) / 2.0
+        let all = round(self.window_zoom * 20.0) / 20.0
+        for (table, key, old, now, digits) in [("editor", "font_size", self.values.editor.font_size, size, 1), ("workbench", "zoom", self.values.workbench.zoom, all, 2)] {
+            if now != old && let Err(why) = self.engine.set(self.folder, 0, table, key, gui.fixed(now, digits)) { self.status = why }
+        }
+        self.reload()
+    }
+
+    fn open_config(var self, file: String, contents: String) {
+        if !file_exists(file) {
+            let _ = create_dir(folder_of(file))
+            if let Err(why) = write_file(file, contents) {
+                self.status = fill("Could not create \{path\}: \{e\}", [("path", file), ("e", why)])
+                return
+            }
+        }
+        self.open(file)
+    }
+
+    fn open_settings_file(var self, scope: Int) {
+        self.open_config([self.config.user_file, self.config.folder_file, self.config.own_file][scope], if scope == 0 { new_settings() } else { "" })
+    }
+
+    // ---- files ----
+
     pub fn open(var self, file: String) {
         if let Some(i) = self.tabs.position(|t| t.path == file && !file.is_empty()) {
-            (self.shown, self.listing) = (i, false)
+            (self.shown, self.listing, self.page) = (i, false, Page.Text)
             return
         }
         match self.engine.open(file) {
             Ok(text) => {
                 self.tabs.push(Tab { path: file, text, view: new_view() })
                 self.shown = len(self.tabs) - 1
-                self.listing = false
+                (self.listing, self.page) = (false, Page.Text)
                 self.status = ""
             }
             Err(why) => self.status = why
@@ -90,67 +296,221 @@ impl App {
 
     fn name_of(self, i: Int) -> String { if self.tabs[i].path.is_empty() { "untitled" } else { path.name(self.tabs[i].path) } }
 
-    fn save(var self) {
-        let Some(tab) = self.tabs.get(self.shown) else { return }
+    // Saves a tab, `as_new` under another name. Says whether it did, as somebody can think otherwise when asked for the name.
+    fn save(var self, i: Int, as_new: Bool = false) -> Bool {
+        let Some(tab) = self.tabs.get(i) else { return false }
         var file = ""
-        if tab.path.is_empty() && env.os() == "android" {
+        if (as_new || tab.path.is_empty()) && env.os() == "android" {
             // There is no dialog for files, and an app has its own folder.
             var n = 1
             while file_exists(path.join(self.folder, "untitled {n}.txt")) { n += 1 }
             file = path.join(self.folder, "untitled {n}.txt")
             self.files.push(path.name(file))
-        } else if tab.path.is_empty() {
-            match dialog.save("Save", self.folder, "untitled.txt") {
+        } else if as_new || tab.path.is_empty() {
+            let (start, name) = if tab.path.is_empty() { (self.folder, "untitled.txt") } else { (folder_of(tab.path), path.name(tab.path)) }
+            match dialog.save(tr("Save As..."), start, name) {
                 Ok(Some(chosen)) => file = chosen
-                Ok(None) => return
+                Ok(None) => return false
                 Err(why) => {
                     self.status = why
-                    return
+                    return false
                 }
             }
         }
         match tab.text.save(file) {
             Ok(_) => {
-                if !file.is_empty() { self.tabs[self.shown].path = file }
+                if !file.is_empty() {
+                    self.tabs[i].path = file
+                    let _ = self.engine.files(self.folder, "", again: true)
+                }
                 self.status = "Saved"
+                // It can be a file with settings.
+                self.looked = 0
+                true
             }
-            Err(why) => self.status = why
+            Err(why) => {
+                self.status = why
+                false
+            }
         }
     }
 
+    fn save_all(var self) -> Bool {
+        for i in 0..len(self.tabs) { if self.tabs[i].text.state().changed && !self.save(i) { return false } }
+        true
+    }
+
     fn close(var self, i: Int) {
+        if !self.tabs[i].path.is_empty() { self.closed.push(self.tabs[i].path) }
         self.tabs[i].text.close()
         self.tabs.remove(i)
         if self.shown > i || self.shown >= len(self.tabs) { self.shown = max(self.shown - 1, 0) }
     }
 
     fn ask_file(var self) {
-        match dialog.open_several("Open files", self.folder) {
+        match dialog.open_several(tr("Open File..."), self.folder) {
             Ok(files) => for f in files { self.open(f) }
             Err(why) => self.status = why
         }
     }
 
-    fn shortcuts(var self, var ui: Ui) {
-        if ui.shortcut("Ctrl+O") { self.ask_file() }
-        if ui.shortcut("Ctrl+N") { self.open("") }
-        if ui.shortcut("Ctrl+S") { self.save() }
-        if ui.shortcut("Ctrl+W") && !self.tabs.is_empty() { self.closing = Some(self.shown) }
-        if ui.shortcut("Ctrl+F") { (self.finding, self.start_find) = (true, true) }
-        if ui.shortcut("Alt+Z") { self.wraps = !self.wraps }
-        // Tab belongs to the text, so this is how the keyboard gets out of it, and back.
-        if ui.shortcut("F6") {
-            if self.tabs.is_empty() || self.tabs[self.shown].view.focused {
-                (self.to_list, self.listing) = (true, true)
-            } else {
-                self.tabs[self.shown].view.enter = true
-                self.listing = false
+    // ---- commands ----
+
+    fn step_tab(var self, by: Int) {
+        if self.tabs.is_empty() { return }
+        (self.shown, self.page) = ((self.shown + by + len(self.tabs)) % len(self.tabs), Page.Text)
+        self.tabs[self.shown].view.enter = true
+    }
+
+    // Gives the keyboard to the text. Fingers do not want the one on the screen for that.
+    fn to_text(var self, ui: Ui) {
+        self.page = Page.Text
+        if !self.tabs.is_empty() && !ui.is_touch() { self.tabs[self.shown].view.enter = true }
+    }
+
+    // From the text to the files, to the problems, and back to the text.
+    fn next_part(var self) {
+        let in_text = !self.tabs.is_empty() && self.tabs[self.shown].view.focused
+        if in_text || self.tabs.is_empty() && !self.in_list {
+            (self.to, self.listing, self.side_open) = (Part.List, true, true)
+        } else if self.in_list && self.problems_open && !self.issues.is_empty() {
+            self.to = Part.Problems
+        } else if !self.tabs.is_empty() {
+            self.tabs[self.shown].view.enter = true
+            (self.listing, self.page) = (false, Page.Text)
+        }
+    }
+
+    fn open_page(var self, page: Page) {
+        self.page = page
+        self.listing = false
+        (self.settings.start, self.shortcuts.start) = (true, true)
+        if self.families.is_none() && !self.looks_for_fonts { self.find_fonts() }
+    }
+
+    fn run(var self, var ui: Ui, id: String) {
+        match id {
+            "workbench.action.showCommands" => self.palette.find(">")
+            "workbench.action.quickOpen" => self.palette.find("")
+            "workbench.action.gotoLine" => self.palette.find(":")
+            "workbench.action.files.newUntitledFile" => {
+                self.open("")
+                self.to_text(ui)
+            }
+            "workbench.action.files.openFile" => self.ask_file()
+            "workbench.action.files.save" => { let _ = self.save(self.shown) }
+            "workbench.action.files.saveAs" => { let _ = self.save(self.shown, as_new: true) }
+            "workbench.action.files.saveAll" => { let _ = self.save_all() }
+            "workbench.action.closeActiveEditor" => match self.page {
+                Text => if !self.tabs.is_empty() { self.closing = Some(self.shown) }
+                _ => self.to_text(ui)
+            }
+            "workbench.action.reopenClosedEditor" => if !self.closed.is_empty() {
+                let file = self.closed.pop()
+                self.open(file)
+                self.to_text(ui)
+            }
+            "workbench.action.nextEditor" => self.step_tab(1)
+            "workbench.action.previousEditor" => self.step_tab(-1)
+            "workbench.action.toggleSidebarVisibility" => (self.side_open, self.listing) = (!self.side_open, !self.listing)
+            "workbench.view.explorer" => (self.side_open, self.listing, self.to) = (true, true, Part.List)
+            "workbench.actions.view.problems" => self.problems_open = !self.problems_open
+            "workbench.action.focusNextPart" => self.next_part()
+            "actions.find" => if !self.tabs.is_empty() { (self.finding, self.start_find, self.page) = (true, true, Page.Text) }
+            "editor.action.nextMatchFindAction" => self.go(ui, true)
+            "editor.action.previousMatchFindAction" => self.go(ui, false)
+            "editor.action.marker.nextInFiles" => self.go_to_problem(ui, true)
+            "editor.action.marker.prevInFiles" => self.go_to_problem(ui, false)
+            "workbench.action.zoomIn" => self.zoom_window(var ui, self.window_zoom + 0.1)
+            "workbench.action.zoomOut" => self.zoom_window(var ui, self.window_zoom - 0.1)
+            "workbench.action.zoomReset" => self.zoom_window(var ui, 1.25)
+            "editor.action.fontZoomIn" => self.zoom_code(self.values.editor.font_size * self.zoom + 1.0)
+            "editor.action.fontZoomOut" => self.zoom_code(self.values.editor.font_size * self.zoom - 1.0)
+            "editor.action.fontZoomReset" => self.zoom_code(14.0)
+            "editor.action.toggleWordWrap" => self.wraps = !self.wraps
+            "editor.action.toggleMinimap" => self.set(0, "editor", "minimap", "{!self.map}")
+            "workbench.action.openSettings" => self.open_page(Page.Settings)
+            "workbench.action.openSettingsFile" => self.open_settings_file(0)
+            "workbench.action.openWorkspaceSettings" => self.open_settings_file(1)
+            "coiman.openOwnFolderSettings" => self.open_settings_file(2)
+            "workbench.action.openGlobalKeybindings" => self.open_page(Page.Keys)
+            "workbench.action.openGlobalKeybindingsFile" => self.open_config(self.config.user_keys, self.keys.new_file())
+            "workbench.action.selectTheme" => self.palette.pick_theme(self.engine.themes(), self.colors.name)
+            "workbench.action.quit" => if self.tabs.any(|t| t.text.state().changed) { self.leaving = true } else { ui.quit() }
+            _ => self.edit(ui, id)
+        }
+    }
+
+    // What changes the text or the cursors.
+    fn edit(var self, ui: Ui, id: String) {
+        let Some(text) = self.text() else { return }
+        let folds: Option<Fold> = match id {
+            "editor.fold" => Some(Fold.Fold)
+            "editor.unfold" => Some(Fold.Unfold)
+            "editor.toggleFold" => Some(Fold.Toggle)
+            "editor.foldAll" => Some(Fold.All)
+            "editor.unfoldAll" => Some(Fold.None)
+            _ => None
+        }
+        if let Some(what) = folds {
+            fold(ui, text, what)
+            return
+        }
+        match id {
+            "editor.action.triggerSuggest" => text.suggest()
+            "editor.action.addSelectionToNextFindMatch" => text.act(Command.NextSame)
+            "editor.action.insertCursorAbove" => text.act(Command.CursorAbove)
+            "editor.action.insertCursorBelow" => text.act(Command.CursorBelow)
+            _ => if !text.edit(id) {
+                // Somebody gave a key to something that only Coiman has.
+                self.status = "{id}: only in Coiman for now"
             }
         }
-        if ui.shortcut("F3") { self.go(ui, true) }
-        if ui.shortcut("Shift+F3") { self.go(ui, false) }
-        if ui.shortcut("F8") { self.go_to_problem(ui, true) }
-        if ui.shortcut("Shift+F8") { self.go_to_problem(ui, false) }
+    }
+
+    // Takes the keys that are for commands. Says whether what was typed is for nobody else.
+    fn take_keys(var self, var ui: Ui) -> Bool {
+        if self.palette.open || self.closing.is_some() || self.leaving || self.shortcuts.listens() { return false }
+        let here = if let Text = self.page { !self.tabs.is_empty() && self.tabs[self.shown].view.focused } else { false }
+        if let Some(id) = self.keys.typed(var ui, here, self.in_list) {
+            self.run(var ui, id)
+            return true
+        }
+        // A second key that is for nothing is typed as usual, as in Coiman.
+        self.keys.chord.is_some()
+    }
+
+    fn take_choice(var self, var ui: Ui, chosen: Chosen) {
+        match chosen {
+            See(name) => {
+                self.use_look(name)
+                return
+            }
+            Take(what) => match what {
+                Order(id) => {
+                    self.to_text(ui)
+                    self.run(var ui, id)
+                    return
+                }
+                File(file) => self.open(file)
+                Line(n) => if let Some(text) = self.text() {
+                    text.click(clamp(n - 1, 0, text.state().lines - 1), 0, Click.Put)
+                    self.tabs[self.shown].view.reveal = true
+                }
+                Theme(name) => self.set(0, "workbench", "color_theme", "\"{name}\"")
+                Nothing => {}
+            }
+            // What was only shown goes.
+            Away => if self.palette.is_for_themes() { self.use_look("") }
+        }
+        if let Text = self.page { self.to_text(ui) }
+    }
+
+    fn use_look(var self, name: String) {
+        match self.engine.look(name) {
+            Ok(colors) => (self.colors, self.fresh) = (colors, true)
+            Err(why) => self.status = why
+        }
     }
 
     fn go(var self, ui: Ui, forward: Bool) {
@@ -167,60 +527,116 @@ impl App {
         self.tabs[self.shown].view.go_to_problem(ui, text, forward)
     }
 
+    fn item(var self, var ui: Ui, title: String, id: String, chosen: Bool = false) { if ui.button(tr(title), chosen: chosen, shortcut: self.keys.text(id)).clicked { self.run(var ui, id) } }
+
+    fn menus(var self, var ui: Ui, narrow: Bool) {
+        ui.menu(tr("File"), |var ui| {
+            self.item(var ui, "New Text File", "workbench.action.files.newUntitledFile")
+            self.item(var ui, "Open File...", "workbench.action.files.openFile")
+            ui.separator()
+            self.item(var ui, "Save", "workbench.action.files.save")
+            self.item(var ui, "Save As...", "workbench.action.files.saveAs")
+            self.item(var ui, "Save All", "workbench.action.files.saveAll")
+            ui.separator()
+            self.item(var ui, "Settings", "workbench.action.openSettings")
+            self.item(var ui, "Keyboard Shortcuts", "workbench.action.openGlobalKeybindings")
+            self.item(var ui, "Color Theme", "workbench.action.selectTheme")
+            ui.separator()
+            self.item(var ui, "Close Editor", "workbench.action.closeActiveEditor")
+            self.item(var ui, "Reopen Closed Editor", "workbench.action.reopenClosedEditor")
+            self.item(var ui, "Exit", "workbench.action.quit")
+        })
+        if narrow && ui.button(tr("Files"), chosen: self.listing).clicked { self.listing = !self.listing }
+        ui.menu(tr("Edit"), |var ui| {
+            let Some(text) = self.text() else { return }
+            if ui.button(tr("Undo"), shortcut: "Ctrl+Z").clicked { text.act(Command.Undo) }
+            if ui.button(tr("Redo"), shortcut: "Ctrl+Y").clicked { text.act(Command.Redo) }
+            ui.separator()
+            self.item(var ui, "Find", "actions.find")
+            self.item(var ui, "Toggle Line Comment", "editor.action.commentLine")
+            self.item(var ui, "Add Next Occurrence", "editor.action.addSelectionToNextFindMatch")
+            self.item(var ui, "Select All Occurrences", "editor.action.selectHighlights")
+            ui.separator()
+            if ui.button(tr("Trigger Suggest"), shortcut: self.keys.text("editor.action.triggerSuggest")).clicked {
+                text.suggest()
+                self.tabs[self.shown].view.enter = true
+            }
+            self.item(var ui, "Next Problem", "editor.action.marker.nextInFiles")
+            self.item(var ui, "Previous Problem", "editor.action.marker.prevInFiles")
+        })
+        ui.menu(tr("View"), |var ui| {
+            self.item(var ui, "Command Palette...", "workbench.action.showCommands")
+            self.item(var ui, "Go to File...", "workbench.action.quickOpen")
+            self.item(var ui, "Go to Line...", "workbench.action.gotoLine")
+            ui.separator()
+            self.item(var ui, "Toggle Side Bar", "workbench.action.toggleSidebarVisibility")
+            self.item(var ui, "Problems", "workbench.actions.view.problems", chosen: self.problems_open)
+            self.item(var ui, "Word Wrap", "editor.action.toggleWordWrap", chosen: self.wraps)
+            self.item(var ui, "Minimap", "editor.action.toggleMinimap", chosen: self.map)
+            ui.separator()
+            for (name, id) in [
+                ("Zoom In", "workbench.action.zoomIn"), ("Zoom Out", "workbench.action.zoomOut"), ("Reset Zoom", "workbench.action.zoomReset"), ("Zoom Code In", "editor.action.fontZoomIn"),
+                ("Zoom Code Out", "editor.action.fontZoomOut"),
+            ] { self.item(var ui, name, id) }
+            if self.tabs.is_empty() { return }
+            ui.separator()
+            for (name, id) in [("Fold", "editor.fold"), ("Unfold", "editor.unfold"), ("Fold All", "editor.foldAll"), ("Unfold All", "editor.unfoldAll")] { self.item(var ui, name, id) }
+        })
+    }
+
     pub fn show(var self, var ui: Ui) {
         self.engine.poll()
+        self.apply(var ui)
         for file in ui.dropped() { self.open(file) }
-        self.shortcuts(var ui)
+        if self.page_closes(var ui) { self.to_text(ui) }
+        let taken = self.take_keys(var ui)
         let narrow = ui.available().w < 620.0
-        ui.menu_bar(|var ui| {
-            ui.menu("File", |var ui| {
-                if ui.button("New", shortcut: "Ctrl+N").clicked { self.open("") }
-                if ui.button("Open…", shortcut: "Ctrl+O").clicked { self.ask_file() }
-                if ui.button("Save", shortcut: "Ctrl+S").clicked { self.save() }
-            })
-            if narrow && ui.button("Files", chosen: self.listing).clicked { self.listing = !self.listing }
-            ui.menu("Edit", |var ui| {
-                let Some(text) = self.text() else { return }
-                if ui.button("Undo", shortcut: "Ctrl+Z").clicked { text.act(Command.Undo) }
-                if ui.button("Redo", shortcut: "Ctrl+Y").clicked { text.act(Command.Redo) }
-                if ui.button("Find", shortcut: "Ctrl+F").clicked { (self.finding, self.start_find) = (true, true) }
-                if ui.button("Suggest", shortcut: "Ctrl+Space").clicked {
-                    text.suggest()
-                    self.tabs[self.shown].view.enter = true
-                }
-                if ui.button("Next problem", shortcut: "F8").clicked { self.go_to_problem(ui, true) }
-                if ui.button("Problem before", shortcut: "Shift+F8").clicked { self.go_to_problem(ui, false) }
-            })
-            ui.menu("View", |var ui| {
-                if ui.button("Wrap long lines", chosen: self.wraps, shortcut: "Alt+Z").clicked { self.wraps = !self.wraps }
-                if ui.button("Map", chosen: self.map).clicked { self.map = !self.map }
-                let Some(text) = self.text() else { return }
-                for (name, keys, what) in [
-                    ("Fold", "Ctrl+Shift+[", Fold.Fold), ("Unfold", "Ctrl+Shift+]", Fold.Unfold), ("Fold all", "Ctrl+K Ctrl+0", Fold.All), ("Unfold all", "Ctrl+K Ctrl+J", Fold.None),
-                ] { if ui.button(name, shortcut: keys).clicked { fold(ui, text, what) } }
-            })
-        })
-        ui.panel_bottom("status", |var ui| self.status_line(var ui), margin: 3.0)
-        if !narrow { ui.panel_left("files", |var ui| self.side(var ui), size: 230.0) }
+        ui.menu_bar(|var ui| self.menus(var ui, narrow))
+        self.in_line(var ui)
+        (self.in_list, self.in_problems) = (false, false)
+        if !narrow && self.side_open { ui.panel_left("files", |var ui| self.side(var ui), size: 230.0) }
+        if self.problems_open { ui.panel_bottom("problems", |var ui| self.problems(var ui), size: 150.0, resizable: true) }
         ui.panel_center(|var ui| {
             if narrow && self.listing {
                 let room = ui.available()
                 ui.in_rect(rect(room.x + 8.0, room.y + 8.0, room.w - 16.0, room.h - 8.0), |var ui| self.side(var ui))
                 return
             }
+            if !self.tabs.is_empty() { self.tab_row(var ui) }
+            match self.page {
+                Text => {}
+                _ => {
+                    let room = ui.available()
+                    ui.in_rect(room.shrink_by(min(room.w * 0.03, 18.0), 10.0), |var ui| self.pages(var ui))
+                    return
+                }
+            }
             if self.tabs.is_empty() {
                 ui.space(80.0)
-                ui.centered(|var ui| { ui.weak("Choose a file at the left, or drop one here") })
+                ui.centered(|var ui| { ui.weak(tr("No file is open.")) })
                 return
             }
-            self.tab_row(var ui)
+            // A chord can end with a letter, which is not for the field.
+            let query = self.query
             if self.finding { self.find_row(var ui) }
-            ui.named("text {self.shown} {self.tabs[self.shown].path}", |var ui| {
+            if taken { self.query = query }
+            self.tabs[self.shown].view.deaf = taken
+            let room = ui.available()
+            let pinch = ui.pinch()
+            // Code is read from the left in all languages. `in_rect` asks the window for it, and not what is around.
+            let turned = ui.right_to_left
+            ui.right_to_left = false
+            ui.named("text {self.shown} {self.tabs[self.shown].path}", |var ui| ui.from_left(|var ui| {
                 let text = self.tabs[self.shown].text
                 self.tabs[self.shown].view.show(var ui, text, Looks { colors: self.colors, name: self.name_of(self.shown), wraps: self.wraps, map: self.map }, var self.zoom)
-            })
+            }))
+            ui.right_to_left = turned
+            // Elsewhere Ctrl and the wheel, or two fingers, are for the whole window.
+            if pinch != 1.0 && let Some((x, y)) = ui.pointer() && !room.contains(x, y) { self.zoom_window(var ui, self.window_zoom * pinch) }
         }, margin: 0.0, fill: self.colors.back)
+        if let Some(chosen) = self.palette.show(var ui, self.engine, self.folder, self.orders, self.keys, self.colors) { self.take_choice(var ui, chosen) }
         self.questions(var ui)
+        self.keep_sizes(var ui)
         let why = self.engine.error()
         if !why.is_empty() { self.status = why }
         if self.status != self.said {
@@ -229,23 +645,121 @@ impl App {
         }
     }
 
+    // The line at the bottom, in its own colors.
+    fn in_line(var self, var ui: Ui) {
+        let old = ui.theme
+        let c = self.colors
+        (ui.theme.panel, ui.theme.text, ui.theme.weak, ui.theme.link) = (c.status, c.on_status, c.on_status, c.on_status)
+        (ui.theme.button, ui.theme.button_over, ui.theme.button_down) = (mix(c.status, c.on_status, 0.2), mix(c.status, c.on_status, 0.3), mix(c.status, c.on_status, 0.1))
+        ui.panel_bottom("status", |var ui| self.status_line(var ui), margin: 3.0)
+        ui.theme = old
+    }
+
+    // Whether somebody wants to leave the settings or the keys with Escape.
+    fn page_closes(self, var ui: Ui) -> Bool {
+        if let Text = self.page { return false }
+        !self.palette.open && !self.shortcuts.listens() && !ui.has_menu() && !ui.is_typing() && ui.shortcut("Escape")
+    }
+
+    fn pages(var self, var ui: Ui) {
+        if let Settings = self.page {
+            match self.settings.show(var ui, self.config, self.families) {
+                Some(Set(scope, table, key, value)) => self.set(scope, table, key, value)
+                Some(PickTheme) => self.run(var ui, "workbench.action.selectTheme")
+                Some(Keys) => self.open_page(Page.Keys)
+                Some(File(scope)) => self.open_settings_file(scope)
+                Some(Close) => self.to_text(ui)
+                None => {}
+            }
+            return
+        }
+        match self.shortcuts.show(var ui, self.keys, self.orders, self.colors) {
+            Some(Change(id, what)) => self.change_keys(id, what)
+            Some(File) => self.open_config(self.config.user_keys, self.keys.new_file())
+            Some(Close) => self.to_text(ui)
+            None => {}
+        }
+    }
+
+    fn change_keys(var self, id: String, what: Change) {
+        let file = self.config.user_keys
+        let now = self.keys.changed(read_file(file).unwrap_or(self.keys.new_file()), id, what)
+        let _ = create_dir(folder_of(file))
+        var why = ""
+        match now {
+            Ok(text) => if let Err(w) = write_file(file, text) { why = w }
+            Err(w) => why = w
+        }
+        self.reload()
+        if !why.is_empty() { self.status = fill("Could not save keybindings: \{e\}", [("e", why)]) }
+    }
+
+    // All problems of the texts that are open. They are asked for again when there can be others.
+    fn problems(var self, var ui: Ui) {
+        let now = self.tabs.map(|t| "{t.path} {t.text.state().version} {t.text.help().errors} {t.text.help().warnings}").join("\n")
+        if now != self.counted_issues {
+            self.counted_issues = now
+            self.issues = []
+            for (i, t) in self.tabs.indexed() { self.issues.extend(t.text.all_problems().map(|p| Issue { tab: i, line: p.0, byte: p.1, problem: p.2 })) }
+        }
+        ui.strong(tr("Problems"))
+        if self.issues.is_empty() {
+            ui.weak(tr("No problems have been detected"))
+            return
+        }
+        var first: Option<Response> = None
+        ui.rows("issues", len(self.issues), ui.theme.row, |var ui, i| {
+            let issue = self.issues[i]
+            let text = "{self.name_of(issue.tab)}:{issue.line + 1}  {issue.problem.text.lines().join(" ")}"
+            let row = ui.button(ui.shortened(text, ui.available().w - ui.theme.pad_x * 2.0 - ui.theme.bar), color: worry_color(issue.problem.worry), frame: false)
+            ui.describe(row, Role.ListItem, text)
+            if first.is_none() { first = Some(row) }
+            if row.focused { self.in_problems = true }
+            if row.clicked {
+                (self.shown, self.page) = (issue.tab, Page.Text)
+                self.tabs[issue.tab].text.click(issue.line, issue.byte, Click.Put)
+                self.tabs[issue.tab].view.reveal = true
+                self.to_text(ui)
+            }
+        })
+        if let Problems = self.to && let Some(row) = first {
+            ui.focus(row)
+            self.to = Part.None
+        }
+    }
+
     fn side(var self, var ui: Ui) {
-        ui.strong(if self.folder == "." { "Files" } else { path.name(self.folder) })
+        ui.strong(if self.folder == "." { tr("Files") } else { path.name(self.folder) })
         var first: Option<Response> = None
         var current: Option<Response> = None
+        // Where the file is that the keyboard goes to. Its row is only there once it is in sight.
+        let wanted = if let List = self.to && !self.tabs.is_empty() { self.files.position(|f| path.join(self.folder, f) == self.tabs[self.shown].path) } else { None }
+        var moved = false
         ui.rows("list", len(self.files), ui.theme.row, |var ui, i| ui.stretched(|var ui| {
             let full = path.join(self.folder, self.files[i])
             let here = !self.tabs.is_empty() && self.tabs[self.shown].path == full
             let file = ui.selectable(here, self.files[i])
-            if first.is_none() { first = Some(file) }
+            if first.is_none() {
+                first = Some(file)
+                if let Some(k) = wanted {
+                    let r = file.rect
+                    ui.scroll_to(rect(r.x, r.y + Float(k - i) * (ui.theme.row + ui.theme.gap_y), r.w, r.h))
+                    moved = true
+                }
+            }
             if here { current = Some(file) }
+            if file.focused { self.in_list = true }
             if file.clicked {
                 self.open(full)
                 if self.text().is_some() && self.tabs[self.shown].path == full { ui.say("{self.name_of(self.shown)} is open") }
             }
         }))
-        if self.to_list && let Some(file) = current.or(first) { ui.focus(file) }
-        self.to_list = false
+        if let List = self.to {
+            if let Some(file) = if moved { current } else { first } {
+                ui.focus(file)
+                self.to = Part.None
+            }
+        }
     }
 
     fn tab_row(var self, var ui: Ui) {
@@ -255,7 +769,7 @@ impl App {
                 let tab = ui.selectable(i == self.shown, self.name_of(i) + if changed { " •" } else { "" })
                 ui.describe(tab, Role.Tab, self.name_of(i) + if changed { ", not saved" } else { "" }, chosen: Some(i == self.shown), place: i + 1, count: len(self.tabs))
                 ui.tooltip(tab, self.tabs[i].path)
-                if tab.clicked { self.shown = i }
+                if tab.clicked { (self.shown, self.page) = (i, Page.Text) }
                 if tab.middle_clicked { self.closing = Some(i) }
             }
         }))
@@ -264,16 +778,16 @@ impl App {
     fn find_row(var self, var ui: Ui) {
         let Some(text) = self.text() else { return }
         ui.horizontal(|var ui| {
-            let field = ui.edit(var self.query, hint: "Find")
+            let field = ui.edit(var self.query, hint: tr("Find"))
             if self.start_find { ui.focus(field) }
             self.start_find = false
-            ui.checkbox("Regular expression", var self.regex)
+            ui.checkbox(tr("Use Regular Expression"), var self.regex)
             let found = text.find(self.query, regex: self.regex)
             let enter = (field.focused || field.lost_focus) && ui.key("Enter")
-            if ui.button("Before").clicked { self.go(ui, false) }
-            if ui.button("Next").clicked || enter { self.go(ui, true) }
+            if ui.button(tr("Previous")).clicked { self.go(ui, false) }
+            if ui.button(tr("Next")).clicked || enter { self.go(ui, true) }
             if enter { ui.focus(field) }
-            if ui.button("Close").clicked || field.focused && ui.key("Escape") {
+            if ui.button(tr("Close")).clicked || field.focused && ui.key("Escape") {
                 self.finding = false
                 self.tabs[self.shown].view.enter = true
                 let _ = text.find("")
@@ -281,7 +795,7 @@ impl App {
             var result = ""
             match found {
                 Ok(count) => if !self.query.is_empty() {
-                    result = if count == 0 { "Nothing found" } else { "{count} found" }
+                    result = if count == 0 { tr("No results") } else { "{count} found" }
                     ui.weak(result)
                 }
                 Err(why) => {
@@ -302,10 +816,9 @@ impl App {
             let Some(text) = self.text() else { return }
             let s = text.state()
             ui.from_right(|var ui| {
-                ui.small("{s.lines} lines")
-                ui.small("Line {s.line + 1}, column {s.column + 1}")
+                let chosen = if s.selected > 0 { fill(" (\{n\} selected)", [("n", "{s.selected}")]) } else { "" }
+                ui.small(fill("Ln \{line\}, Col \{col\}\{sel\}", [("line", "{s.line + 1}"), ("col", "{s.column + 1}"), ("sel", chosen)]))
                 if s.cursors > 1 { ui.small("{s.cursors} cursors") }
-                if s.selected > 0 { ui.small("{s.selected} selected") }
                 let h = text.help()
                 if h.errors + h.warnings > 0 {
                     let all = [(h.errors, "error"), (h.warnings, "warning")].filter(|c| c.0 > 0).map(|c| if c.0 == 1 { "1 {c.1}" } else { "{c.0} {c.1}s" })
@@ -314,15 +827,16 @@ impl App {
                         self.tabs[self.shown].view.enter = true
                     }
                 }
-                match h.server {
-                    Untrusted => {
-                        let trust = ui.button("Trust this project")
-                        ui.tooltip(trust, "Its language server finds errors and has suggestions, and for that it runs code of the project: {text.about_server()}")
-                        if trust.clicked { text.trust() }
+                let waits = if let Untrusted = h.server { true } else { !self.config.trusted && self.config.folder.as_object().map(|f| !f.is_empty()).unwrap_or(false) }
+                if waits {
+                    let trust = ui.button(tr("Trust Folder"))
+                    ui.tooltip(trust, fill("Restricted Mode: do you trust the authors of \"\{name\}\"? Trusting lets its settings, language servers, Git, builds, run configurations and debugging run, and they can run code on your computer. Until then you can read and edit its files.", [("name", path.name(self.folder))]))
+                    if trust.clicked {
+                        if let Err(why) = self.engine.trust(self.folder) { self.status = why }
+                        text.trust()
+                        self.reload()
                     }
-                    None => {}
-                    _ => ui.label(text.about_server(), color: ui.theme.weak, size: ui.theme.small_size, cut: true)
-                }
+                } else if let None = h.server {} else { ui.label(text.about_server(), color: ui.theme.weak, size: ui.theme.small_size, cut: true) }
             })
         })
     }
@@ -333,10 +847,16 @@ impl App {
             self.leaving = true
         }
         if self.leaving {
-            ui.modal("Leave without saving?", |var ui| ui.horizontal(|var ui| {
-                if ui.button("Leave").clicked { ui.quit() }
-                if ui.button("Stay").clicked { self.leaving = false }
-            }))
+            let n = self.tabs.filter(|t| t.text.state().changed).len()
+            match ask(var ui, fill("Do you want to save the changes to \{n\} file(s) before exiting?", [("n", "{n}")])) {
+                Some(Save) => {
+                    self.leaving = false
+                    if self.save_all() { ui.quit() }
+                }
+                Some(Drop) => ui.quit()
+                Some(Stay) => self.leaving = false
+                None => {}
+            }
         }
         let Some(i) = self.closing else { return }
         if !self.tabs[i].text.state().changed {
@@ -344,12 +864,40 @@ impl App {
             self.closing = None
             return
         }
-        ui.modal("Close {self.name_of(i)} without saving?", |var ui| ui.horizontal(|var ui| {
-            if ui.button("Close").clicked {
-                self.close(i)
-                self.closing = None
-            }
-            if ui.button("Keep").clicked { self.closing = None }
-        }))
+        let Some(answer) = ask(var ui, fill("Do you want to save the changes you made to \{title\}?", [("title", self.name_of(i))])) else { return }
+        self.closing = None
+        match answer {
+            Save => if self.save(i) { self.close(i) }
+            Drop => self.close(i)
+            Stay => {}
+        }
     }
 }
+
+enum Answer { Save, Drop, Stay }
+
+// What to do with changes that are not saved.
+fn ask(var ui: Ui, question: String) -> Option<Answer> {
+    var out: Option<Answer> = None
+    if ui.shortcut("Escape") { return Some(Answer.Stay) }
+    ui.modal(tr("Unsaved Changes"), |var ui| {
+        ui.label(question)
+        ui.weak(tr("Your changes will be lost if you don't save them."))
+        ui.space(4.0)
+        ui.wrapped(|var ui| {
+            if ui.button(tr("Save")).clicked { out = Some(Answer.Save) }
+            if ui.button(tr("Don't Save")).clicked { out = Some(Answer.Drop) }
+            if ui.button(tr("Cancel")).clicked { out = Some(Answer.Stay) }
+        })
+    })
+    out
+}
+
+fn folder_of(file: String) -> String { path.parent(file).unwrap_or(".") }
+
+fn part_of(color: gui.Color, shift: Int) -> Int { Int(color) >> shift & 255 }
+
+// How bright a color is for the eye, up to 255.
+fn brightness(color: gui.Color) -> Int { (part_of(color, 0) * 299 + part_of(color, 8) * 587 + part_of(color, 16) * 114) / 1000 }
+
+fn is_near(a: gui.Color, b: gui.Color) -> Bool { [0, 8, 16].all(|s| part_of(a, s) - part_of(b, s) < 10 && part_of(b, s) - part_of(a, s) < 10) }

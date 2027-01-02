@@ -53,10 +53,6 @@ pub fn after(text: Text, typed: String) {
 
 // Whether a key was for the list.
 pub fn take_key(text: Text, name: String, m: Modifiers) -> Bool {
-    if name == "Space" && m.ctrl {
-        text.suggest()
-        return true
-    }
     if m.command || m.alt || m.shift || m.ctrl { return false }
     let h = text.help()
     if h.count == 0 { return false }

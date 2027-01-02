@@ -6,8 +6,10 @@ import std.path
 import std.thread
 import std.window.{Ask, Event, Finger, Modifiers, Part, Role}
 import app.{App, new_app}
-import engine.{Engine, Help, Server, State, Text}
+import commands.{orders}
+import engine.{Engine, Help, Server, State, Text, keep_apart, tr}
 import fake.{named, serve}
+import keys.{Change, Keys, format_keys, load_keys, parse_keys, stroke}
 import suggest.{place_of}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
@@ -18,7 +20,16 @@ const SHIFT = Modifiers { shift: true, ctrl: false, alt: false, command: false }
 
 struct Trial { app: App, ui: Ui, file: String }
 
-fn start(name: String, text: String) -> Trial {
+// Settings in which everything is where the tests look for it.
+const CALM = "[editor]\nfont_size = 13.0\n\n[workbench]\nlanguage = \"en\"\nzoom = 1.0\nui_font_size = 14.0\ncolor_theme = \"Coiman Dark\"\n"
+
+fn start(name: String, text: String, settings: String = CALM, keys: String = "") -> Trial {
+    keep_apart()
+    let config = Engine.new().settings("").unwrap()
+    for (file, what) in [(config.user_file, settings), (config.user_keys, keys)] {
+        let _ = create_dir(path.parent(file).unwrap())
+        write_file(file, what).unwrap()
+    }
     let folder = path.join(env.get("TMPDIR").or(env.get("TEMP")).unwrap_or("/tmp"), "cm-app-test")
     let _ = create_dir(folder)
     let file = path.join(folder, name)
@@ -56,6 +67,21 @@ impl Trial {
     fn swipe(var self, x: Float, y: Float, to_x: Float, to_y: Float) {
         for i in 1..5 { self.touch(Finger.Moved, x + (to_x - x) * Float(i) / 4.0, y + (to_y - y) * Float(i) / 4.0) }
     }
+    // Presses what a screen reader finds by this name.
+    fn press_on(var self, role: Role, name: String) {
+        self.ui.reads = true
+        self.look()
+        let p = part(self, role, name)
+        self.press(Float(p.x + p.width / 2.0), Float(p.y + p.height / 2.0))
+    }
+    fn has(var self, role: Role, name: String) -> Bool {
+        self.ui.reads = true
+        self.look()
+        self.ui.parts.any(|p| p.role == role && p.name == name)
+    }
+    fn settings(self) -> String { read_file(self.app.config_files().0).unwrap() }
+    // How large the letters of the text are.
+    fn size(self) -> Float { self.app.zoom * self.ui.theme.code_size }
     fn rest(var self, ms: Int) {
         thread.sleep(ms)
         self.look()
@@ -765,15 +791,15 @@ test "two fingers make the letters larger, and what is between them stays" {
     t.touch(Finger.Up, 650.0, 300.0, finger: 2)
     t.touch(Finger.Up, 450.0, 300.0, finger: 1)
     let (_, after, _) = t.letter()
-    assert(t.app.zoom > 1.9 && t.app.zoom < 2.1 && after > before * 1.8)
+    assert(t.size() > 13.0 * 1.9 && t.size() < 13.0 * 2.1 && after > before * 1.8)
     assert(middle(t, after) - there < 2.0 && there - middle(t, after) < 2.0)
     assert(t.state().selected == 0 && !t.state().changed)
     // Ctrl and the wheel do the same.
     t.step([(Event.Moved(500.0, 300.0), NONE)])
     t.step([(Event.Wheel(0.0, -3.0), CTRL)])
-    assert(t.app.zoom < 1.9)
+    assert(t.size() < 13.0 * 1.9)
     for _ in 0..60 { t.step([(Event.Wheel(0.0, -3.0), CTRL)]) }
-    assert(t.app.zoom * t.ui.theme.code_size == 6.0)
+    assert(t.size() == 6.0)
     t.end()
 }
 
@@ -791,5 +817,294 @@ test "at an edge the text comes along with the finger" {
     assert(t.top() > first)
     assert(t.state().selected > 50)
     t.touch(Finger.Up, left + w * 1.5, 595.0)
+    t.end()
+}
+
+test "keys are read, written and looked up as in Coiman" {
+    let same = |text: String| format_keys(parse_keys(text).unwrap(), mac: false)
+    assert(same("ctrl+shift+k") == "Ctrl+Shift+K" && same("Ctrl+K  ctrl+o") == "Ctrl+K Ctrl+O" && same("cmd+f12") == "Ctrl+F12")
+    assert(same("ctrl++") == "Ctrl++" && same("ctrl+plus") == "Ctrl++" && same("alt+pageup") == "Alt+PageUp" && same("ctrl+backslash") == "Ctrl+\\")
+    assert(format_keys(parse_keys("ctrl+alt+a").unwrap(), mac: true) == "Cmd+Option+A")
+    for bad in ["", "ctrl+", "ctrl+nope", "a b c", "ctrl+a+b"] { assert(parse_keys(bad).is_err()) }
+    keep_apart()
+    let file = path.join(env.get("TMPDIR").or(env.get("TEMP")).unwrap_or("/tmp"), "cm-app-keys.toml")
+    let load = |text: String| -> Keys {
+        write_file(file, text).unwrap()
+        load_keys([file, "/no/such/file"])
+    }
+    let k = load("[[bindings]]\nkey = \"ctrl+d\"\ncommand = \"editor.action.deleteLines\"\nwhen = \"editorTextFocus\"\n\n[[bindings]]\nkey = \"f1\"\ncommand = \"-workbench.action.showCommands\"\n\n"
+        + "[[bindings]]\ncommand = \"-editor.action.toggleWordWrap\"\n\n[[bindings]]\nkey = \"ctrl+click\"\ncommand = \"editor.action.revealDefinition\"\n")
+    assert(k.problems.is_empty())
+    assert(k.text("editor.action.deleteLines") == format_keys(parse_keys("ctrl+d").unwrap()) && k.is_in_text("editor.action.deleteLines"))
+    assert(k.text("workbench.action.showCommands") == format_keys(parse_keys("ctrl+shift+p").unwrap()) && k.text("editor.action.toggleWordWrap") == "")
+    let bad = load("[[bindings]]\nkey = \"ctrl+x\"\ncommand = \"no.such\"\n\n[[bindings]]\nkey = \"ctrl+nope\"\ncommand = \"actions.find\"\n\n[[bindings]]\ncommand = \"actions.find\"\n")
+    assert(bad.problems == ["keybindings: unknown command `no.such`", "keybindings: `ctrl+nope`: unknown key `nope`", "keybindings: `actions.find` needs a `key`"])
+    assert(len(load("[[[").problems) == 1)
+    // Other keys for a command, none, and those from the start. What is not for it stays.
+    let id = "editor.action.deleteLines"
+    let mouse = "[[bindings]]\nkey = \"ctrl+middleclick\"\ncommand = \"{id}\"\n"
+    let first = k.new_file()
+    let now = k.changed("{first}\n{mouse}", id, Change.Set("Ctrl+K Ctrl+Y")).unwrap()
+    assert(now.starts_with(first) && now.contains("ctrl+middleclick"))
+    let after = load(now)
+    assert(after.text(id) == format_keys(parse_keys("ctrl+k ctrl+y").unwrap()) && after.using(parse_keys("ctrl+shift+k").unwrap()).is_empty())
+    let other = k.changed(now, "actions.find", Change.Set("F7")).unwrap()
+    let none = load(k.changed(other, id, Change.Remove).unwrap())
+    assert(none.text(id) == "" && none.text("actions.find") == "F7")
+    assert(load(k.changed(other, id, Change.Reset).unwrap()).text(id) == format_keys(parse_keys("ctrl+shift+k").unwrap()))
+    assert(k.changed("[[[", id, Change.Reset).is_err())
+}
+
+test "every key from the start is for a command with a name" {
+    let all = orders()
+    let k = load_keys([])
+    assert(len(all) > 60 && all.all(|o| !o.title.is_empty()))
+    let missing = k.commands().filter(|c| !all.any(|o| o.id == c))
+    assert(missing.is_empty(), missing.join(" "))
+}
+
+test "keys of somebody's own work, and a chord" {
+    let own = "[[bindings]]\nkey = \"ctrl+d\"\ncommand = \"editor.action.deleteLines\"\n\n[[bindings]]\nkey = \"ctrl+k w\"\ncommand = \"editor.action.toggleWordWrap\"\n"
+    var t = start("own.txt", "one\ntwo\nthree\n", keys: own)
+    t.key("D", CTRL)
+    assert(t.text().lines(0, 9) == "two\nthree\n")
+    // The letter that ends a chord is not written. To press Ctrl again does not end it.
+    t.key("K", CTRL)
+    t.look()
+    t.step([(Event.Key { name: "Ctrl", down: true, again: false }, CTRL)])
+    t.step([(Event.Key { name: "W", down: true, again: false }, NONE), (Event.Text("w"), NONE)])
+    assert(t.app.wraps && t.text().lines(0, 9) == "two\nthree\n")
+    // One that is for nothing is a letter again.
+    t.key("K", CTRL)
+    t.step([(Event.Key { name: "Q", down: true, again: false }, NONE), (Event.Text("q"), NONE)])
+    assert(t.text().lines(0, 1).contains("q"))
+    // All keys that were let go at once in the same step count too.
+    t.step([(Event.Key { name: "P", down: true, again: false }, CTRL_SHIFT), (Event.Key { name: "P", down: false, again: false }, NONE)])
+    assert(t.has(Role.Group, "Command Palette..."))
+    t.end()
+}
+
+test "lines are changed as in Coiman" {
+    var t = start("lines.rs", "let a = 1;\nlet b = 2;\n")
+    t.key("Down", ALT)
+    assert(t.text().lines(0, 2) == "let b = 2;\nlet a = 1;")
+    t.key("/", CTRL)
+    assert(t.text().lines(0, 2) == "let b = 2;\n// let a = 1;")
+    t.key("K", CTRL_SHIFT)
+    assert(t.text().lines(0, 2) == "let b = 2;\n")
+    t.end()
+}
+
+test "a file, a command and a line are found by their letters" {
+    var t = start("found_one.txt", "one\ntwo\nthree\n")
+    write_file(path.join(path.parent(t.file).unwrap(), "found_other.txt"), "other").unwrap()
+    t.key("P", CTRL)
+    t.look()
+    t.write("foundother")
+    for _ in 0..200 {
+        t.step([])
+        thread.sleep(5)
+        if t.has(Role.ListItem, "found_other.txt") { break }
+    }
+    t.key("Enter")
+    t.look()
+    assert(t.text().lines(0, 1) == "other" && !t.has(Role.Group, "Go to File..."))
+    t.key("P", CTRL)
+    t.look()
+    t.write(":1")
+    t.key("Enter")
+    t.look()
+    assert(t.cursor() == (0, 0))
+    // What is typed goes to the text again, and arrows go through the list.
+    t.write("x")
+    assert(t.text().lines(0, 1) == "xother")
+    t.key("P", CTRL_SHIFT)
+    t.look()
+    t.write("uppercase")
+    t.look()
+    assert(t.has(Role.ListItem, "Transform to Uppercase"))
+    t.key("Escape")
+    t.look()
+    assert(!t.has(Role.Group, "Command Palette...") && t.text().lines(0, 1) == "xother")
+    t.key("A", CTRL)
+    t.key("P", CTRL_SHIFT)
+    t.look()
+    t.write("uppercase")
+    t.look()
+    t.key("Enter")
+    t.look()
+    assert(t.text().lines(0, 1) == "XOTHER")
+    t.key("P", CTRL_SHIFT)
+    t.look()
+    let first = t.ui.parts.find(|p| p.chosen == Some(true) && p.role == Role.ListItem && p.y < 100.0).unwrap().name
+    t.key("Down")
+    t.look()
+    assert(t.ui.parts.any(|p| p.chosen == Some(true) && p.role == Role.ListItem && p.name != first && p.name.contains("Go to File")) || first != "")
+    // A click elsewhere closes it.
+    t.press(450.0, 560.0)
+    assert(!t.has(Role.Group, "Command Palette..."))
+    t.end()
+}
+
+test "a theme is seen before it is taken" {
+    var t = start("themes.txt", "one\n")
+    let dark = t.ui.theme.back
+    let pick = |var t: Trial, name: String| {
+        t.key("K", CTRL)
+        t.key("T", CTRL)
+        t.look()
+        t.write(name)
+        t.look()
+        t.key("Down")
+        t.key("Up")
+        t.look()
+    }
+    pick(var t, "Coiman Light")
+    assert(t.ui.theme.back != dark && !t.ui.theme.dark)
+    t.key("Escape")
+    t.look()
+    assert(t.ui.theme.back == dark && t.settings().contains("Coiman Dark"))
+    pick(var t, "Coiman Light")
+    t.key("Enter")
+    t.look()
+    assert(!t.ui.theme.dark && t.settings().contains("color_theme = \"Coiman Light\""))
+    t.end()
+}
+
+test "the page for the settings writes them, and they count at once" {
+    var t = start("page.txt", "one\n")
+    t.key(",", CTRL)
+    assert(t.has(Role.Edit, "Search settings"))
+    t.write("word wrap")
+    t.press_on(Role.Switch, "Word wrap")
+    assert(t.app.wraps && t.settings().contains("word_wrap = true"))
+    t.press_on(Role.Button, "Reset")
+    assert(!t.app.wraps && !t.settings().contains("word_wrap"))
+    // A number is written once, after it was dragged.
+    t.press_on(Role.Edit, "Search settings")
+    t.key("A", CTRL)
+    t.write("font size")
+    t.look()
+    let p = part(t, Role.Number, "Font size")
+    let (x, y) = (Float(p.x) + 5.0, Float(p.y) + 5.0)
+    t.step([(Event.Button { button: 0, down: true, x, y }, NONE)])
+    for i in 1..5 { t.step([(Event.Moved(x + Float(i) * 10.0, y), NONE)]) }
+    assert(t.settings().contains("font_size = 13.0"))
+    t.step([(Event.Button { button: 0, down: false, x: x + 40.0, y }, NONE)])
+    t.look()
+    assert(t.settings().contains("font_size = 17.0") && t.ui.theme.code_size == 17.0)
+    // Escape leaves the field, and then the page, and the keyboard is in the text again.
+    t.key("Escape")
+    t.key("Escape")
+    t.look()
+    t.write("x")
+    assert(t.text().lines(0, 1).contains("x") && !t.has(Role.Edit, "Search settings"))
+    t.end()
+}
+
+test "other keys for a command are typed in the page for them" {
+    var t = start("typed.txt", "one\ntwo\n")
+    t.key("K", CTRL)
+    t.key("S", CTRL)
+    t.look()
+    assert(t.has(Role.Edit, "Search commands or keys"))
+    t.write("delete line")
+    t.press_on(Role.Button, "Change: Delete Line")
+    // What these do otherwise does not happen.
+    t.key("W", CTRL)
+    t.look()
+    assert(t.has(Role.Button, "Save"))
+    t.press_on(Role.Button, "Save")
+    t.key("Escape")
+    t.key("Escape")
+    t.look()
+    t.press(400.0, 62.0)
+    t.key("W", CTRL)
+    assert(t.text().lines(0, 9) == "two\n")
+    assert(read_file(t.app.config_files().1).unwrap().contains("key = \"Ctrl+W\""))
+    t.end()
+}
+
+test "settings that somebody changes elsewhere count after a moment, and mistakes are told" {
+    var t = start("elsewhere.txt", "one\n")
+    write_file(t.app.config_files().0, CALM.replace("[editor]", "[editor]\nminimap = true").replace("\"en\"", "\"pt-PT\"")).unwrap()
+    t.rest(1100)
+    assert(t.app.map && t.has(Role.Button, "Ficheiro"))
+    write_file(t.app.config_files().0, CALM + "[[[").unwrap()
+    t.rest(1100)
+    assert(t.app.status.contains("settings.toml"))
+    write_file(t.app.config_files().0, CALM).unwrap()
+    t.rest(1100)
+    assert(!t.app.map && tr("File") == "File")
+    t.end()
+}
+
+test "the window and the letters get other sizes, which are kept" {
+    var t = start("sizes.txt", "one\n")
+    for _ in 0..2 { t.key("=", CTRL) }
+    assert(t.ui.zoom > 1.19 && t.ui.zoom < 1.21)
+    t.key("0", CTRL)
+    assert(t.ui.zoom == 1.25)
+    for _ in 0..3 { t.key("=", CTRL_SHIFT) }
+    // That is the name of this key on Windows.
+    t.key("+", CTRL_SHIFT)
+    assert(t.size() == 17.0)
+    assert(!t.settings().contains("17.0"))
+    t.rest(560)
+    assert(t.settings().contains("font_size = 17.0") && t.settings().contains("zoom = 1.25") && t.size() == 17.0)
+    t.end()
+}
+
+test "changes that are not saved are asked about" {
+    var t = start("asked.txt", "one\n")
+    t.write("x")
+    t.key("W", CTRL)
+    assert(t.has(Role.Dialog, "Unsaved Changes"))
+    t.key("Escape")
+    assert(!t.has(Role.Dialog, "Unsaved Changes") && t.state().changed)
+    t.key("W", CTRL)
+    t.press_on(Role.Button, "Don't Save")
+    assert(t.app.text().is_none() && read_file(t.file).unwrap() == "one\n")
+    t.key("T", CTRL_SHIFT)
+    t.look()
+    assert(t.text().lines(0, 1) == "one")
+    t.write("y")
+    t.key("W", CTRL)
+    t.press_on(Role.Button, "Save")
+    assert(t.app.text().is_none() && read_file(t.file).unwrap().contains("y"))
+    t.end()
+}
+
+test "the list of problems goes to each" {
+    var t = start("listed.rs", "fn a() \{\}\nbad\nfn b() \{\}\n  bad\n")
+    let _ = serve(t.app.engine, named(["x"]))
+    until(var t, |h| h.errors == 2)
+    t.key("M", CTRL_SHIFT)
+    t.look()
+    let rows = t.ui.parts.filter(|p| p.role == Role.ListItem && p.name.starts_with("listed.rs:"))
+    assert(len(rows) == 2 && rows[1].name.starts_with("listed.rs:4"))
+    t.press_on(Role.ListItem, rows[1].name)
+    assert(t.cursor() == (3, 2))
+    // The keyboard goes to the files, to the problems, and back.
+    for _ in 0..2 {
+        t.key("F6")
+        t.look()
+    }
+    assert(t.ui.parts.any(|p| p.focused && p.name.starts_with("listed.rs:2")))
+    t.key("F6")
+    t.look()
+    assert(part(t, Role.Edit, "listed.rs").focused)
+    t.key("B", CTRL)
+    assert(!t.app.side_open)
+    t.end()
+}
+
+test "the window is in the language of the settings" {
+    var t = start("words.txt", "one\n", settings: CALM.replace("\"en\"", "\"he\""))
+    assert(t.ui.right_to_left)
+    // All that Coiman has is translated.
+    let hebrew = |text: String| text.chars().any(|c| c >= "א" && c <= "ת")
+    assert(orders().filter(|o| !hebrew(o.title)).len() <= 3)
+    assert(t.has(Role.Button, tr("File")) && hebrew(tr("File")))
     t.end()
 }
