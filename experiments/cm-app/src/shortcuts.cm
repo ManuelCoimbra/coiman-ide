@@ -28,7 +28,7 @@ impl KeysPage {
         ui.wrapped(|var ui| {
             ui.enabled(self.takes.is_none(), |var ui| {
                 let field = ui.edit(var self.filter, hint: tr("Search commands or keys"), width: min(320.0, ui.available().w))
-                if self.start { ui.focus(field) }
+                if self.start && !ui.is_touch() { ui.focus(field) }
                 self.start = false
             })
             if ui.button(tr("Edit as File")).clicked { out = Some(Wish.File) }

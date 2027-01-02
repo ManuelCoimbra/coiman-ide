@@ -44,7 +44,7 @@ for how in "--quick -L build/shared" "-L build/shared"; do
     t=$(now); build $how "$copy/src/main.cm"; echo "  from nothing, $how: $(since "$t")"
 done
 for i in 1 2 3; do
-    sed -i "s/Nothing found[0-9]*/Nothing found$i/" "$copy/src/app.cm"
+    sed -i "s/No results[0-9]*/No results$i/" "$copy/src/app.cm"
     sed -i "1i // A line more." "$copy/src/app.cm"
     for how in "--quick -L build/shared" "-L build/shared" "--quick -L build/static"; do
         case $how in *static*) [ -e build/editor-single ] || continue ;; esac

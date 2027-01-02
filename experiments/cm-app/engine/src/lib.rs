@@ -415,6 +415,14 @@ fn byte_in_line(b: &Buffer, line: usize, pos: usize) -> usize {
 /// `wake` is called from another thread when there is something for `engine_poll`.
 #[unsafe(no_mangle)]
 pub extern "C" fn engine_new(wake_window: Option<extern "C" fn()>) -> *mut Engine {
+    // An app on Android has no home. Its folder, in which it starts, is where its settings can be.
+    #[cfg(target_os = "android")]
+    if std::env::var_os("HOME").is_none()
+        && let Ok(here) = std::env::current_dir()
+    {
+        // The program makes its engine before it has other threads.
+        unsafe { std::env::set_var("HOME", here) };
+    }
     let wake = move || {
         if let Some(wake) = wake_window {
             wake();

@@ -77,7 +77,7 @@ impl SettingsPage {
         if !config.trusted && self.scope == 1 { self.scope = 0 }
         ui.wrapped(|var ui| {
             let field = ui.edit(var self.filter, hint: tr("Search settings"), width: min(260.0, ui.available().w))
-            if self.start { ui.focus(field) }
+            if self.start && !ui.is_touch() { ui.focus(field) }
             self.start = false
             for (i, (name, help)) in [("User", ""), ("This folder", "Kept in the folder, for everyone who has it"), ("This folder, only me", "Kept with your settings on this computer, over the folder's")].indexed() {
                 ui.enabled(i != 1 || config.trusted, |var ui| {

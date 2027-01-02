@@ -15,7 +15,7 @@ fn calm() -> RwLockReadGuard<'static, ()> {
     SHARED.read().unwrap_or_else(|e| e.into_inner())
 }
 
-struct Made(*mut Engine, Option<RwLockReadGuard<'static, ()>>);
+struct Made(*mut Engine, #[allow(dead_code, reason = "held until the test ends")] Option<RwLockReadGuard<'static, ()>>);
 
 impl Drop for Made {
     fn drop(&mut self) {
