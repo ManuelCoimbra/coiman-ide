@@ -1,16 +1,21 @@
 // How long the editor takes, without a window: everything but the drawing by the system and the graphics card.
 //
 //     build/bench <file.rs>...
+//     build/bench --project
 
+import std.files
 import std.gui.{Ui}
+import std.path
 import std.thread
 import std.time
-import std.window.{Event, Modifiers}
+import std.window.{Event, Modifiers, Role}
 import app.{App, new_app}
 import engine.{Click, Command, Engine, Fold, Server, Text, keep_apart}
 import fake.{named, serve}
 
 const NONE = Modifiers { shift: false, ctrl: false, alt: false, command: false }
+const CTRL_SHIFT = Modifiers { shift: true, ctrl: true, alt: false, command: true }
+const CTRL_ALT = Modifiers { shift: false, ctrl: true, alt: true, command: true }
 const TIMES = 1000
 
 fn key(name: String) -> (Event, Modifiers) { (Event.Key { name, down: true, again: false }, NONE) }
@@ -121,10 +126,77 @@ fn helped(var app: App, var ui: Ui, engine: Engine, text: Text) {
     if text.help().count == 0 { panic("the list is gone") }
 }
 
+// A folder with many files that is open in the tree, and a search that finds very much.
+fn project(engine: Engine) {
+    let root = path.join(files.temp_dir(), "cm-app-bench-{time.now()}")
+    let many = path.join(root, "many")
+    create_dir(many).unwrap()
+    for i in 0..10000 { write_file(path.join(many, "file {i}.rs"), "fn some() \{\}\nfn other() \{\}\n").unwrap() }
+    let first = path.join(many, "file 5000.rs")
+    var app = new_app(engine, root)
+    (app.window_zoom, app.zoom) = (1.0, 1.0)
+    var ui = Ui.new(1100.0, 720.0)
+    ui.theme = app.theme()
+    let page = |var ui: Ui| app.show(var ui)
+    let rest = |ms: Int| {
+        for _ in 0..ms / 10 {
+            ui.frame([], page)
+            thread.sleep(10)
+        }
+    }
+    app.open(first)
+    rest(300)
+    let press = |name: String, m: Modifiers| ui.frame([(Event.Key { name, down: true, again: false }, m)], page)
+    let letters = |_: Int| ui.frame([(Event.Text("a"), NONE)], page)
+    press("E", CTRL_SHIFT)
+    rest(50)
+    press("Home", NONE)
+    ui.frame([(Event.Text("m"), NONE)], page)
+    press("Right", NONE)
+    rest(1500)
+    press("PageDown", NONE)
+    rest(300)
+    // Whether it is really there.
+    let shows = |words: String| {
+        ui.reads = true
+        ui.frame([], page)
+        if !ui.parts.any(|p| p.name.contains(words) || p.role == Role.TreeItem && "{p.count} rows" == words) { panic("there is no {words}") }
+        ui.reads = false
+        ui.frame([], page)
+    }
+    shows("10002 rows")
+    print("10,000 files in the tree:")
+    report("nothing happens", times(|_| ui.frame([], page)))
+    report("a key down in the tree", times(|_| press("Down", NONE)))
+    ui.frame([(Event.Button { button: 0, down: true, x: 500.0, y: 300.0 }, NONE)], page)
+    ui.frame([(Event.Button { button: 0, down: false, x: 500.0, y: 300.0 }, NONE)], page)
+    rest(50)
+    report("a letter in the text", times(letters))
+    press("F", CTRL_ALT)
+    rest(50)
+    report("a letter in the filter", times(|i| ui.frame([if i % 2 == 0 { (Event.Text("f"), NONE) } else { key("Backspace") }], page)))
+    press("F", CTRL_SHIFT)
+    rest(50)
+    for c in "fn".chars() { ui.frame([(Event.Text(c), NONE)], page) }
+    rest(3000)
+    shows("20000 results")
+    print("A search that finds 20,000 places:")
+    report("nothing happens", times(|_| ui.frame([], page)))
+    ui.frame([(Event.Button { button: 0, down: true, x: 500.0, y: 300.0 }, NONE)], page)
+    ui.frame([(Event.Button { button: 0, down: false, x: 500.0, y: 300.0 }, NONE)], page)
+    rest(50)
+    report("a letter in the text", times(letters))
+    files.remove_all(root).unwrap()
+}
+
 // Measured with the settings from the start, in a window of always the same size.
 keep_apart()
 let engine = Engine.new()
 for file in args() {
+    if file == "--project" {
+        project(engine)
+        continue
+    }
     print(file)
     var app = new_app(engine, ".")
     (app.window_zoom, app.zoom) = (1.0, 13.0 / app.theme().code_size)

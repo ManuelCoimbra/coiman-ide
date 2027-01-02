@@ -4,16 +4,17 @@ The other way round from the other experiments: here CM is the program, and call
 It is the trial of [DEC-030](../../docs/cm-integration/DECISIONS.md#dec-030-cm-as-the-program-rust-as-its-engine), and the plan that it belongs to is
 [CM_APP_PLAN.md](../../docs/cm-integration/CM_APP_PLAN.md). Coiman does not use it.
 
-It is a small editor: a list of files, tabs, a text with colors and line numbers, several cursors, wrapped and folded lines, a map at the side, errors and
+It is a small editor: a project tree, search in all files, tabs, a text with colors and line numbers, several cursors, wrapped and folded lines, a map at the side, errors and
 suggestions of language servers, text from right to left, touch, undo, search, saving, and questions about what is not saved. Around it are a command list, settings,
 keyboard shortcuts, themes and a list of problems, with Coiman's own files and words.
 
 | Part | Language | Lines, without tests |
 |---|---|---|
-| Window, tabs, search row, drawing the text, pointer, suggestions: `src/app.cm`, `view.cm`, `suggest.cm`, `map.cm`, `touch.cm`, `main.cm` | CM | 2,063 |
-| Commands, keys, the command list, and the pages for settings and shortcuts: `src/commands.cm`, `keys.cm`, `palette.cm`, `settings.cm`, `shortcuts.cm` | CM | 786 |
-| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 514 |
-| The engine: `engine/src/lib.rs`, `frame.rs`, `rows.rs`, `map.rs` and `language.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers and safe saving | Rust | 3,084 |
+| Window, tabs, search row, drawing the text, pointer, suggestions: `src/app.cm`, `view.cm`, `suggest.cm`, `map.cm`, `touch.cm`, `main.cm` | CM | 2,521 |
+| The project tree, its icons, its questions, and the search in all files: `src/explorer.cm`, `icons.cm`, `prompts.cm`, `search.cm` | CM | 1,280 |
+| Commands, keys, the command list, and the pages for settings and shortcuts: `src/commands.cm`, `keys.cm`, `palette.cm`, `settings.cm`, `shortcuts.cm` | CM | 801 |
+| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 682 |
+| The engine: `engine/src/lib.rs`, `frame.rs`, `rows.rs`, `map.rs`, `language.rs` and `project.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers and safe saving | Rust | 3,826 |
 
 ## Trying it
 
@@ -26,11 +27,12 @@ sh build.sh --single            # also build/editor-single, one file with the en
 sh build.sh --android           # build/editor.apk, for phones and tablets
 sh measure.sh                   # on Linux: size, start, memory and the time of building again
 build/bench some/file.rs        # how long keys take
+build/bench --project           # the same with 10,000 files in the tree, and with 20,000 results of a search
 ```
 
 ## How the two talk
 
-- The engine is a library with 50 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
+- The engine is a library with 69 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
 - For each picture CM asks for the rows that can be seen, which are lines or pieces of wrapped ones, and gets their text, colors and marks in one call. The text itself never leaves Rust as a whole. Only a screen reader gets more: 2,000 lines around the cursor.
 - Syntax trees are made in a thread of the engine, what can be folded is found in another one, and a third one talks to the language servers. They wake the window when something is ready (`gui.wake`).
 - A panic in Rust becomes an error that the status line shows. Numbers and places that do not exist do nothing.
@@ -84,6 +86,21 @@ They come from the language servers that Coiman uses, with its client and its ru
 - Left: what stands below the pointer, the parameters of a call, quick fixes, problems of files that are not open, names of files in texts, and
   suggestions for HTML and CSS without a server.
 
+## The project tree and the search in all files
+
+The rules are Coiman's. Those for what a file or folder is come from the packages in CM that Coiman's own tree uses (`crates/coiman-cm/cm`), and the search, the undo for files and
+the icons from `coiman-core`.
+
+- Ctrl+Shift+E shows the tree, and Ctrl+Shift+F the search. Folders are read in a thread, when they are opened, and again when something in them changes on the disk.
+- The arrows, Home, End and the pages go through the tree; right opens and left closes. Letters that are typed go to the next name with them, and a filter shows only what fits.
+- Its menu makes files and folders, renames, copies, moves, duplicates and deletes. What is deleted goes to the recycle bin, or for good after a question. Ctrl+Z in the tree undoes it.
+  An open file follows when it is renamed or moved.
+- Files can be dragged to another folder. Fingers only scroll; one that stays opens the menu.
+- The search has upper and lower case, whole words, regular expressions, and which files to look in and to leave out. It can replace all that it found, after a question.
+- A screen reader gets the tree with its levels and what is open, and how many results there are.
+- Left: "Open With…", "Open in Default Program" and "Properties". What went wrong in a question is told in the question, not at the bottom.
+- Wine cannot move files to the recycle bin: the file stays, and the reason is shown. Nobody tried that on a real Windows yet.
+
 ## Settings, keys, themes and words
 
 All of it is Coiman's: the same files, the same names in them, and the same words in all its languages. Who uses both programs has one set of settings.
@@ -99,7 +116,7 @@ Reading, checking and writing settings is the code of `coiman-core`. What was in
 - Ctrl+= and Ctrl+- change the size of the window, with Shift only that of the code. It is written half a second after the last change.
 - On Android the settings are in the folder of the app.
 - The settings of a folder count only once somebody trusts it, as in Coiman.
-- Left: a few sentences that Coiman does not have are in English only, CM cannot say whether Android and macOS are set to dark, and the list of files does not know Git's rules yet.
+- Left: a few sentences that Coiman does not have are in English only, CM cannot say whether Android and macOS are set to dark.
 
 ## With a screen reader
 
@@ -110,7 +127,7 @@ Reading, checking and writing settings is the code of `coiman-core`. What was in
 - A text of more than 2,000 lines is given as the part around the cursor. When the cursor leaves that, the reader gets another part, and its numbers of lines are those in the part.
 - It was used with Orca on Linux. In Wine the parts, names and places are right through UI Automation. Nobody tried Narrator or NVDA yet.
 - While a reader listens, a letter in a text of 200,000 lines takes up to 2 ms and not 0.3 (without a window, `Ui.frame`). Without a reader nothing changes.
-- Left: the arrows do not go through the list of files, only Tab does, and the line numbers are not told, except in the line at the bottom.
+- Left: the line numbers are not told, except in the line at the bottom.
 
 ## Results
 
@@ -137,6 +154,15 @@ Time from a key to the finished list of what to draw, in milliseconds, 1,000 tim
 | With a server, 900 problems and a list of 5,000 suggestions, a letter | 1.8, 3.5, 4.6 | 1.4, 3.3, 5.5 | no server: too large for Coiman too |
 | The same, a key down in the list | 0.8, 1.4, 1.5 | 0.8, 1.5, 4.6 | |
 
+With a project, on 2027-01-02:
+
+| | Median | 99 of 100 stay below | Longest |
+|---|---|---|---|
+| 10,000 files in the tree, a key down in it | 0.5 | 0.6 | 1.3 |
+| The same, a letter in the text | 0.9 | 1.2 | 1.5 |
+| The same, a letter in the filter | 0.5 | 1.1 | 18, once |
+| A search that found 20,000 places, a letter in the text | 0.8 | 1.5 | 3.0 |
+
 The rows with a letter, with the map or with a server are from 2027-01-02, before there were settings and keys; the others are from the day before.
 With those a letter in 99,000 lines took 1.1 ms in the middle and up to 1.8 ms for 99 of 100, with the map 1.6 and 2.4, and all at once 2.5 and 4.0. Writing a new size to the
 settings takes one picture of about 10 ms. With the long list a few letters
@@ -157,18 +183,18 @@ Calling a function of Rust that has nothing to do takes 10 to 20 ns, with its pr
 
 | | |
 |---|---|
-| Start, until the first picture, and ending | 111 to 126 ms, 117 in the middle. Without settings, keys and themes it was 106 to 112 |
-| Memory with a file of 2,400 lines open | 149 MB, of which 71 MB belong to the program alone |
-| The program, and the engine beside it | 2.1 MB and 40.9 MB. The engine grew by 13 MB with the settings, themes and translations |
+| Start, until the first picture, and ending | 134 to 163 ms. Before there was a project tree it was 111 to 126 |
+| Memory with a file of 2,400 lines open | 157 MB, of which 74 MB belong to the program alone |
+| The program, and the engine beside it | 2.8 MB and 47.7 MB. The engine grew by 13 MB with the settings, themes and translations, and by 7 MB with the icons and what a project needs |
 | As one file | 43.0 MB |
 
 Building again after a change:
 
 | What changed | Time |
 |---|---|
-| CM, `--quick` | 0.8 s |
-| CM, as for a release | 2.1 s, and 9.8 s from nothing |
-| CM, `--quick`, as one file with the engine | 0.9 s |
+| CM, `--quick` | 0.9 s |
+| CM, as for a release | 2.6 s, and 12.5 s from nothing |
+| CM, `--quick`, as one file with the engine | 1.1 s |
 | `coiman-core`, as for a release | 69 s, and 40 s for the engine alone |
 | For comparison, Coiman after a change in `find.rs`, not as for a release ([BASELINE.md](../../docs/cm-integration/BASELINE.md#builds)) | 12 s |
 
@@ -180,13 +206,13 @@ The engine from nothing took 6 min 39 s.
 | | What was tried | Size |
 |---|---|---|
 | Windows x64 | Built with MinGW and run in Wine: the tests of the engine, the window with typing and search, and `bench`. A letter in 99,000 lines took 2.0 ms in the middle and 3.8 ms for 99 of 100, next to other work, and one of 1,000 took 66 ms. Settings and the command list were tried there too | 50 MB, not stripped |
-| Android x86_64 | In the emulator. Android 14: opening files, typing with the keyboard of the phone, scrolling. Android 9: what fingers do, as above, except a second tap, three that tap, and the edges; the keyboard of the phone stays open while a handle moves, the map, the command list, and a setting that is kept after a restart | 44 MB |
+| Android x86_64 | In the emulator. Android 14: opening files, typing with the keyboard of the phone, scrolling. Android 9: what fingers do, as above, except a second tap, three that tap, and the edges; the keyboard of the phone stays open while a handle moves, the map, the command list, and a setting that is kept after a restart. With the project tree, on Android 9: the tree, its menu, renaming, deleting, and the search | 51 MB |
 | Android ARM64 | Built only, before there were settings | 28 MB |
 | macOS | Not tried. The scripts are written for it | |
 
 `.github/workflows/cm-app.yml` builds it and runs the tests on a real Windows and a real Mac. It runs only when somebody starts it, which GitHub offers once it is on `main`.
 
-On a screen that is narrower than 620 points, the list of files takes the place of the text, and a button shows it. On Android the editor shows the folder of the app, with two
+On a screen that is narrower than 620 points, the tree or the search takes the place of the text, and a button shows it. On Android the editor shows the folder of the app, with two
 files in it the first time, as an app may not read others, and a new text is saved there without a question.
 
 The engine must not be built as an `rlib` besides the other two kinds. Cargo then leaves out `lto` without a word, and on Windows, where the linker finds less to leave out, all of
@@ -206,5 +232,8 @@ The engine must not be built as an `rlib` besides the other two kinds. Cargo the
 - It did not ask the linker to leave out what is never called. As one file the program had 113 MB instead of 27.6. CM does that since 0.24.13 (D-135).
 - There is no way to say that a library is beside the program. `build.sh` does that too.
 - A part that a program draws itself does not hear when a finger that stayed moves on. `touch.cm` follows the fingers itself for that.
+- A closure that uses one field of a value keeps all of it, and the next change copies everything that they share. `|x| … ui.right_to_left …` for a row of the tree made each new letter
+  copy the 16 MB with all letters, 11 ms each time. `Ui.paint_lines` in `std.gui` does the same: after 20,000 rectangles a straight line takes 0.25 ms, and a rectangle 0.0002 ms.
+- A text field does not say `lost_focus` in the picture of Enter or Escape, though its description says so. Here that is `field.focused && ui.key("Enter")`.
 - While a thread waits in `Listener.accept`, `Listener.port` waits too, maybe for ever.
 - `cm build` cannot build the library in Rust. It has to be built first.

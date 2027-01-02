@@ -229,7 +229,7 @@ test "files are renamed, copied, cut and deleted" {
     assert(t.has(Role.Dialog, "Rename") && file_exists(in_root(t, "one.txt")))
     name(var t, "two.txt")
     wait(var t, "the new name", |t| shows(t, "two.txt"))
-    assert(!shows(t, "one.txt") && has_keys(t, "two.txt") && t.text().path() == in_root(t, "two.txt") && t.state().changed)
+    assert(!shows(t, "one.txt") && has_keys(t, "two.txt") && t.text().path() == in_root(t, "two.txt") && t.state().changed && t.app.status.is_empty())
     // The tree has its own undo.
     t.key("Z", CTRL)
     wait(var t, "the old name", |t| shows(t, "one.txt"))

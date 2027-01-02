@@ -688,7 +688,9 @@ impl Explorer {
 
         // From the side that one starts to read at.
         let start = 4.0 + Float(row.depth) * INDENT
-        let box = |x: Float| rect(if ui.right_to_left { r.right() - x - size } else { r.x + x }, round(r.y + (r.h - size) / 2.0), size, size)
+        // The closure has this and not `ui`: it would keep all of that, and the next letter that is new would copy the picture with all letters.
+        let mirrored = ui.right_to_left
+        let box = |x: Float| rect(if mirrored { r.right() - x - size } else { r.x + x }, round(r.y + (r.h - size) / 2.0), size, size)
         let role = if row.is_dir { role_of_name("") } else { self.role(row.path, row.place) }
         if row.opens || row.is_dir { paint_chevron(var ui, box(start), row.expanded, c.weak) }
         if row.is_dir { self.icons.folder(var ui, box(start + size), row.name, row.expanded, row.depth == 0, row.kind, row.is_module, c) } else { self.icons.file(var ui, box(start + size), row.place, role, c) }
@@ -746,7 +748,9 @@ impl Explorer {
     }
 
     fn menu(var self, var ui: Ui, row: Row, keys: Keys, var acts: Act[]) {
-        let item = |var ui: Ui, name: String, id: String| -> Option<Act> { if ui.button(tr(name), shortcut: keys.text(id)).clicked { Some(Act.Do(id)) } else { None } }
+        // Keys say nothing to a finger, and with them the menu is wider than a phone.
+        let fingers = ui.is_touch()
+        let item = |var ui: Ui, name: String, id: String| -> Option<Act> { if ui.button(tr(name), shortcut: if fingers { "" } else { keys.text(id) }).clicked { Some(Act.Do(id)) } else { None } }
         ui.menu(tr("New"), |var ui| {
             acts.extend(item(var ui, "File", "explorer.newFile").map(|a| [a]).unwrap_or([]))
             acts.extend(item(var ui, "Folder", "explorer.newFolder").map(|a| [a]).unwrap_or([]))

@@ -36,6 +36,7 @@ xvfb-run -a -s '-screen 0 1100x720x24' sh build/start.sh "$file"
 
 copy=$(mktemp -d)
 cp -r src "$copy/"
+printf '[packages]\nrules = { path = "%s/../../crates/coiman-cm/cm" }\n' "$here" > "$copy/cm.toml"
 CM_CACHE=$copy/cache
 export CM_CACHE
 build() { "$cm" build "$@" -o "$copy/editor"; }

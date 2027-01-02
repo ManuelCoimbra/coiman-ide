@@ -526,7 +526,8 @@ impl App {
             // Not at once, as the window gives the keyboard back to what had it before the question.
             if let Some(to_tree) = self.after {
                 self.after = None
-                if to_tree { self.explorer.focus() } else { self.to_text(ui) }
+                // With a finger the tree does without the keyboard, as that one would be on the screen.
+                if !to_tree { self.to_text(ui) } else if !ui.is_touch() { self.explorer.focus() }
                 ui.again()
             }
             return
@@ -1220,7 +1221,8 @@ fn about_done(d: Done) -> String {
     let fine = d.failed.is_empty()
     match d.kind {
         "copy" => if fine { "" } else { why }
-        "move" => if fine {
+        // A new name is there to be seen.
+        "move" => if fine && d.moved.all(|m| folder_of(m.0) == folder_of(m.1)) { "" } else if fine {
             fill("Moved \{count\} to \{to\}", [("count", items(len(d.moved))), ("to", d.moved.get(0).map(|m| path.name(folder_of(m.1))).unwrap_or(""))])
         } else { fill("Could not move: \{what\}", [("what", why)]) }
         "bin" => if fine { fill("Moved \{items\} to the Recycle Bin", [("items", items(len(d.gone)))]) } else { fill("Could not delete \{what\}", [("what", why)]) }

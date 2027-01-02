@@ -214,7 +214,7 @@ impl Search {
                 let open = !self.closed.contains(file)
                 let (name, count) = (file.replace("\\", "/"), len(all))
                 let from = small + 6.0
-                let shown = ui.shortened("{name}  ({count})", r.w - from - 2.0)
+                let shown = ui.shortened("{name}  ({count})", r.w - from - 2.0, strong: true)
                 paint_chevron(var ui, rect(if ui.right_to_left { r.right() - small - 2.0 } else { r.x + 2.0 }, r.y + (r.h - small) / 2.0, small, small), open, c.weak)
                 let (w, h) = ui.measure(shown, strong: true)
                 let _ = ui.paint_text(if ui.right_to_left { r.right() - from - w } else { r.x + from }, r.y + (r.h - h) / 2.0, shown, strong: true)
