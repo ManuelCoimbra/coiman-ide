@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use coiman_core::launch::dbgout::{Entry, Parser};
+use coiman_core::terminal::input::{Mods, key_bytes, mouse_mods, mouse_sequence, send_paste};
 use coiman_core::terminal::paste;
 use coiman_core::terminal::pty::alacritty_terminal::grid::{Dimensions, Scroll};
 use coiman_core::terminal::pty::alacritty_terminal::index::{Column, Line, Point, Side};
@@ -15,7 +16,8 @@ use coiman_core::terminal::pty::alacritty_terminal::term::cell::Flags;
 use coiman_core::terminal::pty::alacritty_terminal::term::color::Colors;
 use coiman_core::terminal::pty::alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Rgb};
 use coiman_core::terminal::pty::{Notice, Session, Size, default_shell};
-use coiman_core::terminal::termfind::{self, Row};
+use coiman_core::terminal::screen::{self, Sent, existing_file, logical_line, searchable_rows, tab_label};
+use coiman_core::terminal::termfind;
 use egui::{Color32, Event, EventFilter, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::ui::theme;
@@ -27,27 +29,6 @@ pub(crate) const HEADER_SIDE_PAD: f32 = 14.0;
 const SEARCH_REFRESH: f64 = 0.3;
 /// Matches kept at most.
 const SEARCH_LIMIT: usize = 5000;
-
-/// VS Code's default ANSI colors (Dark+): black, red, green, yellow, blue,
-/// magenta, cyan, white, then the bright variants.
-const ANSI: [(u8, u8, u8); 16] = [
-    (0x00, 0x00, 0x00),
-    (0xCD, 0x31, 0x31),
-    (0x0D, 0xBC, 0x79),
-    (0xE5, 0xE5, 0x10),
-    (0x24, 0x72, 0xC8),
-    (0xBC, 0x3F, 0xBC),
-    (0x11, 0xA8, 0xCD),
-    (0xE5, 0xE5, 0xE5),
-    (0x66, 0x66, 0x66),
-    (0xF1, 0x4C, 0x4C),
-    (0x23, 0xD1, 0x8B),
-    (0xF5, 0xF5, 0x43),
-    (0x3B, 0x8E, 0xEA),
-    (0xD6, 0x70, 0xD6),
-    (0x29, 0xB8, 0xDB),
-    (0xE5, 0xE5, 0xE5),
-];
 
 struct Tab {
     id: u64,
@@ -74,9 +55,8 @@ struct Tab {
     cwd: PathBuf,
     /// The shell's command line, for a shell (not a program run in a tab).
     command: Option<String>,
-    /// Command lines sent: the row each started on (as [`Terminals::output_mark`] counts) and
-    /// its text, so they keep their colors.
-    sent: Vec<(i64, String)>,
+    /// Command lines sent, which keep their colors.
+    sent: Sent,
 }
 
 /// How to look for problems in a tab's output.
@@ -106,21 +86,7 @@ pub struct ScanOutput<'a> {
 impl Tab {
     /// "1: powershell": a title that is a program path shows just its name.
     fn label(&self, index: usize) -> String {
-        let title = self.title.as_deref().unwrap_or(&self.session.name);
-        let program = !title.contains(' ') || title.to_lowercase().ends_with(".exe");
-        let title = if title.contains(['\\', '/']) && program {
-            Path::new(title).file_stem().map_or(title.to_owned(), |s| s.to_string_lossy().into_owned())
-        } else {
-            title.to_owned()
-        };
-        let short: String = title.chars().take(24).collect();
-        let ellipsis = if short.len() < title.len() { "…" } else { "" };
-        let status = match self.exited {
-            Some(Some(code)) => format!(" (exit {code})"),
-            Some(None) => " (ended)".to_owned(),
-            None => String::new(),
-        };
-        format!("{}: {short}{ellipsis}{status}", index + 1)
+        tab_label(index, self.title.as_deref().unwrap_or(&self.session.name), self.exited)
     }
 
     fn focus_id(&self) -> egui::Id {
@@ -389,7 +355,7 @@ impl Terminals {
             scan: None,
             mouse_button: None,
             started: std::time::Instant::now(),
-            sent: Vec::new(),
+            sent: Sent::default(),
         });
         self.next_id += 1;
         self.active = self.tabs.len() - 1;
@@ -466,7 +432,7 @@ impl Terminals {
             let ended = tab.exited.is_some();
             let Some(scan) = tab.scan.as_mut().filter(|s| !s.done) else { continue };
             scan.done = ended;
-            let lines = output_lines(&tab.session);
+            let lines = screen::output_lines(&tab.session, SCANNED_ROWS);
             let title = tab.title.clone().unwrap_or_else(|| tab.session.name.clone());
             let (exit, seconds) = (tab.exited.flatten(), tab.started.elapsed().as_secs_f32());
             let Some(scan) = tab.scan.as_ref() else { continue };
@@ -717,8 +683,8 @@ impl Terminals {
                 self.suggest = line_at_cursor(tab, Some(&grid));
             }
             let enter = ui.input(|i| i.key_pressed(Key::Enter) && i.modifiers.is_none());
-            if enter && self.highlight {
-                keep_sent(tab);
+            if enter && self.highlight && takes_commands(tab) {
+                tab.sent.keep(&tab.session);
             }
             if enter
                 && self.catch_commands
@@ -841,33 +807,6 @@ impl Grid {
 /// Rows of a tab's output looked through for problems, newest kept.
 const SCANNED_ROWS: i32 = 5000;
 
-/// The text of the logical line that row `line` belongs to, joining wrapped
-/// rows, with the first row it starts on.
-fn logical_line(session: &Session, line: i32) -> (i32, String) {
-    let term = session.term();
-    let grid = term.grid();
-    let columns = grid.columns();
-    let top = -(grid.history_size() as i32);
-    let end = grid.screen_lines() as i32;
-    let wraps = |row: i32| grid[Line(row)][Column(columns - 1)].flags.contains(Flags::WRAPLINE);
-    let mut start = line;
-    while start > top && wraps(start - 1) {
-        start -= 1;
-    }
-    let mut text = String::new();
-    let mut row = start;
-    loop {
-        let cells = (0..columns).map(|c| &grid[Line(row)][Column(c)]);
-        let shown = cells.filter(|c| !c.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER));
-        text.extend(shown.map(|c| if c.c == '\0' { ' ' } else { c.c }));
-        if !wraps(row) || row + 1 >= end {
-            break;
-        }
-        row += 1;
-    }
-    (start, text)
-}
-
 /// The text on the cursor's line up to the cursor (a wrapped line taken whole).
 fn before_cursor(session: &Session) -> (String, i32, usize) {
     let (line, col, columns) = {
@@ -892,144 +831,18 @@ fn line_at_cursor(tab: &Tab, grid: Option<&Grid>) -> Option<LineAtCursor> {
     Some(LineAtCursor { tab: tab.id, typed, dir, at })
 }
 
-/// Command lines whose colors are kept, per terminal.
-const SENT_LIMIT: usize = 200;
-
-/// Remembers the command line about to be sent, for its colors.
-fn keep_sent(tab: &mut Tab) {
-    let Some((row, text)) = typed_row(tab) else { return };
-    let at = tab.session.term().grid().history_size() as i64 + i64::from(row);
-    tab.sent.retain(|(a, _)| *a != at);
-    tab.sent.push((at, text));
-    if tab.sent.len() > SENT_LIMIT {
-        tab.sent.remove(0);
-    }
+/// Whether the tab is a shell that takes commands, and not a program or a shell that ended.
+fn takes_commands(tab: &Tab) -> bool {
+    !tab.task && tab.exited.is_none()
 }
 
-/// The row the line at the cursor starts on and its text, in a shell not running a program
-/// of the whole screen.
-fn typed_row(tab: &Tab) -> Option<(i32, String)> {
-    if tab.task || tab.exited.is_some() {
-        return None;
-    }
-    let cursor = {
-        let term = tab.session.term();
-        if term.mode().contains(TermMode::ALT_SCREEN) {
-            return None;
-        }
-        term.grid().cursor.point.line.0
-    };
-    let (row, text) = logical_line(&tab.session, cursor);
-    Some((row, text.trim_end().to_owned()))
-}
-
-/// The colors of the command lines in view, by cell: the one being typed, and those sent whose
-/// rows still show them.
+/// The colors of the command lines in view, by cell.
 fn command_colors(tab: &Tab) -> HashMap<(i32, usize), Color32> {
-    let mut found = HashMap::new();
-    let Some((typed, _)) = typed_row(tab) else { return found };
-    let (history, screen, offset) = {
-        let term = tab.session.term();
-        let grid = term.grid();
-        (grid.history_size() as i64, grid.screen_lines() as i64, grid.display_offset() as i64)
-    };
-    color_line(&tab.session, typed, None, &mut found);
-    for (at, text) in &tab.sent {
-        let row = at - history;
-        // In view, or a wrapped line reaching into it.
-        if row >= -history && row > -offset - screen && row < screen - offset && row != i64::from(typed) {
-            color_line(&tab.session, row as i32, Some(text), &mut found);
-        }
+    if !takes_commands(tab) {
+        return HashMap::new();
     }
-    found
-}
-
-/// Adds the colors of the command on the line starting on `row`: none when the line isn't
-/// `expected`, has no shell's prompt, or the shell colors it itself.
-fn color_line(session: &Session, row: i32, expected: Option<&str>, found: &mut HashMap<(i32, usize), Color32>) {
-    use coiman_core::terminal::highlight::{command_at, spans};
-    let (start, text) = logical_line(session, row);
-    let text = text.trim_end();
-    if start != row || expected.is_some_and(|e| e != text) {
-        return;
-    }
-    let Some((from, shell)) = command_at(text) else { return };
-    let command: String = text.chars().skip(from).collect();
-    if command.trim().is_empty() {
-        return;
-    }
-    // Each character's cell, and whether the shell left it plain.
-    let term = session.term();
-    let grid = term.grid();
-    let wanted = text.chars().count();
-    let mut cells = Vec::new();
-    let mut line = row;
-    while cells.len() < wanted && line < grid.screen_lines() as i32 {
-        for c in 0..grid.columns() {
-            let cell = &grid[Line(line)][Column(c)];
-            if !cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
-                let plain = cell.fg == Color::Named(NamedColor::Foreground)
-                    && !cell.flags.intersects(Flags::DIM | Flags::INVERSE | Flags::HIDDEN);
-                cells.push(((line, c), plain || cell.c == ' ' || cell.c == '\0'));
-            }
-        }
-        line += 1;
-    }
-    if cells.iter().take(wanted).skip(from).any(|(_, plain)| !plain) {
-        return;
-    }
-    let theme = theme::current();
-    for span in spans(&command, shell) {
-        let Some((color, _)) = theme::capture_style(&theme, span.part.capture()) else { continue };
-        for (at, _) in cells.iter().take(from + span.end).skip(from + span.start) {
-            found.insert(*at, theme::c32(color));
-        }
-    }
-}
-
-/// A tab's text as the program printed it, one string per line.
-fn output_lines(session: &Session) -> Vec<String> {
-    let (top, end, columns) = {
-        let term = session.term();
-        let grid = term.grid();
-        (-(grid.history_size() as i32), grid.screen_lines() as i32, grid.columns())
-    };
-    let mut lines = Vec::new();
-    let mut row = top.max(end - SCANNED_ROWS);
-    while row < end {
-        let (_, text) = logical_line(session, row);
-        // Each row of a wrapped line holds `columns` characters or fewer.
-        row += (text.chars().count().saturating_sub(1) / columns.max(1)) as i32 + 1;
-        lines.push(text.trim_end().to_owned());
-    }
-    lines
-}
-
-/// All the terminal's text, scrollback included, as searchable rows.
-fn searchable_rows(session: &Session) -> (Vec<Row>, i32) {
-    let term = session.term();
-    let grid = term.grid();
-    let top = -(grid.history_size() as i32);
-    let columns = grid.columns();
-    let rows = (top..grid.screen_lines() as i32)
-        .map(|line| {
-            let row = &grid[Line(line)];
-            let mut chars: Vec<(char, usize)> = (0..columns)
-                .map(|c| &row[Column(c)])
-                .enumerate()
-                .filter(|(_, cell)| !cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER))
-                .map(|(c, cell)| (if cell.c == '\0' { ' ' } else { cell.c }, c))
-                .collect();
-            let wraps = row[Column(columns - 1)].flags.contains(Flags::WRAPLINE);
-            if !wraps {
-                while chars.last().is_some_and(|c| c.0 == ' ') {
-                    chars.pop();
-                }
-            }
-            Row { chars, wraps }
-        })
-        .collect();
-    (rows, top)
+    let found = tab.sent.colors(&tab.session, &theme::current());
+    found.into_iter().map(|(at, color)| (at, theme::c32(color))).collect()
 }
 
 /// Finds again when the query changed, and now and then as output arrives.
@@ -1139,83 +952,8 @@ fn search_bar(ui: &mut egui::Ui, tab: &Tab, search: &mut Search, grid: &Grid, re
     keep
 }
 
-/// The bytes a key press sends to the program, or `None` if it sends nothing.
-fn key_bytes(key: Key, mods: Modifiers, app_cursor: bool) -> Option<Vec<u8>> {
-    let ctrl = mods.ctrl || mods.command;
-    let modifier = 1 + u8::from(mods.shift) + 2 * u8::from(mods.alt) + 4 * u8::from(ctrl);
-    let cursor_key = |letter: char| -> Vec<u8> {
-        if modifier > 1 {
-            format!("\x1b[1;{modifier}{letter}").into_bytes()
-        } else if app_cursor {
-            format!("\x1bO{letter}").into_bytes()
-        } else {
-            format!("\x1b[{letter}").into_bytes()
-        }
-    };
-    let tilde = |n: u8| -> Vec<u8> {
-        if modifier > 1 { format!("\x1b[{n};{modifier}~").into_bytes() } else { format!("\x1b[{n}~").into_bytes() }
-    };
-    let bytes = match key {
-        Key::Enter => b"\r".to_vec(),
-        Key::Backspace if ctrl => b"\x08".to_vec(),
-        Key::Backspace => b"\x7f".to_vec(),
-        Key::Tab if mods.shift => b"\x1b[Z".to_vec(),
-        Key::Tab => b"\t".to_vec(),
-        Key::Escape => b"\x1b".to_vec(),
-        Key::ArrowUp => cursor_key('A'),
-        Key::ArrowDown => cursor_key('B'),
-        Key::ArrowRight => cursor_key('C'),
-        Key::ArrowLeft => cursor_key('D'),
-        Key::Home => cursor_key('H'),
-        Key::End => cursor_key('F'),
-        Key::Insert => tilde(2),
-        Key::Delete => tilde(3),
-        Key::PageUp => tilde(5),
-        Key::PageDown => tilde(6),
-        Key::F1 => b"\x1bOP".to_vec(),
-        Key::F2 => b"\x1bOQ".to_vec(),
-        Key::F3 => b"\x1bOR".to_vec(),
-        Key::F4 => b"\x1bOS".to_vec(),
-        Key::F5 => tilde(15),
-        Key::F6 => tilde(17),
-        Key::F7 => tilde(18),
-        Key::F8 => tilde(19),
-        Key::F9 => tilde(20),
-        Key::F10 => tilde(21),
-        Key::F11 => tilde(23),
-        Key::F12 => tilde(24),
-        Key::Space if ctrl => vec![0],
-        Key::OpenBracket if ctrl => vec![0x1b],
-        Key::Backslash if ctrl => vec![0x1c],
-        Key::CloseBracket if ctrl => vec![0x1d],
-        _ => {
-            // Ctrl+letter: control characters (Ctrl+A = 1 …); Alt+letter: ESC prefix.
-            let name = key.name();
-            let letter = name.chars().next().filter(|c| name.len() == 1 && c.is_ascii_alphabetic())?;
-            if ctrl {
-                vec![letter.to_ascii_uppercase() as u8 - b'A' + 1]
-            } else if mods.alt {
-                let c = if mods.shift { letter.to_ascii_uppercase() } else { letter.to_ascii_lowercase() };
-                vec![0x1b, c as u8]
-            } else {
-                return None;
-            }
-        }
-    };
-    // Alt+Enter, Alt+Backspace send ESC first, like xterm.
-    if mods.alt && !ctrl && matches!(key, Key::Enter | Key::Backspace) {
-        return Some([b"\x1b".as_slice(), &bytes].concat());
-    }
-    Some(bytes)
-}
-
-fn send_paste(session: &Session, text: &str) {
-    let text = paste::clean(text);
-    if session.term().mode().contains(TermMode::BRACKETED_PASTE) {
-        session.write(format!("\x1b[200~{text}\x1b[201~").as_bytes());
-    } else {
-        session.write(text.as_bytes());
-    }
+fn mods_of(mods: Modifiers) -> Mods {
+    Mods { shift: mods.shift, alt: mods.alt, ctrl: mods.ctrl || mods.command }
 }
 
 /// Sends this frame's keys; returns a paste to ask about first.
@@ -1276,7 +1014,7 @@ fn handle_keys(ui: &mut egui::Ui, session: &Session, ask_paste: bool) -> Option<
                     term.scroll_display(if key == Key::PageUp { Scroll::PageUp } else { Scroll::PageDown });
                     continue;
                 }
-                if let Some(bytes) = key_bytes(key, modifiers, mode.contains(TermMode::APP_CURSOR)) {
+                if let Some(bytes) = key_bytes(key.name(), mods_of(modifiers), mode.contains(TermMode::APP_CURSOR)) {
                     session.write(&bytes);
                     sent = true;
                     // Alt+letter may also produce a text event; it was already sent.
@@ -1301,21 +1039,6 @@ fn mouse_cell(grid: &Grid, p: Pos2, size: Size) -> (u16, u16) {
     (col.clamp(1, size.columns as i32) as u16, row.clamp(1, size.lines as i32) as u16)
 }
 
-/// The X10 modifier bits (shift, meta, ctrl).
-fn mouse_mods(mods: Modifiers) -> u8 {
-    let mut bits = 0;
-    if mods.shift {
-        bits |= 4;
-    }
-    if mods.alt {
-        bits |= 8;
-    }
-    if mods.ctrl || mods.command {
-        bits |= 16;
-    }
-    bits
-}
-
 /// The X10 mouse button byte, with the modifier bits.
 fn mouse_code(button: egui::PointerButton, mods: Modifiers) -> u8 {
     let base = match button {
@@ -1325,31 +1048,7 @@ fn mouse_code(button: egui::PointerButton, mods: Modifiers) -> u8 {
         egui::PointerButton::Extra1 => 8,
         egui::PointerButton::Extra2 => 9,
     };
-    base | mouse_mods(mods)
-}
-
-fn mouse_sequence(code: u8, col: u16, row: u16, pressed: bool, motion: bool, mode: TermMode) -> Option<Vec<u8>> {
-    if !mode.intersects(TermMode::MOUSE_MODE) {
-        return None;
-    }
-    let code = code | if motion { 32 } else { 0 };
-    if mode.contains(TermMode::SGR_MOUSE) {
-        let end = if pressed { 'M' } else { 'm' };
-        return Some(format!("\x1b[<{code};{col};{row}{end}").into_bytes());
-    }
-    if mode.contains(TermMode::UTF8_MOUSE) {
-        let code = if pressed { code } else { 3 };
-        let mut out = String::from("\x1b[");
-        for n in [u32::from(code), u32::from(col), u32::from(row)] {
-            out.push(char::from_u32(n).unwrap_or('?'));
-            out.push(';');
-        }
-        out.pop();
-        out.push('M');
-        return Some(out.into_bytes());
-    }
-    let code = if pressed { code } else { 3 };
-    Some(format!("\x1b[{code};{col};{row}M").into_bytes())
+    base | mouse_mods(mods_of(mods))
 }
 
 /// Forwards the pointer to a program that asked for mouse reporting.
@@ -1399,7 +1098,8 @@ fn send_mouse_events(ui: &mut egui::Ui, tab: &mut Tab, grid: &Grid, size: Size, 
                 }
                 let (col, row) = mouse_cell(grid, pos, size);
                 let wheel = if delta.y > 0.0 { 64 } else { 65 };
-                if let Some(bytes) = mouse_sequence(wheel | mouse_mods(modifiers), col, row, true, false, mode) {
+                if let Some(bytes) = mouse_sequence(wheel | mouse_mods(mods_of(modifiers)), col, row, true, false, mode)
+                {
                     tab.session.write(&bytes);
                 }
                 ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
@@ -1407,23 +1107,6 @@ fn send_mouse_events(ui: &mut egui::Ui, tab: &mut Tab, grid: &Grid, size: Size, 
             _ => {}
         }
     }
-}
-
-/// A file named in the output, as a path that exists: absolute, or from the tab's folder or
-/// the project's.
-fn existing_file(file: &str, tab_cwd: &Path, project: &Path) -> Option<PathBuf> {
-    let path = Path::new(file);
-    // A remote folder's mirror: paths there stand for files here.
-    let remote =
-        coiman_core::project::remote_folder::RemoteFolder::of_mirror(project).and_then(|r| r.local_path(project, file));
-    let candidates = if let Some(local) = remote {
-        vec![local]
-    } else if path.is_absolute() {
-        vec![path.to_path_buf()]
-    } else {
-        vec![tab_cwd.join(path), project.join(path)]
-    };
-    candidates.into_iter().find(|p| p.is_file())
 }
 
 /// The file reference under the pointer, with Ctrl held: its place on screen (line, first
@@ -1617,28 +1300,10 @@ fn on_light() -> bool {
     theme::colors().editor_bg.intensity() > 0.5
 }
 
-/// The xterm 256-color palette.
+/// The xterm 256-color palette, in the colors somebody tells apart.
 fn indexed(i: u8) -> Color32 {
-    match i {
-        0..16 => {
-            let (r, g, b) = match i {
-                // White text would not be seen on a light theme: grey, as other editors have it.
-                7 if on_light() => (0x55, 0x55, 0x55),
-                15 if on_light() => (0x76, 0x76, 0x76),
-                _ => ANSI[i as usize],
-            };
-            crate::ui::signal::ansi(i, Color32::from_rgb(r, g, b))
-        }
-        16..232 => {
-            let i = i - 16;
-            let level = |v: u8| if v == 0 { 0 } else { 55 + v * 40 };
-            Color32::from_rgb(level(i / 36), level((i / 6) % 6), level(i % 6))
-        }
-        _ => {
-            let v = 8 + (i - 232) * 10;
-            Color32::from_rgb(v, v, v)
-        }
-    }
+    let color = theme::c32(screen::indexed(i, on_light()));
+    if i < 16 { crate::ui::signal::ansi(i, color) } else { color }
 }
 
 fn paint(
@@ -1912,39 +1577,28 @@ mod tests {
     }
 
     #[test]
-    fn keys_map_to_terminal_sequences() {
-        let none = Modifiers::NONE;
-        assert_eq!(key_bytes(Key::Enter, none, false).unwrap(), b"\r");
-        assert_eq!(key_bytes(Key::ArrowUp, none, false).unwrap(), b"\x1b[A");
-        assert_eq!(key_bytes(Key::ArrowUp, none, true).unwrap(), b"\x1bOA");
-        assert_eq!(key_bytes(Key::ArrowLeft, Modifiers::CTRL, false).unwrap(), b"\x1b[1;5D");
-        assert_eq!(key_bytes(Key::C, Modifiers::CTRL, false).unwrap(), vec![3]);
-        assert_eq!(key_bytes(Key::B, Modifiers::ALT, false).unwrap(), vec![0x1b, b'b']);
-        assert_eq!(key_bytes(Key::Delete, none, false).unwrap(), b"\x1b[3~");
-        assert_eq!(key_bytes(Key::F5, none, false).unwrap(), b"\x1b[15~");
-        assert!(key_bytes(Key::A, none, false).is_none());
-    }
-
-    #[test]
-    fn mouse_reporting_matches_xterm() {
-        let sgr = TermMode::MOUSE_REPORT_CLICK | TermMode::SGR_MOUSE;
-        assert_eq!(mouse_sequence(0, 3, 5, true, false, sgr).unwrap(), b"\x1b[<0;3;5M");
-        assert_eq!(mouse_sequence(0, 3, 5, false, false, sgr).unwrap(), b"\x1b[<0;3;5m");
-        assert_eq!(mouse_sequence(0, 3, 5, true, true, sgr).unwrap(), b"\x1b[<32;3;5M");
-
-        let plain = TermMode::MOUSE_REPORT_CLICK;
-        assert_eq!(mouse_sequence(0, 3, 5, true, false, plain).unwrap(), b"\x1b[0;3;5M");
-        assert_eq!(mouse_sequence(0, 3, 5, false, false, plain).unwrap(), b"\x1b[3;3;5M");
-
+    fn buttons_and_keys_have_the_names_of_the_core() {
         let mods = Modifiers::SHIFT | Modifiers::ALT | Modifiers::CTRL;
         assert_eq!(mouse_code(egui::PointerButton::Primary, mods), 0b11100);
-        assert_eq!(mouse_sequence(64, 3, 5, true, false, sgr).unwrap(), b"\x1b[<64;3;5M");
-    }
-
-    #[test]
-    fn palette_covers_cube_and_grays() {
-        assert_eq!(indexed(16), Color32::from_rgb(0, 0, 0));
-        assert_eq!(indexed(231), Color32::from_rgb(255, 255, 255));
-        assert_eq!(indexed(232), Color32::from_rgb(8, 8, 8));
+        let ctrl = mods_of(Modifiers::CTRL);
+        let none = Mods::default();
+        for (key, bytes) in [
+            (Key::ArrowUp, b"\x1b[1;5A".as_slice()),
+            (Key::PageDown, b"\x1b[6;5~"),
+            (Key::OpenBracket, b"\x1b"),
+            (Key::Backslash, b"\x1c"),
+            (Key::CloseBracket, b"\x1d"),
+            (Key::Space, b"\0"),
+            (Key::C, b"\x03"),
+        ] {
+            assert_eq!(key_bytes(key.name(), ctrl, false).as_deref(), Some(bytes), "{key:?}");
+        }
+        for key in [Key::Enter, Key::Backspace, Key::Tab, Key::Escape, Key::ArrowDown, Key::ArrowLeft, Key::ArrowRight]
+            .into_iter()
+            .chain([Key::Home, Key::End, Key::Insert, Key::Delete, Key::PageUp, Key::F1, Key::F12])
+        {
+            assert!(key_bytes(key.name(), none, false).is_some(), "{key:?}");
+        }
+        assert!(key_bytes(Key::A.name(), none, false).is_none());
     }
 }

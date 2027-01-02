@@ -67,6 +67,15 @@ fn exe_name(stem: &str) -> String {
     format!("{stem}{}", std::env::consts::EXE_SUFFIX)
 }
 
+/// A shell running `command`, so that it can use pipes and `&&`: the program and its arguments.
+pub fn shell(command: &str) -> (String, Vec<String>) {
+    if cfg!(windows) {
+        ("powershell.exe".into(), vec!["-NoLogo".into(), "-NoProfile".into(), "-Command".into(), command.into()])
+    } else {
+        ("sh".into(), vec!["-c".into(), command.into()])
+    }
+}
+
 /// A folder for build output, outside the project.
 fn build_dir(stem: &str) -> PathBuf {
     std::env::temp_dir().join("coiman-run").join(stem)

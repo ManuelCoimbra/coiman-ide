@@ -19,6 +19,7 @@ use coiman_core::language::lsp::status::waits_for_build_lock;
 use coiman_core::language::lsp::types as lt;
 use coiman_core::launch::matchers;
 use coiman_core::launch::run;
+pub(crate) use coiman_core::launch::run::shell;
 use egui::{Color32, RichText, Sense};
 
 use crate::ui::icons::{self, Icon};
@@ -221,15 +222,6 @@ pub(crate) fn outcome_icon(outcome: Option<Outcome>) -> (Icon, Color32) {
         Some(Outcome::Passed) => (Icon::Check, crate::ui::signal::signal(Color32::from_rgb(0x73, 0xC9, 0x91))),
         Some(Outcome::Failed) => (Icon::Close, crate::ui::signal::signal(Color32::from_rgb(0xF1, 0x4C, 0x4C))),
         Some(Outcome::Ignored) => (Icon::Skip, Color32::from_gray(0x99)),
-    }
-}
-
-/// A shell running `command`, so run configurations can use pipes and `&&`.
-pub(crate) fn shell(command: &str) -> (String, Vec<String>) {
-    if cfg!(windows) {
-        ("powershell.exe".into(), vec!["-NoLogo".into(), "-NoProfile".into(), "-Command".into(), command.into()])
-    } else {
-        ("sh".into(), vec!["-c".into(), command.into()])
     }
 }
 

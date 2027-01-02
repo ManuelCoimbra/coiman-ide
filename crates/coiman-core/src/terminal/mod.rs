@@ -4,10 +4,12 @@ pub mod bootstrap;
 pub mod cooked;
 pub mod highlight;
 pub mod history;
+pub mod input;
 pub mod jobs;
 pub mod paste;
 pub mod profiles;
 pub mod pty;
+pub mod screen;
 pub mod termfind;
 
 /// Text without its color codes: terminal escapes, and the `^[[31;1m` PowerShell
