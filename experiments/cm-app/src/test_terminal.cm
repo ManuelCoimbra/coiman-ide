@@ -2,7 +2,7 @@
 
 import std.env
 import std.files
-import std.gui.{Rect}
+import std.gui.{Rect, Ui}
 import std.path
 import std.thread
 import std.time
@@ -100,9 +100,13 @@ test "most keys are for the program" {
     t.key("D", CTRL)
     wait_for(var t, "the end of cat", |t| rows(t).trim().split("$>").len() > 2)
     // Ctrl+C stops a program, and nothing is chosen.
-    t.write("sleep 100")
+    // The program says itself when it runs, as before that nothing would end.
+    t.write("sh -c 'echo go; exec sleep 100'")
     t.key("Enter")
+    wait(var t, "\ngo\n")
     t.key("C", CTRL)
+    // What is typed before the shell is back can be lost.
+    wait_for(var t, "the shell", |t| rows(t).trim().ends_with("$>"))
     t.write("echo st$((3*3))")
     t.key("Enter")
     wait(var t, "st9")
@@ -140,6 +144,18 @@ test "choosing, copying and pasting" {
     t.key("V", CTRL)
     t.press_on(Role.Button, "Paste")
     wait(var t, "b2\n$>")
+    // What closes a menu is not for the program.
+    t.write("cat -v")
+    t.key("Enter")
+    for down in [true, false] { t.step([(Event.Button { button: 1, down, x: r.x + 50.0, y: r.y + 50.0 }, NONE)]) }
+    t.look()
+    assert(t.ui.has_menu())
+    t.key("Escape")
+    t.look()
+    assert(!t.ui.has_menu())
+    t.write("end")
+    wait(var t, "end")
+    assert(!rows(t).contains("^["))
     assert(t.app.terminals.focused)
     finish(var t)
 }
@@ -267,5 +283,44 @@ test "finding in a terminal, and several of them" {
     let first = t.app.terminals.list[0]
     t.press_on(Role.Tab, first.name)
     assert(rows(t).contains("120") || rows(t).contains("15"))
+    finish(var t)
+}
+
+test "a shell that ends right away is told" {
+    if env.os() == "windows" { return }
+    var t = project("ends", "", settings: "\n[terminal]\nshell = \"true\"\n")
+    t.key("`", CTRL)
+    wait_for(var t, "the end", |t| t.app.terminals.list.is_empty() && !t.app.status.is_empty())
+    assert(t.app.status == "The shell ended right away" && !t.app.below_open)
+    // For something that is no program, trust would not help.
+    let notes = path.join(path.parent(t.file).unwrap(), "notes.md")
+    write_file(notes, "# Notes\n").unwrap()
+    t.app.open(notes)
+    t.look()
+    t.key("F10", SHIFT)
+    t.look()
+    assert(!t.app.status.is_empty() && !t.ui.parts.any(|p| p.name == "Trust Folder"))
+    finish(var t)
+}
+
+test "on a narrow screen all of it is in reach" {
+    if env.os() == "windows" { return }
+    var t = project("narrow", "print(6*7)\n")
+    t.ui = Ui.new(360.0, 620.0)
+    for name in ["Run Program", "View", "Edit"] {
+        t.ui.reads = true
+        t.look()
+        let b = t.ui.parts.find(|p| p.name == name).expect("{name} is not there")
+        assert(b.x >= 0.0 && b.x + b.width <= 360.0, name)
+    }
+    assert(!t.ui.parts.any(|p| p.name == "Terminal"))
+    t.key("`", CTRL)
+    wait(var t, "$>")
+    let r = room(t)
+    t.tap(r.x + 20.0, r.y + 20.0)
+    for name in ["More", "Close", "Esc", "Ctrl", "Up", "Right"] {
+        let b = t.ui.parts.find(|p| p.role == Role.Button && p.name == name).expect("{name} is not there")
+        assert(b.x + b.width <= 360.0, name)
+    }
     finish(var t)
 }

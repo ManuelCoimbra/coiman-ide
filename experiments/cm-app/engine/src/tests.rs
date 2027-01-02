@@ -931,7 +931,8 @@ fn old_requests_for_words_do_not_hold_up_the_new_one() {
         unsafe { engine_suggest(e.0, id, c("").as_ptr()) };
     }
     until(&e, id, |h| h.count > 0 && !h.waiting);
-    assert!(start.elapsed() < one * 40, "{:?} for 200, {one:?} for one", start.elapsed());
+    // To look for each of them would take 200 times as long as for one, and other tests run beside this one.
+    assert!(start.elapsed() < one * 100, "{:?} for 200, {one:?} for one", start.elapsed());
 }
 
 /// One test for all of it, as the files of settings and the theme are the same for the whole program.

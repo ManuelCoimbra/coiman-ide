@@ -38,8 +38,12 @@ pub struct Terminals {
     pub enter: Bool,
     // It has to go there in the next step.
     after: Bool,
+    // When the last shell was started.
+    pub started: Int,
     // What is typed in this step belongs to keys that the program took.
     pub deaf: Bool,
+    // A menu was open in the last step.
+    menu: Bool,
     finding: Bool,
     start_find: Bool,
     query: String,
@@ -61,7 +65,7 @@ pub struct Terminals {
 
 pub fn new_terminals() -> Terminals {
     Terminals {
-        list: [], shown: 0, focused: false, enter: false, after: false, deaf: false, finding: false, start_find: false, query: "", match_case: false, counted: "", pasting: None,
+        list: [], shown: 0, focused: false, enter: false, after: false, started: 0, deaf: false, menu: false, finding: false, start_find: false, query: "", match_case: false, counted: "", pasting: None,
         down: Down { id: 0, rows: true, at: 0.0 }, part: 0.0, cell: (-1, -1), button: false, ctrl: false, output: 0, since: None,
     }
 }
@@ -109,7 +113,7 @@ impl Terminals {
 
     pub fn start(var self, engine: Engine, folder: String, shell: String = "") -> Result<Void, String> {
         let id = engine.start_shell(folder, shell)?
-        (self.list, self.enter) = (engine.terminals(), true)
+        (self.list, self.enter, self.started) = (engine.terminals(), true, time.ticks())
         self.show_one(id)
         Ok()
     }
@@ -129,7 +133,7 @@ impl Terminals {
         if self.list.is_empty() { return }
         ui.grouped(Role.Tabs, tr("Terminal"), |var ui| {
             for (i, s) in self.list.indexed() {
-                let tab = ui.selectable(s.id == self.shown, ui.shortened(s.name, 170.0))
+                let tab = ui.selectable(s.id == self.shown, ui.shortened(s.name, 230.0))
                 ui.describe(tab, Role.Tab, s.name, chosen: Some(s.id == self.shown), place: i + 1, count: len(self.list))
                 ui.tooltip(tab, s.name)
                 if tab.clicked {
@@ -158,11 +162,18 @@ impl Terminals {
         let room = rect(all.x + 4.0, all.y + 2.0, max(all.w - 4.0 - ui.theme.bar, 0.0), max(all.h - 2.0, 0.0))
         let (columns, rows) = (max(Int(room.w / wide), 2), max(Int(room.h / tall), 1))
         if (columns, rows) != (first.columns, first.rows) { engine.resize(self.shown, columns, rows) }
+        // Programs write from the left in all languages.
+        let turned = ui.right_to_left
+        ui.right_to_left = false
         let (r, cells) = self.scrolled(var ui, engine, all, room, Cells { x: room.x, y: room.y, wide, tall, columns, rows })
+        ui.right_to_left = turned
         if self.enter || keyed { ui.focus(r) }
         self.enter = false
         let typed = ui.typed(r, tab: true)
         self.focused = typed.focused
+        // What closes a menu is not for the program.
+        if self.menu { self.deaf = true }
+        self.menu = ui.has_menu()
         self.keys(var ui, engine, typed.events)
         self.deaf = false
         self.pointer(var ui, engine, r, room, cells, folder, var wants)
@@ -330,7 +341,7 @@ impl Terminals {
     fn choose(self, var ui: Ui, engine: Engine, r: Response, s: Screen, p: (Float, Float), cell: (Int, Int), right: Bool, room: Rect) {
         let id = self.shown
         // A finger that stays chooses the word, and one that moves scrolls.
-        if r.menu_clicked && (ui.is_touch() || !s.selected) {
+        if r.menu_clicked && ui.is_touch() {
             engine.select(id, Select.Word, cell, right)
             return
         }
@@ -454,9 +465,13 @@ impl Terminals {
     // The keys that a keyboard on the screen lacks. Says whether one was pressed, as the keyboard goes back to the terminal then.
     fn key_row(var self, var ui: Ui, engine: Engine) -> Bool {
         var pressed = false
+        // All of them have to fit on a phone.
+        let (pad, gap) = (ui.theme.pad_x, ui.theme.gap_x)
+        (ui.theme.pad_x, ui.theme.gap_x) = (2.0, 4.0)
+        let wide = min((ui.available().w - 4.0 * Float(len(KEYS) - 1)) / Float(len(KEYS)), 70.0)
         ui.horizontal(|var ui| {
             for (name, key) in KEYS {
-                let b = ui.button(name, chosen: key.is_empty() && self.ctrl)
+                let b = ui.button(name, chosen: key.is_empty() && self.ctrl, width: floor(wide))
                 if let Some(s) = SPOKEN.find(|s| s.0 == name) { ui.describe(b, Role.Button, s.1) }
                 if !b.clicked { continue }
                 pressed = true
@@ -466,6 +481,7 @@ impl Terminals {
                 }
             }
         })
+        (ui.theme.pad_x, ui.theme.gap_x) = (pad, gap)
         pressed
     }
 

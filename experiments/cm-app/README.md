@@ -4,17 +4,18 @@ The other way round from the other experiments: here CM is the program, and call
 It is the trial of [DEC-030](../../docs/cm-integration/DECISIONS.md#dec-030-cm-as-the-program-rust-as-its-engine), and the plan that it belongs to is
 [CM_APP_PLAN.md](../../docs/cm-integration/CM_APP_PLAN.md). Coiman does not use it.
 
-It is a small editor: a project tree, search in all files, tabs, a text with colors and line numbers, several cursors, wrapped and folded lines, a map at the side, errors and
+It is a small editor: a project tree, search in all files, terminals, running programs, tabs, a text with colors and line numbers, several cursors, wrapped and folded lines, a map at the side, errors and
 suggestions of language servers, text from right to left, touch, undo, search, saving, and questions about what is not saved. Around it are a command list, settings,
 keyboard shortcuts, themes and a list of problems, with Coiman's own files and words.
 
 | Part | Language | Lines, without tests |
 |---|---|---|
-| Window, tabs, search row, drawing the text, pointer, suggestions: `src/app.cm`, `view.cm`, `suggest.cm`, `map.cm`, `touch.cm`, `main.cm` | CM | 2,521 |
+| Window, tabs, search row, drawing the text, pointer, suggestions: `src/app.cm`, `view.cm`, `suggest.cm`, `map.cm`, `touch.cm`, `main.cm` | CM | 2,585 |
 | The project tree, its icons, its questions, and the search in all files: `src/explorer.cm`, `icons.cm`, `prompts.cm`, `search.cm` | CM | 1,280 |
-| Commands, keys, the command list, and the pages for settings and shortcuts: `src/commands.cm`, `keys.cm`, `palette.cm`, `settings.cm`, `shortcuts.cm` | CM | 801 |
-| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 682 |
-| The engine: `engine/src/lib.rs`, `frame.rs`, `rows.rs`, `map.rs`, `language.rs` and `project.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers and safe saving | Rust | 3,826 |
+| The terminals: `src/terminal.cm` | CM | 523 |
+| Commands, keys, the command list, and the pages for settings and shortcuts: `src/commands.cm`, `keys.cm`, `palette.cm`, `settings.cm`, `shortcuts.cm` | CM | 843 |
+| The functions of the engine, for the rest of the program: `src/engine.cm` | CM | 907 |
+| The engine: `engine/src/lib.rs`, `frame.rs`, `rows.rs`, `map.rs`, `language.rs`, `project.rs` and `terminal.rs`, on top of `coiman-core` with its buffer, grammars, search, language servers, terminal and safe saving | Rust | 4,570 |
 
 ## Trying it
 
@@ -28,11 +29,12 @@ sh build.sh --android           # build/editor.apk, for phones and tablets
 sh measure.sh                   # on Linux: size, start, memory and the time of building again
 build/bench some/file.rs        # how long keys take
 build/bench --project           # the same with 10,000 files in the tree, and with 20,000 results of a search
+build/bench --terminal          # the same in a full terminal, and while a program prints without a pause
 ```
 
 ## How the two talk
 
-- The engine is a library with 69 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
+- The engine is a library with 93 functions in C's form. A text is a number, lines count from 0, and places in lines are bytes.
 - For each picture CM asks for the rows that can be seen, which are lines or pieces of wrapped ones, and gets their text, colors and marks in one call. The text itself never leaves Rust as a whole. Only a screen reader gets more: 2,000 lines around the cursor.
 - Syntax trees are made in a thread of the engine, what can be folded is found in another one, and a third one talks to the language servers. They wake the window when something is ready (`gui.wake`).
 - A panic in Rust becomes an error that the status line shows. Numbers and places that do not exist do nothing.
@@ -101,13 +103,33 @@ the icons from `coiman-core`.
 - Left: "Open With…", "Open in Default Program" and "Properties". What went wrong in a question is told in the question, not at the bottom.
 - Wine cannot move files to the recycle bin: the file stays, and the reason is shown. Nobody tried that on a real Windows yet.
 
+## Terminals, and running programs
+
+What a terminal is, how each language runs, and where a file is named in the output is in `coiman-core`. What was in Coiman's window of it (which keys and clicks a program gets
+as what, the colors, and which keys stay with the editor) is there now too, so both use the same code.
+
+- Ctrl+\` shows the terminal, goes to it, and hides it again. Ctrl+Shift+\` starts another one, and the Terminal menu one with another shell. The shell, how many lines are kept, and the
+  size of the letters are in Coiman's settings.
+- Shift+F10 or the button with the arrow runs the file that is shown, as Coiman does: what is not saved is saved first, and where there are several programs it asks which.
+  It needs a folder that somebody trusts. The output stays, with the number that the program ended with, until the next run.
+- Most keys are for the program. The editor keeps those that Coiman keeps, and F1, Ctrl+P, Ctrl+Shift+P and F6, which goes back to the text. Ctrl+C copies if something is chosen, and stops the program otherwise.
+- Ctrl and a click open a file at its line, or a page. Two clicks choose a word, three a line. Shift and the pages scroll, and so does the wheel. Programs that want the mouse get it, unless Shift is held.
+- It asks before something is pasted that would run at once, or that has signs in it that do not show.
+- Fingers scroll; one that stays chooses the word and opens the menu. Above the terminal are the keys that the keyboard on the screen lacks: Esc, Tab, Ctrl and the arrows.
+  On a narrow screen the View menu opens the terminal, and the other commands are behind its `…`.
+- A screen reader can walk through the rows, and is told what is printed once the output is calm for 0.3 s, or after 1.5 s. Orca calls it a read-only text, though one can type in it.
+- Programs write from the left, also where the window is mirrored.
+- The tests use a plain shell, so those in CM run on Linux and macOS only.
+- A shell that ends within two seconds, for example because of a wrong setting, is told at the bottom.
+- Left: two terminals beside each other, and debugging.
+
 ## Settings, keys, themes and words
 
 All of it is Coiman's: the same files, the same names in them, and the same words in all its languages. Who uses both programs has one set of settings.
 Reading, checking and writing settings is the code of `coiman-core`. What was in Coiman's window of it (the rules for a text, and changing one setting) is there now too.
 
 - Ctrl+Shift+P or F1 lists the commands, Ctrl+P the files, and `:` and a number goes to a line. What fits is found and ordered by Coiman's code.
-- Ctrl+, opens the settings: those of the person, of the folder, and of the person for the folder. The page shows the 15 that do something here. The files can have all of Coiman's,
+- Ctrl+, opens the settings: those of the person, of the folder, and of the person for the folder. The page shows the 20 that do something here. The files can have all of Coiman's,
   and a change keeps the comments in them. Saving a file, in this program or another, counts within a second. A mistake is told at the bottom.
 - Ctrl+K Ctrl+S opens the keyboard shortcuts. A command gets other keys by typing them, and the page says which command has them already. Chords work, and so do bindings that remove one.
   A binding for a command that only Coiman has is read and ignored without a word; the keys of the mouse are too.
@@ -163,6 +185,18 @@ With a project, on 2027-01-02:
 | The same, a letter in the filter | 0.5 | 1.1 | 18, once |
 | A search that found 20,000 places, a letter in the text | 0.8 | 1.5 | 3.0 |
 
+With a terminal that shows a shell with 5,000 rows above it, on the same day:
+
+| | Median | 99 of 100 stay below | Longest |
+|---|---|---|---|
+| Nothing happens | 0.5 | 0.6 | 1.0 |
+| A letter in the terminal | 0.6 | 0.8 | 1.0 |
+| The wheel | 0.4 | 0.6 | 0.7 |
+| While a program prints without a pause, nothing | 0.4 | 1.3 | 2.1 |
+| The same, a letter in the text | 1.0 | 3.0 | 3.6 |
+
+In another run, next to other work, the last one took 1.0, 3.4 and 4.0 ms.
+
 The rows with a letter, with the map or with a server are from 2027-01-02, before there were settings and keys; the others are from the day before.
 With those a letter in 99,000 lines took 1.1 ms in the middle and up to 1.8 ms for 99 of 100, with the map 1.6 and 2.4, and all at once 2.5 and 4.0. Writing a new size to the
 settings takes one picture of about 10 ms. With the long list a few letters
@@ -183,10 +217,10 @@ Calling a function of Rust that has nothing to do takes 10 to 20 ns, with its pr
 
 | | |
 |---|---|
-| Start, until the first picture, and ending | 134 to 163 ms. Before there was a project tree it was 111 to 126 |
+| Start, until the first picture, and ending | 125 to 146 ms, and 276 the first time. Before there was a project tree it was 111 to 126 |
 | Memory with a file of 2,400 lines open | 157 MB, of which 74 MB belong to the program alone |
-| The program, and the engine beside it | 2.8 MB and 47.7 MB. The engine grew by 13 MB with the settings, themes and translations, and by 7 MB with the icons and what a project needs |
-| As one file | 43.0 MB |
+| The program, and the engine beside it | 3.0 MB and 48.7 MB. The engine grew by 13 MB with the settings, themes and translations, and by 7 MB with the icons and what a project needs, and by 1 MB with the terminal |
+| As one file | 51.6 MB |
 
 Building again after a change:
 
@@ -205,8 +239,8 @@ The engine from nothing took 6 min 39 s.
 
 | | What was tried | Size |
 |---|---|---|
-| Windows x64 | Built with MinGW and run in Wine: the tests of the engine, the window with typing and search, and `bench`. A letter in 99,000 lines took 2.0 ms in the middle and 3.8 ms for 99 of 100, next to other work, and one of 1,000 took 66 ms. Settings and the command list were tried there too | 50 MB, not stripped |
-| Android x86_64 | In the emulator. Android 14: opening files, typing with the keyboard of the phone, scrolling. Android 9: what fingers do, as above, except a second tap, three that tap, and the edges; the keyboard of the phone stays open while a handle moves, the map, the command list, and a setting that is kept after a restart. With the project tree, on Android 9: the tree, its menu, renaming, deleting, and the search | 51 MB |
+| Windows x64 | Built with MinGW and run in Wine: the tests of the engine, the window with typing and search, and `bench`. A letter in 99,000 lines took 2.0 ms in the middle and 3.8 ms for 99 of 100, next to other work, and one of 1,000 took 66 ms. Settings and the command list were tried there too. A terminal was not: in Wine a shell in a pseudo console ends at once, in the smallest program in C as well. The editor says so then | 59 MB, not stripped |
+| Android x86_64 | In the emulator. Android 14: opening files, typing with the keyboard of the phone, scrolling. Android 9: what fingers do, as above, except a second tap, three that tap, and the edges; the keyboard of the phone stays open while a handle moves, the map, the command list, and a setting that is kept after a restart. With the project tree, on Android 9: the tree, its menu, renaming, deleting, and the search. With the terminal, also on Android 9: a shell, typing, scrolling, the menu, the row of keys, and Ctrl+C. There is nothing that could run a program in Rust, and it says that | 52 MB |
 | Android ARM64 | Built only, before there were settings | 28 MB |
 | macOS | Not tried. The scripts are written for it | |
 

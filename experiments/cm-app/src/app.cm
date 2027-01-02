@@ -731,7 +731,7 @@ impl App {
             }
             Not(why) => {
                 self.status = why
-                self.wants_trust = !self.config.trusted
+                self.wants_trust = why == tr("Restricted Mode: trust this folder to run things in it")
                 self.to_text(ui)
             }
         }
@@ -739,18 +739,21 @@ impl App {
 
     // What is below the text: the problems or the terminals, and what one can do with these.
     fn show_below(var self, var ui: Ui) {
+        // On a phone each row that is not needed is one less of the terminal.
+        let narrow = ui.available().w < 620.0
         ui.wrapped(|var ui| {
             let in_terminal = self.shows_terminal()
             if ui.selectable(!in_terminal, tr("Problems")).clicked { self.below = Below.Problems }
             if ui.selectable(in_terminal, tr("Terminal")).clicked { if self.terminals.list.is_empty() { self.new_terminal("") } else { self.to_terminal() } }
             if self.shows_terminal() {
-                ui.separator()
-                self.terminals.names(var ui)
-                let more = ui.button("+")
-                ui.describe(more, Role.Button, tr("New Terminal"))
-                ui.tooltip(more, "{tr("New Terminal")} {self.keys.text("workbench.action.terminal.new")}".trim())
-                if more.clicked { self.new_terminal("") }
+                if !narrow {
+                    let more = ui.button("+")
+                    ui.describe(more, Role.Button, tr("New Terminal"))
+                    ui.tooltip(more, "{tr("New Terminal")} {self.keys.text("workbench.action.terminal.new")}".trim())
+                    if more.clicked { self.new_terminal("") }
+                }
                 let menu = ui.menu("…", |var ui| {
+                    if narrow { self.item(var ui, "New Terminal", "workbench.action.terminal.new") }
                     for (name, id) in [("New Terminal With Profile...", "newWithProfile"), ("Find in Terminal", "focusFind"), ("Clear Terminal", "clear"), ("Kill Terminal", "kill")] {
                         self.item(var ui, name, "workbench.action.terminal.{id}")
                     }
@@ -763,6 +766,7 @@ impl App {
                 self.below_open = false
                 self.to_text(ui)
             }
+            if self.shows_terminal() && (!narrow || len(self.terminals.list) > 1) { self.terminals.names(var ui) }
         })
         if !self.shows_terminal() {
             self.problems(var ui)
@@ -1008,6 +1012,7 @@ impl App {
             self.item(var ui, "Exit", "workbench.action.quit")
         })
         if narrow && ui.button(tr("Files"), chosen: self.listing).clicked { self.listing = !self.listing }
+        if narrow { self.play(var ui) }
         ui.menu(tr("Edit"), |var ui| {
             let Some(text) = self.text() else { return }
             if ui.button(tr("Undo"), shortcut: "Ctrl+Z").clicked { text.act(Command.Undo) }
@@ -1048,7 +1053,8 @@ impl App {
             ui.separator()
             for (name, id) in [("Fold", "editor.fold"), ("Unfold", "editor.unfold"), ("Fold All", "editor.foldAll"), ("Unfold All", "editor.unfoldAll")] { self.item(var ui, name, id) }
         })
-        ui.menu(tr("Terminal"), |var ui| {
+        // Where there is little room, the terminal itself has these in its own menu, and the View menu opens it.
+        if !narrow { ui.menu(tr("Terminal"), |var ui| {
             self.item(var ui, "Run Program", "coiman.runProgram")
             ui.separator()
             self.item(var ui, "New Terminal", "workbench.action.terminal.new")
@@ -1056,7 +1062,12 @@ impl App {
             self.item(var ui, "Find in Terminal", "workbench.action.terminal.focusFind")
             self.item(var ui, "Clear Terminal", "workbench.action.terminal.clear")
             self.item(var ui, "Kill Terminal", "workbench.action.terminal.kill")
-        })
+        }) }
+        if !narrow { self.play(var ui) }
+    }
+
+    // The button that runs the file, if it looks like one that runs.
+    fn play(var self, var ui: Ui) {
         if let Some(tab) = self.tabs.get(self.shown) && may_run(tab.path) {
             let play = ui.button("▶", frame: false)
             ui.describe(play, Role.Button, tr("Run Program"))
@@ -1071,6 +1082,8 @@ impl App {
         if self.terminals.poll(var ui, self.engine) && self.shows_terminal() {
             self.below_open = false
             self.to_text(ui)
+            // Otherwise one would see nothing at all, for example with a wrong setting.
+            if time.ticks() - self.terminals.started < 2000000000 { self.status = fill("The shell ended right away", []) }
         }
         self.apply(var ui)
         for file in ui.dropped() { self.open(file) }
