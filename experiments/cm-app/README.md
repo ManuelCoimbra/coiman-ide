@@ -93,7 +93,7 @@ the icons from `coiman-core`.
 
 - Ctrl+Shift+E shows the tree, and Ctrl+Shift+F the search. Folders are read in a thread, when they are opened, and again when something in them changes on the disk.
 - The arrows, Home, End and the pages go through the tree; right opens and left closes. Letters that are typed go to the next name with them, and a filter shows only what fits.
-- Its menu makes files and folders, renames, copies, moves, duplicates and deletes. What is deleted goes to the recycle bin, or for good after a question. Ctrl+Z in the tree undoes it.
+- Its menu makes files and folders, renames, copies, moves and deletes. What is deleted goes to the recycle bin, or for good after a question. Ctrl+Z in the tree undoes it.
   An open file follows when it is renamed or moved.
 - Files can be dragged to another folder. Fingers only scroll; one that stays opens the menu.
 - The search has upper and lower case, whole words, regular expressions, and which files to look in and to leave out. It can replace all that it found, after a question.
